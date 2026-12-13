@@ -18,11 +18,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.authz import (
+    can_manage_role,
     may_delete_project,
     project_role_from,
     require_project_role,
     require_workspace_role,
     visible_project_ids,
+    workspace_role_for,
 )
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
@@ -118,24 +120,26 @@ async def create_project(
         description=payload.description,
     )
     db.add(project)
-    await db.flush()
-    db.add(ProjectMember(project_id=project.id, user_id=current.user.id, role="owner"))
-    db.add(ProjectTaskSequence(project_id=project.id, next_number=1))
-    db.add(Board(project_id=project.id, name="Board", is_default=True))
-    previous_key: str | None = None
-    for index, (name, category) in enumerate(_DEFAULT_STATUSES):
-        position_key = initial_key() if previous_key is None else key_between(previous_key, None)
-        db.add(
-            TaskStatus(
-                project_id=project.id,
-                name=name,
-                category=category,
-                position_key=position_key,
-                is_default=index == 0,
-            )
-        )
-        previous_key = position_key
     try:
+        await db.flush()
+        db.add(ProjectMember(project_id=project.id, user_id=current.user.id, role="owner"))
+        db.add(ProjectTaskSequence(project_id=project.id, next_number=1))
+        db.add(Board(project_id=project.id, name="Board", is_default=True))
+        previous_key: str | None = None
+        for index, (name, category) in enumerate(_DEFAULT_STATUSES):
+            position_key = (
+                initial_key() if previous_key is None else key_between(previous_key, None)
+            )
+            db.add(
+                TaskStatus(
+                    project_id=project.id,
+                    name=name,
+                    category=category,
+                    position_key=position_key,
+                    is_default=index == 0,
+                )
+            )
+            previous_key = position_key
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -318,8 +322,10 @@ async def add_project_member(
     db: DbSession,
     current: Caller,
 ) -> ProjectMemberRead:
-    """Add a workspace member to the project (project admin+)."""
-    project, _ = await require_project_role(db, current.user, project_id, "admin")
+    """Add a workspace member to the project (project admin+; below own rank)."""
+    project, actor_role = await require_project_role(db, current.user, project_id, "admin")
+    if not can_manage_role(actor_role, None, payload.role):
+        raise forbidden()
     user = await db.get(User, payload.user_id)
     if user is None:
         raise not_found("User")
@@ -355,8 +361,10 @@ async def update_project_member(
     db: DbSession,
     current: Caller,
 ) -> ProjectMemberRead:
-    """Change a project role (project admin+; last project owner protected)."""
+    """Change a project role (project admin+; rank and last-owner rules apply)."""
     project, _ = await require_project_role(db, current.user, project_id, "admin")
+    if user_id == current.user.id:
+        raise conflict("cannot_change_own_role", "You cannot change your own membership role.")
     members = (
         await db.scalars(
             select(ProjectMember).where(ProjectMember.project_id == project.id).with_for_update()
@@ -365,6 +373,15 @@ async def update_project_member(
     member = next((row for row in members if row.user_id == user_id), None)
     if member is None:
         raise not_found("Project member")
+    actor_row = next((row for row in members if row.user_id == current.user.id), None)
+    workspace_role = await workspace_role_for(db, current.user, project.workspace_id)
+    actor_role = project_role_from(
+        workspace_role,
+        actor_row.role if actor_row else None,
+        is_instance_admin=current.user.is_instance_admin,
+    )
+    if not can_manage_role(actor_role, member.role, payload.role):
+        raise forbidden()
     if member.role == "owner" and payload.role != "owner":
         if sum(1 for row in members if row.role == "owner") == 1:
             raise conflict("last_owner", "A project must keep at least one owner.")
@@ -389,6 +406,15 @@ async def remove_project_member(
     member = next((row for row in members if row.user_id == user_id), None)
     if member is None:
         raise not_found("Project member")
+    actor_row = next((row for row in members if row.user_id == current.user.id), None)
+    workspace_role = await workspace_role_for(db, current.user, project.workspace_id)
+    actor_role = project_role_from(
+        workspace_role,
+        actor_row.role if actor_row else None,
+        is_instance_admin=current.user.is_instance_admin,
+    )
+    if not can_manage_role(actor_role, member.role, None):
+        raise forbidden()
     if member.role == "owner" and sum(1 for row in members if row.role == "owner") == 1:
         raise conflict("last_owner", "A project must keep at least one owner.")
     await db.delete(member)

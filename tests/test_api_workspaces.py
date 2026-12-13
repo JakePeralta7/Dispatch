@@ -139,30 +139,67 @@ async def test_member_management_requires_admin(authed_client, db_session) -> No
         assert removed.status_code == 204
 
 
-async def test_admin_manages_members_but_cannot_break_ownership(authed_client, db_session) -> None:
+async def test_admin_cannot_grant_or_manage_owners(authed_client, db_session) -> None:
     owner = await create_user(db_session, "owner")
     admin = await create_user(db_session, "admin")
     target = await create_user(db_session, "target")
+    instance_admin = await create_user(db_session, "instance-admin", is_instance_admin=True)
     workspace = await create_workspace(db_session, name="Rank")
     await add_workspace_member(db_session, workspace, owner, "owner")
     await add_workspace_member(db_session, workspace, admin, "admin")
 
     path = f"/api/v1/workspaces/{workspace.id}/members"
     async with authed_client(admin) as client:
-        demote_sole_owner = await client.patch(f"{path}/{owner.id}", json={"role": "member"})
-        assert demote_sole_owner.status_code == 409
-        assert demote_sole_owner.json()["code"] == "last_owner"
+        demote_owner = await client.patch(f"{path}/{owner.id}", json={"role": "member"})
+        assert demote_owner.status_code == 403
+        remove_owner = await client.delete(f"{path}/{owner.id}")
+        assert remove_owner.status_code == 403
+        grant_owner = await client.post(path, json={"user_id": target.id, "role": "owner"})
+        assert grant_owner.status_code == 403
+        grant_admin = await client.post(path, json={"user_id": target.id, "role": "admin"})
+        assert grant_admin.status_code == 403
+        # Below own rank is allowed.
+        add_member = await client.post(path, json={"user_id": target.id, "role": "member"})
+        assert add_member.status_code == 201
 
-        added = await client.post(path, json={"user_id": target.id, "role": "owner"})
-        assert added.status_code == 201
-        assert added.json()["role"] == "owner"
+    async with authed_client(owner) as client:
+        self_change = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
+        assert self_change.status_code == 409
+        assert self_change.json()["code"] == "cannot_change_own_role"
+        granted = await client.post(path, json={"user_id": target.id, "role": "owner"})
+        assert granted.status_code == 409  # already a member
 
-        # Two owners now: demoting one is allowed and ownership survives.
-        demoted = await client.patch(f"{path}/{owner.id}", json={"role": "member"})
-        assert demoted.status_code == 200
+    # Owner can mint another owner; the instance admin inherits the bypass.
+    fresh = await create_user(db_session, "fresh-owner")
+    async with authed_client(owner) as client:
+        granted = await client.post(path, json={"user_id": fresh.id, "role": "owner"})
+        assert granted.status_code == 201
+        assert granted.json()["role"] == "owner"
+    async with authed_client(instance_admin) as client:
+        promoted = await client.patch(f"{path}/{fresh.id}", json={"role": "admin"})
+        assert promoted.status_code == 200
 
 
-async def test_last_owner_cannot_be_removed_or_demoted(authed_client, db_session) -> None:
+async def test_instance_admin_cannot_orphan_workspace_ownership(authed_client, db_session) -> None:
+    owner = await create_user(db_session, "owner")
+    instance_admin = await create_user(db_session, "instance-admin", is_instance_admin=True)
+    workspace = await create_workspace(db_session, name="Instance Ownership")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    path = f"/api/v1/workspaces/{workspace.id}/members"
+
+    async with authed_client(instance_admin) as client:
+        # Instance admins bypass rank checks but never the last-owner invariant.
+        demote = await client.patch(f"{path}/{owner.id}", json={"role": "member"})
+        assert demote.status_code == 409
+        assert demote.json()["code"] == "last_owner"
+        remove = await client.delete(f"{path}/{owner.id}")
+        assert remove.status_code == 409
+        assert remove.json()["code"] == "last_owner"
+
+
+async def test_owner_self_change_is_refused_and_last_owner_is_removal_protected(
+    authed_client, db_session
+) -> None:
     owner = await create_user(db_session, "owner")
     successor = await create_user(db_session, "successor")
     workspace = await create_workspace(db_session, name="Ownership")
@@ -170,9 +207,9 @@ async def test_last_owner_cannot_be_removed_or_demoted(authed_client, db_session
     path = f"/api/v1/workspaces/{workspace.id}/members"
 
     async with authed_client(owner) as client:
-        demote = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
-        assert demote.status_code == 409
-        assert demote.json()["code"] == "last_owner"
+        self_demote = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
+        assert self_demote.status_code == 409
+        assert self_demote.json()["code"] == "cannot_change_own_role"
 
         remove = await client.delete(f"{path}/{owner.id}")
         assert remove.status_code == 409
@@ -183,3 +220,23 @@ async def test_last_owner_cannot_be_removed_or_demoted(authed_client, db_session
 
         removed = await client.delete(f"{path}/{owner.id}")
         assert removed.status_code == 204
+
+
+async def test_duplicate_workspace_slug_at_flush_maps_to_409(
+    authed_client, db_session, monkeypatch
+) -> None:
+    from app.api import workspaces as workspaces_api
+
+    alice = await create_user(db_session, "alice")
+    await create_workspace(db_session, name="Taken", slug="taken")
+
+    async def _not_taken(db, slug: str) -> bool:  # noqa: ANN001 - test double
+        return False
+
+    monkeypatch.setattr(workspaces_api, "workspace_slug_taken", _not_taken)
+    async with authed_client(alice) as client:
+        response = await client.post(
+            "/api/v1/workspaces", json={"name": "Taken Again", "slug": "taken"}
+        )
+        assert response.status_code == 409
+        assert response.json()["code"] == "slug_taken"

@@ -11,9 +11,13 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.authz import require_workspace_role
+from app.api.authz import (
+    can_manage_role,
+    effective_workspace_role,
+    require_workspace_role,
+)
 from app.api.deps import Caller, DbSession
-from app.api.errors import conflict, not_found, validation_error
+from app.api.errors import conflict, forbidden, not_found, validation_error
 from app.api.schemas import (
     Items,
     WorkspaceCreate,
@@ -41,9 +45,9 @@ async def create_workspace(
     slug = payload.slug or await unique_workspace_slug(db, slugify(payload.name))
     workspace = Workspace(name=payload.name, slug=slug, description=payload.description)
     db.add(workspace)
-    await db.flush()
-    db.add(WorkspaceMember(workspace_id=workspace.id, user_id=current.user.id, role="owner"))
     try:
+        await db.flush()
+        db.add(WorkspaceMember(workspace_id=workspace.id, user_id=current.user.id, role="owner"))
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -135,8 +139,10 @@ async def add_workspace_member(
     db: DbSession,
     current: Caller,
 ) -> WorkspaceMemberRead:
-    """Add an existing user to the workspace (admin+)."""
-    workspace, _ = await require_workspace_role(db, current.user, workspace_id, "admin")
+    """Add an existing user to the workspace (admin+; roles below own rank)."""
+    workspace, actor_role = await require_workspace_role(db, current.user, workspace_id, "admin")
+    if not can_manage_role(actor_role, None, payload.role):
+        raise forbidden()
     user = await db.get(User, payload.user_id)
     if user is None:
         raise not_found("User")
@@ -164,8 +170,10 @@ async def update_workspace_member(
     db: DbSession,
     current: Caller,
 ) -> WorkspaceMemberRead:
-    """Change a member's role (admin+; last owner cannot be demoted)."""
+    """Change a member's role (admin+; rank and last-owner rules apply)."""
     workspace, _ = await require_workspace_role(db, current.user, workspace_id, "admin")
+    if user_id == current.user.id:
+        raise conflict("cannot_change_own_role", "You cannot change your own membership role.")
     members = (
         await db.scalars(
             select(WorkspaceMember)
@@ -176,6 +184,10 @@ async def update_workspace_member(
     member = next((row for row in members if row.user_id == user_id), None)
     if member is None:
         raise not_found("Workspace member")
+    actor_row = next((row for row in members if row.user_id == current.user.id), None)
+    actor_role = effective_workspace_role(current.user, actor_row.role if actor_row else None)
+    if not can_manage_role(actor_role, member.role, payload.role):
+        raise forbidden()
     if member.role == "owner" and payload.role != "owner":
         owners = sum(1 for row in members if row.role == "owner")
         if owners == 1:
@@ -203,6 +215,10 @@ async def remove_workspace_member(
     member = next((row for row in members if row.user_id == user_id), None)
     if member is None:
         raise not_found("Workspace member")
+    actor_row = next((row for row in members if row.user_id == current.user.id), None)
+    actor_role = effective_workspace_role(current.user, actor_row.role if actor_row else None)
+    if not can_manage_role(actor_role, member.role, None):
+        raise forbidden()
     if member.role == "owner" and sum(1 for row in members if row.role == "owner") == 1:
         raise conflict("last_owner", "A workspace must keep at least one owner.")
     await db.delete(member)

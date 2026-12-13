@@ -57,6 +57,33 @@ def project_role_from(
     return project_role
 
 
+def effective_workspace_role(user: User, membership_role: str | None) -> str | None:
+    """Workspace role with the instance-admin bypass applied."""
+    return "owner" if user.is_instance_admin else membership_role
+
+
+def can_manage_role(
+    actor_role: str | None, current_role: str | None, requested_role: str | None
+) -> bool:
+    """Membership-management rank gate.
+
+    A caller may grant or modify roles strictly below their own effective rank;
+    touching an ``owner`` (current or requested) requires the caller to be an
+    owner. Instance admins resolve to ``owner`` before this check, so the
+    bypass is inherited rather than re-implemented.
+    """
+    if actor_role is None:
+        return False
+    if current_role == "owner" or requested_role == "owner":
+        return actor_role == "owner"
+    actor_rank = role_rank(actor_role)
+    if current_role is not None and role_rank(current_role) >= actor_rank:
+        return False
+    if requested_role is not None and role_rank(requested_role) >= actor_rank:
+        return False
+    return True
+
+
 async def get_workspace(db: AsyncSession, workspace_id: int) -> Workspace | None:
     """The live workspace with *workspace_id*, or ``None`` when gone."""
     workspace = await db.get(Workspace, workspace_id)
@@ -67,14 +94,13 @@ async def get_workspace(db: AsyncSession, workspace_id: int) -> Workspace | None
 
 async def workspace_role_for(db: AsyncSession, user: User, workspace_id: int) -> str | None:
     """The caller's effective workspace role (instance admins are owners)."""
-    if user.is_instance_admin:
-        return "owner"
-    return await db.scalar(
+    membership_role = await db.scalar(
         select(WorkspaceMember.role).where(
             WorkspaceMember.workspace_id == workspace_id,
             WorkspaceMember.user_id == user.id,
         )
     )
+    return effective_workspace_role(user, membership_role)
 
 
 async def get_accessible_workspace(

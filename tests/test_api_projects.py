@@ -303,7 +303,12 @@ async def test_project_patch_archive_and_delete_roles(authed_client, db_session)
         assert renamed.json()["name"] == "Renamed"
         archived = await client.post(f"{path}/archive")
         assert archived.status_code == 200 and archived.json()["is_archived"] is True
-        # Project admins cannot delete: only the project owner or workspace admin can.
+        # A project admin cannot promote themselves to owner, so cannot delete.
+        self_promote = await client.patch(
+            f"{path}/members/{project_admin.id}", json={"role": "owner"}
+        )
+        assert self_promote.status_code == 409
+        assert self_promote.json()["code"] == "cannot_change_own_role"
         assert (await client.delete(path)).status_code == 403
     async with authed_client(project_owner) as client:
         unarchived = await client.patch(path, json={"is_archived": False})
@@ -333,7 +338,9 @@ async def test_project_membership_rules(authed_client, db_session) -> None:
     successor = await create_user(db_session, "successor")
     workspace = await create_workspace(db_session, name="Membership")
     for user, role in (
-        (owner, "owner"),
+        # A project owner who is only a plain workspace member: the workspace
+        # owner/admin bypass would otherwise cap the effective role at admin.
+        (owner, "member"),
         (project_admin, "member"),
         (project_member, "member"),
         (viewer, "member"),
@@ -358,10 +365,18 @@ async def test_project_membership_rules(authed_client, db_session) -> None:
         assert (
             await client.post(path, json={"user_id": target.id, "role": "member"})
         ).status_code == 403
+        assert (
+            await client.patch(f"{path}/{target.id}", json={"role": "viewer"})
+        ).status_code == 403
     async with authed_client(project_member) as client:
         assert (
             await client.post(path, json={"user_id": target.id, "role": "member"})
         ).status_code == 403
+    async with authed_client(outsider) as client:
+        assert (
+            await client.patch(f"{path}/{owner.id}", json={"role": "viewer"})
+        ).status_code == 404
+        assert (await client.delete(f"{path}/{owner.id}")).status_code == 404
     async with authed_client(project_admin) as client:
         added = await client.post(path, json={"user_id": target.id, "role": "member"})
         assert added.status_code == 201
@@ -375,17 +390,87 @@ async def test_project_membership_rules(authed_client, db_session) -> None:
         )
         assert not_workspace_member.status_code == 422
         assert not_workspace_member.json()["code"] == "not_workspace_member"
-        demote_last_owner = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
-        assert demote_last_owner.status_code == 409
-        assert demote_last_owner.json()["code"] == "last_owner"
-        remove_last_owner = await client.delete(f"{path}/{owner.id}")
-        assert remove_last_owner.status_code == 409
+        # Admins may not touch owners or mint owners.
+        demote_owner = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
+        assert demote_owner.status_code == 403
+        remove_owner = await client.delete(f"{path}/{owner.id}")
+        assert remove_owner.status_code == 403
+        grant_owner = await client.post(path, json={"user_id": successor.id, "role": "owner"})
+        assert grant_owner.status_code == 403
+        self_change = await client.patch(f"{path}/{project_admin.id}", json={"role": "owner"})
+        assert self_change.status_code == 409
+        assert self_change.json()["code"] == "cannot_change_own_role"
         removed = await client.delete(f"{path}/{target.id}")
         assert removed.status_code == 204
     async with authed_client(owner) as client:
+        self_change = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
+        assert self_change.status_code == 409
+        assert self_change.json()["code"] == "cannot_change_own_role"
         added = await client.post(path, json={"user_id": successor.id, "role": "owner"})
         assert added.status_code == 201
         assert (await client.delete(f"{path}/{owner.id}")).status_code == 204
+
+
+async def test_instance_admin_cannot_orphan_project_ownership(authed_client, db_session) -> None:
+    owner = await create_user(db_session, "owner")
+    instance_admin = await create_user(db_session, "instance-admin", is_instance_admin=True)
+    workspace = await create_workspace(db_session, name="Project Ownership")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    project = await create_project(db_session, workspace, name="Sole Owner", key_prefix="SOLE")
+    await add_project_member(db_session, project, owner, "owner")
+    path = f"/api/v1/projects/{project.id}/members"
+
+    async with authed_client(instance_admin) as client:
+        demote = await client.patch(f"{path}/{owner.id}", json={"role": "admin"})
+        assert demote.status_code == 409
+        assert demote.json()["code"] == "last_owner"
+        remove = await client.delete(f"{path}/{owner.id}")
+        assert remove.status_code == 409
+        assert remove.json()["code"] == "last_owner"
+
+
+async def test_writes_against_soft_deleted_project_are_404(authed_client, db_session) -> None:
+    owner = await create_user(db_session, "owner")
+    workspace = await create_workspace(db_session, name="Deleted Writes")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    project = await create_project(db_session, workspace, name="Gone", key_prefix="GONE")
+    await add_project_member(db_session, project, owner, "owner")
+    project.deleted_at = utcnow()
+    await db_session.commit()
+
+    base = f"/api/v1/projects/{project.id}"
+    async with authed_client(owner) as client:
+        assert (await client.patch(base, json={"name": "Nope"})).status_code == 404
+        assert (
+            await client.post(f"{base}/statuses", json={"name": "X", "category": "todo"})
+        ).status_code == 404
+        assert (await client.post(f"{base}/boards", json={"name": "X"})).status_code == 404
+        assert (
+            await client.patch(f"{base}/members/{owner.id}", json={"role": "admin"})
+        ).status_code == 404
+
+
+async def test_duplicate_project_slug_at_flush_maps_to_409(
+    authed_client, db_session, monkeypatch
+) -> None:
+    from app.api import projects as projects_api
+
+    owner = await create_user(db_session, "owner")
+    workspace = await create_workspace(db_session, name="Project Slugs")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    await create_project(db_session, workspace, name="Taken", key_prefix="AAAA", slug="taken")
+
+    async def _not_taken(db, workspace_id: int, slug: str) -> bool:  # noqa: ANN001
+        return False
+
+    monkeypatch.setattr(projects_api, "project_slug_taken", _not_taken)
+    async with authed_client(owner) as client:
+        response = await client.post(
+            f"/api/v1/workspaces/{workspace.id}/projects",
+            json={"name": "Taken Again", "key_prefix": "BBBB", "slug": "taken"},
+        )
+        assert response.status_code == 409
+        assert response.json()["code"] == "project_conflict"
 
 
 async def test_project_scoped_routes_404_for_invisible_project(authed_client, db_session) -> None:
