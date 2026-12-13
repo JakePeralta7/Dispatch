@@ -100,10 +100,19 @@ in the config file:
 
 Dispatch has no remote registry, so this server is published nowhere: build
 the image locally (`docker build -t dispatch-mcp:local .`) and register
-that local image with mcp-gateway, pinned by digest in the gateway catalog.
+that local image with mcp-gateway, pinned by digest in the gateway catalog
+(`dispatch.yaml` in the mcp-gateway repo; refresh the digest after every
+rebuild — the gateway launches by that ref and does not pull local tags).
 The gateway launches the stdio server per client session; there is no HTTP
 transport and no compose service inside this subproject (the target Dispatch
-instance is the Dispatch repo's own compose stack).
+instance is the Dispatch repo's own compose stack). The catalog entry opts
+into the `mcp-gateway-net` network and defaults `DISPATCH_READ_ONLY=true`
+(read tools only) — a deliberate safety deviation from this server's own
+`false` default. Point `DISPATCH_URL` at a URL reachable from that network:
+`http://host.docker.internal:<published-port>` reaches the host-published
+Dispatch port (verified against `/api/v1/healthz` from `mcp-gateway-net`);
+container DNS names such as `dispatch-app-1` do not resolve there unless
+the Dispatch app container is attached to `mcp-gateway-net`.
 
 ## Result shapes
 
