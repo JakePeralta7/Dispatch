@@ -5,8 +5,8 @@ import { AssigneeChip, DueDateLabel, PriorityBadge } from './taskBits';
 
 /**
  * List view over the fetched top-level tasks (client sorting inside
- * DataTable). Row click selects the task (highlight only); the detail
- * slideover is a later task's deliverable.
+ * DataTable). Row click opens the task detail slideover (Task 10) and
+ * highlights the selected row.
  */
 export interface TaskListViewProps {
   tasks: readonly TaskRead[];

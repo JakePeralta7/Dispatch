@@ -14,7 +14,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { applyMovePayloadToColumns } from '../features/board/board';
-import { ApiError, apiGet, apiPatch, apiPost, CSRF_COOKIE } from './client';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut, CSRF_COOKIE } from './client';
 
 /**
  * Client-level failures (4xx ApiErrors) are deterministic — retrying them
@@ -369,6 +369,8 @@ export interface TaskCreatePayload {
   title: string;
   status_id?: number;
   board_id?: number;
+  parent_task_id?: number;
+  description_json?: Record<string, unknown> | null;
   assignee_id?: number;
   priority?: TaskPriority;
 }
@@ -379,6 +381,70 @@ export interface TaskMovePayload {
   before_task_id?: number;
   after_task_id?: number;
   version?: number;
+}
+
+export interface TagRead {
+  id: number;
+  workspace_id: number;
+  name: string;
+  color: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type RelationDirection = 'blocks' | 'blocked_by' | 'related';
+
+export interface RelationRead {
+  id: number;
+  direction: RelationDirection;
+  other_task_id: number;
+  other_key: string;
+  other_title: string;
+}
+
+/** TaskDetailRead from the backend schemas: TaskRead plus detail sections. */
+export interface TaskDetailRead extends TaskRead {
+  subtasks: TaskRead[];
+  watcher_ids: number[];
+  watchers: UserRef[];
+  tags: TagRead[];
+  relations: RelationRead[];
+}
+
+/** CommentRead from the backend schemas (Task 10 backend addition). */
+export interface CommentRead {
+  id: number;
+  task_id: number;
+  author_id: number;
+  author: UserRef;
+  body_json: Record<string, unknown> | null;
+  body_text: string;
+  edited_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** TaskPatch from the backend schemas; version is always sent by this UI. */
+export interface TaskPatchPayload {
+  title?: string;
+  description_json?: Record<string, unknown> | null;
+  priority?: TaskPriority;
+  assignee_id?: number | null;
+  due_date?: string | null;
+  start_date?: string | null;
+  estimate?: number | null;
+  status_id?: number;
+  version?: number;
+}
+
+export interface TagCreatePayload {
+  name: string;
+  color?: string | null;
+}
+
+export interface RelationCreatePayload {
+  related_task_id: number;
+  relation: 'blocks' | 'related';
 }
 
 export const myProjectsQueryKey = ['my-projects'] as const;
@@ -549,5 +615,232 @@ export function useMoveTask(projectId: number, boardId: number | null) {
       }
     },
     onSettled: () => invalidateProjectTaskQueries(queryClient, projectId),
+  });
+}
+
+// --- task detail / comments (Task 10; mirror app/api/schemas.py exactly) ----
+
+export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
+export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
+export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
+export const workspaceTagsQueryKey = (workspaceId: number) =>
+  ['workspace-tags', workspaceId] as const;
+
+/** Prefix-invalidating every open task detail (parent rollups included). */
+function invalidateTaskDetails(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['task-detail'] });
+}
+
+/** One task with subtasks, watchers, tags and relations (detail slideover). */
+export function useTaskDetail(taskId: number | null) {
+  return useQuery({
+    queryKey: taskDetailQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) => apiGet<TaskDetailRead>('/tasks/' + taskId, { signal }),
+    enabled: taskId !== null,
+  });
+}
+
+/** Comment thread for one task, oldest first (server order). */
+export function useTaskComments(taskId: number | null) {
+  return useQuery({
+    queryKey: taskCommentsQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<CommentRead>>('/tasks/' + taskId + '/comments', { signal }),
+    enabled: taskId !== null,
+  });
+}
+
+/** One task's activity entries (id ascending; UI reverses for display). */
+export function useTaskActivity(taskId: number | null) {
+  return useQuery({
+    queryKey: taskActivityQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<ActivityRead>>('/tasks/' + taskId + '/activity?limit=100', { signal }),
+    enabled: taskId !== null,
+  });
+}
+
+/** Workspace tags for the tag picker (viewer+). */
+export function useWorkspaceTags(workspaceId: number | null) {
+  return useQuery({
+    queryKey: workspaceTagsQueryKey(workspaceId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<TagRead>>('/workspaces/' + workspaceId + '/tags', { signal }),
+    enabled: workspaceId !== null,
+  });
+}
+
+export interface PatchTaskVariables {
+  taskId: number;
+  payload: TaskPatchPayload;
+}
+
+/**
+ * Patch any task field set (title, description, status, dates, ...).
+ * Invalidates the detail queries plus board/list/my-tasks so rollups and
+ * the watching flag stay consistent everywhere they are shown.
+ */
+export function usePatchTask(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, payload }: PatchTaskVariables) => {
+      await primeCsrf();
+      return apiPatch<TaskRead>('/tasks/' + taskId, payload);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+export interface SetWatcherVariables {
+  taskId: number;
+  userId: number;
+  watching: boolean;
+}
+
+/** Watch/unwatch a task (self-service; viewers may watch too). */
+export function useSetTaskWatcher(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, userId, watching }: SetWatcherVariables) => {
+      await primeCsrf();
+      const path = '/tasks/' + taskId + '/watchers/' + userId;
+      if (watching) {
+        await apiPut<void>(path);
+      } else {
+        await apiDelete<void>(path);
+      }
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Create a workspace tag (create-on-type path for the tag picker). */
+export function useCreateTag(workspaceId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: TagCreatePayload) => {
+      await primeCsrf();
+      return apiPost<TagRead>('/workspaces/' + workspaceId + '/tags', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: workspaceTagsQueryKey(workspaceId) });
+    },
+  });
+}
+
+/** Attach one tag to a task (idempotent server-side). */
+export function useAttachTaskTag(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
+      await primeCsrf();
+      await apiPut<void>('/tasks/' + taskId + '/tags/' + tagId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Detach one tag from a task (idempotent server-side). */
+export function useDetachTaskTag(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
+      await primeCsrf();
+      await apiDelete<void>('/tasks/' + taskId + '/tags/' + tagId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Link a task to another task in the same project (blocks/related). */
+export function useCreateTaskRelation(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, payload }: { taskId: number; payload: RelationCreatePayload }) => {
+      await primeCsrf();
+      return apiPost<RelationRead>('/tasks/' + taskId + '/relations', payload);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Remove one relation touching the task. */
+export function useDeleteTaskRelation(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, relationId }: { taskId: number; relationId: number }) => {
+      await primeCsrf();
+      await apiDelete<void>('/tasks/' + taskId + '/relations/' + relationId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Post a comment on a task; invalidates the thread and its activity feed. */
+export function useCreateComment(taskId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (bodyJson: Record<string, unknown> | null) => {
+      await primeCsrf();
+      return apiPost<CommentRead>('/tasks/' + taskId + '/comments', { body_json: bodyJson });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
+      void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
+    },
+  });
+}
+
+/** Replace a comment body (author only, enforced server-side too). */
+export function useUpdateComment(taskId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      commentId,
+      bodyJson,
+    }: {
+      commentId: number;
+      bodyJson: Record<string, unknown> | null;
+    }) => {
+      await primeCsrf();
+      return apiPatch<CommentRead>('/comments/' + commentId, { body_json: bodyJson });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
+      void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
+    },
+  });
+}
+
+/** Soft-delete a comment (author only, enforced server-side too). */
+export function useDeleteComment(taskId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (commentId: number) => {
+      await primeCsrf();
+      await apiDelete<void>('/comments/' + commentId);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
+      void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
+    },
   });
 }

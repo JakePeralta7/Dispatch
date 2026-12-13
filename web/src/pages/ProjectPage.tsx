@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, ConflictPanel, ErrorState, PageLayout, Skeleton, Tabs } from '@ui';
-import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import {
@@ -17,6 +17,7 @@ import { BoardView } from '../components/board/BoardView';
 import { NewTaskDialog } from '../components/board/NewTaskDialog';
 import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
+import { TaskDetail } from '../components/TaskDetail';
 import { useProjectRealtime } from '../realtime';
 
 type ProjectView = 'board' | 'list';
@@ -48,7 +49,31 @@ export function ProjectPage() {
   useProjectRealtime(projectId);
 
   const [view, setView] = useState<ProjectView>('board');
-  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const taskParam = searchParams.get('task');
+  const parsedTaskId = taskParam === null ? Number.NaN : Number(taskParam);
+  const deepLinkTaskId = Number.isInteger(parsedTaskId) && parsedTaskId > 0 ? parsedTaskId : null;
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(deepLinkTaskId);
+  // External navigation (deep links, search results, back/forward) drives
+  // the open detail; local opens below write the ?task= param back.
+  useEffect(() => {
+    setSelectedTaskId(deepLinkTaskId);
+  }, [deepLinkTaskId]);
+
+  const openTaskDetail = (taskIdToOpen: number) => {
+    setSelectedTaskId(taskIdToOpen);
+    const next = new URLSearchParams(searchParams);
+    next.set('task', String(taskIdToOpen));
+    setSearchParams(next, { replace: true });
+  };
+  const closeTaskDetail = () => {
+    setSelectedTaskId(null);
+    if (searchParams.has('task')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('task');
+      setSearchParams(next, { replace: true });
+    }
+  };
   const [statusFilterId, setStatusFilterId] = useState<number | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
@@ -270,7 +295,7 @@ export function ProjectPage() {
               error={tasks.isError ? tasks.error : undefined}
               onRetry={() => void tasks.refetch()}
               selectedTaskId={selectedTaskId}
-              onSelectTask={(task) => setSelectedTaskId(task.id)}
+              onSelectTask={(task) => openTaskDetail(task.id)}
             />
           )
         ) : (
@@ -280,6 +305,20 @@ export function ProjectPage() {
           />
         )}
       </div>
+      {selectedTaskId !== null ? (
+        <TaskDetail
+          key={selectedTaskId}
+          projectId={projectId}
+          taskId={selectedTaskId}
+          statuses={statuses}
+          members={memberItems}
+          projectTasks={tasks.data?.items ?? []}
+          readOnly={readOnly}
+          readOnlyReason={readOnlyReason}
+          onClose={closeTaskDetail}
+          onOpenTask={openTaskDetail}
+        />
+      ) : null}
       {newTaskOpen ? (
         <NewTaskDialog
           projectId={projectId}

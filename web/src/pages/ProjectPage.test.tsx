@@ -190,6 +190,18 @@ function stubProjectPage(options: StubOptions = {}) {
       if (options.move) return options.move(init);
       return { body: makeTask({ id: 11, status: DONE, status_id: 30 }) };
     },
+    '/comments': () => ({ body: { items: [] } }),
+    '/tags': () => ({ body: { items: [] } }),
+    '/tasks/11': () => ({
+      body: {
+        ...(state.todo[0] as TaskRead),
+        subtasks: [],
+        watcher_ids: [],
+        watchers: [],
+        tags: [],
+        relations: [],
+      },
+    }),
     '/tasks': (init) => {
       if ((init.method ?? 'GET') === 'POST') {
         captured.createBody = parseBody(init);
@@ -325,7 +337,7 @@ describe('ProjectPage', () => {
     await waitFor(() => expect(captured.columnsCalls).toBeGreaterThan(callsBefore));
   });
 
-  it('list view row click selects only that task', async () => {
+  it('list view row click selects and opens that task', async () => {
     stubProjectPage();
     renderAt('/projects/1');
     expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
@@ -335,8 +347,13 @@ describe('ProjectPage', () => {
     fireEvent.click(firstKeyButton);
     const firstRow = firstKeyButton.closest('tr');
     await waitFor(() => expect(firstRow?.className).toContain('bg-accent-50'));
+    // Task 10: the row click also opens the detail slideover.
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
+      'Fix the thing',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    const secondKeyButton = screen.getByRole('button', { name: 'DSP-2' });
+    const secondKeyButton = await screen.findByRole('button', { name: 'DSP-2' });
     fireEvent.click(secondKeyButton);
     await waitFor(() => expect(firstRow?.className).not.toContain('bg-accent-50'));
     expect(secondKeyButton.closest('tr')?.className).toContain('bg-accent-50');
@@ -350,6 +367,16 @@ describe('ProjectPage', () => {
     expect(screen.getByRole('button', { name: 'New task' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add task to Todo' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Task actions for DSP-1' })).toBeDisabled();
+  });
+
+  it('deep link ?task= opens the detail slideover on load', async () => {
+    stubProjectPage();
+    renderAt('/projects/1?task=11');
+
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
+      'Fix the thing',
+    );
+    expect(screen.getByLabelText('Status')).toHaveValue('10');
   });
 });
 
