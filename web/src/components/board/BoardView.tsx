@@ -43,8 +43,8 @@ import {
   buildMovePayload,
   type ColumnTaskIds,
   containerOfTask,
-  isInsertAfterMidpoint,
   isNoOpMove,
+  isPointerBelowMidpoint,
   moveActiveToOver,
   type RectLike,
   resolveOverContainer,
@@ -447,22 +447,30 @@ export function BoardView({
   };
 
   /**
-   * Resolve a droppable to its container/card plus the pointer-midpoint
-   * decision. Pointer activators carry clientY (below the over card's
-   * midpoint = insert after); keyboard activators have no clientY and
-   * insert before the over card.
+   * Resolve a droppable to its container/card plus the midpoint
+   * decision. The current pointer Y is the ACTIVATION-time clientY plus
+   * the event's total movement delta (delta.y) — never the stale
+   * activation Y alone. Keyboard activators have no clientY and insert
+   * before the over card.
    */
   const toOverTarget = (
     containers: readonly ColumnTaskIds[],
     overId: UniqueIdentifier,
     activatorEvent: Event,
+    deltaY: number,
     overRect: RectLike,
   ) => {
     const overInfo = resolveOverContainer(containers, overId);
     if (!overInfo) return null;
     const maybeClientY = (activatorEvent as { clientY?: unknown }).clientY;
-    const clientY = typeof maybeClientY === 'number' ? maybeClientY : null;
-    return { ...overInfo, insertAfter: isInsertAfterMidpoint(clientY, overRect) };
+    const activatorClientY = typeof maybeClientY === 'number' ? maybeClientY : undefined;
+    return {
+      ...overInfo,
+      insertAfter: isPointerBelowMidpoint(activatorClientY, deltaY, {
+        top: overRect.top,
+        height: overRect.bottom - overRect.top,
+      }),
+    };
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -473,20 +481,28 @@ export function BoardView({
   };
 
   const handleDragOver = (event: DragOverEvent) => {
-    if (readOnly || !event.over) return;
+    if (readOnly || !event.over || !localContainers) return;
     const taskId = Number(event.active.id);
     const overRect = { top: event.over.rect.top, bottom: event.over.rect.bottom };
-    const overId = event.over.id;
-    const activatorEvent = event.activatorEvent;
-    setLocalContainers((previous) => {
-      if (!previous) return previous;
-      const target = toOverTarget(previous, overId, activatorEvent, overRect);
-      if (!target) return previous;
-      const key = `${taskId}:${String(overId)}:${target.insertAfter ? 'after' : 'before'}`;
-      if (lastOverRef.current === key) return previous;
-      lastOverRef.current = key;
-      return moveActiveToOver(previous, taskId, target.statusId, target.taskId, target.insertAfter);
-    });
+    const target = toOverTarget(
+      localContainers,
+      event.over.id,
+      event.activatorEvent,
+      event.delta.y,
+      overRect,
+    );
+    if (!target) return;
+    const key = `${taskId}:${String(event.over.id)}:${target.insertAfter ? 'after' : 'before'}`;
+    // Check-and-set OUTSIDE the state updater: updaters must stay pure
+    // (React may double-invoke them in dev StrictMode, which would let
+    // a ref mutated inside swallow the very first live move).
+    if (lastOverRef.current === key) return;
+    lastOverRef.current = key;
+    setLocalContainers((previous) =>
+      previous
+        ? moveActiveToOver(previous, taskId, target.statusId, target.taskId, target.insertAfter)
+        : previous,
+    );
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -501,7 +517,13 @@ export function BoardView({
     // lands on the final hovered slot (source-container reordering and
     // any post-entry movement blur included).
     const overRect = { top: event.over.rect.top, bottom: event.over.rect.bottom };
-    const target = toOverTarget(containersAtEnd, event.over.id, event.activatorEvent, overRect);
+    const target = toOverTarget(
+      containersAtEnd,
+      event.over.id,
+      event.activatorEvent,
+      event.delta.y,
+      overRect,
+    );
     if (!target) return;
     const finalContainers = moveActiveToOver(
       containersAtEnd,

@@ -4,8 +4,8 @@ import {
   applyMovePayloadToColumns,
   buildMovePayload,
   type ColumnTaskIds,
-  isInsertAfterMidpoint,
   isNoOpMove,
+  isPointerBelowMidpoint,
   moveActiveToOver,
   resolveOverContainer,
 } from './board';
@@ -169,13 +169,43 @@ describe('moveActiveToOver', () => {
   });
 });
 
-describe('isInsertAfterMidpoint', () => {
-  it('compares clientY against the over rect midpoint; null (keyboard) never inserts after', () => {
-    const rect = { top: 100, bottom: 140 }; // midpoint 120
-    expect(isInsertAfterMidpoint(119, rect)).toBe(false);
-    expect(isInsertAfterMidpoint(120, rect)).toBe(false);
-    expect(isInsertAfterMidpoint(121, rect)).toBe(true);
-    expect(isInsertAfterMidpoint(null, rect)).toBe(false);
+describe('isPointerBelowMidpoint', () => {
+  // Rect top 100, height 40 => midpoint 120. Activation Y is FIXED at
+  // 100 (above midpoint): round-2 wiring compared this stale value
+  // alone and would always answer false here.
+  const rect = { top: 100, height: 40 };
+
+  it('crosses the midpoint downward as deltaY grows (fixed activator Y)', () => {
+    expect(isPointerBelowMidpoint(100, 0, rect)).toBe(false); // current 100
+    expect(isPointerBelowMidpoint(100, 19, rect)).toBe(false); // current 119
+    expect(isPointerBelowMidpoint(100, 20, rect)).toBe(false); // current 120 == midpoint
+    expect(isPointerBelowMidpoint(100, 21, rect)).toBe(true); // current 121
+    expect(isPointerBelowMidpoint(100, 300, rect)).toBe(true);
+  });
+
+  it('flips back above the midpoint on the same rect when delta shrinks', () => {
+    expect(isPointerBelowMidpoint(100, 50, rect)).toBe(true); // current 150
+    expect(isPointerBelowMidpoint(100, 10, rect)).toBe(false); // current 110, same rect
+  });
+
+  it('crosses upward with negative delta from a below-midpoint activation', () => {
+    expect(isPointerBelowMidpoint(200, -79, rect)).toBe(true); // current 121
+    expect(isPointerBelowMidpoint(200, -80, rect)).toBe(false); // current 120
+    expect(isPointerBelowMidpoint(200, -100, rect)).toBe(false); // current 100
+  });
+
+  it('keyboard/undefined activator never inserts after, whatever the delta', () => {
+    expect(isPointerBelowMidpoint(undefined, 0, rect)).toBe(false);
+    expect(isPointerBelowMidpoint(undefined, 999, rect)).toBe(false);
+    expect(isPointerBelowMidpoint(undefined, -999, rect)).toBe(false);
+  });
+
+  it('zero-height rect is safe: midpoint is its top', () => {
+    const flat = { top: 100, height: 0 };
+    expect(isPointerBelowMidpoint(100, 0, flat)).toBe(false);
+    expect(isPointerBelowMidpoint(100, 1, flat)).toBe(true);
+    expect(isPointerBelowMidpoint(100, -50, flat)).toBe(false);
+    expect(isPointerBelowMidpoint(undefined, 50, flat)).toBe(false);
   });
 });
 describe('resolveOverContainer', () => {

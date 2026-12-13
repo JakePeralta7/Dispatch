@@ -158,12 +158,23 @@ export interface RectLike {
 }
 
 /**
- * True when a pointer's clientY sits below the over card's midpoint.
- * Keyboard activators carry no clientY (null here) and therefore never
- * insert after: they insert BEFORE the over card.
+ * Current-pointer midpoint decision. dnd-kit's PointerSensor captures
+ * `clientY` at ACTIVATION time on the activator event; the current
+ * pointer Y is that value PLUS the total movement delta (`event.delta`)
+ * carried by drag-over/drag-end events. Comparing the stale activation
+ * Y alone would make insert-after depend on where the drag STARTED.
+ * Activations without a numeric clientY (keyboard sensor) return false:
+ * keyboard drags insert BEFORE the over card. A zero-height rect is
+ * safe: its midpoint is simply its top (no division by height).
  */
-export function isInsertAfterMidpoint(clientY: number | null, overRect: RectLike): boolean {
-  return clientY !== null && clientY > (overRect.top + overRect.bottom) / 2;
+export function isPointerBelowMidpoint(
+  activatorClientY: number | undefined,
+  deltaY: number,
+  rect: { top: number; height: number },
+): boolean {
+  if (activatorClientY === undefined) return false;
+  const currentPointerY = activatorClientY + deltaY;
+  return currentPointerY > rect.top + rect.height / 2;
 }
 
 /**
