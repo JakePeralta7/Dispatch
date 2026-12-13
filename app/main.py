@@ -20,7 +20,10 @@ from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.db import create_engine, create_session_factory, init_db
 from app.errors import register_exception_handlers
-from app.events import get_event_bus
+from app.events import InProcessEventBus, set_event_bus
+from app.realtime.manager import WsManager, resolve_session_factory
+from app.realtime.router import router as realtime_router
+from app.realtime.tickets import TicketStore
 
 logger = logging.getLogger("dispatch.api")
 
@@ -82,7 +85,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Dispatch", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
-    app.state.event_bus = get_event_bus()
+    # Fresh bus per app instance, installed as the process-global
+    # get_event_bus() that the task engine publishes through after commit.
+    # Swapping the global here (instead of only subscribing in lifespan)
+    # keeps HTTP-test transports -- which never run lifespan -- wired to
+    # this app's WebSocket manager. Sequential create_app() calls (every
+    # test) make the swap safe: the previous app's bus and manager are
+    # simply abandoned with it, so no subscriber can leak across apps.
+    event_bus = InProcessEventBus()
+    set_event_bus(event_bus)
+    app.state.event_bus = event_bus
+    app.state.ticket_store = TicketStore()
+    ws_manager = WsManager(session_factory_resolver=lambda: resolve_session_factory(app))
+    event_bus.subscribe(ws_manager.publish)
+    app.state.ws_manager = ws_manager
     app.state.csrf_secret = new_csrf_secret()
     app.state.login_throttle = LoginThrottle()
 
@@ -121,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(api_router, prefix=API_PREFIX)
+    app.include_router(realtime_router, prefix=API_PREFIX)
 
     return app
 

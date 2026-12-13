@@ -44,6 +44,12 @@ task by task — check what exists at HEAD before assuming a feature works.
 - **Single-replica WebSocket.** Realtime runs on an in-process event bus:
   exactly one app process/replica (pinned in `compose.yaml`). Scale-out means
   replacing the bus (e.g. Postgres `LISTEN/NOTIFY`), not adding replicas.
+- **WebSocket ticket in the URL (sanctioned exception to tokens-never-in-URL).**
+  Browsers cannot set headers on a WebSocket handshake and the session cookie
+  is not honoured on the socket, so `POST /api/v1/ws/tickets` (authenticated +
+  CSRF-guarded) mints a single-use ticket (60s TTL, sha256 at rest, in memory)
+  presented once as `/api/v1/ws?ticket=...`. Origin must match Host (4403),
+  bad/spent/expired ticket closes 4401.
 - **Project-private visibility returns 404.** Every business query is scoped to
   projects the user can see (instance admin, workspace owner/admin, or project
   member). Invisible resources are indistinguishable from missing ones (404);
