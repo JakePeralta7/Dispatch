@@ -1,34 +1,39 @@
-"""Boards: thin per-project containers with exactly one auto-default board.
+"""Boards: thin per-project containers with exactly one default board.
 
 v1 board columns are project statuses, so a board carries only a name and the
-default flag. The first board of a project is created default (project
-creation seeds one); setting another default clears the previous one.
+default flag. A project always keeps at least one board and exactly one
+default: the first board is created default, setting another clears the
+previous one, deleting the last board is 409 ``last_board``, and deleting the
+default promotes the earliest-created survivor. Un-defaulting the current
+default without promoting another is 422 ``default_required``.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.authz import require_project_role
 from app.api.deps import Caller, DbSession
-from app.api.errors import not_found, validation_error
+from app.api.errors import conflict, not_found, validation_error
 from app.api.schemas import BoardCreate, BoardPatch, BoardRead, Items, board_read
-from app.models import Board
+from app.models import Board, Task
 
 router = APIRouter(tags=["boards"])
 
 
-async def _project_boards(db: DbSession, project_id: int) -> list[Board]:
-    return list(
-        (
-            await db.scalars(
-                select(Board)
-                .where(Board.project_id == project_id)
-                .order_by(Board.is_default.desc(), Board.created_at, Board.id)
-            )
-        ).all()
+async def _project_boards(
+    db: AsyncSession, project_id: int, *, for_update: bool = False
+) -> list[Board]:
+    stmt = (
+        select(Board)
+        .where(Board.project_id == project_id)
+        .order_by(Board.is_default.desc(), Board.created_at, Board.id)
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    return list((await db.scalars(stmt)).all())
 
 
 @router.get("/projects/{project_id}/boards", response_model=Items[BoardRead])
@@ -84,6 +89,42 @@ async def update_board(
                 .where(Board.project_id == project.id, Board.id != board.id)
                 .values(is_default=False)
             )
+        elif board.is_default:
+            raise validation_error(
+                "default_required",
+                "A project must keep a default board.",
+                "is_default",
+                "Make another board the default instead.",
+            )
         board.is_default = bool(data["is_default"])
     await db.commit()
     return board_read(board)
+
+
+@router.delete("/projects/{project_id}/boards/{board_id}", status_code=204)
+async def delete_board(project_id: int, board_id: int, db: DbSession, current: Caller) -> Response:
+    """Delete a board (project admin+); last/default/in-use invariants apply."""
+    project, _ = await require_project_role(db, current.user, project_id, "admin")
+    boards = await _project_boards(db, project.id, for_update=True)
+    board = next((row for row in boards if row.id == board_id), None)
+    if board is None:
+        raise not_found("Board")
+    if len(boards) <= 1:
+        raise conflict("last_board", "A project must keep at least one board.")
+    in_use = await db.scalar(select(Task.id).where(Task.board_id == board.id).limit(1))
+    if in_use is not None:
+        raise conflict(
+            "board_in_use",
+            "This board still owns tasks, including deleted ones; "
+            "move them to another board first.",
+        )
+    was_default = board.is_default
+    await db.delete(board)
+    if was_default:
+        survivor = min(
+            (row for row in boards if row.id != board.id),
+            key=lambda row: (row.created_at, row.id),
+        )
+        survivor.is_default = True
+    await db.commit()
+    return Response(status_code=204)

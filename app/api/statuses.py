@@ -2,8 +2,11 @@
 
 Statuses are project-scoped and order by ``position_key``. Creation appends;
 PATCH reorders by anchoring to a neighbouring status id, so a single-row write
-moves a column. Deleting a status that still owns a live task is 409
-``status_in_use``.
+moves a column. A project always keeps at least one status and exactly one
+default: deleting the last status is 409 ``last_status``, and deleting the
+default promotes the lowest-position survivor. Deleting a status that still
+owns a task — including a soft-deleted task, which keeps its ``status_id``
+because the FK has no cascade — is 409 ``status_in_use``.
 """
 
 from __future__ import annotations
@@ -22,16 +25,17 @@ from app.ordering import initial_key, key_between
 router = APIRouter(tags=["statuses"])
 
 
-async def _ordered_statuses(db: AsyncSession, project_id: int) -> list[TaskStatus]:
-    return list(
-        (
-            await db.scalars(
-                select(TaskStatus)
-                .where(TaskStatus.project_id == project_id)
-                .order_by(TaskStatus.position_key)
-            )
-        ).all()
+async def _ordered_statuses(
+    db: AsyncSession, project_id: int, *, for_update: bool = False
+) -> list[TaskStatus]:
+    stmt = (
+        select(TaskStatus)
+        .where(TaskStatus.project_id == project_id)
+        .order_by(TaskStatus.position_key)
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    return list((await db.scalars(stmt)).all())
 
 
 @router.get("/projects/{project_id}/statuses", response_model=Items[StatusRead])
@@ -135,6 +139,13 @@ async def update_status(
                 .where(TaskStatus.project_id == project.id, TaskStatus.id != status.id)
                 .values(is_default=False)
             )
+        elif status.is_default:
+            raise validation_error(
+                "default_required",
+                "A project must keep a default status.",
+                "is_default",
+                "Make another status the default instead.",
+            )
         status.is_default = bool(data["is_default"])
     await db.commit()
     return status_read(status)
@@ -188,16 +199,27 @@ def _anchor_status(others: list[TaskStatus], anchor_id: object, field: str) -> T
 async def delete_status(
     project_id: int, status_id: int, db: DbSession, current: Caller
 ) -> Response:
-    """Delete a status (project admin+); 409 while any task still references it."""
+    """Delete a status (project admin+); last/default/in-use invariants apply."""
     project, _ = await require_project_role(db, current.user, project_id, "admin")
-    status = await db.get(TaskStatus, status_id)
-    if status is None or status.project_id != project.id:
+    statuses = await _ordered_statuses(db, project.id, for_update=True)
+    status = next((row for row in statuses if row.id == status_id), None)
+    if status is None:
         raise not_found("Status")
+    if len(statuses) <= 1:
+        raise conflict("last_status", "A project must keep at least one status.")
     in_use = await db.scalar(select(Task.id).where(Task.status_id == status.id).limit(1))
     if in_use is not None:
         # Soft-deleted tasks still reference their status (the FK has no
         # cascade), so they pin it too rather than silently rewriting history.
-        raise conflict("status_in_use", "Move or delete the tasks in this status first.")
+        raise conflict(
+            "status_in_use",
+            "This status still owns tasks, including deleted ones; "
+            "move them to another status first.",
+        )
+    was_default = status.is_default
     await db.delete(status)
+    if was_default:
+        survivor = next(row for row in statuses if row.id != status.id)
+        survivor.is_default = True
     await db.commit()
     return Response(status_code=204)
