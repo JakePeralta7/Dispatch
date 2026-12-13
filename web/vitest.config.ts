@@ -11,10 +11,7 @@ const peerResolve = dedupeResolveConfig(fileURLToPath(new URL('./node_modules', 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    // 'sonner' is added host-side for the same reason as in vite.config.ts:
-    // the library PEER_DEDUPE omits it, so the submodule's own copy would
-    // bundle beside the host's. Tracked for an upstream PEER_DEDUPE fix.
-    dedupe: ['sonner', ...peerResolve.dedupe],
+    dedupe: peerResolve.dedupe,
     alias: [
       ...peerResolve.alias,
       { find: /^@ui$/, replacement: `${uiSource}/index.ts` },
