@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import select
 
 from app.api.deps import Caller, DbSession
 from app.api.schemas import (
@@ -19,6 +18,7 @@ from app.auth.csrf import (
     fresh_csrf_token_for_session,
     set_csrf_cookie,
 )
+from app.auth.deps import load_user_locked
 from app.auth.net import client_ip
 from app.auth.passwords import (
     dummy_password_hash,
@@ -36,7 +36,7 @@ from app.auth.sessions import (
 from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.errors import AppError
-from app.models import User, utcnow
+from app.models import utcnow
 
 router = APIRouter(tags=["auth"])
 
@@ -81,7 +81,7 @@ async def login(
     # unlocked verify could race a password reset/disable and mint a
     # session against the stale hash. Serialising verify under the row
     # lock closes that window; commit/rollback releases the lock.
-    user = await db.scalar(select(User).where(User.username == payload.username).with_for_update())
+    user = await load_user_locked(db, username=payload.username)
     locked = throttle.is_locked(source)
     candidate_hash = user.password_hash if user is not None else dummy_password_hash()
     password_ok = verify_password(candidate_hash, payload.password)
@@ -127,7 +127,7 @@ async def change_password(
     """Change own password; every other session of the user is revoked."""
     # Lock the row first so the verified hash cannot go stale mid-request
     # and a concurrent reset/login serialises behind this change.
-    user = await db.scalar(select(User).where(User.id == current.user.id).with_for_update())
+    user = await load_user_locked(db, user_id=current.user.id)
     if user is None:
         raise _invalid_credentials()
     if not verify_password(user.password_hash, payload.current_password):

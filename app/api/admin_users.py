@@ -16,6 +16,7 @@ from app.api.schemas import (
     UserRead,
     user_read,
 )
+from app.auth.deps import load_user_locked
 from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import revoke_user_sessions
 from app.auth.setup import acquire_setup_lock
@@ -41,8 +42,8 @@ async def _load_user(db: DbSession, user_id: int) -> User:
 
 
 async def _load_user_locked(db: DbSession, user_id: int) -> User:
-    """Load *user_id* FOR UPDATE so credential/admin mutations serialise."""
-    user = await db.scalar(select(User).where(User.id == user_id).with_for_update())
+    """Load *user_id* FOR UPDATE (fresh post-lock state) for mutations."""
+    user = await load_user_locked(db, user_id=user_id)
     if user is None:
         raise not_found("User")
     return user

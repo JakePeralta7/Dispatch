@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import forbidden
@@ -26,6 +27,34 @@ class CurrentUser:
 
     user: User
     session: Session | None = None
+
+
+async def load_user_locked(
+    db: AsyncSession,
+    *,
+    user_id: int | None = None,
+    username: str | None = None,
+) -> User | None:
+    """Load a user FOR UPDATE, re-reading the row fresh after the lock.
+
+    `populate_existing=True` is load-bearing on credential paths: when the
+    row is already in this session's identity map (e.g. loaded by
+    `get_current_user` earlier in the same request), a plain re-select
+    returns the stale in-memory state and verification/mutation could run
+    against a pre-lock password hash even though the lock waited for a
+    concurrent reset to commit. Every locked credential loader must use
+    this helper so the row is always refreshed post-lock.
+    """
+    if (user_id is None) == (username is None):
+        raise ValueError("exactly one of user_id / username is required")
+    stmt = select(User)
+    stmt = (
+        stmt.where(User.id == user_id)
+        if user_id is not None
+        else stmt.where(User.username == username)
+    )
+    stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return await db.scalar(stmt)
 
 
 def _unauthorized() -> AppError:

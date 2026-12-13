@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.auth.sessions import create_session
+from app.auth.passwords import hash_password, verify_password
+from app.auth.sessions import create_session, revoke_user_sessions
 from app.models import Session, User
 from tests.auth_helpers import (
     OTHER_PASSWORD,
@@ -532,3 +533,68 @@ async def test_concurrent_last_admin_demotions_leave_one_admin(
             )
         )
         assert effective == 1
+
+
+async def test_change_password_queued_behind_reset_fails_old_verification(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    """Reset commits first; a queued change-password must not overwrite it.
+
+    The controlling transaction holds alice's row lock with the reset hash
+    flushed but uncommitted. The change-password request loads alice via
+    the auth dependency (stale hash in its identity map), then queues on
+    FOR UPDATE. After the reset commits, the locked re-read must see the
+    fresh hash: the OLD current password fails (401) and only the reset
+    password works afterwards. On round-1 code (no populate_existing) the
+    stale hash verifies and change-password overwrites the reset.
+    """
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    alice = await create_real_user(db_session, "alice")
+
+    async with real_client(app) as client:
+        await _login_ok(client, "alice")
+        async with session_factory() as holder:
+            locked_alice = await holder.scalar(
+                select(User).where(User.id == alice.id).with_for_update()
+            )
+            assert locked_alice is not None
+            locked_alice.password_hash = hash_password(RESET_PASSWORD)
+            await revoke_user_sessions(holder, alice.id)
+            await holder.flush()  # reset hash present but uncommitted
+
+            change_task = asyncio.create_task(
+                client.post(
+                    "/api/v1/auth/change-password",
+                    json={
+                        "current_password": STRONG_PASSWORD,
+                        "new_password": OTHER_PASSWORD,
+                    },
+                    headers=csrf_headers(client),
+                )
+            )
+            await asyncio.wait_for(_wait_for_waiters(session_factory, 1), timeout=15)
+            await holder.commit()
+            change_response = await asyncio.wait_for(change_task, timeout=15)
+
+        assert change_response.status_code == 401, change_response.text
+        assert change_response.json()["code"] == "invalid_credentials"
+
+        chosen = await login_request(client, "alice", OTHER_PASSWORD)
+        assert chosen.status_code == 401
+        old = await login_request(client, "alice", STRONG_PASSWORD)
+        assert old.status_code == 401
+
+    async with real_client(app) as client:
+        reset_login = await login_request(client, "alice", RESET_PASSWORD)
+        assert reset_login.status_code == 200, reset_login.text
+
+    async with session_factory() as db:
+        stored = await db.get(User, alice.id)
+        assert stored is not None
+        assert verify_password(stored.password_hash, RESET_PASSWORD)
+        assert not verify_password(stored.password_hash, OTHER_PASSWORD)
+        assert not verify_password(stored.password_hash, STRONG_PASSWORD)
