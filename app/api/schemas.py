@@ -265,6 +265,15 @@ class TagRead(BaseModel):
     updated_at: datetime
 
 
+class TaskKeyRead(BaseModel):
+    """Lite task summary for by-key lookup (relations add-by-key)."""
+
+    id: int
+    key: str
+    title: str
+    status_id: int
+
+
 class RelationRead(BaseModel):
     """One relation resolved from the requested task's perspective."""
 

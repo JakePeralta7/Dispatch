@@ -41,6 +41,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.activity import record_activity
 from app.api.authz import (
     effective_project_role,
+    get_accessible_project,
     has_role,
     require_project_role,
     require_workspace_role,
@@ -59,6 +60,7 @@ from app.api.schemas import (
     TagRead,
     TaskCreate,
     TaskDetailRead,
+    TaskKeyRead,
     TaskMove,
     TaskPatch,
     TaskRead,
@@ -764,6 +766,61 @@ async def list_tasks(
     )
     tasks = list((await db.scalars(stmt)).all())
     return Items(items=await _build_reads(db, current.user, project, tasks))
+
+
+def _parse_key_number(key: str, prefix: str) -> int | None:
+    """Task number from a rendered key, or None when malformed.
+
+    The prefix match is case-insensitive (dsp-12 resolves DSP-12) and must
+    equal this project's key_prefix; the number part must be all digits
+    and positive.
+    """
+    head = prefix + "-"
+    candidate = key.strip()
+    if len(candidate) <= len(head) or candidate[: len(head)].lower() != head.lower():
+        return None
+    tail = candidate[len(head) :]
+    if not tail.isdigit():
+        return None
+    number = int(tail)
+    return number if number > 0 else None
+
+
+@router.get("/projects/{project_id}/tasks/key/{key}", response_model=TaskKeyRead)
+async def get_task_by_key(project_id: int, key: str, db: DbSession, current: Caller) -> TaskKeyRead:
+    """Resolve a rendered task key inside one project (viewer+).
+
+    Invisible projects and missing, malformed, deleted or orphaned keys
+    all return the same 404 task_not_found, so key existence never leaks
+    across projects. Subtasks are included.
+    """
+
+    def missing() -> AppError:
+        return AppError("task_not_found", "Task not found.", 404)
+
+    pair = await get_accessible_project(db, current.user, project_id)
+    if pair is None:
+        raise missing()
+    project, _role = pair
+    number = _parse_key_number(key, project.key_prefix)
+    if number is None:
+        raise missing()
+    task = await db.scalar(
+        select(Task).where(
+            Task.project_id == project.id,
+            Task.task_number == number,
+            Task.deleted_at.is_(None),
+            _not_orphan_condition(),
+        )
+    )
+    if task is None:
+        raise missing()
+    return TaskKeyRead(
+        id=task.id,
+        key=f"{project.key_prefix}-{task.task_number}",
+        title=task.title,
+        status_id=task.status_id,
+    )
 
 
 @router.get(
