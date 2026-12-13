@@ -15,7 +15,7 @@ workspaces/projects, so a deleted parent reads as gone on every path.
 
 from __future__ import annotations
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import forbidden, not_found
@@ -210,6 +210,37 @@ async def visible_project_ids(
         return stmt
     return stmt.where(
         Project.id.in_(select(ProjectMember.project_id).where(ProjectMember.user_id == user.id))
+    )
+
+
+def visible_project_id_select(user: User) -> Select[int]:
+    """Select of every live project id *user* may see, across all workspaces.
+
+    The cross-workspace counterpart of :func:`visible_project_ids`, shared
+    by search and the inbox so bypass logic lives in exactly one place:
+    instance admins see everything; workspace owners/admins see every
+    project in their workspaces; everyone else sees the projects they hold
+    a ``project_member`` row for. Deleted projects and projects in deleted
+    workspaces are excluded. The caller applies ``Project.id.in_(...)``
+    (or the equivalent join) to its own query.
+    """
+    stmt = (
+        select(Project.id)
+        .join(Workspace, Workspace.id == Project.workspace_id)
+        .where(Project.deleted_at.is_(None), Workspace.deleted_at.is_(None))
+    )
+    if user.is_instance_admin:
+        return stmt
+    admin_workspaces = select(WorkspaceMember.workspace_id).where(
+        WorkspaceMember.user_id == user.id,
+        WorkspaceMember.role.in_(_WORKSPACE_ADMIN_ROLES),
+    )
+    member_projects = select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
+    return stmt.where(
+        or_(
+            Project.workspace_id.in_(admin_workspaces),
+            Project.id.in_(member_projects),
+        )
     )
 
 

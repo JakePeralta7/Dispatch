@@ -16,7 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -69,6 +69,9 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
         Integer, nullable=False, default=1, server_default=text("1")
     )
     custom_fields: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Maintained by the BEFORE INSERT/UPDATE trigger from migration 0003
+    # (title weight A, description_text weight B); ORM code never writes it.
+    search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
 
     __table_args__ = (
         UniqueConstraint("project_id", "task_number", name="uq_task_project_number"),
@@ -81,6 +84,7 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
         ),
         Index("ix_task_assignee_id", "assignee_id"),
         Index("ix_task_workspace_assignee", "workspace_id", "assignee_id"),
+        Index("ix_task_search_vector", "search_vector", postgresql_using="gin"),
     )
 
 

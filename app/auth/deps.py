@@ -16,6 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import forbidden
 from app.auth.sessions import SESSION_COOKIE, authenticate_session
+from app.auth.tokens import (
+    SAFE_METHODS,
+    authenticate_token,
+    bearer_plaintext,
+    is_token_forbidden_path,
+)
 from app.db import get_session
 from app.errors import AppError
 from app.models import Session, User
@@ -23,10 +29,18 @@ from app.models import Session, User
 
 @dataclass(frozen=True, slots=True)
 class CurrentUser:
-    """The authenticated caller, with the login session when there is one."""
+    """The authenticated caller, with the login session when there is one.
+
+    Token-authenticated callers carry ``auth_method="token"`` plus the
+    token's scopes and id; session callers keep the defaults, so existing
+    constructions (tests, Task 9/10 code) keep compiling unchanged.
+    """
 
     user: User
     session: Session | None = None
+    auth_method: str = "session"
+    token_scopes: tuple[str, ...] = ()
+    api_token_id: int | None = None
 
 
 async def load_user_locked(
@@ -65,18 +79,49 @@ async def get_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_session)],
 ) -> CurrentUser:
-    """Resolve the session cookie to a user (401 on any failure).
+    """Resolve the session cookie (or a Bearer API token) to a user.
 
-    Bearer API tokens are Task 12's seam: when an Authorization: Bearer
-    header is present without a session cookie, this branch is where that
-    verifier plugs in; until then it fails closed with the uniform 401.
-    CSRF is enforced by middleware before this dependency runs.
+    A Bearer header takes the token path: a token that does not validate
+    is the uniform 401 and never falls back to the session cookie. Valid
+    tokens are then refused with ``scope_forbidden`` on admin/setup/token-
+    management prefixes, and with ``insufficient_scope`` when a read-only
+    token attempts an unsafe method. Session resolution is unchanged.
+    CSRF is enforced by middleware before this dependency runs; the
+    middleware waives it only for a token that actually validates.
     """
-    authorization = request.headers.get("authorization", "")
+    raw_token = bearer_plaintext(request)
+    if raw_token is not None:
+        resolved_token = await authenticate_token(db, raw_token)
+        if resolved_token is None:
+            raise _unauthorized()
+        token_row, token_user = resolved_token
+        if token_user.is_disabled:
+            raise AppError("account_disabled", "This account is disabled.", 401)
+        if is_token_forbidden_path(request.url.path):
+            raise AppError(
+                "scope_forbidden",
+                "API tokens cannot call this endpoint.",
+                403,
+            )
+        scopes = tuple(token_row.scopes or ())
+        if request.method in SAFE_METHODS:
+            if "read" not in scopes and "write" not in scopes:
+                raise AppError("insufficient_scope", "This token cannot read.", 403)
+        elif "write" not in scopes:
+            raise AppError(
+                "insufficient_scope",
+                "This token is read-only; a write-scope token is required.",
+                403,
+            )
+        return CurrentUser(
+            user=token_user,
+            session=None,
+            auth_method="token",
+            token_scopes=scopes,
+            api_token_id=token_row.id,
+        )
     raw_session = request.cookies.get(SESSION_COOKIE)
     if not raw_session:
-        # --- Task 12 seam: Bearer token verification goes here. ---
-        _ = authorization
         raise _unauthorized()
     resolved = await authenticate_session(db, raw_session)
     if resolved is None:

@@ -29,6 +29,7 @@ EXPECTED_TABLES = {
     "project",
     "project_member",
     "project_task_sequence",
+    "saved_filter",
     "session",
     "setup_state",
     "tag",
@@ -48,6 +49,7 @@ _EXPECTED_JSONB_COLUMNS = {
     ("comment", "body_json"),
     ("task", "custom_fields"),
     ("task", "description_json"),
+    ("saved_filter", "criteria"),
 }
 
 

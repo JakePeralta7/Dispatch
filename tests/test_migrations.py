@@ -30,6 +30,9 @@ _REQUIRED_INDEXES = {
     "ix_task_workspace_assignee",
     "ix_activity_project_id_id",
     "ix_activity_task_id_id",
+    "ix_saved_filter_user_id",
+    "ix_task_search_vector",
+    "ix_comment_search_vector",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -66,6 +69,7 @@ _REQUIRED_PRIMARY_KEYS = {
     "task_watcher": ["task_id", "user_id"],
     "task_relation": ["id"],
     "inbox_read": ["user_id", "activity_id"],
+    "saved_filter": ["id"],
 }
 
 _REQUIRED_JSONB_COLUMNS = {
@@ -74,6 +78,7 @@ _REQUIRED_JSONB_COLUMNS = {
     ("task", "custom_fields"),
     ("comment", "body_json"),
     ("activity_event", "changes"),
+    ("saved_filter", "criteria"),
 }
 
 

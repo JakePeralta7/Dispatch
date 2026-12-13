@@ -4,9 +4,15 @@ Order per request: safe methods and non-API paths pass; the setup
 allowlist passes the gate; every other /api/v1 path requires completed
 setup (403 setup_incomplete). Mutating API requests then require a valid
 double-submit CSRF token (403 csrf_invalid carrying a fresh cookie so the
-frontend can retry once). There is no Bearer CSRF exemption: no bearer
-validation exists yet, so an Authorization header waives nothing; Task 12
-may reintroduce a narrow exemption for validated-token requests only.
+frontend can retry once).
+
+Bearer API tokens (Task 12) reintroduce a narrow CSRF exemption: CSRF is
+waived only when the presented Bearer token actually validates in the
+database -- an invalid, expired, or revoked token waives nothing, and
+login/logout/setup paths are never exempt. A validated token calling an
+admin/setup/token-management prefix is refused here with 403
+``scope_forbidden`` (``get_current_user`` enforces the same rule again
+for direct dependency calls).
 """
 
 from __future__ import annotations
@@ -23,6 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth.csrf import csrf_valid, fresh_csrf_token, set_csrf_cookie
 from app.auth.setup import is_setup_completed
+from app.auth.tokens import (
+    bearer_plaintext,
+    is_csrf_never_exempt_path,
+    is_token_forbidden_path,
+    validate_token,
+)
 from app.db import create_engine, create_session_factory, get_session
 
 logger = logging.getLogger("dispatch.auth.middleware")
@@ -96,6 +108,44 @@ async def _borrowed_override_session(
         await session.close()
 
 
+@asynccontextmanager
+async def _any_session(
+    request: Request,
+) -> AsyncIterator[AsyncSession]:
+    """Yield some session for read-only gate checks (factory, override, lazy)."""
+    factory: async_sessionmaker[AsyncSession] | None = getattr(
+        request.app.state, "session_factory", None
+    )
+    if factory is not None:
+        async with factory() as db:
+            yield db
+        return
+    async with _borrowed_override_session(request) as borrowed:
+        if borrowed is not None:
+            yield borrowed
+            return
+    factory = _lazy_session_factory(request)
+    async with factory() as db:
+        yield db
+
+
+async def _token_validates(request: Request) -> bool:
+    """Whether the request carries a Bearer token that validates (DB lookup).
+
+    Failures fail closed: any error means no exemption and no scope
+    shortcut, leaving the normal CSRF/auth chain to answer.
+    """
+    plaintext = bearer_plaintext(request)
+    if plaintext is None:
+        return False
+    try:
+        async with _any_session(request) as db:
+            return await validate_token(db, plaintext) is not None
+    except Exception:
+        logger.exception("token validation failed; treating the token as invalid")
+        return False
+
+
 async def _setup_completed(request: Request) -> bool:
     """Per-request completed check: lifespan factory, override, then lazy."""
     factory: async_sessionmaker[AsyncSession] | None = getattr(
@@ -129,6 +179,10 @@ def register_guards(app: FastAPI) -> None:
         if not path.startswith(API_PREFIX):
             return await call_next(request)
 
+        token_valid = bearer_plaintext(request) is not None and await _token_validates(request)
+        if token_valid and is_token_forbidden_path(path):
+            return _error_response("scope_forbidden", "API tokens cannot call this endpoint.", 403)
+
         if (method, path) not in ALLOWLIST:
             try:
                 completed = await _setup_completed(request)
@@ -138,7 +192,8 @@ def register_guards(app: FastAPI) -> None:
             if not completed:
                 return _error_response("setup_incomplete", "Setup is not complete.", 403)
 
-        if method not in SAFE_METHODS and not csrf_valid(request):
+        csrf_exempt = token_valid and not is_csrf_never_exempt_path(path)
+        if method not in SAFE_METHODS and not csrf_exempt and not csrf_valid(request):
             response = _error_response("csrf_invalid", "CSRF token missing or invalid.", 403)
             set_csrf_cookie(response, request, fresh_csrf_token(request))
             return response

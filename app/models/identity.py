@@ -119,6 +119,26 @@ class ApiToken(TimestampMixin, Base):
     )
 
 
+class SavedFilter(TimestampMixin, Base):
+    """A named, per-user stored task-filter criteria set (replayed client-side).
+
+    ``project_id`` is the optional scope (null = every project); ``criteria``
+    carries the validated filter shape the list endpoints accept.
+    """
+
+    __tablename__ = "saved_filter"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    criteria: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+
+    __table_args__ = (Index("ix_saved_filter_user_id", "user_id"),)
+
+
 class InboxRead(TimestampMixin, Base):
     """Read state for the derived inbox (one row per user/activity pair)."""
 

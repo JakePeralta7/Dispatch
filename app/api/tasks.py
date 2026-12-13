@@ -533,6 +533,21 @@ async def _watching_ids(db: AsyncSession, user_id: int, task_ids: list[int]) -> 
     return set(watched.all())
 
 
+async def _tag_ids_by_task(db: AsyncSession, task_ids: list[int]) -> dict[int, list[int]]:
+    """Attached tag ids per task (one grouped query, tag-id order)."""
+    if not task_ids:
+        return {}
+    rows = await db.execute(
+        select(TaskTag.task_id, TaskTag.tag_id)
+        .where(TaskTag.task_id.in_(task_ids))
+        .order_by(TaskTag.task_id, TaskTag.tag_id)
+    )
+    grouped: dict[int, list[int]] = {}
+    for task_id, tag_id in rows.all():
+        grouped.setdefault(int(task_id), []).append(int(tag_id))
+    return grouped
+
+
 async def _build_reads(
     db: AsyncSession, user: User, project: Project, tasks: list[Task]
 ) -> list[TaskRead]:
@@ -544,6 +559,7 @@ async def _build_reads(
     )
     counts = await _subtask_counts(db, [task.id for task in tasks])
     attachment_counts = await _attachment_counts(db, [task.id for task in tasks])
+    tag_ids = await _tag_ids_by_task(db, [task.id for task in tasks])
     watching = await _watching_ids(db, user.id, [task.id for task in tasks])
     reads: list[TaskRead] = []
     for task in tasks:
@@ -560,6 +576,7 @@ async def _build_reads(
                 subtask_total=total,
                 subtask_done=done,
                 attachment_count=attachment_counts.get(task.id, 0),
+                tag_ids=tag_ids.get(task.id, []),
                 watching=task.id in watching,
             )
         )
@@ -715,10 +732,12 @@ async def list_tasks(
     project_id: int,
     db: DbSession,
     current: Caller,
-    status_id: int | None = None,
+    status_id: list[int] | None = Query(default=None),
+    status_category: str | None = None,
     assignee_id: str | None = None,
     parent_task_id: str | None = None,
     due: str | None = None,
+    tag_id: list[int] | None = Query(default=None),
     q: str | None = None,
     limit: int = Query(default=100, ge=1),
     offset: int = Query(default=0, ge=0),
@@ -734,8 +753,20 @@ async def list_tasks(
             _not_orphan_condition(),
         )
     )
-    if status_id is not None:
-        stmt = stmt.where(Task.status_id == status_id)
+    if status_id:
+        stmt = stmt.where(Task.status_id.in_(status_id))
+    if status_category is not None:
+        if status_category not in ("todo", "in_progress", "done"):
+            raise validation_error(
+                "validation_error",
+                "Request validation failed.",
+                "status_category",
+                "Use one of todo, in_progress, done.",
+            )
+        stmt = stmt.where(TaskStatus.category == status_category)
+    if tag_id:
+        tagged = select(TaskTag.task_id).where(TaskTag.tag_id.in_(tag_id))
+        stmt = stmt.where(Task.id.in_(tagged))
     if assignee_id is not None:
         wanted = (
             current.user.id

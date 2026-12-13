@@ -17,7 +17,7 @@ from app.models.base import (
     utcnow,
 )
 from app.models.content import ActivityEvent, Attachment, Comment
-from app.models.identity import ApiToken, InboxRead, Session, SetupState, User
+from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
 from app.models.task import (
     ProjectTaskSequence,
     Tag,
@@ -50,6 +50,7 @@ __all__ = [
     "Project",
     "ProjectMember",
     "ProjectTaskSequence",
+    "SavedFilter",
     "Session",
     "SetupState",
     "SoftDeleteMixin",

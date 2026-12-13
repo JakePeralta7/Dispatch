@@ -10,10 +10,15 @@ from app.api import (
     auth,
     boards,
     comments,
+    export,
+    inbox,
     projects,
+    saved_filters,
+    search,
     setup,
     statuses,
     tasks,
+    tokens,
     workspaces,
 )
 
@@ -25,6 +30,11 @@ api_router.include_router(boards.router)
 api_router.include_router(tasks.router)
 api_router.include_router(comments.router)
 api_router.include_router(attachments.router)
+api_router.include_router(search.router)
+api_router.include_router(saved_filters.router)
+api_router.include_router(inbox.router)
+api_router.include_router(export.router)
+api_router.include_router(tokens.router)
 api_router.include_router(auth.router)
 api_router.include_router(setup.router)
 api_router.include_router(admin_users.router)

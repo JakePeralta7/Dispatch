@@ -15,11 +15,13 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import (
     ActivityEvent,
+    ApiToken,
     Attachment,
     Board,
     Comment,
     Project,
     ProjectMember,
+    SavedFilter,
     Tag,
     Task,
     TaskStatus,
@@ -253,6 +255,7 @@ class TaskRead(BaseModel):
     subtask_total: int
     subtask_done: int
     attachment_count: int
+    tag_ids: list[int]
     watching: bool
     created_at: datetime
     updated_at: datetime
@@ -512,6 +515,7 @@ def task_read(
     subtask_total: int = 0,
     subtask_done: int = 0,
     attachment_count: int = 0,
+    tag_ids: list[int] | None = None,
     watching: bool = False,
 ) -> TaskRead:
     return TaskRead(
@@ -541,6 +545,7 @@ def task_read(
         subtask_total=subtask_total,
         subtask_done=subtask_done,
         attachment_count=attachment_count,
+        tag_ids=list(tag_ids) if tag_ids is not None else [],
         watching=watching,
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -602,6 +607,171 @@ def activity_read(event: ActivityEvent, actor: User | None) -> ActivityRead:
     )
 
 
+# --- search ------------------------------------------------------------------
+
+
+class SearchResultRead(BaseModel):
+    """One deduped search hit: the task plus where it matched."""
+
+    task_id: int
+    key: str
+    title: str
+    status: StatusSummary
+    project_id: int
+    project_name: str
+    project_key: str
+    matched_in: Literal["key", "title", "description", "comment"]
+
+
+# --- saved filters -----------------------------------------------------------
+#
+# Criteria shape (validated server-side in app/api/saved_filters.py):
+# {status_ids[], status_category, assignee_id|"me", project_ids[], tag_ids[],
+#  due, q}. Saved filters are stored queries: clients replay criteria
+# against the existing list endpoints; there is no execution endpoint.
+
+
+class SavedFilterCreate(BaseModel):
+    name: Name100
+    project_id: int | None = None
+    criteria: dict[str, object]
+
+
+class SavedFilterPatch(BaseModel):
+    name: Name100 | None = None
+    project_id: int | None = None
+    criteria: dict[str, object] | None = None
+
+
+class SavedFilterRead(BaseModel):
+    id: int
+    name: str
+    project_id: int | None
+    criteria: dict[str, object]
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- inbox -------------------------------------------------------------------
+
+
+class InboxEntryRead(BaseModel):
+    id: int
+    workspace_id: int | None
+    project_id: int
+    project_name: str
+    project_key: str
+    task_id: int
+    task_key: str
+    task_title: str
+    actor_id: int | None
+    actor: UserRef | None
+    verb: str
+    changes: dict[str, object] | None
+    is_read: bool
+    created_at: datetime
+
+
+class InboxMarkRead(BaseModel):
+    activity_ids: list[int]
+
+
+class InboxMarkResult(BaseModel):
+    marked: int
+
+
+# --- API tokens --------------------------------------------------------------
+
+
+class ApiTokenCreate(BaseModel):
+    name: Name100
+    scopes: list[str] | None = None
+
+
+class ApiTokenRead(BaseModel):
+    id: int
+    name: str
+    scopes: list[str]
+    created_at: datetime
+    updated_at: datetime
+    last_used_at: datetime | None
+    expires_at: datetime | None
+
+
+class ApiTokenCreatedRead(ApiTokenRead):
+    """Creation response: the plaintext ``token`` appears here exactly once."""
+
+    token: str
+
+
+# --- project export ----------------------------------------------------------
+
+
+class ExportAttachmentRead(BaseModel):
+    id: int
+    task_id: int
+    comment_id: int | None
+    uploaded_by: int
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    download_available: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExportTaskRead(BaseModel):
+    id: int
+    key: str
+    task_number: int
+    project_id: int
+    workspace_id: int
+    board_id: int | None
+    parent_task_id: int | None
+    title: str
+    description_json: dict[str, object] | None
+    description_text: str
+    priority: TaskPriority
+    status: StatusSummary
+    status_id: int
+    assignee_id: int | None
+    creator_id: int
+    due_date: date | None
+    start_date: date | None
+    estimate: int | None
+    completed_at: datetime | None
+    position_key: str
+    version: int
+    custom_fields: dict[str, object] | None
+    attachment_count: int
+    tags: list[TagRead]
+    watcher_ids: list[int]
+    relations: list[RelationRead]
+    attachments: list[ExportAttachmentRead]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExportCommentRead(BaseModel):
+    id: int
+    task_id: int
+    author_id: int
+    body_json: dict[str, object] | None
+    body_text: str
+    edited_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectExportRead(BaseModel):
+    project: ProjectRead
+    statuses: list[StatusRead]
+    boards: list[BoardRead]
+    tasks: list[ExportTaskRead]
+    comments: list[ExportCommentRead]
+
+
 # --- auth, setup, and instance-admin users ---------------------------------
 
 
@@ -661,6 +831,29 @@ class AdminUserPatch(BaseModel):
 
 class AdminResetPasswordCreate(BaseModel):
     password: str
+
+
+def saved_filter_read(row: SavedFilter) -> SavedFilterRead:
+    return SavedFilterRead(
+        id=row.id,
+        name=row.name,
+        project_id=row.project_id,
+        criteria=dict(row.criteria),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def api_token_read(row: ApiToken) -> ApiTokenRead:
+    return ApiTokenRead(
+        id=row.id,
+        name=row.name,
+        scopes=list(row.scopes),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        last_used_at=row.last_used_at,
+        expires_at=row.expires_at,
+    )
 
 
 def user_read(user: User) -> UserRead:

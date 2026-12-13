@@ -14,7 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -32,8 +32,14 @@ class Comment(TimestampMixin, SoftDeleteMixin, Base):
     body_json: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     body_text: Mapped[str] = mapped_column(Text, nullable=False)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Maintained by the BEFORE INSERT/UPDATE trigger from migration 0003
+    # (body_text weight A); ORM code never writes it.
+    search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
 
-    __table_args__ = (Index("ix_comment_task_id", "task_id"),)
+    __table_args__ = (
+        Index("ix_comment_task_id", "task_id"),
+        Index("ix_comment_search_vector", "search_vector", postgresql_using="gin"),
+    )
 
 
 class Attachment(TimestampMixin, SoftDeleteMixin, Base):
