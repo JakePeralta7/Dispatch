@@ -13,7 +13,9 @@ Compose file on your own machine.
 - **Boards, list and My Tasks** — each project has configurable board columns
   (statuses with todo / in-progress / done categories and optional WIP
   limits); drag and drop tasks on the kanban board, or use list and
-  assigned-to-me views. Changes broadcast live to other open clients.
+  assigned-to-me views. Task, comment, and attachment activity is broadcast
+  live to other open clients; structural changes (statuses, boards, members,
+  projects) appear on reload or the next refetch.
 - **Tasks** — rich-text (Lexical) descriptions, subtasks (one level deep),
   priorities, assignees, start/due dates, estimates, tags, watchers, and
   relations (blocks / related). Soft-deleted tasks can be restored.
@@ -98,8 +100,8 @@ token-management endpoints.
 ## Configuration
 
 Environment variables are deployment plumbing only (`app/config.py`); all
-operator/application configuration lives in the database and is edited in
-the UI.
+application data lives in the database. Workspaces and projects are created
+in the UI, while status and membership editing is currently API-only.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
