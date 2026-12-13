@@ -36,7 +36,7 @@ from app.api.deps import CurrentUser, get_current_user
 from app.config import Settings
 from app.db import Base, create_engine, create_session_factory, get_session, init_db
 from app.main import create_app
-from app.models import User
+from app.models import SetupState, User, utcnow
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"
 
@@ -245,6 +245,26 @@ def authed_client(app: FastAPI, session_factory: async_sessionmaker[AsyncSession
             async with session_factory() as session:
                 yield session
 
+        # The override seam bypasses session auth, but the fail-closed and
+        # CSRF middleware still run: a seeded user implies an instance that
+        # already completed setup, so stamp the marker and prime an
+        # (anonymous-bound) CSRF cookie the request hook echoes as a header.
+        async with session_factory() as seed:
+            state = await seed.get(SetupState, 1)
+            if state is None:
+                seed.add(SetupState(id=1, completed_at=utcnow()))
+            elif state.completed_at is None:
+                state.completed_at = utcnow()
+            await seed.commit()
+
+        holder: dict[str, httpx.AsyncClient] = {}
+
+        async def _add_csrf_header(request: httpx.Request) -> None:
+            if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+                token = holder["client"].cookies.get("dispatch_csrf")
+                if token and "x-csrf-token" not in request.headers:
+                    request.headers["X-CSRF-Token"] = token
+
         previous_user = app.dependency_overrides.get(get_current_user)
         previous_session = app.dependency_overrides.get(get_session)
         app.dependency_overrides[get_current_user] = _current_user
@@ -252,8 +272,12 @@ def authed_client(app: FastAPI, session_factory: async_sessionmaker[AsyncSession
         transport = httpx.ASGITransport(app=app)
         try:
             async with httpx.AsyncClient(
-                transport=transport, base_url="http://testserver"
+                transport=transport,
+                base_url="http://testserver",
+                event_hooks={"request": [_add_csrf_header]},
             ) as http_client:
+                holder["client"] = http_client
+                await http_client.get("/api/v1/auth/csrf")
                 yield http_client
         finally:
             _restore_override(app, get_current_user, previous_user)

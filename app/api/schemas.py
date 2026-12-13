@@ -297,7 +297,7 @@ class BoardColumnsRead(BaseModel):
 
 class ActivityRead(BaseModel):
     id: int
-    workspace_id: int
+    workspace_id: int | None
     project_id: int | None
     task_id: int | None
     actor_id: int | None
@@ -511,4 +511,79 @@ def activity_read(event: ActivityEvent, actor: User | None) -> ActivityRead:
         verb=event.verb,
         changes=event.changes,
         created_at=event.created_at,
+    )
+
+
+# --- auth, setup, and instance-admin users ---------------------------------
+
+
+class CsrfRead(BaseModel):
+    csrf_token: str
+
+
+class LoginCreate(BaseModel):
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    password: str
+
+
+class UserRead(BaseModel):
+    id: int
+    username: str
+    email: str | None
+    display_name: str
+    is_instance_admin: bool
+    is_disabled: bool
+    last_login_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChangePasswordCreate(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class SetupStatusRead(BaseModel):
+    needs_admin: bool
+    setup_completed: bool
+
+
+class BootstrapCreate(BaseModel):
+    setup_token: str
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    display_name: Name150
+    password: str
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=320)] | None = None
+
+
+class AdminUserCreate(BaseModel):
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    display_name: Name150
+    password: str
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=320)] | None = None
+    is_instance_admin: bool = False
+
+
+class AdminUserPatch(BaseModel):
+    display_name: Name150 | None = None
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=320)] | None = None
+    is_disabled: bool | None = None
+    is_instance_admin: bool | None = None
+
+
+class AdminResetPasswordCreate(BaseModel):
+    password: str
+
+
+def user_read(user: User) -> UserRead:
+    return UserRead(
+        id=user.id,
+        username=user.username,
+        email=user.email,
+        display_name=user.display_name,
+        is_instance_admin=user.is_instance_admin,
+        is_disabled=user.is_disabled,
+        last_login_at=user.last_login_at,
+        created_at=user.created_at,
+        updated_at=user.updated_at,
     )

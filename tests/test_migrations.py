@@ -54,6 +54,7 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_task_priority",
     "ck_task_relation_relation",
     "ck_task_relation_no_self_relation",
+    "ck_setup_state_id_singleton",
 }
 
 # Composite/natural primary keys are part of the naming contract.

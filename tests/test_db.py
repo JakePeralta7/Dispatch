@@ -5,13 +5,36 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import Request
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.db import BASELINE_REVISION, Base, get_session, init_db
+from alembic import command
+from app.db import BASELINE_REVISION, Base, alembic_config, get_session, init_db
 from app.models import Session, User, utcnow
+
+
+def _head_revision(database_url: str) -> str:
+    head = ScriptDirectory.from_config(alembic_config(database_url)).get_current_head()
+    assert head is not None
+    return head
+
+
+async def _upgrade_to_revision(engine: AsyncEngine, database_url: str, revision: str) -> None:
+    cfg: Config = alembic_config(database_url)
+    async with engine.connect() as conn:
+
+        def _run(sync_conn) -> None:  # noqa: ANN001
+            cfg.attributes["connection"] = sync_conn
+            try:
+                command.upgrade(cfg, revision)
+            finally:
+                cfg.attributes.pop("connection", None)
+
+        await conn.run_sync(_run)
 
 
 async def _table_names(engine: AsyncEngine) -> set[str]:
@@ -55,7 +78,7 @@ async def test_init_db_migrates_an_empty_database(
 
     await init_db(database_url, engine=empty_database)
 
-    assert await _stamped_revisions(empty_database) == [BASELINE_REVISION]
+    assert await _stamped_revisions(empty_database) == [_head_revision(database_url)]
     assert await _table_names(empty_database) == set(Base.metadata.tables) | {"alembic_version"}
 
 
@@ -63,14 +86,16 @@ async def test_init_db_is_idempotent(empty_database: AsyncEngine, database_url: 
     await init_db(database_url, engine=empty_database)
     await init_db(database_url, engine=empty_database)
 
-    assert await _stamped_revisions(empty_database) == [BASELINE_REVISION]
+    assert await _stamped_revisions(empty_database) == [_head_revision(database_url)]
     assert await _table_names(empty_database) == set(Base.metadata.tables) | {"alembic_version"}
 
 
 async def test_recovery_stamps_baseline_when_tables_exist_without_version_table(
     empty_database: AsyncEngine, database_url: str
 ) -> None:
-    await init_db(database_url, engine=empty_database)
+    # Build the schema at the baseline revision only: recovery stamps the
+    # baseline and then upgrades, so later revisions must still be pending.
+    await _upgrade_to_revision(empty_database, database_url, BASELINE_REVISION)
     await _insert_user(empty_database, "survivor")
     async with empty_database.begin() as conn:
         await conn.execute(text("DROP TABLE alembic_version"))
@@ -78,14 +103,14 @@ async def test_recovery_stamps_baseline_when_tables_exist_without_version_table(
 
     await init_db(database_url, engine=empty_database)
 
-    assert await _stamped_revisions(empty_database) == [BASELINE_REVISION]
+    assert await _stamped_revisions(empty_database) == [_head_revision(database_url)]
     assert await _usernames(empty_database) == ["survivor"]
 
 
 async def test_recovery_restamps_revision_deleted_from_migrations(
     empty_database: AsyncEngine, database_url: str
 ) -> None:
-    await init_db(database_url, engine=empty_database)
+    await _upgrade_to_revision(empty_database, database_url, BASELINE_REVISION)
     await _insert_user(empty_database, "survivor")
     async with empty_database.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0000_deleted'"))
@@ -93,7 +118,7 @@ async def test_recovery_restamps_revision_deleted_from_migrations(
 
     await init_db(database_url, engine=empty_database)
 
-    assert await _stamped_revisions(empty_database) == [BASELINE_REVISION]
+    assert await _stamped_revisions(empty_database) == [_head_revision(database_url)]
     assert await _usernames(empty_database) == ["survivor"]
 
 

@@ -73,7 +73,10 @@ class ActivityEvent(TimestampMixin, Base):
     __tablename__ = "activity_event"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id"), nullable=False)
+    # Nullable (migration 0002): system events such as the CLI's
+    # ``setup.admin_created`` have no workspace yet. Business events always
+    # carry one.
+    workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspace.id"))
     project_id: Mapped[int | None] = mapped_column(ForeignKey("project.id"))
     task_id: Mapped[int | None] = mapped_column(ForeignKey("task.id"))
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))

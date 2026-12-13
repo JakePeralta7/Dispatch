@@ -1,0 +1,135 @@
+"""Login, logout, current-user, CSRF issuance, and password change."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Request, Response
+from sqlalchemy import select
+
+from app.api.deps import Caller, DbSession
+from app.api.schemas import (
+    ChangePasswordCreate,
+    CsrfRead,
+    LoginCreate,
+    UserRead,
+    user_read,
+)
+from app.auth.csrf import (
+    clear_csrf_cookie,
+    fresh_csrf_token,
+    fresh_csrf_token_for_session,
+    set_csrf_cookie,
+)
+from app.auth.net import client_ip
+from app.auth.passwords import (
+    dummy_password_hash,
+    hash_password,
+    validate_password_policy,
+    verify_password,
+)
+from app.auth.sessions import (
+    clear_session_cookie,
+    create_session,
+    revoke_session,
+    revoke_user_sessions,
+    set_session_cookie,
+)
+from app.auth.throttle import LoginThrottle
+from app.config import Settings
+from app.errors import AppError
+from app.models import User, utcnow
+
+router = APIRouter(tags=["auth"])
+
+
+def _settings(request: Request) -> Settings:
+    settings: Settings | None = getattr(request.app.state, "settings", None)
+    return settings if settings is not None else Settings()
+
+
+def _throttle(request: Request) -> LoginThrottle:
+    throttle: LoginThrottle | None = getattr(request.app.state, "login_throttle", None)
+    if throttle is None:
+        throttle = LoginThrottle()
+        request.app.state.login_throttle = throttle
+    return throttle
+
+
+def _invalid_credentials() -> AppError:
+    return AppError("invalid_credentials", "Invalid username or password.", 401)
+
+
+@router.get("/auth/csrf", response_model=CsrfRead)
+async def get_csrf(request: Request, response: Response) -> CsrfRead:
+    """Issue a fresh CSRF cookie (reachable pre-auth while fail-closed)."""
+    token = fresh_csrf_token(request)
+    set_csrf_cookie(response, request, token)
+    return CsrfRead(csrf_token=token)
+
+
+@router.post("/auth/login", response_model=UserRead)
+async def login(
+    payload: LoginCreate, db: DbSession, request: Request, response: Response
+) -> UserRead:
+    """Verify credentials (uniform 401) and start a session.
+
+    Unknown users verify against a dummy hash so timing does not enumerate
+    accounts; source-IP throttling locks out after repeated failures.
+    """
+    throttle = _throttle(request)
+    source = client_ip(request, _settings(request))
+    user = await db.scalar(select(User).where(User.username == payload.username))
+    locked = throttle.is_locked(source)
+    candidate_hash = user.password_hash if user is not None else dummy_password_hash()
+    password_ok = verify_password(candidate_hash, payload.password)
+    if locked:
+        raise _invalid_credentials()
+    if user is None or not password_ok:
+        throttle.record_failure(source)
+        raise _invalid_credentials()
+    if user.is_disabled:
+        raise AppError("account_disabled", "This account is disabled.", 403)
+
+    throttle.record_success(source)
+    user.last_login_at = utcnow()
+    _session_row, raw_token = await create_session(db, user)
+    await db.commit()
+
+    set_session_cookie(response, request, raw_token)
+    set_csrf_cookie(response, request, fresh_csrf_token_for_session(request, raw_token))
+    return user_read(user)
+
+
+@router.post("/auth/logout", status_code=204)
+async def logout(current: Caller, db: DbSession, request: Request) -> Response:
+    """Revoke the current session (if any) and clear both cookies."""
+    if current.session is not None:
+        await revoke_session(db, current.session)
+        await db.commit()
+    cleared = Response(status_code=204)
+    clear_session_cookie(cleared, request)
+    clear_csrf_cookie(cleared, request)
+    return cleared
+
+
+@router.get("/auth/me", response_model=UserRead)
+async def me(current: Caller) -> UserRead:
+    return user_read(current.user)
+
+
+@router.post("/auth/change-password", response_model=UserRead)
+async def change_password(
+    payload: ChangePasswordCreate, current: Caller, db: DbSession
+) -> UserRead:
+    """Change own password; every other session of the user is revoked."""
+    user = current.user
+    if not verify_password(user.password_hash, payload.current_password):
+        raise _invalid_credentials()
+    validate_password_policy(payload.new_password, username=user.username, email=user.email)
+    user.password_hash = hash_password(payload.new_password)
+    await revoke_user_sessions(
+        db,
+        user.id,
+        except_session_id=current.session.id if current.session is not None else None,
+    )
+    await db.commit()
+    return user_read(user)

@@ -13,6 +13,10 @@ from fastapi import FastAPI, Request, Response
 
 from app import __version__
 from app.api.router import api_router
+from app.auth.csrf import new_csrf_secret
+from app.auth.middleware import register_guards
+from app.auth.setup import run_startup_setup_hook
+from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.db import create_engine, create_session_factory, init_db
 from app.errors import register_exception_handlers
@@ -33,7 +37,18 @@ class _RequestIdFilter(logging.Filter):
         return True
 
 
+# The single handler this module has installed, if any. Re-creating the app
+# (every test does) must never clear root handlers again: doing so removed
+# pytest's caplog handler and silently swallowed log records in tests.
+_installed_logging_handler: logging.Handler | None = None
+
+
 def _configure_logging(level: str) -> None:
+    global _installed_logging_handler
+    root = logging.getLogger()
+    if _installed_logging_handler is not None and _installed_logging_handler in root.handlers:
+        root.setLevel(level.upper())
+        return
     handler = logging.StreamHandler()
     handler.setFormatter(
         logging.Formatter(
@@ -41,9 +56,8 @@ def _configure_logging(level: str) -> None:
         )
     )
     handler.addFilter(_RequestIdFilter())
-    root = logging.getLogger()
-    root.handlers.clear()
     root.addHandler(handler)
+    _installed_logging_handler = handler
     root.setLevel(level.upper())
 
 
@@ -60,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         await init_db(resolved.database_url, engine=engine)
+        await run_startup_setup_hook(app.state.session_factory)
         try:
             yield
         finally:
@@ -68,6 +83,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Dispatch", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
     app.state.event_bus = get_event_bus()
+    app.state.csrf_secret = new_csrf_secret()
+    app.state.login_throttle = LoginThrottle()
+
+    register_guards(app)
 
     register_exception_handlers(app)
 

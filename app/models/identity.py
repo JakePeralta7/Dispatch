@@ -6,6 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -79,8 +80,9 @@ class SetupState(TimestampMixin, Base):
     under the global budget; reaching it clears ``token_hash``. Every app start
     while no instance admin exists rotates in a fresh token (resetting
     ``attempts``), so a restart re-mints regardless. A successful first-admin
-    creation clears both fields, closing the setup path permanently (Task 6
-    adds ``completed_at`` in migration 0002).
+    creation clears both fields and stamps ``completed_at`` (migration 0002),
+    closing the setup path permanently; the ``id = 1`` check enforces the
+    singleton in the database rather than by convention alone.
     """
 
     __tablename__ = "setup_state"
@@ -90,6 +92,9 @@ class SetupState(TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (CheckConstraint("id = 1", name="id_singleton"),)
 
 
 class ApiToken(TimestampMixin, Base):

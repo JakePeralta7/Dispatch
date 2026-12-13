@@ -3,7 +3,8 @@
 Callers insert through :func:`record_activity` inside their own transaction,
 commit, and only then publish the committed row on the event bus
 (``ActivityEvent(activity_id=row.id, ...)``) -- subscribers must never see an
-uncommitted change. ``actor_id=None`` is a system action (Task 6's CLI).
+uncommitted change. ``actor_id=None`` is a system action (Task 6's CLI), which also passes
+``workspace_id=None`` when no workspace exists yet.
 ``changes`` never carries editor content: description edits are recorded as
 the ``{"description": true}`` marker by the task patch path.
 """
@@ -18,7 +19,7 @@ from app.models import ActivityEvent as ActivityEventRow
 async def record_activity(
     db: AsyncSession,
     *,
-    workspace_id: int,
+    workspace_id: int | None,
     project_id: int | None,
     task_id: int | None,
     actor_id: int | None,

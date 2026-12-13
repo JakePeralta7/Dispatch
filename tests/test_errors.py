@@ -5,10 +5,12 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.errors import AppError
 from app.main import create_app
+from app.models import SetupState, utcnow
 
 
 class _Widget(BaseModel):
@@ -16,9 +18,20 @@ class _Widget(BaseModel):
 
 
 @pytest.fixture
-async def error_client() -> AsyncIterator[httpx.AsyncClient]:
-    """App plus deliberately failing routes, to pin the error body shape."""
-    app = create_app(Settings())
+async def error_client(
+    session_factory: async_sessionmaker[AsyncSession], database_url: str
+) -> AsyncIterator[httpx.AsyncClient]:
+    """App plus deliberately failing routes, to pin the error body shape.
+
+    The fail-closed/CSRF middleware runs on this app too, so the fixture
+    wires the test session factory, stamps setup complete, and primes a
+    CSRF cookie the request hook echoes on mutating calls.
+    """
+    app = create_app(Settings(database_url=database_url))
+    app.state.session_factory = session_factory
+    async with session_factory() as seed:
+        seed.add(SetupState(id=1, completed_at=utcnow()))
+        await seed.commit()
 
     @app.get("/api/v1/_test/app-error")
     def raise_app_error() -> None:
@@ -36,8 +49,22 @@ async def error_client() -> AsyncIterator[httpx.AsyncClient]:
     def create_widget(widget: _Widget) -> _Widget:
         return widget
 
+    holder: dict[str, httpx.AsyncClient] = {}
+
+    async def _add_csrf_header(request: httpx.Request) -> None:
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            token = holder["client"].cookies.get("dispatch_csrf")
+            if token and "x-csrf-token" not in request.headers:
+                request.headers["X-CSRF-Token"] = token
+
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+        event_hooks={"request": [_add_csrf_header]},
+    ) as ac:
+        holder["client"] = ac
+        await ac.get("/api/v1/auth/csrf")
         yield ac
 
 

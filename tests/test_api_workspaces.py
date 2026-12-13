@@ -13,12 +13,19 @@ from tests.api_helpers import (
 )
 
 
-async def test_unauthenticated_workspace_request_is_501(
-    client: httpx.AsyncClient, override_get_session: None
+async def test_unauthenticated_workspace_request_is_401(
+    client: httpx.AsyncClient, override_get_session: None, db_session, app, session_factory
 ) -> None:
+    # Setup completed (as any seeded-user instance is), so the fail-closed
+    # gate passes and the real auth dependency answers 401.
+    app.state.session_factory = session_factory
+    from app.models import SetupState, utcnow
+
+    db_session.add(SetupState(id=1, completed_at=utcnow()))
+    await db_session.commit()
     response = await client.get("/api/v1/workspaces")
-    assert response.status_code == 501
-    assert response.json()["code"] == "not_implemented"
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
 
 
 async def test_creator_becomes_owner(authed_client, db_session) -> None:
