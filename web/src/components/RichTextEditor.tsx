@@ -413,7 +413,10 @@ export function RichTextEditor({
   const shellClass = editable
     ? `rounded-lg border border-border bg-bg-surface focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500 ${className}`
     : className;
-  const contentClass = `${variant === 'compact' ? 'min-h-16' : 'min-h-24'} px-3 py-2 text-base sm:text-sm text-fg outline-none`;
+  // The contenteditable carries the shared focus-ring itself: when it
+  // takes focus the ring is visible on the editing surface, inside the
+  // shell's focus-within border.
+  const contentClass = `${variant === 'compact' ? 'min-h-16' : 'min-h-24'} px-3 py-2 text-base sm:text-sm text-fg focus-ring`;
 
   return (
     <div className={shellClass}>
