@@ -235,10 +235,23 @@ READ_TOOL_NAMES = {
     "list_project_members",
     "list_boards",
     "list_statuses",
+    "list_tasks",
+    "get_task",
+    "get_task_by_key",
+    "list_task_activity",
+    "list_project_activity",
+    "list_tags",
+    "list_task_attachments",
+    "list_task_comments",
+    "search",
+    "list_inbox",
+    "list_saved_filters",
+    "get_saved_filter",
+    "export_project",
 }
 
 
-def test_task2_read_tools_registered_at_import() -> None:
+def test_read_tools_registered_at_import() -> None:
     tools = asyncio.run(runtime.mcp.list_tools())
     assert {tool.name for tool in tools} == READ_TOOL_NAMES
     assert all(tool.annotations == runtime.READ_ONLY for tool in tools)
@@ -249,7 +262,7 @@ def test_register_writes_stub_is_idempotent() -> None:
     assert helpers.writes_registered() is True
     helpers.register_writes()
     assert helpers.writes_registered() is True
-    # Task 2 write registration is still a stub: only the read tools exist.
+    # Write registration is still a stub: only the read tools exist.
     tools = asyncio.run(runtime.mcp.list_tools())
     assert {tool.name for tool in tools} == READ_TOOL_NAMES
 

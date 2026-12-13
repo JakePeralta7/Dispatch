@@ -4,15 +4,39 @@ Importing this package registers every read tool. Write tools are
 registered by register_writes(), which server.main calls only after
 settings are loaded and only when the process is not read-only.
 
-Task 2 lands the user/workspaces/projects/boards/statuses read modules;
-Task 3 adds the remaining read domains and Task 4 fills in the writes.
+Tasks 2-3 land every read domain; Task 4 fills in the writes through
+register_writes().
 """
 
 from __future__ import annotations
 
-from dispatch_mcp.helpers import boards, projects, statuses, user, workspaces
+from dispatch_mcp.helpers import (
+    boards,
+    comments,
+    export,
+    inbox,
+    projects,
+    saved_filters,
+    search,
+    statuses,
+    tasks,
+    user,
+    workspaces,
+)
 
-_MODULES = (user, workspaces, projects, boards, statuses)
+_MODULES = (
+    user,
+    workspaces,
+    projects,
+    boards,
+    statuses,
+    tasks,
+    comments,
+    search,
+    inbox,
+    saved_filters,
+    export,
+)
 
 _writes_registered = False
 

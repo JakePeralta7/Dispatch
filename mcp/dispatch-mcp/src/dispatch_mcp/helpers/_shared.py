@@ -39,7 +39,7 @@ def _rows(payload: Any) -> list[dict[str, Any]]:
             value = payload.get(key)
             if isinstance(value, list):
                 return [row for row in value if isinstance(row, dict)]
-    return []
+    raise ValueError("expected an Items[...] envelope or a bare array from the Dispatch API")
 
 
 def paged_all(
@@ -71,6 +71,82 @@ def paged_all(
         total_count=len(rows),
         query_id=runtime.current_query_id() or runtime.new_correlation_id(),
     )
+
+
+def paged_offset(
+    client: DispatchClient,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    page: int = 1,
+    limit: int = 50,
+) -> ListResult:
+    """Fetch one offset/limit page and return the standard envelope.
+
+    For endpoints that paginate server-side with limit/offset (project
+    task lists): page maps to offset=(page-1)*limit, and one extra probe
+    row (limit+1) makes has_more reliable. The server sends no total, so
+    total_count is None.
+    """
+    page, limit = validate_page(page, limit)
+    query = dict(params or {})
+    query["offset"] = (page - 1) * limit
+    query["limit"] = limit + 1
+    rows = _rows(client.request(method, path, params=query))
+    return list_result(
+        rows,
+        page=page,
+        limit=limit,
+        total_count=None,
+        query_id=runtime.current_query_id() or runtime.new_correlation_id(),
+    )
+
+
+def paged_cursor(
+    client: DispatchClient,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    page: int = 1,
+    limit: int = 50,
+    cursor_param: str,
+    cursor_start: int | None = None,
+    descending: bool = False,
+) -> ListResult:
+    """Fetch one page from an id-cursor endpoint (activity, inbox).
+
+    Ascending cursors (after_id) return rows with id > cursor; descending
+    cursors (before_id) return rows with id < cursor, newest first. The
+    server has no page/offset concept, so reaching page N walks the cursor
+    forward page by page (limit+1 probe rows each hop), discarding earlier
+    pages. cursor_start seeds the first hop (0 for ascending, None meaning
+    "from the newest" for descending).
+    """
+    page, limit = validate_page(page, limit)
+    query_id = runtime.current_query_id() or runtime.new_correlation_id()
+    cursor = cursor_start
+
+    def fetch(cursor_value: int | None) -> list[dict[str, Any]]:
+        query = dict(params or {})
+        if descending:
+            if cursor_value is not None:
+                query[cursor_param] = cursor_value
+        else:
+            query[cursor_param] = cursor_value if cursor_value is not None else 0
+        query["limit"] = limit + 1
+        return _rows(client.request(method, path, params=query))
+
+    for _ in range(1, page):
+        rows = fetch(cursor)
+        if len(rows) <= limit:
+            return list_result([], page=page, limit=limit, total_count=None, query_id=query_id)
+        last_id = rows[limit - 1].get("id")
+        if not isinstance(last_id, int) or isinstance(last_id, bool):
+            raise ValueError("expected integer 'id' cursor field from the Dispatch API")
+        cursor = last_id
+    return list_result(fetch(cursor), page=page, limit=limit, total_count=None, query_id=query_id)
 
 
 def one(
@@ -130,4 +206,13 @@ def success(
     return {"success": True, "status": resp.status_code}
 
 
-__all__ = ["deleted", "one", "paged", "paged_all", "success", "write"]
+__all__ = [
+    "deleted",
+    "one",
+    "paged",
+    "paged_all",
+    "paged_cursor",
+    "paged_offset",
+    "success",
+    "write",
+]
