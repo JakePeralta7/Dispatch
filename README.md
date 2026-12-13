@@ -134,10 +134,19 @@ docker compose start app
 (If your `.env` sets a non-default `DATABASE_NAME`/`DATABASE_USERNAME`, use
 those values with `pg_dump`/`psql` instead of `dispatch`.)
 
-Restore onto a fresh deployment:
+Restore onto a fresh deployment. The restore target volumes must be absent
+or emptied first: the dump is plain SQL that creates the schema, so loading
+it into a database that already has data fails with already-exists errors.
+The block below therefore removes the deployment's volumes with
+`docker compose down -v`.
+
+> **Warning:** `docker compose down -v` destroys the target deployment's
+> Postgres data and attachment files. That is the point — the backup dump
+> and tarball are the source of truth for the restored instance. Do not run
+> this against a deployment whose current data you still need.
 
 ```sh
-docker compose down
+docker compose down -v
 docker compose up -d db
 docker compose exec -T db psql -U dispatch -d dispatch < backups/dispatch.sql
 docker run --rm -v dispatch_attachments:/dst -v "$PWD/backups:/src" postgres:18-alpine tar xzf /src/attachments.tar.gz -C /dst
@@ -149,16 +158,26 @@ The health check answers `{"status": "ok", ...}` without touching the
 database. Then confirm the restored instance is intact: sign in with a
 restored account and check that setup still shows as completed
 (`GET /api/v1/setup/status` reports `setup_completed: true` — the setup page
-also reflects this). Finally, tidy up any objects a restore may have orphaned
-(files whose attachment row was soft-deleted or that predate the dump):
+also reflects this). Finally, tidy up any objects a restore may have orphaned (files whose
+attachment row was soft-deleted or that predate the dump). Quiesce the app
+first, exactly as for the backup above: an upload in flight renames its
+temp file into place before its database row commits, and sweeping inside
+that gap could strand the committed row without its file. A dry run (list
+only, the default) is always safe to run against a live app; stop the app
+before `--delete`:
 
 ```sh
-docker compose exec app python -m app.cli storage-sweep
+docker compose stop app
+docker compose exec app python -m app.cli storage-sweep --delete
+docker compose start app
 ```
 
-That lists candidates (dry run by default); add `--delete` to remove them
-and prune directories left empty. Objects referenced by a non-deleted
-attachment row are never listed.
+That removes the candidates and prunes directories left empty. Objects
+referenced by a non-deleted attachment row are never listed, in-progress
+`.part-` upload temps are always excluded, and unreferenced objects
+less than the grace period old (1 hour by default; `--grace-hours`
+adjusts it, `0` sweeps everything else) are skipped as possibly
+in-flight uploads.
 
 ## Development
 
