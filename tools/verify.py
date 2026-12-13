@@ -112,7 +112,7 @@ def _wait_until_ready(docker: str, container: str) -> None:
     deadline = time.monotonic() + _READY_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         ready = subprocess.run(
-            [docker, "exec", container, "pg_isready", "-U", "dispatch", "-d", "dispatch"],
+            [docker, "exec", container, "pg_isready", "-U", "dispatch", "-d", "dispatch_test"],
             capture_output=True,
             text=True,
         )
@@ -165,7 +165,7 @@ def _postgres_database() -> Iterator[str]:
             "--env",
             f"POSTGRES_PASSWORD={password}",
             "--env",
-            "POSTGRES_DB=dispatch",
+            "POSTGRES_DB=dispatch_test",
             "--publish",
             "127.0.0.1::5432",
             image,
@@ -181,7 +181,7 @@ def _postgres_database() -> Iterator[str]:
         port = _mapped_port(docker, container)
         _wait_until_ready(docker, container)
         print(f"==> Test database: ready on 127.0.0.1:{port}", flush=True)
-        yield f"postgresql+asyncpg://dispatch:{password}@127.0.0.1:{port}/dispatch"
+        yield f"postgresql+asyncpg://dispatch:{password}@127.0.0.1:{port}/dispatch_test"
     finally:
         print(f"==> Test database: removing container {container}", flush=True)
         subprocess.run([docker, "rm", "--force", container], capture_output=True)

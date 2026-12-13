@@ -66,8 +66,11 @@ task by task — check what exists at HEAD before assuming a feature works.
   `DISPATCH_TEST_DATABASE_URL`; `tools/verify.py` provisions a throwaway
   digest-pinned `postgres:18-alpine` container (removed afterwards, including
   on failure) when it is unset, and CI supplies a `services: postgres`
-  container. The session fixture runs `alembic upgrade head` once and each
-  test starts from a `TRUNCATE ... RESTART IDENTITY CASCADE`.
+  container; both name the database `dispatch_test`. Destructive fixtures
+  (per-test truncation, migration schema resets) refuse a database whose name
+  lacks `_test` unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set. The session
+  fixture runs `alembic upgrade head` once and each test starts from a
+  `TRUNCATE ... RESTART IDENTITY CASCADE`.
 - `uv sync --frozen`, then `uv run ruff check app tests tools`,
   `uv run ruff format --check app tests tools`, `uv run mypy app tests`,
   `uv run pytest -q`. Ruff targets `py314` at line-length 100; mypy runs with

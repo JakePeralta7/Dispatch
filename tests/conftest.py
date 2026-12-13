@@ -3,10 +3,15 @@
 PostgreSQL 18 is the only database, in production and in tests. The suite reads
 ``DISPATCH_TEST_DATABASE_URL``: ``tools/verify.py`` provisions a throwaway
 ``postgres:18-alpine`` container and exports it, CI supplies its service
-container, and a developer may point it at any empty Postgres 18 database the
-role owns (the migration tests reset its ``public`` schema). There is
-deliberately no skip when the variable is missing -- the suite fails with
-actionable instructions instead of silently passing on an untested setup.
+container, and a developer may point it at an empty Postgres 18 database.
+
+Because the fixtures truncate every table and the migration tests drop the
+``public`` schema, the guard (:func:`ensure_destructive_database`) refuses any
+database whose name does not contain ``_test`` unless
+``DISPATCH_TEST_ALLOW_DESTRUCTIVE=1`` is set; the throwaway container and CI
+use ``dispatch_test``. There is deliberately no skip when the URL is missing --
+the suite fails with actionable instructions instead of silently passing on an
+untested setup.
 
 The session fixture migrates the database once (``alembic upgrade head``,
 including the startup baseline-stamp recovery); every test then starts from a
@@ -16,7 +21,7 @@ single ``TRUNCATE ... RESTART IDENTITY CASCADE``.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from pathlib import Path
 
 import httpx
@@ -36,7 +41,8 @@ _MISSING_URL_MESSAGE = (
     f"{TEST_DATABASE_URL_ENV} is not set. The test suite runs against real "
     "PostgreSQL 18: run `python tools/verify.py` (it provisions a throwaway "
     f"container), or point {TEST_DATABASE_URL_ENV} at an empty PostgreSQL 18 "
-    "database, e.g. postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch."
+    "database named like `dispatch_test` (the name must contain `_test`), e.g. "
+    "postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test."
 )
 
 # Every env var Settings understands (both spellings). Tests start from a
@@ -66,6 +72,40 @@ _TRUNCATE_SQL = (
     + ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
     + " RESTART IDENTITY CASCADE"
 )
+
+# Test fixtures truncate every table and the migration tests drop the public
+# schema, so the target database must be obviously disposable. The marker is
+# part of the name (`dispatch_test`, `dispatch_test_ci`, ...); the escape hatch
+# acknowledges the data loss explicitly instead of guessing.
+DESTRUCTIVE_OVERRIDE_ENV = "DISPATCH_TEST_ALLOW_DESTRUCTIVE"
+_TEST_DATABASE_MARKER = "_test"
+
+DestructiveDatabaseGuard = Callable[[AsyncEngine], Awaitable[None]]
+
+
+def _destructive_database_allowed(name: str) -> bool:
+    if os.environ.get(DESTRUCTIVE_OVERRIDE_ENV, "").strip() == "1":
+        return True
+    return _TEST_DATABASE_MARKER in name
+
+
+async def ensure_destructive_database(engine: AsyncEngine) -> None:
+    """Refuse to run destructive fixtures against a non-disposable database.
+
+    Runs before the first truncation, before the session migration, and before
+    the schema drop, so pointing ``DISPATCH_TEST_DATABASE_URL`` at a real
+    database fails read-only with instructions instead of deleting its rows.
+    """
+    async with engine.connect() as conn:
+        name = str((await conn.execute(text("SELECT current_database()"))).scalar_one())
+    if not _destructive_database_allowed(name):
+        raise pytest.UsageError(
+            f"Refusing destructive test fixtures against database {name!r}: the suite "
+            "truncates every table and the migration tests drop the public schema. "
+            f"Use a database whose name contains {_TEST_DATABASE_MARKER!r} (for example "
+            f"dispatch_test), or set {DESTRUCTIVE_OVERRIDE_ENV}=1 to acknowledge that "
+            "the database will be destroyed."
+        )
 
 
 def _test_database_url() -> str:
@@ -115,6 +155,8 @@ async def database_url() -> AsyncIterator[str]:
     url = _test_database_url()
     engine = create_engine(url)
     try:
+        # Before the session migration touches the schema at all.
+        await ensure_destructive_database(engine)
         await init_db(url, engine=engine)
     finally:
         await engine.dispose()
@@ -122,10 +164,17 @@ async def database_url() -> AsyncIterator[str]:
 
 
 @pytest.fixture
+def destructive_database_guard() -> DestructiveDatabaseGuard:
+    """The destructive-fixtures guard, exposed so tests can exercise it."""
+    return ensure_destructive_database
+
+
+@pytest.fixture
 async def db_engine(database_url: str) -> AsyncIterator[AsyncEngine]:
     """A per-test engine over an empty (truncated) schema."""
     engine = create_engine(database_url)
     try:
+        await ensure_destructive_database(engine)
         async with engine.begin() as conn:
             await conn.execute(text(_TRUNCATE_SQL))
         yield engine
@@ -136,6 +185,7 @@ async def db_engine(database_url: str) -> AsyncIterator[AsyncEngine]:
 @pytest.fixture
 async def empty_database(db_engine: AsyncEngine) -> AsyncEngine:
     """A blank ``public`` schema, for tests that build the schema themselves."""
+    await ensure_destructive_database(db_engine)
     async with db_engine.begin() as conn:
         await conn.execute(text("DROP SCHEMA public CASCADE"))
         await conn.execute(text("CREATE SCHEMA public"))

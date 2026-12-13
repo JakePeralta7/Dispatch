@@ -43,12 +43,15 @@ python -m app            # run the backend directly (reads .env / environment)
 Tests run against real PostgreSQL 18 (there is no SQLite path). For the test
 step, `tools/verify.py` starts a throwaway `postgres:18-alpine` container on a
 free loopback port -- the same digest `compose.yaml` deploys -- and removes it
-afterwards; CI mirrors this with a `services: postgres` container. To use an
-existing database instead, set `DISPATCH_TEST_DATABASE_URL` to an empty
-PostgreSQL 18 database the role owns -- the migration tests reset its `public`
-schema -- for example
-`postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch` before
-running `uv run pytest`.
+afterwards; CI mirrors this with a `services: postgres` container. Both use the
+`dispatch_test` database. To use an existing server instead, set
+`DISPATCH_TEST_DATABASE_URL` to a PostgreSQL 18 database whose name contains
+`_test` (for example `postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test`)
+before running `uv run pytest`. The fixtures truncate every table and the
+migration tests drop the `public` schema, so the suite refuses any database
+without that marker unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set to
+acknowledge the data loss. The role must own the database and be able to
+create/drop scratch databases (the guard's own tests do this).
 
 Ruff (line-length 100, py314), mypy (`check_untyped_defs`), and pytest with
 pytest-asyncio in auto mode are configured in `pyproject.toml`; `AGENTS.md`
