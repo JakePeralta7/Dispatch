@@ -27,7 +27,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from app.config import Settings
 from app.events import ActivityEvent, InProcessEventBus, get_event_bus
 from app.main import create_app
-from app.realtime.manager import WsManager
+from app.realtime.manager import Connection, WsManager
 from app.realtime.router import origin_matches
 from app.realtime.tickets import TicketStore
 from tests.api_helpers import (
@@ -530,3 +530,101 @@ async def test_queue_overflow_yields_single_resync_required(db_session, session_
         assert [f for f in fake.sent if f["type"] == "resync_required"] == [fake.sent[1]]
     finally:
         await manager.remove(connection)
+
+
+async def test_queue_overflow_resyncs_every_affected_project(db_session, session_factory) -> None:
+    """B hints cleared by an A-triggered overflow resync B as well as A."""
+    env = await _seed_env(db_session)
+    workspace_b = await create_workspace(db_session, name="RTB")
+    project_b, _board, _todo, _doing, _done = await create_seeded_project(
+        db_session, workspace_b, name="RT B Project", key_prefix="RB"
+    )
+    await add_project_member(db_session, project_b, env.owner, "owner")
+    manager = WsManager(
+        session_factory_resolver=lambda: session_factory,
+        queue_size=2,
+    )
+    fake = _BlockingWebSocket()
+    connection = manager.new_connection(cast(WebSocket, fake), env.owner.id)
+    connection.project_ids.update({env.project.id, project_b.id})
+    await manager.register(connection)
+    try:
+
+        def event(activity_id: int, project_id: int) -> ActivityEvent:
+            return ActivityEvent(
+                activity_id=activity_id,
+                verb="task.created",
+                workspace_id=env.workspace.id,
+                project_id=project_id,
+                task_id=1,
+            )
+
+        await manager.publish(event(1, project_b.id))
+        # The sender now holds B's first frame inside the blocking send.
+        await asyncio.wait_for(fake.entered.wait(), timeout=5)
+        await manager.publish(event(2, project_b.id))  # queue: B2
+        await manager.publish(event(3, project_b.id))  # queue full: B2, B3
+        # A's event cannot be queued: overflow clears B2/B3 and must
+        # resync both the triggering project (A) and the cleared one (B).
+        await manager.publish(event(4, env.project.id))
+        fake.gate.set()
+        for _ in range(1000):
+            if len(fake.sent) >= 3:
+                break
+            await asyncio.sleep(0)
+        else:  # pragma: no cover - bounded wait exhausted
+            raise AssertionError(f"expected 3 sent frames, got {fake.sent!r}")
+        assert fake.sent[0]["type"] == "activity"
+        assert fake.sent[0]["activity_id"] == 1
+        assert fake.sent[0]["project_id"] == project_b.id
+        assert fake.sent[1] == {
+            "type": "resync_required",
+            "project_id": env.project.id,
+        }
+        assert fake.sent[2] == {
+            "type": "resync_required",
+            "project_id": project_b.id,
+        }
+        resyncs = [f for f in fake.sent if f["type"] == "resync_required"]
+        assert sorted(f["project_id"] for f in resyncs) == sorted([env.project.id, project_b.id])
+        # Normal delivery resumes after the overflow for either project.
+        await manager.publish(event(5, env.project.id))
+        for _ in range(1000):
+            if len(fake.sent) >= 4:
+                break
+            await asyncio.sleep(0)
+        else:  # pragma: no cover - bounded wait exhausted
+            raise AssertionError(f"expected delivery to resume, got {fake.sent!r}")
+        assert fake.sent[3]["type"] == "activity"
+        assert fake.sent[3]["activity_id"] == 5
+        assert fake.sent[3]["project_id"] == env.project.id
+    finally:
+        await manager.remove(connection)
+
+
+async def test_overflow_resync_survives_queue_full_of_control_frames() -> None:
+    """Resync frames are never the ones dropped to make room on overflow."""
+    fake = _BlockingWebSocket()
+    fake.gate.set()
+    connection = Connection(cast(WebSocket, fake), user_id=1, queue_size=2)
+    try:
+        assert connection.offer_control({"type": "pong"})
+        assert connection.offer_control({"type": "pong"})  # queue full of control
+        accepted = connection.offer_activity(
+            {"type": "activity", "project_id": 9, "activity_id": 1, "task_id": 1, "verb": "v"}
+        )
+        assert accepted is False
+        connection.start_sender()
+        for _ in range(1000):
+            if len(fake.sent) >= 2:
+                break
+            await asyncio.sleep(0)
+        else:  # pragma: no cover - bounded wait exhausted
+            raise AssertionError(f"expected 2 sent frames, got {fake.sent!r}")
+        # The oldest pong made room; the resync frame survived intact.
+        assert fake.sent == [
+            {"type": "pong"},
+            {"type": "resync_required", "project_id": 9},
+        ]
+    finally:
+        await connection.close()

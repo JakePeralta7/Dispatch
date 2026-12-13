@@ -125,8 +125,10 @@ class Connection:
         """Enqueue one activity hint without blocking the publisher.
 
         Activity frames are expendable hints: on overflow every pending
-        activity frame is dropped and a single ``resync_required`` control
-        frame for the project takes their place.
+        activity frame is dropped and one ``resync_required`` control frame
+        is emitted per affected project — the triggering project plus every
+        project whose queued hints were cleared — so no project loses hints
+        silently. Resync frames are never the ones dropped to make room.
         """
         if self.closed:
             return False
@@ -135,16 +137,69 @@ class Connection:
             return True
         except asyncio.QueueFull:
             pass
-        kept = self._clear_activity_frames()
-        resync = {"type": "resync_required", "project_id": frame.get("project_id")}
-        if resync not in kept:
-            kept.append(resync)
-        for item in kept:
+        kept, cleared_projects = self._clear_activity_frames()
+        affected: list[Any] = []
+        for project_id in [frame.get("project_id"), *cleared_projects]:
+            if project_id not in affected:
+                affected.append(project_id)
+        already_pending = [
+            kept_frame.get("project_id")
+            for kept_frame in kept
+            if kept_frame.get("type") == "resync_required"
+        ]
+        resyncs = [
+            {"type": "resync_required", "project_id": project_id}
+            for project_id in affected
+            if project_id not in already_pending
+        ]
+        for item in self._fit_with_resyncs(kept, resyncs, affected):
             try:
                 self._queue.put_nowait(item)
-            except asyncio.QueueFull:  # queue full of control frames only
-                logger.warning("dropping frame for user %s: control queue full", self.user_id)
+            except asyncio.QueueFull:  # bound smaller than the affected set itself
+                logger.warning("dropping resync frame for user %s: queue bound", self.user_id)
         return False
+
+    def _fit_with_resyncs(
+        self,
+        kept: list[dict[str, Any]],
+        resyncs: list[dict[str, Any]],
+        affected: list[Any],
+    ) -> list[dict[str, Any]]:
+        """Return kept + resyncs trimmed to the queue bound.
+
+        Room is made by dropping the oldest pre-existing queued frames
+        first (non-resync frames, then resyncs for unaffected projects);
+        the just-built resync frames are never dropped. Only when the
+        bound is smaller than the affected set itself can a pending resync
+        for an affected project be the one sacrificed.
+        """
+        frames = [*kept, *resyncs]
+        protected = {id(item) for item in resyncs}
+        maxsize = self._queue.maxsize
+        while maxsize > 0 and len(frames) > maxsize:
+            victim = self._oldest_droppable(frames, protected, affected)
+            if victim is None:  # pragma: no cover - only protected frames remain
+                break
+            frames.pop(victim)
+        return frames
+
+    @staticmethod
+    def _oldest_droppable(
+        frames: list[dict[str, Any]], protected: set[int], affected: list[Any]
+    ) -> int | None:
+        """Index of the oldest droppable frame, least-valuable tier first."""
+
+        def _tier(item: dict[str, Any]) -> int:
+            if item.get("type") != "resync_required":
+                return 0
+            return 2 if item.get("project_id") in affected else 1
+
+        candidates = [
+            (index, _tier(item)) for index, item in enumerate(frames) if id(item) not in protected
+        ]
+        if not candidates:
+            return None
+        return min(candidates, key=lambda pair: (pair[1], pair[0]))[0]
 
     def offer_control(self, frame: dict[str, Any]) -> bool:
         """Enqueue a control frame, evicting activity hints if full."""
@@ -155,7 +210,7 @@ class Connection:
             return True
         except asyncio.QueueFull:
             pass
-        kept = self._clear_activity_frames()
+        kept, _cleared_projects = self._clear_activity_frames()
         kept.append(frame)
         for item in kept:
             try:
@@ -165,9 +220,14 @@ class Connection:
                 return False
         return True
 
-    def _clear_activity_frames(self) -> list[dict[str, Any]]:
-        """Drain the queue synchronously, returning non-activity frames."""
+    def _clear_activity_frames(self) -> tuple[list[dict[str, Any]], list[Any]]:
+        """Drain the queue synchronously.
+
+        Returns the kept non-activity frames plus the project ids of every
+        cleared activity frame, in first-seen order.
+        """
         kept: list[dict[str, Any]] = []
+        cleared_projects: list[Any] = []
         while True:
             try:
                 item = self._queue.get_nowait()
@@ -175,7 +235,9 @@ class Connection:
                 break
             if item.get("type") != "activity":
                 kept.append(item)
-        return kept
+            elif item.get("project_id") not in cleared_projects:
+                cleared_projects.append(item.get("project_id"))
+        return kept, cleared_projects
 
     async def _run_sender(self) -> None:
         try:
