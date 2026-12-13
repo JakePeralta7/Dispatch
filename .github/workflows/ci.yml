@@ -82,6 +82,17 @@ jobs:
       - name: Web install (locked)
         run: pnpm install --frozen-lockfile
         working-directory: web
+      # `gen:api` shells out to `uv run` for the backend export-openapi
+      # step, so the frontend job needs uv too (same pin as the backend job).
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - name: Generated API types are current
+        run: |
+          pnpm run gen:api
+          git diff --exit-code -- openapi.json src/api/schema.d.ts
+        working-directory: web
       - name: Web typecheck
         run: pnpm typecheck
         working-directory: web

@@ -48,6 +48,11 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Type check", "uv run mypy app tests"),
     ("Test", "uv run pytest -q"),
     ("Web install (locked)", "web", "pnpm install --frozen-lockfile"),
+    (
+        "Generated API types are current",
+        "web",
+        "pnpm run gen:api\ngit diff --exit-code -- openapi.json src/api/schema.d.ts",
+    ),
     ("Web typecheck", "web", "pnpm typecheck"),
     ("Web lint", "web", "pnpm lint"),
     ("Web test", "web", "pnpm test"),
@@ -193,20 +198,24 @@ def _run_step(
     cwd: Path = ROOT,
     env: dict[str, str] | None = None,
 ) -> int:
-    argv = shlex.split(command)
-    # Resolve through PATH explicitly: on Windows the npm-global `pnpm` is a
-    # `pnpm.CMD` shim that bare `CreateProcess` cannot find by name, while
-    # the resolved `.CMD` path launches fine. The displayed command stays
-    # verbatim.
-    resolved = shutil.which(argv[0])
-    if resolved is not None:
-        argv[0] = resolved
+    # Multi-line commands (the codegen freshness step regenerates, then
+    # diffs) run one logical line at a time, stopping at the first failure
+    # so a failing line cannot be masked by a later passing one.
     print(f"==> {name}", flush=True)
-    print(f"$ {command}  (cwd={cwd})", flush=True)
-    result = subprocess.run(argv, cwd=cwd, env=env)
-    if result.returncode != 0:
-        print(f"FAILED ({result.returncode}): {name}", file=sys.stderr, flush=True)
-        return result.returncode
+    for segment in [line.strip() for line in command.splitlines() if line.strip()]:
+        argv = shlex.split(segment)
+        # Resolve through PATH explicitly: on Windows the npm-global `pnpm`
+        # is a `pnpm.CMD` shim that bare `CreateProcess` cannot find by
+        # name, while the resolved `.CMD` path launches fine. The displayed
+        # command stays verbatim.
+        resolved = shutil.which(argv[0])
+        if resolved is not None:
+            argv[0] = resolved
+        print(f"$ {segment}  (cwd={cwd})", flush=True)
+        result = subprocess.run(argv, cwd=cwd, env=env)
+        if result.returncode != 0:
+            print(f"FAILED ({result.returncode}): {name}", file=sys.stderr, flush=True)
+            return result.returncode
     return 0
 
 

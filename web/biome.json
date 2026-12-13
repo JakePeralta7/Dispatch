@@ -9,7 +9,9 @@
       "!**/ui-components",
       "!**/icons",
       "!**/coverage",
-      "!**/public"
+      "!**/public",
+      "!**/openapi.json",
+      "!**/src/api/schema.d.ts"
     ]
   },
   "linter": {
