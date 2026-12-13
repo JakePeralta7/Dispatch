@@ -43,7 +43,8 @@ class FakeClient:
     """Mirrors the DispatchClient surface used by helpers/_shared (no network).
 
     Responses are queued like httpx responses; non-2xx responses raise the
-    same coded DispatchMcpError a real DispatchClient would raise, and
+    same coded DispatchMcpError a real DispatchClient would raise, non-GET
+    requests are refused in read-only mode (mirroring client.py), and
     list_page delegates to the real client envelope logic.
     """
 
@@ -62,6 +63,8 @@ class FakeClient:
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
     ) -> httpx.Response:
+        if method.upper() != "GET":
+            runtime.ensure_writes_allowed()
         self.calls.append(RecordedCall(method, path, params, json))
         resp = self.responses.pop(0) if self.responses else make_response({})
         if resp.request is None:

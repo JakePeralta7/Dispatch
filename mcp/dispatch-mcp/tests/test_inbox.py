@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from dispatch_mcp.helpers.inbox import do_list_inbox
+from dispatch_mcp.helpers.inbox import (
+    do_list_inbox,
+    do_mark_all_inbox_read,
+    do_mark_inbox_read,
+)
 from tests.fakes import FakeClient, make_response
 
 ENTRIES = [
@@ -35,3 +39,19 @@ class TestListInbox:
         assert result["has_more"] is False
         # Descending cursor advances below the last item returned on page 1 (id 9).
         assert client.calls[1].params == {"before_id": 9, "limit": 3}
+
+
+class TestMarkInboxRead:
+    def test_posts_activity_ids(self):
+        client = FakeClient([make_response({"marked": 2})])
+        assert do_mark_inbox_read(client, [10, 9]) == {"marked": 2}
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/inbox/read")
+        assert call.json == {"activity_ids": [10, 9]}
+
+    def test_mark_all_posts_no_body(self):
+        client = FakeClient([make_response({"marked": 5})])
+        assert do_mark_all_inbox_read(client) == {"marked": 5}
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/inbox/read-all")
+        assert call.json is None

@@ -5,9 +5,15 @@ from __future__ import annotations
 import pytest
 
 from dispatch_mcp.helpers.workspaces import (
+    do_add_workspace_member,
+    do_create_workspace,
+    do_delete_workspace,
     do_get_workspace,
     do_list_workspace_members,
     do_list_workspaces,
+    do_remove_workspace_member,
+    do_update_workspace,
+    do_update_workspace_member,
 )
 from dispatch_mcp.runtime import DispatchMcpError
 from tests.fakes import FakeClient, make_response
@@ -69,3 +75,72 @@ class TestListWorkspaceMembers:
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/workspaces/7/members")
         assert call.params is None
+
+
+class TestCreateWorkspace:
+    def test_posts_name_and_omits_none_optionals(self):
+        client = FakeClient([make_response({"id": 9, "name": "Ops"})])
+        assert do_create_workspace(client, "Ops") == {"id": 9, "name": "Ops"}
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/workspaces")
+        assert call.json == {"name": "Ops"}
+
+    def test_includes_slug_and_description_when_given(self):
+        client = FakeClient([make_response({"id": 9})])
+        do_create_workspace(client, "Ops", slug="ops", description="team")
+        assert client.calls[0].json == {"name": "Ops", "slug": "ops", "description": "team"}
+
+
+class TestUpdateWorkspace:
+    def test_patches_only_given_fields(self):
+        client = FakeClient([make_response({"id": 7, "name": "New"})])
+        do_update_workspace(client, 7, name="New")
+        call = client.calls[0]
+        assert (call.method, call.path) == ("PATCH", "/workspaces/7")
+        assert call.json == {"name": "New"}
+
+
+class TestDeleteWorkspace:
+    def test_requires_confirm_before_any_request(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_delete_workspace(client, 7)
+        assert caught.value.code == "CONFIRMATION_REQUIRED"
+        assert "confirm=true" in str(caught.value)
+        assert client.calls == []
+
+    def test_deletes_with_confirm(self):
+        client = FakeClient([make_response(None, status=204)])
+        assert do_delete_workspace(client, 7, confirm=True) == {"deleted": True, "status": 204}
+        call = client.calls[0]
+        assert (call.method, call.path) == ("DELETE", "/workspaces/7")
+
+
+class TestWorkspaceMembersWrite:
+    def test_add_member_posts_user_and_role(self):
+        client = FakeClient([make_response({"user_id": 3, "role": "member"})])
+        do_add_workspace_member(client, 7, 3, "member")
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/workspaces/7/members")
+        assert call.json == {"user_id": 3, "role": "member"}
+
+    def test_update_member_patches_role(self):
+        client = FakeClient([make_response({"user_id": 3, "role": "admin"})])
+        do_update_workspace_member(client, 7, 3, "admin")
+        call = client.calls[0]
+        assert (call.method, call.path) == ("PATCH", "/workspaces/7/members/3")
+        assert call.json == {"role": "admin"}
+
+    def test_remove_member_requires_confirm(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_remove_workspace_member(client, 7, 3)
+        assert client.calls == []
+        assert do_remove_workspace_member(client, 7, 3, confirm=True) == {
+            "deleted": True,
+            "status": 204,
+        }
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "DELETE",
+            "/workspaces/7/members/3",
+        )

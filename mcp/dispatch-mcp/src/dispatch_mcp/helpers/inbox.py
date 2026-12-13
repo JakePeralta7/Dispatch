@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field
 
 from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import paged_cursor
+from dispatch_mcp.helpers._shared import paged_cursor, write
 from dispatch_mcp.results import ListResult
 from dispatch_mcp.schema import Limit, Page
 
@@ -56,8 +56,46 @@ def list_inbox(
     return do_list_inbox(runtime.get_client(), page, limit, before_id, unread_only)
 
 
+@runtime.dispatch_errors
+def do_mark_inbox_read(client: DispatchClient, activity_ids: list[int]) -> dict[str, Any]:
+    return write(client, "POST", "/inbox/read", json={"activity_ids": activity_ids})
+
+
+@runtime.dispatch_errors
+def do_mark_all_inbox_read(client: DispatchClient) -> dict[str, Any]:
+    return write(client, "POST", "/inbox/read-all")
+
+
+def _register_mark_inbox_read() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def mark_inbox_read(activity_ids: list[int]) -> dict[str, Any]:
+        """Mark given inbox/activity ids read (returns {"marked": count})."""
+        return do_mark_inbox_read(runtime.get_client(), activity_ids)
+
+
+def _register_mark_all_inbox_read() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def mark_all_inbox_read() -> dict[str, Any]:
+        """Mark every inbox entry read (returns {"marked": count})."""
+        return do_mark_all_inbox_read(runtime.get_client())
+
+
+_WRITE_REGISTRARS = (
+    _register_mark_inbox_read,
+    _register_mark_all_inbox_read,
+)
+
+
 def register_writes() -> None:
-    """Inbox writes land in Task 4; nothing registers here yet."""
+    """Register this domain's write tools (idempotency is handled centrally)."""
+    for register in _WRITE_REGISTRARS:
+        register()
 
 
-__all__ = ["do_list_inbox", "list_inbox", "register_writes"]
+__all__ = [
+    "do_list_inbox",
+    "do_mark_all_inbox_read",
+    "do_mark_inbox_read",
+    "list_inbox",
+    "register_writes",
+]

@@ -1,0 +1,267 @@
+"""Structural contracts: registry, read-only gate, annotations, confirm."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from dispatch_mcp import helpers, runtime, server
+from dispatch_mcp.runtime import DispatchMcpError
+from tests.fakes import FakeClient, call_tool, make_response
+
+ROOT = Path(__file__).resolve().parents[1]
+README = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
+
+READ_TOOLS = {
+    "export_project",
+    "get_me",
+    "get_project",
+    "get_saved_filter",
+    "get_task",
+    "get_task_by_key",
+    "get_workspace",
+    "list_boards",
+    "list_inbox",
+    "list_project_activity",
+    "list_project_members",
+    "list_projects",
+    "list_saved_filters",
+    "list_statuses",
+    "list_tags",
+    "list_task_activity",
+    "list_task_attachments",
+    "list_task_comments",
+    "list_tasks",
+    "list_workspace_members",
+    "list_workspaces",
+    "search",
+}
+
+WRITE_TOOLS = {
+    "add_project_member",
+    "add_task_tag",
+    "add_task_watcher",
+    "add_workspace_member",
+    "archive_project",
+    "create_board",
+    "create_comment",
+    "create_project",
+    "create_saved_filter",
+    "create_status",
+    "create_task",
+    "create_task_relation",
+    "create_workspace",
+    "delete_attachment",
+    "delete_board",
+    "delete_comment",
+    "delete_project",
+    "delete_saved_filter",
+    "delete_status",
+    "delete_task",
+    "delete_task_relation",
+    "delete_workspace",
+    "duplicate_task",
+    "mark_all_inbox_read",
+    "mark_inbox_read",
+    "move_task",
+    "remove_project_member",
+    "remove_task_tag",
+    "remove_task_watcher",
+    "remove_workspace_member",
+    "restore_task",
+    "update_board",
+    "update_comment",
+    "update_project",
+    "update_project_member",
+    "update_saved_filter",
+    "update_status",
+    "update_task",
+    "update_workspace",
+    "update_workspace_member",
+}
+
+EXPECTED_TOOLS = READ_TOOLS | WRITE_TOOLS
+
+# Every DELETE-based tool: WRITE_DESTRUCTIVE annotation plus a confirm gate.
+DESTRUCTIVE_TOOLS = {
+    "delete_attachment",
+    "delete_board",
+    "delete_comment",
+    "delete_project",
+    "delete_saved_filter",
+    "delete_status",
+    "delete_task",
+    "delete_task_relation",
+    "delete_workspace",
+    "remove_project_member",
+    "remove_task_tag",
+    "remove_task_watcher",
+    "remove_workspace_member",
+}
+
+# Minimal valid arguments (sans confirm) for each destructive tool.
+DESTRUCTIVE_ARGS = {
+    "delete_attachment": {"attachment_id": 44},
+    "delete_board": {"project_id": 11, "board_id": 22},
+    "delete_comment": {"comment_id": 7},
+    "delete_project": {"project_id": 11},
+    "delete_saved_filter": {"filter_id": 3},
+    "delete_status": {"project_id": 11, "status_id": 31},
+    "delete_task": {"task_id": 5},
+    "delete_task_relation": {"task_id": 5, "relation_id": 1},
+    "delete_workspace": {"workspace_id": 7},
+    "remove_project_member": {"project_id": 11, "user_id": 3},
+    "remove_task_tag": {"task_id": 5, "tag_id": 9},
+    "remove_task_watcher": {"task_id": 5, "user_id": 3},
+    "remove_workspace_member": {"workspace_id": 7, "user_id": 3},
+}
+
+
+def _tools():
+    helpers.register_writes()
+    return asyncio.run(runtime.mcp.list_tools())
+
+
+def test_read_tools_are_exactly_the_pre_write_set() -> None:
+    assert len(READ_TOOLS) == 22
+    assert len(WRITE_TOOLS) == 40
+    assert not READ_TOOLS & WRITE_TOOLS
+    assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
+
+
+def test_read_only_import_registers_only_read_tools() -> None:
+    # Fresh process, helpers imported but register_writes never called:
+    # only the read tools may be present (the DISPATCH_READ_ONLY=true gate).
+    code = (
+        "import asyncio\n"
+        "from dispatch_mcp import runtime\n"
+        "tools = asyncio.run(runtime.mcp.list_tools())\n"
+        "print(chr(10).join(sorted(t.name for t in tools)))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", code],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    names = {line for line in result.stdout.splitlines() if line.strip()}
+    assert names == READ_TOOLS
+
+
+def test_registered_tool_names_match_the_full_set() -> None:
+    names = {tool.name for tool in _tools()}
+    assert names == EXPECTED_TOOLS
+    assert len(names) == 62
+    assert helpers.writes_registered() is True
+
+
+def test_write_registration_is_idempotent_at_package_level() -> None:
+    # Pinned behaviour: helpers.register_writes() is guarded centrally
+    # (helpers._writes_registered), so repeat calls are no-ops. Per-module
+    # register_writes() follows forgejo and relies on that central guard.
+    before = {tool.name for tool in _tools()}
+    helpers.register_writes()
+    helpers.register_writes()
+    after = {tool.name for tool in _tools()}
+    assert after == before == EXPECTED_TOOLS
+
+
+def test_read_only_mode_skips_write_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[bool] = []
+    monkeypatch.setattr(helpers, "register_writes", lambda: called.append(True))
+
+    server.register_helpers(read_only=True)
+    assert called == []
+    assert runtime.READ_ONLY_MODE is True
+
+    server.register_helpers(read_only=False)
+    assert called == [True]
+    assert runtime.READ_ONLY_MODE is False
+
+
+def test_tool_annotations_match_their_category() -> None:
+    for tool in _tools():
+        annotations = tool.annotations
+        assert annotations is not None, tool.name
+        assert annotations.open_world_hint is True, tool.name
+        if tool.name in READ_TOOLS:
+            assert annotations.read_only_hint is True, tool.name
+            assert annotations.destructive_hint is False, tool.name
+            assert annotations.idempotent_hint is True, tool.name
+        elif tool.name in DESTRUCTIVE_TOOLS:
+            assert annotations.read_only_hint is False, tool.name
+            assert annotations.destructive_hint is True, tool.name
+            assert annotations.idempotent_hint is False, tool.name
+        else:
+            assert tool.name in WRITE_TOOLS, tool.name
+            assert annotations.read_only_hint is False, tool.name
+            assert annotations.destructive_hint is False, tool.name
+            assert annotations.idempotent_hint is False, tool.name
+
+
+def test_destructive_tools_require_confirm_parameter() -> None:
+    for tool in _tools():
+        properties = (tool.input_schema or {}).get("properties", {})
+        if tool.name in DESTRUCTIVE_TOOLS:
+            assert "confirm" in properties, tool.name
+        else:
+            assert "confirm" not in properties, tool.name
+
+
+def test_tool_descriptions_are_one_line() -> None:
+    for tool in _tools():
+        assert tool.description, tool.name
+        assert "\n" not in tool.description, tool.name
+
+
+def test_no_tool_exposes_a_kwargs_string() -> None:
+    for tool in _tools():
+        properties = (tool.input_schema or {}).get("properties", {})
+        assert "kwargs" not in properties, tool.name
+
+
+@pytest.mark.parametrize("tool_name", sorted(DESTRUCTIVE_TOOLS))
+def test_destructive_tool_without_confirm_makes_no_http_call(tool_name: str) -> None:
+    _tools()
+    client = FakeClient()
+    runtime.set_client(client)  # type: ignore[arg-type]
+    with pytest.raises(Exception) as caught:  # noqa: B017 - ToolError text is the contract
+        call_tool(tool_name, dict(DESTRUCTIVE_ARGS[tool_name]))
+    message = str(caught.value)
+    assert "CONFIRMATION_REQUIRED" in message
+    assert "confirm=true" in message
+    assert client.calls == []
+
+
+def test_destructive_tool_with_confirm_calls_http_once() -> None:
+    _tools()
+    client = FakeClient([make_response(None, status=204)])
+    runtime.set_client(client)  # type: ignore[arg-type]
+    result = call_tool("delete_task", {"task_id": 5, "confirm": True})
+    assert client.calls[0].method == "DELETE"
+    assert client.calls[0].path == "/tasks/5"
+    assert getattr(result, "structured_content", None) == {"deleted": True, "status": 204}
+
+
+def test_fake_client_mirrors_client_write_gate() -> None:
+    runtime.set_read_only(True)
+    client = FakeClient([make_response({"ok": True}), make_response({"ok": True})])
+    with pytest.raises(DispatchMcpError) as caught:
+        client.request("POST", "/workspaces", json={"name": "Ops"})
+    assert caught.value.code == "READ_ONLY"
+    assert client.calls == []
+    # GET remains allowed in read-only mode.
+    assert client.request("GET", "/workspaces") == {"ok": True}
+
+
+def test_readme_documents_every_tool() -> None:
+    backtick = chr(96)
+    pattern = r"^\|\s+" + backtick + r"([a-z0-9_]+)" + backtick + r"\s*\|"
+    documented = set(re.findall(pattern, README, re.MULTILINE))
+    assert documented == EXPECTED_TOOLS

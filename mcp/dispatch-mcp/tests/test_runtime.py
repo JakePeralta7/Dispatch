@@ -252,19 +252,27 @@ READ_TOOL_NAMES = {
 
 
 def test_read_tools_registered_at_import() -> None:
+    # The registry is process-global and test_contracts may already have
+    # registered writes, so assert the read subset + annotations here; the
+    # exact pre-registration set is pinned by a subprocess test in
+    # test_contracts.py.
     tools = asyncio.run(runtime.mcp.list_tools())
-    assert {tool.name for tool in tools} == READ_TOOL_NAMES
-    assert all(tool.annotations == runtime.READ_ONLY for tool in tools)
+    by_name = {tool.name: tool for tool in tools}
+    assert READ_TOOL_NAMES <= set(by_name)
+    assert all(by_name[name].annotations == runtime.READ_ONLY for name in READ_TOOL_NAMES)
 
 
-def test_register_writes_stub_is_idempotent() -> None:
+def test_register_writes_is_idempotent() -> None:
     helpers.register_writes()
     assert helpers.writes_registered() is True
+    before = {tool.name for tool in asyncio.run(runtime.mcp.list_tools())}
     helpers.register_writes()
     assert helpers.writes_registered() is True
-    # Write registration is still a stub: only the read tools exist.
-    tools = asyncio.run(runtime.mcp.list_tools())
-    assert {tool.name for tool in tools} == READ_TOOL_NAMES
+    after = {tool.name for tool in asyncio.run(runtime.mcp.list_tools())}
+    # Central guard: repeat registration is a no-op (exact sets are pinned
+    # in test_contracts.py).
+    assert after == before
+    assert READ_TOOL_NAMES <= after
 
 
 def test_read_only_mode_skips_write_registration(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -21,7 +21,7 @@ def get_me() -> dict[str, Any]:
 
 
 def register_writes() -> None:
-    """This domain has no write tools (writes land in Task 4)."""
+    """This domain has no write tools."""
 
 
 __all__ = ["do_get_me", "get_me", "register_writes"]

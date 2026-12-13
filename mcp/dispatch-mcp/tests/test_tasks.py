@@ -5,6 +5,14 @@ from __future__ import annotations
 import pytest
 
 from dispatch_mcp.helpers.tasks import (
+    do_add_task_tag,
+    do_add_task_watcher,
+    do_create_task,
+    do_create_task_relation,
+    do_delete_attachment,
+    do_delete_task,
+    do_delete_task_relation,
+    do_duplicate_task,
     do_get_task,
     do_get_task_by_key,
     do_list_project_activity,
@@ -12,6 +20,11 @@ from dispatch_mcp.helpers.tasks import (
     do_list_task_activity,
     do_list_task_attachments,
     do_list_tasks,
+    do_move_task,
+    do_remove_task_tag,
+    do_remove_task_watcher,
+    do_restore_task,
+    do_update_task,
 )
 from dispatch_mcp.runtime import DispatchMcpError
 from tests.fakes import FakeClient, make_response
@@ -163,3 +176,146 @@ class TestListTaskAttachments:
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/tasks/5/attachments")
         assert call.params is None
+
+
+class TestCreateTask:
+    def test_posts_title_only_by_default(self):
+        client = FakeClient([make_response({"id": 5, "title": "Fix"})])
+        do_create_task(client, 11, "Fix")
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/projects/11/tasks")
+        assert call.json == {"title": "Fix"}
+
+    def test_includes_given_optionals(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_create_task(
+            client,
+            11,
+            "Fix",
+            status_id=31,
+            priority="high",
+            assignee_id=3,
+            due_date="2026-12-20",
+            estimate=0,
+            custom_fields={"k": "v"},
+        )
+        assert client.calls[0].json == {
+            "title": "Fix",
+            "status_id": 31,
+            "priority": "high",
+            "assignee_id": 3,
+            "due_date": "2026-12-20",
+            "estimate": 0,
+            "custom_fields": {"k": "v"},
+        }
+
+
+class TestUpdateTask:
+    def test_patches_only_given_fields(self):
+        client = FakeClient([make_response({"id": 5, "title": "New"})])
+        do_update_task(client, 5, title="New", version=2)
+        call = client.calls[0]
+        assert (call.method, call.path) == ("PATCH", "/tasks/5")
+        assert call.json == {"title": "New", "version": 2}
+
+
+class TestMoveTask:
+    def test_posts_status_and_anchors(self):
+        client = FakeClient([make_response({"id": 5, "status_id": 32})])
+        do_move_task(client, 5, 32, after_task_id=6)
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/tasks/5/move")
+        assert call.json == {"status_id": 32, "after_task_id": 6}
+
+
+class TestRestoreDuplicateTask:
+    def test_restore_posts_no_body(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_restore_task(client, 5)
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/tasks/5/restore")
+        assert call.json is None
+
+    def test_duplicate_posts_no_body(self):
+        client = FakeClient([make_response({"id": 6})])
+        do_duplicate_task(client, 5)
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/tasks/5/duplicate")
+        assert call.json is None
+
+
+class TestDeleteTask:
+    def test_requires_confirm_then_deletes(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_delete_task(client, 5)
+        assert caught.value.code == "CONFIRMATION_REQUIRED"
+        assert client.calls == []
+        assert do_delete_task(client, 5, confirm=True) == {"deleted": True, "status": 204}
+        assert (client.calls[0].method, client.calls[0].path) == ("DELETE", "/tasks/5")
+
+
+class TestTaskTags:
+    def test_add_tag_puts(self):
+        client = FakeClient([make_response(None, status=204)])
+        assert do_add_task_tag(client, 5, 9) == {"success": True, "status": 204}
+        assert (client.calls[0].method, client.calls[0].path) == ("PUT", "/tasks/5/tags/9")
+
+    def test_remove_tag_requires_confirm(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_remove_task_tag(client, 5, 9)
+        assert client.calls == []
+        do_remove_task_tag(client, 5, 9, confirm=True)
+        assert (client.calls[0].method, client.calls[0].path) == ("DELETE", "/tasks/5/tags/9")
+
+
+class TestTaskWatchers:
+    def test_add_watcher_puts(self):
+        client = FakeClient([make_response(None, status=204)])
+        assert do_add_task_watcher(client, 5, 3) == {"success": True, "status": 204}
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "PUT",
+            "/tasks/5/watchers/3",
+        )
+
+    def test_remove_watcher_requires_confirm(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_remove_task_watcher(client, 5, 3)
+        assert client.calls == []
+        do_remove_task_watcher(client, 5, 3, confirm=True)
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "DELETE",
+            "/tasks/5/watchers/3",
+        )
+
+
+class TestTaskRelations:
+    def test_create_relation_posts(self):
+        client = FakeClient([make_response({"id": 1, "direction": "blocked_by"})])
+        do_create_task_relation(client, 5, 6, "blocks")
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/tasks/5/relations")
+        assert call.json == {"related_task_id": 6, "relation": "blocks"}
+
+    def test_delete_relation_requires_confirm(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_delete_task_relation(client, 5, 1)
+        assert client.calls == []
+        do_delete_task_relation(client, 5, 1, confirm=True)
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "DELETE",
+            "/tasks/5/relations/1",
+        )
+
+
+class TestDeleteAttachment:
+    def test_requires_confirm_then_deletes_by_attachment_id(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_delete_attachment(client, 44)
+        assert client.calls == []
+        do_delete_attachment(client, 44, confirm=True)
+        assert (client.calls[0].method, client.calls[0].path) == ("DELETE", "/attachments/44")

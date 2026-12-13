@@ -7,9 +7,11 @@ integers; a task key is the human-readable form such as DSP-123.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
+
+Role = Literal["owner", "admin", "member", "viewer"]
 
 WorkspaceId = Annotated[
     int,
@@ -60,6 +62,16 @@ UserId = Annotated[
     Field(description="User id.", ge=1),
 ]
 
+AttachmentId = Annotated[
+    int,
+    Field(description="Attachment id.", ge=1),
+]
+
+RelationId = Annotated[
+    int,
+    Field(description="Task relation id.", ge=1),
+]
+
 Page = Annotated[
     int,
     Field(description="1-based page number.", ge=1),
@@ -84,12 +96,15 @@ Confirm = Annotated[
 ]
 
 __all__ = [
+    "AttachmentId",
     "BoardId",
     "CommentId",
     "Confirm",
     "Limit",
     "Page",
     "ProjectId",
+    "RelationId",
+    "Role",
     "StatusId",
     "TagId",
     "TaskId",

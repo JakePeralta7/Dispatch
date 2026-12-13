@@ -4,8 +4,8 @@ Importing this package registers every read tool. Write tools are
 registered by register_writes(), which server.main calls only after
 settings are loaded and only when the process is not read-only.
 
-Tasks 2-3 land every read domain; Task 4 fills in the writes through
-register_writes().
+Every domain's register_writes() adds its write tools; the package
+guard here makes that registration happen at most once per process.
 """
 
 from __future__ import annotations

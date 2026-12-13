@@ -9,12 +9,24 @@ from pydantic import Field
 
 from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import one, paged_all, paged_cursor, paged_offset
-from dispatch_mcp.results import ListResult
+from dispatch_mcp.helpers._shared import (
+    deleted,
+    one,
+    paged_all,
+    paged_cursor,
+    paged_offset,
+    success,
+    write,
+)
+from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult
 from dispatch_mcp.schema import (
+    AttachmentId,
+    BoardId,
+    Confirm,
     Limit,
     Page,
     ProjectId,
+    RelationId,
     StatusId,
     TagId,
     TaskId,
@@ -25,6 +37,8 @@ from dispatch_mcp.schema import (
 
 StatusCategory = Literal["todo", "in_progress", "done"]
 DueFilter = Literal["overdue", "today", "week", "none"]
+TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
+RelationKind = Literal["blocks", "related"]
 AfterId = Annotated[
     int,
     Field(
@@ -220,11 +234,393 @@ def list_task_attachments(task_id: TaskId, page: Page = 1, limit: Limit = 50) ->
     return do_list_task_attachments(runtime.get_client(), task_id, page, limit)
 
 
+@runtime.dispatch_errors
+def do_create_task(
+    client: DispatchClient,
+    project_id: int,
+    title: str,
+    description_json: dict[str, Any] | None = None,
+    status_id: int | None = None,
+    board_id: int | None = None,
+    parent_task_id: int | None = None,
+    priority: TaskPriority | None = None,
+    assignee_id: int | None = None,
+    due_date: str | None = None,
+    start_date: str | None = None,
+    estimate: int | None = None,
+    custom_fields: dict[str, Any] | None = None,
+    after_task_id: int | None = None,
+    before_task_id: int | None = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"title": title}
+    if description_json is not None:
+        body["description_json"] = description_json
+    if status_id is not None:
+        body["status_id"] = status_id
+    if board_id is not None:
+        body["board_id"] = board_id
+    if parent_task_id is not None:
+        body["parent_task_id"] = parent_task_id
+    if priority is not None:
+        body["priority"] = priority
+    if assignee_id is not None:
+        body["assignee_id"] = assignee_id
+    if due_date is not None:
+        body["due_date"] = due_date
+    if start_date is not None:
+        body["start_date"] = start_date
+    if estimate is not None:
+        body["estimate"] = estimate
+    if custom_fields is not None:
+        body["custom_fields"] = custom_fields
+    if after_task_id is not None:
+        body["after_task_id"] = after_task_id
+    if before_task_id is not None:
+        body["before_task_id"] = before_task_id
+    return write(client, "POST", f"/projects/{project_id}/tasks", json=body)
+
+
+@runtime.dispatch_errors
+def do_update_task(
+    client: DispatchClient,
+    task_id: int,
+    title: str | None = None,
+    description_json: dict[str, Any] | None = None,
+    priority: TaskPriority | None = None,
+    assignee_id: int | None = None,
+    due_date: str | None = None,
+    start_date: str | None = None,
+    estimate: int | None = None,
+    custom_fields: dict[str, Any] | None = None,
+    status_id: int | None = None,
+    after_task_id: int | None = None,
+    before_task_id: int | None = None,
+    version: int | None = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+    if title is not None:
+        body["title"] = title
+    if description_json is not None:
+        body["description_json"] = description_json
+    if priority is not None:
+        body["priority"] = priority
+    if assignee_id is not None:
+        body["assignee_id"] = assignee_id
+    if due_date is not None:
+        body["due_date"] = due_date
+    if start_date is not None:
+        body["start_date"] = start_date
+    if estimate is not None:
+        body["estimate"] = estimate
+    if custom_fields is not None:
+        body["custom_fields"] = custom_fields
+    if status_id is not None:
+        body["status_id"] = status_id
+    if after_task_id is not None:
+        body["after_task_id"] = after_task_id
+    if before_task_id is not None:
+        body["before_task_id"] = before_task_id
+    if version is not None:
+        body["version"] = version
+    return write(client, "PATCH", f"/tasks/{task_id}", json=body)
+
+
+@runtime.dispatch_errors
+def do_move_task(
+    client: DispatchClient,
+    task_id: int,
+    status_id: int,
+    before_task_id: int | None = None,
+    after_task_id: int | None = None,
+    version: int | None = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"status_id": status_id}
+    if before_task_id is not None:
+        body["before_task_id"] = before_task_id
+    if after_task_id is not None:
+        body["after_task_id"] = after_task_id
+    if version is not None:
+        body["version"] = version
+    return write(client, "POST", f"/tasks/{task_id}/move", json=body)
+
+
+@runtime.dispatch_errors
+def do_restore_task(client: DispatchClient, task_id: int) -> dict[str, Any]:
+    return write(client, "POST", f"/tasks/{task_id}/restore")
+
+
+@runtime.dispatch_errors
+def do_duplicate_task(client: DispatchClient, task_id: int) -> dict[str, Any]:
+    return write(client, "POST", f"/tasks/{task_id}/duplicate")
+
+
+@runtime.dispatch_errors
+def do_delete_task(client: DispatchClient, task_id: int, confirm: bool = False) -> DeletedResult:
+    runtime.require_confirm(confirm, "delete_task")
+    return deleted(client, "DELETE", f"/tasks/{task_id}")
+
+
+@runtime.dispatch_errors
+def do_add_task_tag(client: DispatchClient, task_id: int, tag_id: int) -> SuccessResult:
+    return success(client, "PUT", f"/tasks/{task_id}/tags/{tag_id}")
+
+
+@runtime.dispatch_errors
+def do_remove_task_tag(
+    client: DispatchClient, task_id: int, tag_id: int, confirm: bool = False
+) -> DeletedResult:
+    runtime.require_confirm(confirm, "remove_task_tag")
+    return deleted(client, "DELETE", f"/tasks/{task_id}/tags/{tag_id}")
+
+
+@runtime.dispatch_errors
+def do_add_task_watcher(client: DispatchClient, task_id: int, user_id: int) -> SuccessResult:
+    return success(client, "PUT", f"/tasks/{task_id}/watchers/{user_id}")
+
+
+@runtime.dispatch_errors
+def do_remove_task_watcher(
+    client: DispatchClient, task_id: int, user_id: int, confirm: bool = False
+) -> DeletedResult:
+    runtime.require_confirm(confirm, "remove_task_watcher")
+    return deleted(client, "DELETE", f"/tasks/{task_id}/watchers/{user_id}")
+
+
+@runtime.dispatch_errors
+def do_create_task_relation(
+    client: DispatchClient,
+    task_id: int,
+    related_task_id: int,
+    relation: RelationKind,
+) -> dict[str, Any]:
+    return write(
+        client,
+        "POST",
+        f"/tasks/{task_id}/relations",
+        json={"related_task_id": related_task_id, "relation": relation},
+    )
+
+
+@runtime.dispatch_errors
+def do_delete_task_relation(
+    client: DispatchClient, task_id: int, relation_id: int, confirm: bool = False
+) -> DeletedResult:
+    runtime.require_confirm(confirm, "delete_task_relation")
+    return deleted(client, "DELETE", f"/tasks/{task_id}/relations/{relation_id}")
+
+
+@runtime.dispatch_errors
+def do_delete_attachment(
+    client: DispatchClient, attachment_id: int, confirm: bool = False
+) -> DeletedResult:
+    runtime.require_confirm(confirm, "delete_attachment")
+    return deleted(client, "DELETE", f"/attachments/{attachment_id}")
+
+
+def _register_create_task() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def create_task(
+        project_id: ProjectId,
+        title: str,
+        description_json: dict[str, Any] | None = None,
+        status_id: StatusId | None = None,
+        board_id: BoardId | None = None,
+        parent_task_id: TaskId | None = None,
+        priority: TaskPriority | None = None,
+        assignee_id: UserId | None = None,
+        due_date: str | None = None,
+        start_date: str | None = None,
+        estimate: int | None = None,
+        custom_fields: dict[str, Any] | None = None,
+        after_task_id: TaskId | None = None,
+        before_task_id: TaskId | None = None,
+    ) -> dict[str, Any]:
+        """Create a task in a project (returns task; None fields omitted)."""
+        return do_create_task(
+            runtime.get_client(),
+            project_id,
+            title,
+            description_json=description_json,
+            status_id=status_id,
+            board_id=board_id,
+            parent_task_id=parent_task_id,
+            priority=priority,
+            assignee_id=assignee_id,
+            due_date=due_date,
+            start_date=start_date,
+            estimate=estimate,
+            custom_fields=custom_fields,
+            after_task_id=after_task_id,
+            before_task_id=before_task_id,
+        )
+
+
+def _register_update_task() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def update_task(
+        task_id: TaskId,
+        title: str | None = None,
+        description_json: dict[str, Any] | None = None,
+        priority: TaskPriority | None = None,
+        assignee_id: UserId | None = None,
+        due_date: str | None = None,
+        start_date: str | None = None,
+        estimate: int | None = None,
+        custom_fields: dict[str, Any] | None = None,
+        status_id: StatusId | None = None,
+        after_task_id: TaskId | None = None,
+        before_task_id: TaskId | None = None,
+        version: int | None = None,
+    ) -> dict[str, Any]:
+        """Patch a task's fields; omitted (None) fields unchanged (returns task)."""
+        return do_update_task(
+            runtime.get_client(),
+            task_id,
+            title=title,
+            description_json=description_json,
+            priority=priority,
+            assignee_id=assignee_id,
+            due_date=due_date,
+            start_date=start_date,
+            estimate=estimate,
+            custom_fields=custom_fields,
+            status_id=status_id,
+            after_task_id=after_task_id,
+            before_task_id=before_task_id,
+            version=version,
+        )
+
+
+def _register_move_task() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def move_task(
+        task_id: TaskId,
+        status_id: StatusId,
+        before_task_id: TaskId | None = None,
+        after_task_id: TaskId | None = None,
+        version: int | None = None,
+    ) -> dict[str, Any]:
+        """Move a task to a status/position in its project (returns task)."""
+        return do_move_task(
+            runtime.get_client(),
+            task_id,
+            status_id,
+            before_task_id=before_task_id,
+            after_task_id=after_task_id,
+            version=version,
+        )
+
+
+def _register_restore_task() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def restore_task(task_id: TaskId) -> dict[str, Any]:
+        """Restore a soft-deleted task (returns task)."""
+        return do_restore_task(runtime.get_client(), task_id)
+
+
+def _register_duplicate_task() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def duplicate_task(task_id: TaskId) -> dict[str, Any]:
+        """Duplicate a task's fields into a new task (returns new task)."""
+        return do_duplicate_task(runtime.get_client(), task_id)
+
+
+def _register_delete_task() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_task(task_id: TaskId, confirm: Confirm = False) -> DeletedResult:
+        """Soft-delete a task (requires confirm=true)."""
+        return do_delete_task(runtime.get_client(), task_id, confirm)
+
+
+def _register_add_task_tag() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def add_task_tag(task_id: TaskId, tag_id: TagId) -> SuccessResult:
+        """Attach a workspace tag to a task (idempotent)."""
+        return do_add_task_tag(runtime.get_client(), task_id, tag_id)
+
+
+def _register_remove_task_tag() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def remove_task_tag(task_id: TaskId, tag_id: TagId, confirm: Confirm = False) -> DeletedResult:
+        """Detach a tag from a task (requires confirm=true)."""
+        return do_remove_task_tag(runtime.get_client(), task_id, tag_id, confirm)
+
+
+def _register_add_task_watcher() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def add_task_watcher(task_id: TaskId, user_id: UserId) -> SuccessResult:
+        """Add a user as a task watcher (idempotent)."""
+        return do_add_task_watcher(runtime.get_client(), task_id, user_id)
+
+
+def _register_remove_task_watcher() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def remove_task_watcher(
+        task_id: TaskId, user_id: UserId, confirm: Confirm = False
+    ) -> DeletedResult:
+        """Remove a task watcher (requires confirm=true)."""
+        return do_remove_task_watcher(runtime.get_client(), task_id, user_id, confirm)
+
+
+def _register_create_task_relation() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def create_task_relation(
+        task_id: TaskId, related_task_id: TaskId, relation: RelationKind
+    ) -> dict[str, Any]:
+        """Link two tasks (blocks or related; returns resolved relation)."""
+        return do_create_task_relation(runtime.get_client(), task_id, related_task_id, relation)
+
+
+def _register_delete_task_relation() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_task_relation(
+        task_id: TaskId, relation_id: RelationId, confirm: Confirm = False
+    ) -> DeletedResult:
+        """Remove a task relation (requires confirm=true)."""
+        return do_delete_task_relation(runtime.get_client(), task_id, relation_id, confirm)
+
+
+def _register_delete_attachment() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_attachment(attachment_id: AttachmentId, confirm: Confirm = False) -> DeletedResult:
+        """Delete attachment metadata/row only (requires confirm=true)."""
+        return do_delete_attachment(runtime.get_client(), attachment_id, confirm)
+
+
+_WRITE_REGISTRARS = (
+    _register_create_task,
+    _register_update_task,
+    _register_move_task,
+    _register_restore_task,
+    _register_duplicate_task,
+    _register_delete_task,
+    _register_add_task_tag,
+    _register_remove_task_tag,
+    _register_add_task_watcher,
+    _register_remove_task_watcher,
+    _register_create_task_relation,
+    _register_delete_task_relation,
+    _register_delete_attachment,
+)
+
+
 def register_writes() -> None:
-    """Task writes land in Task 4; nothing registers here yet."""
+    """Register this domain's write tools (idempotency is handled centrally)."""
+    for register in _WRITE_REGISTRARS:
+        register()
 
 
 __all__ = [
+    "RelationKind",
+    "TaskPriority",
+    "do_add_task_tag",
+    "do_add_task_watcher",
+    "do_create_task",
+    "do_create_task_relation",
+    "do_delete_attachment",
+    "do_delete_task",
+    "do_delete_task_relation",
+    "do_duplicate_task",
     "do_get_task",
     "do_get_task_by_key",
     "do_list_project_activity",
@@ -232,6 +628,11 @@ __all__ = [
     "do_list_task_activity",
     "do_list_task_attachments",
     "do_list_tasks",
+    "do_move_task",
+    "do_remove_task_tag",
+    "do_remove_task_watcher",
+    "do_restore_task",
+    "do_update_task",
     "get_task",
     "get_task_by_key",
     "list_project_activity",

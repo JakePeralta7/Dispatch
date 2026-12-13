@@ -35,7 +35,7 @@ def search(q: str, page: Page = 1, limit: Limit = 50) -> ListResult:
 
 
 def register_writes() -> None:
-    """Search has no write tools (writes land in Task 4)."""
+    """Search has no write tools."""
 
 
 __all__ = ["do_search", "register_writes", "search"]

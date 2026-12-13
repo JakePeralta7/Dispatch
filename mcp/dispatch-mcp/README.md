@@ -145,7 +145,7 @@ before they reach the model; API tokens are never logged.
 
 ## Tools
 
-Read tools registered so far (all `READ_ONLY`):
+Read tools (all `READ_ONLY`):
 
 | Tool | Dispatch route |
 | ---- | -------------- |
@@ -172,8 +172,53 @@ Read tools registered so far (all `READ_ONLY`):
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
 
-All write tools (behind the `DISPATCH_READ_ONLY=false` gate) land in a later
-task. Endpoint pagination is not uniform, so list tools map `page`/`limit`
+
+Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools are WRITE_DESTRUCTIVE and require confirm=true, the rest are WRITE_SAFE). Optional fields left as None are omitted from the request body:
+
+| Tool | Dispatch route |
+| ---- | -------------- |
+| `create_workspace` | `POST /workspaces` |
+| `update_workspace` | `PATCH /workspaces/{id}` |
+| `delete_workspace` | `DELETE /workspaces/{id} (destructive, confirm=true)` |
+| `add_workspace_member` | `POST /workspaces/{id}/members` |
+| `update_workspace_member` | `PATCH /workspaces/{id}/members/{user_id}` |
+| `remove_workspace_member` | `DELETE /workspaces/{id}/members/{user_id} (destructive, confirm=true)` |
+| `create_project` | `POST /workspaces/{workspace_id}/projects` |
+| `update_project` | `PATCH /projects/{id}` |
+| `archive_project` | `POST /projects/{id}/archive` |
+| `delete_project` | `DELETE /projects/{id} (destructive, confirm=true)` |
+| `add_project_member` | `POST /projects/{id}/members` |
+| `update_project_member` | `PATCH /projects/{id}/members/{user_id}` |
+| `remove_project_member` | `DELETE /projects/{id}/members/{user_id} (destructive, confirm=true)` |
+| `create_board` | `POST /projects/{project_id}/boards` |
+| `update_board` | `PATCH /projects/{project_id}/boards/{board_id}` |
+| `delete_board` | `DELETE /projects/{project_id}/boards/{board_id} (destructive, confirm=true)` |
+| `create_status` | `POST /projects/{project_id}/statuses` |
+| `update_status` | `PATCH /projects/{project_id}/statuses/{status_id}` |
+| `delete_status` | `DELETE /projects/{project_id}/statuses/{status_id} (destructive, confirm=true)` |
+| `create_task` | `POST /projects/{project_id}/tasks` |
+| `update_task` | `PATCH /tasks/{id}` |
+| `move_task` | `POST /tasks/{id}/move` |
+| `restore_task` | `POST /tasks/{id}/restore` |
+| `duplicate_task` | `POST /tasks/{id}/duplicate` |
+| `delete_task` | `DELETE /tasks/{id} (destructive, confirm=true)` |
+| `add_task_tag` | `PUT /tasks/{id}/tags/{tag_id}` |
+| `remove_task_tag` | `DELETE /tasks/{id}/tags/{tag_id} (destructive, confirm=true)` |
+| `add_task_watcher` | `PUT /tasks/{id}/watchers/{user_id}` |
+| `remove_task_watcher` | `DELETE /tasks/{id}/watchers/{user_id} (destructive, confirm=true)` |
+| `create_task_relation` | `POST /tasks/{id}/relations` |
+| `delete_task_relation` | `DELETE /tasks/{id}/relations/{relation_id} (destructive, confirm=true)` |
+| `delete_attachment` | `DELETE /attachments/{attachment_id} (destructive, confirm=true; metadata only)` |
+| `create_comment` | `POST /tasks/{task_id}/comments` |
+| `update_comment` | `PATCH /comments/{id}` |
+| `delete_comment` | `DELETE /comments/{id} (destructive, confirm=true)` |
+| `mark_inbox_read` | `POST /inbox/read` |
+| `mark_all_inbox_read` | `POST /inbox/read-all` |
+| `create_saved_filter` | `POST /saved-filters` |
+| `update_saved_filter` | `PATCH /saved-filters/{filter_id}` |
+| `delete_saved_filter` | `DELETE /saved-filters/{filter_id} (destructive, confirm=true)` |
+
+Endpoint pagination is not uniform, so list tools map `page`/`limit`
 onto whatever each endpoint accepts: task lists use server-side
 `limit`/`offset`, activity and the inbox walk their id cursors
 (`after_id`/`before_id`) up to the requested page, search slices pages out
