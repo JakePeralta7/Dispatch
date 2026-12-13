@@ -30,7 +30,7 @@ from app.api.schemas import (
     workspace_read,
 )
 from app.api.slugs import slugify, unique_workspace_slug, workspace_slug_taken
-from app.models import User, Workspace, WorkspaceMember, utcnow
+from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember, utcnow
 
 router = APIRouter(tags=["workspaces"])
 
@@ -221,6 +221,27 @@ async def remove_workspace_member(
         raise forbidden()
     if member.role == "owner" and sum(1 for row in members if row.role == "owner") == 1:
         raise conflict("last_owner", "A workspace must keep at least one owner.")
+    # Lock ordering: the workspace member rows above are held first, then
+    # this user's project memberships in project-id order (the order the
+    # project-member paths lock their single collection), so removal and
+    # project membership changes cannot deadlock each other.
+    project_ids = (
+        await db.scalars(select(Project.id).where(Project.workspace_id == workspace.id))
+    ).all()
+    if project_ids:
+        project_members = (
+            await db.scalars(
+                select(ProjectMember)
+                .where(
+                    ProjectMember.user_id == user_id,
+                    ProjectMember.project_id.in_(project_ids),
+                )
+                .order_by(ProjectMember.project_id)
+                .with_for_update()
+            )
+        ).all()
+        for project_member in project_members:
+            await db.delete(project_member)
     await db.delete(member)
     await db.commit()
     return Response(status_code=204)

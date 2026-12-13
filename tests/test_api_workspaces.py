@@ -8,9 +8,11 @@ from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
     create_project,
+    create_seeded_project,
     create_user,
     create_workspace,
 )
+from tests.api_helpers import create_task as create_task_row
 
 
 async def test_unauthenticated_workspace_request_is_401(
@@ -247,3 +249,47 @@ async def test_duplicate_workspace_slug_at_flush_maps_to_409(
         )
         assert response.status_code == 409
         assert response.json()["code"] == "slug_taken"
+
+
+async def test_removing_workspace_member_also_removes_project_access(
+    authed_client, db_session
+) -> None:
+    """I1: removal must not leave a surviving project_member row behind."""
+    owner = await create_user(db_session, "owner")
+    member = await create_user(db_session, "member")
+    workspace = await create_workspace(db_session, name="Main WS")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    await add_workspace_member(db_session, workspace, member, "member")
+    project, board, todo, _doing, _done = await create_seeded_project(
+        db_session, workspace, name="Main Project", key_prefix="MAIN"
+    )
+    await add_project_member(db_session, project, owner, "owner")
+    await add_project_member(db_session, project, member, "member")
+    task = await create_task_row(db_session, project, todo, owner, title="Main task")
+
+    other_workspace = await create_workspace(db_session, name="Other WS")
+    await add_workspace_member(db_session, other_workspace, member, "member")
+    other_project, _b, other_todo, _d, _d2 = await create_seeded_project(
+        db_session, other_workspace, name="Other Project", key_prefix="OTHR"
+    )
+    await add_project_member(db_session, other_project, member, "member")
+    other_task = await create_task_row(
+        db_session, other_project, other_todo, member, title="Other task"
+    )
+
+    async with authed_client(member) as client:
+        assert (await client.get(f"/api/v1/projects/{project.id}")).status_code == 200
+        assert (await client.get(f"/api/v1/tasks/{task.id}")).status_code == 200
+
+    async with authed_client(owner) as client:
+        removed = await client.delete(f"/api/v1/workspaces/{workspace.id}/members/{member.id}")
+        assert removed.status_code == 204, removed.text
+
+    async with authed_client(member) as client:
+        assert (await client.get(f"/api/v1/projects/{project.id}")).status_code == 404
+        assert (await client.get(f"/api/v1/tasks/{task.id}")).status_code == 404
+        columns = await client.get(f"/api/v1/projects/{project.id}/boards/{board.id}/columns")
+        assert columns.status_code == 404
+        # The other workspace is untouched.
+        assert (await client.get(f"/api/v1/projects/{other_project.id}")).status_code == 200
+        assert (await client.get(f"/api/v1/tasks/{other_task.id}")).status_code == 200

@@ -12,6 +12,7 @@ from app.errors import AppError
 _hasher = PasswordHasher()
 
 MIN_PASSWORD_LENGTH = 15
+MAX_PASSWORD_LENGTH = 1024
 
 # Embedded blocklist of common passwords (matched case-insensitively, exact
 # whole-password match). Deliberately includes long variants so a >=15-char
@@ -107,6 +108,8 @@ def password_policy_reasons(
     """All policy reasons *password* fails for the given identity (empty = ok)."""
     reasons: list[str] = []
     lowered = password.lower()
+    if len(password) > MAX_PASSWORD_LENGTH:
+        reasons.append(f"Password must be at most {MAX_PASSWORD_LENGTH} characters long.")
     if len(password) < MIN_PASSWORD_LENGTH:
         reasons.append(f"Password must be at least {MIN_PASSWORD_LENGTH} characters long.")
     if username and username.lower() in lowered:

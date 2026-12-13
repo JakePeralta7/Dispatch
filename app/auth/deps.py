@@ -41,6 +41,10 @@ class CurrentUser:
     auth_method: str = "session"
     token_scopes: tuple[str, ...] = ()
     api_token_id: int | None = None
+    #: sha256 of the raw session-cookie value (the Session row's
+    #: token_hash), carried additively so ticket minting can bind the
+    #: credential fingerprint without re-reading the cookie.
+    session_token_hash: str | None = None
 
 
 async def load_user_locked(
@@ -129,7 +133,7 @@ async def get_current_user(
     session, user = resolved
     if user.is_disabled:
         raise AppError("account_disabled", "This account is disabled.", 401)
-    return CurrentUser(user=user, session=session)
+    return CurrentUser(user=user, session=session, session_token_hash=session.token_hash)
 
 
 async def require_instance_admin(

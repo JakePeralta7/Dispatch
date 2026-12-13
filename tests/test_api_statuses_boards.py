@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from app.models import Workspace, utcnow
+import asyncio
+
+from sqlalchemy import func, select, text, update
+
+from app.models import Board, Task, TaskStatus, Workspace, utcnow
+from app.ordering import initial_key
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
+    create_board,
     create_project,
     create_status,
     create_task,
@@ -353,3 +359,136 @@ async def test_status_belongs_to_project(authed_client, db_session) -> None:
         assert response.status_code == 404
         response = await client.delete(f"/api/v1/projects/{project.id}/statuses/{other_status.id}")
         assert response.status_code == 404
+
+
+async def test_status_category_change_resyncs_completed_at(authed_client, db_session) -> None:
+    owner, admin, _m, _v, _o, project, todo, _doing, _done = await _project_with_roles(
+        db_session, name="CatSync"
+    )
+    top = await create_task(db_session, project, todo, owner, title="Top")
+    subtask = Task(
+        project_id=project.id,
+        workspace_id=project.workspace_id,
+        status_id=todo.id,
+        parent_task_id=top.id,
+        task_number=900,
+        title="Sub",
+        creator_id=owner.id,
+        position_key=initial_key(),
+    )
+    deleted = await create_task(db_session, project, todo, owner, number=901, deleted=True)
+    db_session.add(subtask)
+    await db_session.commit()
+
+    path = f"/api/v1/projects/{project.id}/statuses/{todo.id}"
+    async with authed_client(admin) as client:
+        done = await client.patch(path, json={"category": "done"})
+        assert done.status_code == 200, done.text
+        assert done.json()["category"] == "done"
+    for task in (top, subtask, deleted):
+        await db_session.refresh(task)
+    assert top.completed_at is not None
+    assert subtask.completed_at is not None
+    assert deleted.completed_at is None
+
+    async with authed_client(admin) as client:
+        back = await client.patch(path, json={"category": "todo"})
+        assert back.status_code == 200, back.text
+    for task in (top, subtask):
+        await db_session.refresh(task)
+    assert top.completed_at is None
+    assert subtask.completed_at is None
+
+
+async def _wait_for_lock_wait(session_factory) -> None:
+    while True:
+        async with session_factory() as probe:
+            waiting = await probe.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
+        if waiting:
+            return
+        await asyncio.sleep(0)
+
+
+async def test_concurrent_default_creates_leave_exactly_one_default(
+    authed_client, db_session, session_factory
+) -> None:
+    _owner, admin, _m, _v, _o, project, _todo, _doing, _done = await _project_with_roles(
+        db_session, name="RaceDefault"
+    )
+    await create_board(db_session, project, name="First Board", is_default=True)
+
+    # Status race: the holder session performs a concurrent default-status
+    # create (collection locked, defaults cleared, new default inserted,
+    # uncommitted) while the endpoint create queues behind the lock.
+    async with session_factory() as holder:
+        locked = (
+            await holder.scalars(
+                select(TaskStatus)
+                .where(TaskStatus.project_id == project.id)
+                .order_by(TaskStatus.position_key)
+                .with_for_update()
+            )
+        ).all()
+        assert locked
+        await holder.execute(
+            update(TaskStatus).where(TaskStatus.project_id == project.id).values(is_default=False)
+        )
+        holder.add(
+            TaskStatus(
+                project_id=project.id,
+                name="Holder Default",
+                category="todo",
+                position_key="zzzz-holder",
+                is_default=True,
+            )
+        )
+        await holder.flush()
+        async with authed_client(admin) as client:
+            pending = asyncio.create_task(
+                client.post(
+                    f"/api/v1/projects/{project.id}/statuses",
+                    json={"name": "Endpoint Default", "category": "todo", "is_default": True},
+                )
+            )
+            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await holder.commit()
+            response = await asyncio.wait_for(pending, timeout=15)
+            assert response.status_code == 201, response.text
+            statuses = (await client.get(f"/api/v1/projects/{project.id}/statuses")).json()["items"]
+            assert [s["name"] for s in statuses if s["is_default"]] == ["Endpoint Default"]
+        count = await db_session.scalar(
+            select(func.count(TaskStatus.id)).where(
+                TaskStatus.project_id == project.id, TaskStatus.is_default.is_(True)
+            )
+        )
+        assert count == 1
+
+    # Board race, same interleaving.
+    async with session_factory() as holder:
+        locked_boards = (
+            await holder.scalars(
+                select(Board)
+                .where(Board.project_id == project.id)
+                .order_by(Board.created_at, Board.id)
+                .with_for_update()
+            )
+        ).all()
+        assert locked_boards
+        await holder.execute(
+            update(Board).where(Board.project_id == project.id).values(is_default=False)
+        )
+        holder.add(Board(project_id=project.id, name="Holder Board", is_default=True))
+        await holder.flush()
+        async with authed_client(admin) as client:
+            pending = asyncio.create_task(
+                client.post(
+                    f"/api/v1/projects/{project.id}/boards",
+                    json={"name": "Endpoint Board", "is_default": True},
+                )
+            )
+            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await holder.commit()
+            response = await asyncio.wait_for(pending, timeout=15)
+            assert response.status_code == 201, response.text
+            boards = (await client.get(f"/api/v1/projects/{project.id}/boards")).json()["items"]
+            assert [b["name"] for b in boards if b["is_default"]] == ["Endpoint Board"]

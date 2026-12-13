@@ -37,6 +37,7 @@ Name150 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 Name100 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Name50 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 Title500 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+PasswordValue = Annotated[str, StringConstraints(max_length=1024)]
 SlugValue = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=150, pattern=r"^[a-z0-9-]+$"),
@@ -782,7 +783,7 @@ class CsrfRead(BaseModel):
 
 class LoginCreate(BaseModel):
     username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
-    password: str
+    password: PasswordValue
 
 
 class UserRead(BaseModel):
@@ -798,8 +799,8 @@ class UserRead(BaseModel):
 
 
 class ChangePasswordCreate(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: PasswordValue
+    new_password: PasswordValue
 
 
 class SetupStatusRead(BaseModel):
@@ -811,14 +812,14 @@ class BootstrapCreate(BaseModel):
     setup_token: str
     username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
     display_name: Name150
-    password: str
+    password: PasswordValue
     email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=320)] | None = None
 
 
 class AdminUserCreate(BaseModel):
     username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
     display_name: Name150
-    password: str
+    password: PasswordValue
     email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=320)] | None = None
     is_instance_admin: bool = False
 
@@ -831,7 +832,7 @@ class AdminUserPatch(BaseModel):
 
 
 class AdminResetPasswordCreate(BaseModel):
-    password: str
+    password: PasswordValue
 
 
 def saved_filter_read(row: SavedFilter) -> SavedFilterRead:

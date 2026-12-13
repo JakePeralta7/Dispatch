@@ -826,7 +826,10 @@ def _parse_key_number(key: str, prefix: str) -> int | None:
     if len(candidate) <= len(head) or candidate[: len(head)].lower() != head.lower():
         return None
     tail = candidate[len(head) :]
-    if not tail.isdigit():
+    # ASCII digits only and a bounded length before int(): unbounded tails
+    # trip Python's int-string limit and non-ASCII digits (Arabic-Indic,
+    # superscripts) pass isdigit() -- both must be the uniform 404, not 500.
+    if len(tail) > 10 or not tail.isascii() or not tail.isdigit():
         return None
     number = int(tail)
     return number if number > 0 else None
@@ -1310,9 +1313,18 @@ async def attach_tag(task_id: int, tag_id: int, db: DbSession, current: Caller) 
     if existing is None:
         db.add(TaskTag(task_id=task.id, tag_id=tag.id))
         try:
+            row = await _record(
+                db,
+                task,
+                actor_id=current.user.id,
+                verb="task.tag_added",
+                changes={"tag_id": tag.id},
+            )
             await db.commit()
         except IntegrityError:
             await db.rollback()
+            return Response(status_code=204)
+        await _publish(row)
     return Response(status_code=204)
 
 
@@ -1327,7 +1339,15 @@ async def detach_tag(task_id: int, tag_id: int, db: DbSession, current: Caller) 
     link = await db.get(TaskTag, (task.id, tag.id))
     if link is not None:
         await db.delete(link)
+        row = await _record(
+            db,
+            task,
+            actor_id=current.user.id,
+            verb="task.tag_removed",
+            changes={"tag_id": tag.id},
+        )
         await db.commit()
+        await _publish(row)
     return Response(status_code=204)
 
 
@@ -1349,9 +1369,18 @@ async def add_watcher(task_id: int, user_id: int, db: DbSession, current: Caller
     if existing is None:
         db.add(TaskWatcher(task_id=task.id, user_id=user_id))
         try:
+            row = await _record(
+                db,
+                task,
+                actor_id=current.user.id,
+                verb="task.watcher_added",
+                changes={"user_id": user_id},
+            )
             await db.commit()
         except IntegrityError:
             await db.rollback()
+            return Response(status_code=204)
+        await _publish(row)
     return Response(status_code=204)
 
 
@@ -1363,7 +1392,15 @@ async def remove_watcher(task_id: int, user_id: int, db: DbSession, current: Cal
     row = await db.get(TaskWatcher, (task.id, user_id))
     if row is not None:
         await db.delete(row)
+        activity_row = await _record(
+            db,
+            task,
+            actor_id=current.user.id,
+            verb="task.watcher_removed",
+            changes={"user_id": user_id},
+        )
         await db.commit()
+        await _publish(activity_row)
     return Response(status_code=204)
 
 
@@ -1418,10 +1455,18 @@ async def create_relation(
     row = TaskRelation(task_id=task.id, related_task_id=related.id, relation=payload.relation)
     db.add(row)
     try:
+        activity_row = await _record(
+            db,
+            task,
+            actor_id=current.user.id,
+            verb="task.relation_added",
+            changes={"related_task_id": related.id, "relation": payload.relation},
+        )
         await db.commit()
     except IntegrityError:
         await db.rollback()
         raise conflict("relation_exists", "That relation already exists.") from None
+    await _publish(activity_row)
     return _resolved_relation(row, task.id, related, project)
 
 
@@ -1435,8 +1480,18 @@ async def delete_relation(
     row = await db.get(TaskRelation, relation_id)
     if row is None or task.id not in (row.task_id, row.related_task_id):
         raise not_found("Relation")
+    other_task_id = row.related_task_id if row.task_id == task.id else row.task_id
+    relation_kind = row.relation
     await db.delete(row)
+    activity_row = await _record(
+        db,
+        task,
+        actor_id=current.user.id,
+        verb="task.relation_removed",
+        changes={"related_task_id": other_task_id, "relation": relation_kind},
+    )
     await db.commit()
+    await _publish(activity_row)
     return Response(status_code=204)
 
 

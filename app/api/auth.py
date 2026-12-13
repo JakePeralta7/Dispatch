@@ -77,16 +77,22 @@ async def login(
     """
     throttle = _throttle(request)
     source = client_ip(request, _settings(request))
+    # Locked sources are refused before any Argon2 work: verifying while
+    # locked would let an attacker keep paying the expensive hash as a
+    # denial-of-service lever. Trade-off, accepted deliberately: the
+    # locked branch answers faster than the unlocked unknown-user dummy
+    # verify, so response timing can reveal lockout state (never account
+    # existence -- the 401 body stays uniform). The dummy verify for
+    # unknown users therefore runs only on the unlocked path below.
+    if throttle.is_locked(source):
+        raise _invalid_credentials()
     # Lock the user row before verifying: Argon2 takes long enough that an
     # unlocked verify could race a password reset/disable and mint a
     # session against the stale hash. Serialising verify under the row
     # lock closes that window; commit/rollback releases the lock.
     user = await load_user_locked(db, username=payload.username)
-    locked = throttle.is_locked(source)
     candidate_hash = user.password_hash if user is not None else dummy_password_hash()
     password_ok = verify_password(candidate_hash, payload.password)
-    if locked:
-        raise _invalid_credentials()
     if user is None or not password_ok:
         throttle.record_failure(source)
         raise _invalid_credentials()
@@ -125,6 +131,8 @@ async def change_password(
     payload: ChangePasswordCreate, current: Caller, db: DbSession
 ) -> UserRead:
     """Change own password; every other session of the user is revoked."""
+    if current.auth_method != "session":
+        raise AppError("scope_forbidden", "API tokens cannot call this endpoint.", 403)
     # Lock the row first so the verified hash cannot go stale mid-request
     # and a concurrent reset/login serialises behind this change.
     user = await load_user_locked(db, user_id=current.user.id)

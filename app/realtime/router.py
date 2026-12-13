@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -22,8 +23,8 @@ from app.api.authz import get_accessible_project
 from app.api.deps import Caller
 from app.auth.setup import is_setup_completed
 from app.models import User
-from app.realtime.manager import Connection, WsManager, resolve_session_factory
-from app.realtime.tickets import TICKET_TTL_SECONDS, TicketStore
+from app.realtime.manager import Connection, WsManager, credential_is_live, resolve_session_factory
+from app.realtime.tickets import TICKET_TTL_SECONDS, TicketGrant, TicketStore
 
 logger = logging.getLogger("dispatch.realtime")
 
@@ -74,18 +75,45 @@ async def mint_ticket(request: Request, current: Caller) -> TicketRead:
     exactly one WebSocket connect within its TTL.
     """
     store: TicketStore = request.app.state.ticket_store
+    # Bind the minting credential identity so publish-time revalidation can
+    # terminate this socket if that exact session/token later dies.
+    credential_kind: str | None = None
+    credential_fingerprint: str | None = None
+    api_token_id: int | None = None
+    if current.auth_method == "token" and current.api_token_id is not None:
+        credential_kind = "token"
+        api_token_id = current.api_token_id
+    elif current.session_token_hash is not None:
+        credential_kind = "session"
+        credential_fingerprint = current.session_token_hash
+    elif current.session is not None:
+        credential_kind = "session"
+        credential_fingerprint = current.session.token_hash
     return TicketRead(
-        ticket=store.mint(current.user.id),
+        ticket=store.mint(
+            current.user.id,
+            credential_kind=credential_kind,
+            credential_fingerprint=credential_fingerprint,
+            api_token_id=api_token_id,
+        ),
         expires_in=TICKET_TTL_SECONDS,
     )
 
 
-async def _load_user_at_connect(app: Any, user_id: int) -> User | None:
-    """Fresh user row for the ticket's owner, or None when gone/disabled."""
+async def _load_user_at_connect(app: Any, grant: TicketGrant) -> User | None:
+    """Fresh user row for the ticket owner, or None when gone/disabled/dead."""
     async with resolve_session_factory(app)() as db:
-        user = await db.get(User, user_id)
-    if user is None or user.is_disabled:
-        return None
+        user = await db.get(User, grant.user_id)
+        if user is None or user.is_disabled:
+            return None
+        if not await credential_is_live(
+            db,
+            user_id=grant.user_id,
+            credential_kind=grant.credential_kind,
+            credential_fingerprint=grant.credential_fingerprint,
+            api_token_id=grant.api_token_id,
+        ):
+            return None
     return user
 
 
@@ -117,17 +145,29 @@ async def _handle_subscribe(
             _error_frame("invalid_frame", "subscribe requires an integer project_id.")
         )
         return
+    dead_credential = False
     try:
         async with resolve_session_factory(websocket.app)() as db:
             user = await db.get(User, connection.user_id)
             visible = None
             if user is not None and not user.is_disabled:
                 visible = await get_accessible_project(db, user, project_id)
+                if visible is not None and not await credential_is_live(
+                    db,
+                    user_id=connection.user_id,
+                    credential_kind=connection.credential_kind,
+                    credential_fingerprint=connection.credential_fingerprint,
+                    api_token_id=connection.api_token_id,
+                ):
+                    dead_credential = True
     except Exception:  # noqa: BLE001 - report, keep the connection usable
         logger.exception("subscribe authorization failed for user %s", connection.user_id)
         await connection.send_frame(
             _error_frame("internal_error", "Subscription could not be checked.")
         )
+        return
+    if dead_credential:
+        connection.request_close(4401, "credential_revoked")
         return
     if visible is None:
         # Invisible is indistinguishable from missing (404-coded), exactly
@@ -173,16 +213,17 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.close(code=CLOSE_FORBIDDEN, reason="origin_mismatch")
         return
     store: TicketStore = app.state.ticket_store
-    # consume() is synchronous: check-and-pop cannot interleave.
-    user_id = store.consume(websocket.query_params.get("ticket", ""))
-    if user_id is None:
+    # consume_grant() is synchronous: check-and-pop cannot interleave.
+    grant = store.consume_grant(websocket.query_params.get("ticket", ""))
+    if grant is None:
         await websocket.close(code=CLOSE_INVALID_TICKET, reason="invalid_ticket")
         return
+    user_id = grant.user_id
     if not await _setup_completed_at_connect(app):
         await websocket.close(code=CLOSE_FORBIDDEN, reason="setup_incomplete")
         return
     try:
-        user = await _load_user_at_connect(app, user_id)
+        user = await _load_user_at_connect(app, grant)
     except Exception:  # noqa: BLE001 - a broken lookup is a failed ticket
         logger.exception("websocket connect user lookup failed; failing closed")
         user = None
@@ -192,20 +233,35 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
 
     manager: WsManager = app.state.ws_manager
     await websocket.accept()
-    connection = manager.new_connection(websocket, user_id)
+    connection = manager.new_connection(
+        websocket,
+        user_id,
+        credential_kind=grant.credential_kind,
+        credential_fingerprint=grant.credential_fingerprint,
+        api_token_id=grant.api_token_id,
+    )
     await manager.register(connection)
     receive_task = asyncio.ensure_future(websocket.receive_text())
     try:
+        # Poll the receive task on a short cadence as well as awaiting it:
+        # a sender-side close (credential death) must terminate this loop
+        # promptly even when the peer never answers the close handshake,
+        # so a plain shielded receive would hang until the idle timeout.
+        idle_deadline = time.monotonic() + manager.idle_timeout
         while True:
-            try:
-                text = await asyncio.wait_for(
-                    asyncio.shield(receive_task), timeout=manager.idle_timeout
-                )
-            except TimeoutError:
-                await websocket.close(code=1001, reason="idle_timeout")
+            done, _pending = await asyncio.wait({receive_task}, timeout=0.1)
+            if connection.closed or connection.close_code is not None:
                 break
+            if not done:
+                if time.monotonic() >= idle_deadline:
+                    await websocket.close(code=1001, reason="idle_timeout")
+                    break
+                continue
+            try:
+                text = receive_task.result()
             except WebSocketDisconnect:
                 break
+            idle_deadline = time.monotonic() + manager.idle_timeout
             receive_task = asyncio.ensure_future(websocket.receive_text())
             try:
                 await _handle_message(websocket, connection, text)

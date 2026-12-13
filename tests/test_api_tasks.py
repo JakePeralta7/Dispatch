@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import func, select, text
 
 from app.activity import record_activity
-from app.events import InProcessEventBus, set_event_bus
+from app.events import InProcessEventBus, get_event_bus, set_event_bus
 from app.models import (
     ActivityEvent,
     Comment,
@@ -1442,3 +1442,81 @@ async def test_rapid_creates_keys_unique_and_sequential(authed_client, db_sessio
             for item in (await _top_level(client, env["project"])).json()["items"]
         ]
         assert len(positions) == len(set(positions)) == 10
+
+
+async def test_tag_watcher_relation_mutations_record_and_publish_activity(
+    authed_client, db_session
+) -> None:
+    """I5: silent mutations now record activity in-transaction and publish
+    the committed row on the bus (id-only changes, no duplicate on no-op)."""
+    env = await _project_with_roles(db_session, name="SilentMut", prefix="SIL")
+    published = []
+
+    async def collect(event) -> None:
+        published.append(event)
+
+    bus = get_event_bus()
+    bus.subscribe(collect)
+    try:
+        async with authed_client(env["owner"]) as client:
+            task = await _create_ok(client, env, "Mutation target")
+            other = await _create_ok(client, env, "Mutation other")
+            tag = await client.post(
+                f"/api/v1/workspaces/{env['workspace'].id}/tags", json={"name": "bug"}
+            )
+            assert tag.status_code == 201, tag.text
+            tag_id = tag.json()["id"]
+            published.clear()
+
+            assert (
+                await client.put(f"/api/v1/tasks/{task['id']}/tags/{tag_id}")
+            ).status_code == 204
+            # Idempotent re-attach is a no-op: no second activity row.
+            assert (
+                await client.put(f"/api/v1/tasks/{task['id']}/tags/{tag_id}")
+            ).status_code == 204
+            assert (
+                await client.delete(f"/api/v1/tasks/{task['id']}/tags/{tag_id}")
+            ).status_code == 204
+            assert (
+                await client.put(f"/api/v1/tasks/{task['id']}/watchers/{env['member'].id}")
+            ).status_code == 204
+            assert (
+                await client.delete(f"/api/v1/tasks/{task['id']}/watchers/{env['member'].id}")
+            ).status_code == 204
+            relation = await client.post(
+                f"/api/v1/tasks/{task['id']}/relations",
+                json={"related_task_id": other["id"], "relation": "blocks"},
+            )
+            assert relation.status_code == 201, relation.text
+            assert (
+                await client.delete(f"/api/v1/tasks/{task['id']}/relations/{relation.json()['id']}")
+            ).status_code == 204
+
+            activity = (await client.get(f"/api/v1/tasks/{task['id']}/activity")).json()["items"]
+    finally:
+        bus.unsubscribe(collect)
+
+    expected_verbs = [
+        "task.tag_added",
+        "task.tag_removed",
+        "task.watcher_added",
+        "task.watcher_removed",
+        "task.relation_added",
+        "task.relation_removed",
+    ]
+    recorded = [
+        (item["verb"], item["changes"]) for item in activity if item["verb"] in expected_verbs
+    ]
+    assert recorded == [
+        ("task.tag_added", {"tag_id": tag_id}),
+        ("task.tag_removed", {"tag_id": tag_id}),
+        ("task.watcher_added", {"user_id": env["member"].id}),
+        ("task.watcher_removed", {"user_id": env["member"].id}),
+        ("task.relation_added", {"related_task_id": other["id"], "relation": "blocks"}),
+        ("task.relation_removed", {"related_task_id": other["id"], "relation": "blocks"}),
+    ]
+    assert [event.verb for event in published] == expected_verbs
+    assert all(event.task_id == task["id"] for event in published)
+    assert all(event.project_id == env["project"].id for event in published)
+    assert all(isinstance(event.activity_id, int) and event.activity_id > 0 for event in published)

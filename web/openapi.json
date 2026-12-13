@@ -100,6 +100,7 @@
       "AdminResetPasswordCreate": {
         "properties": {
           "password": {
+            "maxLength": 1024,
             "title": "Password",
             "type": "string"
           }
@@ -136,6 +137,7 @@
             "type": "boolean"
           },
           "password": {
+            "maxLength": 1024,
             "title": "Password",
             "type": "string"
           },
@@ -667,6 +669,7 @@
             "title": "Email"
           },
           "password": {
+            "maxLength": 1024,
             "title": "Password",
             "type": "string"
           },
@@ -693,10 +696,12 @@
       "ChangePasswordCreate": {
         "properties": {
           "current_password": {
+            "maxLength": 1024,
             "title": "Current Password",
             "type": "string"
           },
           "new_password": {
+            "maxLength": 1024,
             "title": "New Password",
             "type": "string"
           }
@@ -1235,6 +1240,7 @@
       "LoginCreate": {
         "properties": {
           "password": {
+            "maxLength": 1024,
             "title": "Password",
             "type": "string"
           },

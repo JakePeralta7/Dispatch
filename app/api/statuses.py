@@ -19,7 +19,7 @@ from app.api.authz import require_project_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, not_found, validation_error
 from app.api.schemas import Items, StatusCreate, StatusPatch, StatusRead, status_read
-from app.models import Task, TaskStatus
+from app.models import Task, TaskStatus, utcnow
 from app.ordering import initial_key, key_between
 
 router = APIRouter(tags=["statuses"])
@@ -56,7 +56,10 @@ async def create_status(
 ) -> StatusRead:
     """Append a status to the board (project admin+)."""
     project, _ = await require_project_role(db, current.user, project_id, "admin")
-    statuses = await _ordered_statuses(db, project.id)
+    # Lock the whole collection before clearing defaults / inserting, so
+    # concurrent creates serialise instead of both reading "no default
+    # cleared yet" and committing two defaults.
+    statuses = await _ordered_statuses(db, project.id, for_update=True)
     if payload.is_default:
         await db.execute(
             update(TaskStatus).where(TaskStatus.project_id == project.id).values(is_default=False)
@@ -92,6 +95,7 @@ async def update_status(
     status = await db.get(TaskStatus, status_id)
     if status is None or status.project_id != project.id:
         raise not_found("Status")
+    previous_category = status.category
 
     data = payload.model_dump(exclude_unset=True)
     if "after_status_id" in data or "before_status_id" in data:
@@ -128,12 +132,41 @@ async def update_status(
                 "Input should be a string",
             )
         status.category = data["category"]
+        # Keep completed_at in sync with the category in the same
+        # transaction: entering done stamps unstamped live tasks (incl.
+        # subtasks, which share the status), leaving done clears stamps.
+        if data["category"] != previous_category:
+            if data["category"] == "done":
+                await db.execute(
+                    update(Task)
+                    .where(
+                        Task.status_id == status.id,
+                        Task.deleted_at.is_(None),
+                        Task.completed_at.is_(None),
+                    )
+                    .values(completed_at=utcnow())
+                    .execution_options(synchronize_session=False)
+                )
+            elif previous_category == "done":
+                await db.execute(
+                    update(Task)
+                    .where(
+                        Task.status_id == status.id,
+                        Task.deleted_at.is_(None),
+                        Task.completed_at.is_not(None),
+                    )
+                    .values(completed_at=None)
+                    .execution_options(synchronize_session=False)
+                )
     if "color" in data:
         status.color = data["color"]
     if "wip_limit" in data:
         status.wip_limit = data["wip_limit"]
     if "is_default" in data and data["is_default"] is not None:
         if data["is_default"]:
+            # Lock the collection before bulk-clearing so a concurrent
+            # default-switch cannot interleave between read and clear.
+            await _ordered_statuses(db, project.id, for_update=True)
             await db.execute(
                 update(TaskStatus)
                 .where(TaskStatus.project_id == project.id, TaskStatus.id != status.id)

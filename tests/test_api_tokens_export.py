@@ -139,6 +139,27 @@ async def test_read_scope_token_cannot_write(
     assert write.json()["code"] == "insufficient_scope"
 
 
+async def test_token_caller_cannot_change_password(
+    authed_client, client, override_get_session, db_session
+) -> None:
+    """M1: change-password is session-only; bearer tokens get 403."""
+    env = await _env(db_session, name="PwChange")
+    await _token_row(
+        db_session, env["owner"], "dsp-pw-change-token-00000000000000000", ("read", "write")
+    )
+    headers = _bearer("dsp-pw-change-token-00000000000000000")
+    payload = {"current_password": "whatever-current-1", "new_password": "brand-new-value-99!"}
+    response = await client.post("/api/v1/auth/change-password", json=payload, headers=headers)
+    assert response.status_code == 403, response.text
+    assert response.json()["code"] == "scope_forbidden"
+
+    # Control: the same payload from the session caller passes the gate and
+    # fails only at credential verification (seeded hash is not real).
+    async with authed_client(env["owner"]) as session_client:
+        control = await session_client.post("/api/v1/auth/change-password", json=payload)
+        assert control.status_code == 401, control.text
+
+
 async def test_invalid_expired_and_revoked_tokens(
     authed_client, client, override_get_session, db_session
 ) -> None:

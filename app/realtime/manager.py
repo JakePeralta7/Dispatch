@@ -25,13 +25,14 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.websockets import WebSocket
 
 from app.api.authz import effective_project_role, get_project
 from app.db import create_engine, create_session_factory
 from app.events import ActivityEvent
-from app.models import User, utcnow
+from app.models import ApiToken, Session, User, utcnow
 
 logger = logging.getLogger("dispatch.realtime")
 
@@ -63,6 +64,48 @@ def resolve_session_factory(app: FastAPI) -> async_sessionmaker[AsyncSession]:
     return factory
 
 
+async def credential_is_live(
+    db: AsyncSession,
+    *,
+    user_id: int,
+    credential_kind: str | None,
+    credential_fingerprint: str | None = None,
+    api_token_id: int | None = None,
+) -> bool:
+    """Whether the credential bound to a socket is still live.
+
+    Session: the row with that token_hash exists for this user, is
+    unrevoked and unexpired. Token: the row exists for this user, is
+    unrevoked and unexpired. Legacy unbound tickets (kind is None -- manual
+    mints and test overrides) stay live here; the caller still checks the
+    user row itself for disabled/gone.
+    """
+    now = utcnow()
+    if credential_kind == "session":
+        if not credential_fingerprint:
+            return False
+        session_row = await db.scalar(
+            select(Session).where(Session.token_hash == credential_fingerprint)
+        )
+        return (
+            session_row is not None
+            and session_row.user_id == user_id
+            and session_row.revoked_at is None
+            and session_row.expires_at > now
+        )
+    if credential_kind == "token":
+        if api_token_id is None:
+            return False
+        token_row = await db.get(ApiToken, api_token_id)
+        return (
+            token_row is not None
+            and token_row.user_id == user_id
+            and token_row.revoked_at is None
+            and (token_row.expires_at is None or token_row.expires_at > now)
+        )
+    return True
+
+
 class Connection:
     """One authenticated socket: subscriptions, bounded queue, send lock.
 
@@ -78,13 +121,20 @@ class Connection:
         *,
         user_id: int,
         queue_size: int = DEFAULT_QUEUE_SIZE,
+        credential_kind: str | None = None,
+        credential_fingerprint: str | None = None,
+        api_token_id: int | None = None,
     ) -> None:
         if queue_size < 1:
             raise ValueError("queue_size must be at least 1")
         self.websocket = websocket
         self.user_id = user_id
+        self.credential_kind = credential_kind
+        self.credential_fingerprint = credential_fingerprint
+        self.api_token_id = api_token_id
         self.project_ids: set[int] = set()
         self.closed = False
+        self.close_code: int | None = None
         self._queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=queue_size)
         self._send_lock = asyncio.Lock()
         self._sender_task: asyncio.Task[None] | None = None
@@ -113,6 +163,36 @@ class Connection:
             self.project_ids.discard(project_id)
             return True
         return False
+
+    def request_close(self, code: int = 4401, reason: str = "credential_revoked") -> bool:
+        """Queue socket termination (4401) without blocking the publisher.
+
+        Drops every subscription synchronously and enqueues an internal
+        close frame the sender task honours by closing the socket. The
+        enqueue never awaits: on a full queue every pending frame is
+        drained synchronously so the close frame always fits (the queue is
+        bounded below by 1). Returns False when already closed/closing.
+        """
+        if self.closed or self.close_code is not None:
+            return False
+        self.close_code = code
+        self.project_ids.clear()
+        frame = {"type": "_close", "code": code, "reason": reason}
+        try:
+            self._queue.put_nowait(frame)
+            return True
+        except asyncio.QueueFull:
+            pass
+        while True:
+            try:
+                self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+        try:
+            self._queue.put_nowait(frame)
+            return True
+        except asyncio.QueueFull:  # pragma: no cover - queue bound is >= 1
+            return False
 
     # -- sending -----------------------------------------------------------
 
@@ -244,6 +324,11 @@ class Connection:
             while not self.closed:
                 frame = await self._queue.get()
                 try:
+                    if frame.get("type") == "_close":
+                        async with self._send_lock:
+                            await self.websocket.close(code=int(frame.get("code", 4401)))
+                        self.closed = True
+                        break
                     await self.send_frame(frame)
                 except Exception:  # noqa: BLE001 - dead socket ends the sender
                     logger.exception("realtime sender for user %s failed", self.user_id)
@@ -280,8 +365,23 @@ class WsManager:
     def connection_count(self) -> int:
         return len(self._connections)
 
-    def new_connection(self, websocket: WebSocket, user_id: int) -> Connection:
-        return Connection(websocket, user_id=user_id, queue_size=self.queue_size)
+    def new_connection(
+        self,
+        websocket: WebSocket,
+        user_id: int,
+        *,
+        credential_kind: str | None = None,
+        credential_fingerprint: str | None = None,
+        api_token_id: int | None = None,
+    ) -> Connection:
+        return Connection(
+            websocket,
+            user_id=user_id,
+            queue_size=self.queue_size,
+            credential_kind=credential_kind,
+            credential_fingerprint=credential_fingerprint,
+            api_token_id=api_token_id,
+        )
 
     async def register(self, connection: Connection) -> None:
         """Track *connection* and start its queue sender task."""
@@ -313,6 +413,13 @@ class WsManager:
         ]
         for connection in targets:
             verdict = await self._revalidate(connection, project_id)
+            if verdict == "dead":
+                # Credential died (session/token revoked or expired, or
+                # the user is gone/disabled): drop every subscription and
+                # terminate the socket. request_close only enqueues, so
+                # the publisher never awaits the socket here.
+                connection.request_close(4401, "credential_revoked")
+                continue
             if verdict == "revoked":
                 if connection.drop_subscription(project_id):
                     connection.offer_control(
@@ -329,12 +436,20 @@ class WsManager:
                 connection.offer_activity(frame)
 
     async def _revalidate(self, connection: Connection, project_id: int) -> str:
-        """Fresh-session access check: ``ok``, ``revoked`` or ``error``."""
+        """Fresh-session check: ok, revoked (project), dead (credential), or error."""
         try:
             async with self._session_factory_resolver()() as db:
                 user = await db.get(User, connection.user_id)
                 if user is None or user.is_disabled:
-                    return "revoked"
+                    return "dead"
+                if not await credential_is_live(
+                    db,
+                    user_id=connection.user_id,
+                    credential_kind=connection.credential_kind,
+                    credential_fingerprint=connection.credential_fingerprint,
+                    api_token_id=connection.api_token_id,
+                ):
+                    return "dead"
                 project = await get_project(db, project_id)
                 if project is None:
                     return "revoked"

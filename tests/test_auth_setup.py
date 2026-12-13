@@ -25,6 +25,8 @@ from app.models import SetupState, User
 from tests.auth_helpers import (
     STRONG_PASSWORD,
     bootstrap_request,
+    create_real_user,
+    csrf_headers,
     login_request,
     prime_csrf,
     real_client,
@@ -64,6 +66,70 @@ def test_password_policy_reasons() -> None:
     )
     assert any("too common" in r for r in password_policy_reasons("password12345678"))
     assert password_policy_reasons(STRONG_PASSWORD, username="alice") == []
+
+
+def test_password_max_length_policy_and_schemas() -> None:
+    from pydantic import ValidationError
+
+    from app.api.schemas import (
+        AdminResetPasswordCreate,
+        AdminUserCreate,
+        BootstrapCreate,
+        ChangePasswordCreate,
+        LoginCreate,
+    )
+
+    long_password = "x" * 1025
+    assert any("at most 1024" in r for r in password_policy_reasons(long_password))
+    builders = [
+        lambda: LoginCreate(username="alice", password=long_password),
+        lambda: ChangePasswordCreate(current_password=long_password, new_password=STRONG_PASSWORD),
+        lambda: ChangePasswordCreate(current_password=STRONG_PASSWORD, new_password=long_password),
+        lambda: AdminResetPasswordCreate(password=long_password),
+        lambda: BootstrapCreate(
+            setup_token="tok",
+            username="alice",
+            display_name="Alice",
+            password=long_password,
+        ),
+        lambda: AdminUserCreate(username="alice", display_name="Alice", password=long_password),
+    ]
+    for build in builders:
+        with pytest.raises(ValidationError):
+            build()
+    # Boundary: exactly 1024 chars is schema-valid.
+    LoginCreate(username="alice", password="x" * 1024)
+
+
+async def test_overlong_password_is_422_on_bootstrap_and_admin_create(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+    caplog,
+) -> None:
+    _wire(app, session_factory)
+    token = await _mint(session_factory, caplog)
+    long_password = "x" * 1025
+    async with real_client(app) as client:
+        bootstrapped = await bootstrap_request(client, token, password=long_password)
+        assert bootstrapped.status_code == 422, bootstrapped.text
+
+    await seed_setup_completed(db_session)
+    await create_real_user(db_session, "root-admin", is_instance_admin=True)
+    async with real_client(app) as client:
+        logged_in = await login_request(client, "root-admin", STRONG_PASSWORD)
+        assert logged_in.status_code == 200, logged_in.text
+        created = await client.post(
+            "/api/v1/admin/users",
+            json={
+                "username": "alice",
+                "display_name": "Alice",
+                "password": long_password,
+            },
+            headers=csrf_headers(client),
+        )
+        assert created.status_code == 422, created.text
 
 
 def test_password_hash_roundtrip_and_dummy() -> None:

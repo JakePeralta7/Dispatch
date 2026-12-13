@@ -139,3 +139,23 @@ async def test_orphan_subtask_key_is_404_while_parent_deleted(authed_client, db_
         orphaned = await _lookup(client, pid, subtask["key"])
         assert orphaned.status_code == 404
         assert orphaned.json()["code"] == "task_not_found"
+
+
+async def test_malformed_digit_tails_are_uniform_404_not_500(authed_client, db_session) -> None:
+    """M3: overlong and non-ASCII digit tails must not reach int()."""
+    env = await _env(db_session, name="KeyDigits")
+    pid = env["project"].id
+    baseline = {"code": "task_not_found", "message": "Task not found."}
+    async with authed_client(env["member"]) as client:
+        await _create(client, env, "Kept")
+        malformed = (
+            "DSP-" + "9" * 5000,
+            "DSP-" + "12345678901",
+            "DSP-١٢٣",
+            "DSP-1²",
+            "DSP-²",
+        )
+        for key in malformed:
+            response = await _lookup(client, pid, key)
+            assert response.status_code == 404, (key[:40], response.text)
+            assert response.json() == baseline, key[:40]

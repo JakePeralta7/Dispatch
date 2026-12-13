@@ -396,10 +396,10 @@ async def test_two_clients_receive_api_mutation_event(app, db_session) -> None:
                 "type": "subscribed",
                 "project_id": env.project.id,
             }
-            _login_as(client, "rt-member2")
+            _login(client, "rt-member2")
             ws_b = _connect(stack, client, _mint_ticket(client))
             assert _subscribe(ws_b, env.project.id)["type"] == "subscribed"
-            _login_as(client, "rt-member")
+            _login(client, "rt-member")
             created = _create_task(client, env.project.id, "Broadcast me")
             for ws in (ws_a, ws_b):
                 frame = _recv(ws)
@@ -448,7 +448,7 @@ async def test_revoked_membership_stops_events(app, db_session) -> None:
             _login(client, "rt-member")
             ws = _connect(stack, client, _mint_ticket(client))
             assert _subscribe(ws, env.project.id)["type"] == "subscribed"
-            _login_as(client, "rt-owner")
+            _login(client, "rt-owner")
             removed = client.delete(
                 f"/api/v1/projects/{env.project.id}/members/{env.member.id}",
                 headers=_csrf_headers(client),
@@ -628,3 +628,99 @@ async def test_overflow_resync_survives_queue_full_of_control_frames() -> None:
         ]
     finally:
         await connection.close()
+
+
+def _expect_disconnect(ws: Any, code: int = 4401) -> None:
+    with pytest.raises(WebSocketDisconnect) as dropped:
+        _recv(ws)
+    assert dropped.value.code == code
+
+
+async def test_session_revocation_terminates_socket_on_next_publish(app, db_session) -> None:
+    """I4: a password change revokes the minting session; the next publish
+    must not reach the socket and must terminate it (4401), while a live
+    control socket still receives the event."""
+    env = await _seed_env(db_session)
+
+    def scenario(client: TestClient) -> None:
+        with ExitStack() as stack:
+            _login(client, "rt-member")
+            ws_member = _connect(stack, client, _mint_ticket(client))
+            assert _subscribe(ws_member, env.project.id)["type"] == "subscribed"
+
+            _login(client, "rt-member2")
+            ws_control = _connect(stack, client, _mint_ticket(client))
+            assert _subscribe(ws_control, env.project.id)["type"] == "subscribed"
+
+            # A second rt-member session changes the password, revoking
+            # every other session -- including the socket's minting one.
+            _login(client, "rt-member")
+            changed = client.post(
+                "/api/v1/auth/change-password",
+                json={
+                    "current_password": STRONG_PASSWORD,
+                    "new_password": "Changed-Password-Value-99!",
+                },
+                headers=_csrf_headers(client),
+            )
+            assert changed.status_code == 200, changed.text
+
+            _create_task(client, env.project.id, "After session revocation")
+
+            control_frame = _recv(ws_control)
+            assert control_frame["type"] == "activity"
+            assert control_frame["verb"] == "task.created"
+            _expect_disconnect(ws_member, 4401)
+
+            deadline = time.monotonic() + FRAME_TIMEOUT_SECONDS
+            while app.state.ws_manager.connection_count != 1:
+                assert time.monotonic() < deadline, "dead socket was not cleaned up"
+                client.get("/api/v1/healthz")
+                time.sleep(0.01)
+
+    await _run_scenario(app, scenario)
+
+
+async def test_revoked_token_terminates_socket_on_next_publish(app, db_session) -> None:
+    """I4 (token): minting via a bearer token binds that token row; revoking
+    it terminates the socket on the next publish (4401)."""
+    env = await _seed_env(db_session)
+
+    def scenario(client: TestClient) -> None:
+        with ExitStack() as stack:
+            _login(client, "rt-member")
+            created = client.post(
+                "/api/v1/auth/tokens",
+                json={"name": "ws-feed", "scopes": ["read", "write"]},
+                headers=_csrf_headers(client),
+            )
+            assert created.status_code == 201, created.text
+            token_body = created.json()
+            plaintext = str(token_body["token"])
+            token_id = int(token_body["id"])
+
+            minted = client.post(
+                "/api/v1/ws/tickets", headers={"Authorization": "Bearer " + plaintext}
+            )
+            assert minted.status_code == 200, minted.text
+            ws_token = _connect(stack, client, str(minted.json()["ticket"]))
+            assert _subscribe(ws_token, env.project.id)["type"] == "subscribed"
+
+            _login(client, "rt-member2")
+            ws_control = _connect(stack, client, _mint_ticket(client))
+            assert _subscribe(ws_control, env.project.id)["type"] == "subscribed"
+
+            _login(client, "rt-member")
+            revoked = client.delete(
+                f"/api/v1/auth/tokens/{token_id}", headers=_csrf_headers(client)
+            )
+            assert revoked.status_code == 204, revoked.text
+
+            _create_task(client, env.project.id, "After token revocation")
+
+            control_frame = _recv(ws_control)
+            assert control_frame["type"] == "activity"
+            assert control_frame["verb"] == "task.created"
+            _expect_disconnect(ws_token, 4401)
+
+    await _run_scenario(app, scenario)

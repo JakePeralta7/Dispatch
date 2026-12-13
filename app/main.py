@@ -103,8 +103,22 @@ def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
             relative = path.lstrip("/")
             candidate = (resolved_dist / relative).resolve() if relative else resolved_dist
             if relative and resolved_dist in candidate.parents and candidate.is_file():
-                return FileResponse(candidate)
-            return FileResponse(index)
+                headers = (
+                    {"Cache-Control": "public, max-age=31536000, immutable"}
+                    if relative.startswith("assets/")
+                    else None
+                )
+                return FileResponse(candidate, headers=headers)
+            # Fall back to the SPA only for extensionless paths. A missing
+            # path WITH a suffix (a stale hashed asset such as
+            # /assets/old-hash.js) is a real 404: serving index HTML there
+            # blanks the app with an HTML-as-JS MIME error instead.
+            final_segment = path.rsplit("/", 1)[-1]
+            if "." in final_segment:
+                return await http_error_handler(request, exc)
+            # no-cache: a stale cached index can reference hashed assets
+            # that no longer exist after an upgrade.
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
         return await http_error_handler(request, exc)
 
 

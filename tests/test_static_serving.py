@@ -35,10 +35,12 @@ async def test_unknown_spa_path_returns_index(tmp_path: Path) -> None:
         response = await client.get("/my-tasks/some/deep/link")
         assert response.status_code == 200
         assert "Dispatch" in response.text
+        assert response.headers["cache-control"] == "no-cache"
 
         root = await client.get("/")
         assert root.status_code == 200
         assert "Dispatch" in root.text
+        assert root.headers["cache-control"] == "no-cache"
 
 
 async def test_real_static_asset_is_served(tmp_path: Path) -> None:
@@ -49,6 +51,23 @@ async def test_real_static_asset_is_served(tmp_path: Path) -> None:
         response = await client.get("/assets/app.js")
         assert response.status_code == 200
         assert "console.log" in response.text
+        assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+async def test_missing_asset_with_extension_is_json_404_not_index(tmp_path: Path) -> None:
+    app = create_app(
+        Settings(database_url=_test_database_url()), web_dist_dir=_build_dist(tmp_path)
+    )
+    async with _spa_client(app) as client:
+        missing_asset = await client.get("/assets/old-hash.js")
+        assert missing_asset.status_code == 404
+        assert missing_asset.headers["content-type"].startswith("application/json")
+        assert missing_asset.json()["code"] == "not_found"
+        assert "<html" not in missing_asset.text.lower()
+
+        missing_file = await client.get("/missing.png")
+        assert missing_file.status_code == 404
+        assert missing_file.json()["code"] == "not_found"
 
 
 async def test_healthz_still_works_with_spa_serving(tmp_path: Path) -> None:

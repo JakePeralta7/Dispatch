@@ -50,7 +50,10 @@ async def create_board(
 ) -> BoardRead:
     """Create a board (project admin+); the first board becomes default."""
     project, _ = await require_project_role(db, current.user, project_id, "admin")
-    boards = await _project_boards(db, project.id)
+    # Lock the collection before clearing defaults / inserting (see the
+    # matching status path): concurrent creates must not both commit a
+    # default.
+    boards = await _project_boards(db, project.id, for_update=True)
     is_default = payload.is_default or not boards
     if is_default:
         await db.execute(
@@ -84,6 +87,7 @@ async def update_board(
         board.name = data["name"]
     if "is_default" in data and data["is_default"] is not None:
         if data["is_default"]:
+            await _project_boards(db, project.id, for_update=True)
             await db.execute(
                 update(Board)
                 .where(Board.project_id == project.id, Board.id != board.id)

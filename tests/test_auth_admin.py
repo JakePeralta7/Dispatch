@@ -76,6 +76,47 @@ async def test_login_throttle_locks_after_five_failures_until_reset(
         assert unlocked.status_code == 200, unlocked.text
 
 
+async def test_locked_login_skips_argon2_verification(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+    monkeypatch,
+) -> None:
+    """I8: while throttle-locked, login answers 401 without verifying."""
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    await create_real_user(db_session, "alice")
+    calls: list[tuple[str, str]] = []
+    real_verify = verify_password
+
+    def spy(password_hash: str, password: str) -> bool:
+        calls.append((password_hash, password))
+        return real_verify(password_hash, password)
+
+    monkeypatch.setattr("app.api.auth.verify_password", spy)
+    async with real_client(app) as client:
+        unknown = await login_request(client, "nosuchuser", STRONG_PASSWORD)
+        assert unknown.status_code == 401
+        assert len(calls) == 1  # dummy-hash verify on the unlocked path
+        calls.clear()
+        for _ in range(5):
+            failed = await login_request(client, "alice", "Wrong-Password-Value-1")
+            assert failed.status_code == 401
+        calls.clear()
+        locked = await login_request(client, "alice", STRONG_PASSWORD)
+        assert locked.status_code == 401
+        assert locked.json()["code"] == "invalid_credentials"
+        assert calls == []
+        locked_unknown = await login_request(client, "nosuchuser", STRONG_PASSWORD)
+        assert locked_unknown.status_code == 401
+        assert calls == []
+        app.state.login_throttle.reset()
+        unlocked = await login_request(client, "alice", STRONG_PASSWORD)
+        assert unlocked.status_code == 200, unlocked.text
+        assert len(calls) == 1
+
+
 async def test_disabled_user_login_is_403_and_session_is_401(
     app: FastAPI,
     session_factory: async_sessionmaker[AsyncSession],
