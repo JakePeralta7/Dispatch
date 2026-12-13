@@ -98,11 +98,13 @@ in the config file:
 
 ## Gateway note
 
-Dispatch has no remote registry, so this server is published nowhere: build
-the image locally (`docker build -t dispatch-mcp:local .`) and register
-that local image with mcp-gateway, pinned by digest in the gateway catalog
-(`dispatch.yaml` in the mcp-gateway repo; refresh the digest after every
-rebuild — the gateway launches by that ref and does not pull local tags).
+The image is published to GHCR by the Dispatch repo's release workflow
+(`.github/workflows/release.yml`, on pushes touching `mcp/dispatch-mcp/**`):
+`ghcr.io/jakeperalta7/dispatch-mcp` (`latest` + `sha-<commit>` tags). The
+mcp-gateway catalog pins that image by digest (`dispatch.yaml` in the
+mcp-gateway repo; refresh the digest after every publish — the gateway
+launches by that ref). Locally, `docker build -t dispatch-mcp:local .`
+still works for stdio experiments.
 The gateway launches the stdio server per client session; there is no HTTP
 transport and no compose service inside this subproject (the target Dispatch
 instance is the Dispatch repo's own compose stack). The catalog entry opts
