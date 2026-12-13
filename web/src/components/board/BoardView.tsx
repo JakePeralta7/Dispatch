@@ -1,7 +1,7 @@
 import {
-  closestCorners,
   DndContext,
   type DragEndEvent,
+  type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
   KeyboardSensor,
@@ -30,7 +30,7 @@ import {
   ScrollRow,
 } from '@ui';
 import { MoreHorizontal, Plus } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   type BoardColumn,
@@ -41,17 +41,24 @@ import {
 } from '../../api/hooks';
 import {
   buildMovePayload,
-  type DropInsertion,
+  type ColumnTaskIds,
+  containerOfTask,
+  isAfterMidpoint,
   isNoOpMove,
-  resolveDropInsertion,
+  moveItemBetweenContainers,
+  moveItemWithinContainer,
+  type RectLike,
+  resolveOverContainer,
   toColumnTaskIds,
 } from '../../features/board/board';
 import { AssigneeChip, DueDateLabel, PriorityBadge, SubtaskRollup, WatchingEye } from './taskBits';
 
 /**
  * Kanban board: one column per project status, horizontal scroll via
- * ScrollRow, dnd-kit sortable drag with a keyboard sensor. Dropping only
- * computes neighbours; the optimistic cache update and rollback live in
+ * ScrollRow, dnd-kit sortable drag with a keyboard sensor. A drag holds
+ * LOCAL containers (seeded at drag start); drag-over switches the card
+ * between containers live, and drop builds the payload from the final
+ * local containers. The optimistic cache update and rollback live in
  * the move mutation (see useMoveTask). Every card also carries the
  * "Move to status…" menu, the non-drag accessibility path, which builds
  * the same payload (append to the target column).
@@ -294,6 +301,7 @@ function BoardColumnSection({
   projectId,
   boardId,
   column,
+  tasks,
   statuses,
   readOnly,
   readOnlyReason,
@@ -303,6 +311,7 @@ function BoardColumnSection({
   projectId: number;
   boardId: number;
   column: BoardColumn;
+  tasks: readonly TaskRead[];
   statuses: readonly StatusSummary[];
   readOnly: boolean;
   readOnlyReason: string;
@@ -314,9 +323,10 @@ function BoardColumnSection({
     disabled: readOnly,
     data: { statusId: column.status.id },
   });
-  const overLimit = column.wip_limit !== null && column.task_count > column.wip_limit;
+  const overLimit = column.wip_limit !== null && tasks.length > column.wip_limit;
   return (
     <section
+      ref={setNodeRef}
       aria-label={column.status.name}
       className={`flex w-72 shrink-0 flex-col rounded-lg border bg-bg-muted/40 ${
         isOver ? 'border-accent-500' : 'border-border'
@@ -331,7 +341,7 @@ function BoardColumnSection({
           }`}
         />
         <h3 className="text-sm font-semibold text-fg">{column.status.name}</h3>
-        <Badge variant={overLimit ? 'danger' : 'neutral'}>{column.task_count}</Badge>
+        <Badge variant={overLimit ? 'danger' : 'neutral'}>{tasks.length}</Badge>
         {column.wip_limit !== null ? (
           <span
             className={`text-caption ${overLimit ? 'font-semibold text-danger-700' : 'text-fg-muted'}`}
@@ -345,12 +355,12 @@ function BoardColumnSection({
           </span>
         ) : null}
       </header>
-      <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2 px-2 pb-2">
+      <div className="flex min-h-24 flex-1 flex-col gap-2 px-2 pb-2">
         <SortableContext
-          items={column.tasks.map((task) => task.id)}
+          items={tasks.map((task) => task.id)}
           strategy={verticalListSortingStrategy}
         >
-          {column.tasks.map((task) => (
+          {tasks.map((task) => (
             <SortableTaskCard
               key={task.id}
               task={task}
@@ -361,9 +371,7 @@ function BoardColumnSection({
             />
           ))}
         </SortableContext>
-        {column.tasks.length === 0 ? (
-          <p className="px-1 text-caption text-fg-muted">No tasks</p>
-        ) : null}
+        {tasks.length === 0 ? <p className="px-1 text-caption text-fg-muted">No tasks</p> : null}
       </div>
       <div className="px-2 pb-2">
         <QuickCreate
@@ -389,24 +397,33 @@ export function BoardView({
 }: BoardViewProps) {
   const statuses = columns.map((column) => column.status);
   const [activeTaskId, setActiveTaskId] = useState<UniqueIdentifier | null>(null);
+  // Local containers (ordered task ids per status) held during a drag:
+  // seeded from the columns query at drag start, switched between
+  // containers on drag-over, and discarded on cancel. The optimistic
+  // cache apply still happens at drop through the move mutation.
+  const [localContainers, setLocalContainers] = useState<readonly ColumnTaskIds[] | null>(null);
+  const dragSourceRef = useRef<{ taskId: number; statusId: number } | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const findTask = (taskId: number): TaskRead | undefined => {
+  const taskById = useMemo(() => {
+    const byId = new Map<number, TaskRead>();
     for (const column of columns) {
-      const found = column.tasks.find((task) => task.id === taskId);
-      if (found) return found;
+      for (const task of column.tasks) byId.set(task.id, task);
     }
-    return undefined;
-  };
+    return byId;
+  }, [columns]);
+  const propContainers = useMemo(() => toColumnTaskIds(columns), [columns]);
+  const displayContainers = localContainers ?? propContainers;
+
+  const findTask = (taskId: number): TaskRead | undefined => taskById.get(taskId);
 
   const handleMoveToStatus = (task: TaskRead, toStatusId: number) => {
     if (readOnly) return;
-    const columnIds = toColumnTaskIds(columns);
-    const target = columnIds.find((column) => column.statusId === toStatusId);
+    const target = propContainers.find((column) => column.statusId === toStatusId);
     if (!target) return;
     const alreadyLast =
       task.status_id === toStatusId && target.taskIds[target.taskIds.length - 1] === task.id;
@@ -415,86 +432,174 @@ export function BoardView({
     const payload = buildMovePayload({
       taskId: task.id,
       version: task.version,
-      columns: columnIds,
+      columns: propContainers,
       toStatusId,
       toIndex: withoutMoving.length,
     });
     if (payload) onMoveRequest(task, payload);
   };
 
+  const clearDragState = () => {
+    dragSourceRef.current = null;
+    setLocalContainers(null);
+    setActiveTaskId(null);
+  };
+
+  /**
+   * Move the active card into the over container (no-op when already
+   * there). Pointer sensors insert before/after the over card by
+   * midpoint; keyboard drags insert at the over card's index. Over an
+   * empty column droppable appends.
+   */
+  const applyCrossContainerMove = (
+    containers: readonly ColumnTaskIds[],
+    taskId: number,
+    overId: UniqueIdentifier,
+    activatorEvent: Event,
+    activeRect: RectLike | null,
+    overRect: RectLike | null,
+  ): readonly ColumnTaskIds[] => {
+    const overInfo = resolveOverContainer(containers, overId);
+    if (!overInfo) return containers;
+    const current = containerOfTask(containers, taskId);
+    if (!current || current.statusId === overInfo.statusId) return containers;
+    const target = containers.find((container) => container.statusId === overInfo.statusId);
+    if (!target) return containers;
+    if (overInfo.taskId === null) {
+      return moveItemBetweenContainers(
+        containers,
+        taskId,
+        overInfo.statusId,
+        target.taskIds.length,
+      );
+    }
+    const overIndex = target.taskIds.indexOf(overInfo.taskId);
+    if (overIndex < 0) return containers;
+    const isKeyboard =
+      typeof KeyboardEvent !== 'undefined' && activatorEvent instanceof KeyboardEvent;
+    const afterMidpoint =
+      !isKeyboard && activeRect !== null && overRect !== null
+        ? isAfterMidpoint(activeRect, overRect)
+        : false;
+    return moveItemBetweenContainers(
+      containers,
+      taskId,
+      overInfo.statusId,
+      afterMidpoint ? overIndex + 1 : overIndex,
+    );
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
+    if (readOnly) return;
+    const taskId = Number(event.active.id);
+    const source = containerOfTask(propContainers, taskId);
+    dragSourceRef.current = source ? { taskId, statusId: source.statusId } : null;
     setActiveTaskId(event.active.id);
+    setLocalContainers(propContainers);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    if (readOnly || !event.over) return;
+    const taskId = Number(event.active.id);
+    const translated = event.active.rect.current.translated;
+    const activeRect = translated ? { top: translated.top, bottom: translated.bottom } : null;
+    const overRect = { top: event.over.rect.top, bottom: event.over.rect.bottom };
+    const overId = event.over.id;
+    const activatorEvent = event.activatorEvent;
+    setLocalContainers((previous) =>
+      previous
+        ? applyCrossContainerMove(previous, taskId, overId, activatorEvent, activeRect, overRect)
+        : previous,
+    );
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    setActiveTaskId(null);
-    const { active, over } = event;
-    if (!over || readOnly) return;
-    const taskId = Number(active.id);
+    const taskId = Number(event.active.id);
     const task = findTask(taskId);
-    if (!task) return;
-    const columnIds = toColumnTaskIds(columns);
-    let insertion: DropInsertion | null = null;
-    const overId = String(over.id);
-    if (overId.startsWith('column-')) {
-      const statusId = Number(overId.slice('column-'.length));
-      insertion = resolveDropInsertion({
-        columns: columnIds,
+    const source = dragSourceRef.current;
+    const containersAtEnd = localContainers ?? propContainers;
+    clearDragState();
+    if (readOnly || !task || !source) return;
+    // Pointer outside every droppable: cancel, local state already restored.
+    if (!event.over) return;
+    let finalContainers = containersAtEnd;
+    const overInfo = resolveOverContainer(finalContainers, event.over.id);
+    if (!overInfo) return;
+    const current = containerOfTask(finalContainers, taskId);
+    if (!current) return;
+    if (current.statusId !== overInfo.statusId) {
+      // Crossed into a new container without a drag-over landing there.
+      const translated = event.active.rect.current.translated;
+      finalContainers = applyCrossContainerMove(
+        finalContainers,
         taskId,
-        overTaskId: null,
-        overStatusId: statusId,
-      });
-    } else {
-      const overTaskId = Number(over.id);
-      const overColumn = columnIds.find((column) => column.taskIds.includes(overTaskId));
-      if (!overColumn) return;
-      insertion = resolveDropInsertion({
-        columns: columnIds,
-        taskId,
-        overTaskId,
-        overStatusId: overColumn.statusId,
-      });
+        event.over.id,
+        event.activatorEvent,
+        translated ? { top: translated.top, bottom: translated.bottom } : null,
+        { top: event.over.rect.top, bottom: event.over.rect.bottom },
+      );
+    } else if (
+      current.statusId === source.statusId &&
+      overInfo.taskId !== null &&
+      overInfo.taskId !== taskId
+    ) {
+      // Same-column drop: reorder within the column at the over card's slot.
+      const columnNow = finalContainers.find(
+        (container) => container.statusId === current.statusId,
+      );
+      const overIndex = columnNow ? columnNow.taskIds.indexOf(overInfo.taskId) : -1;
+      if (overIndex >= 0) {
+        finalContainers = moveItemWithinContainer(finalContainers, taskId, overIndex);
+      }
     }
-    if (!insertion) return;
-    if (isNoOpMove(columnIds, taskId, insertion.toStatusId, insertion.toIndex)) return;
+    const finalColumn = containerOfTask(finalContainers, taskId);
+    if (!finalColumn) return;
+    // The card's index in its final container is its post-removal index.
+    const finalIndex = finalColumn.taskIds.indexOf(taskId);
+    if (isNoOpMove(propContainers, taskId, finalColumn.statusId, finalIndex)) return;
     const payload = buildMovePayload({
       taskId,
       version: task.version,
-      columns: columnIds,
-      toStatusId: insertion.toStatusId,
-      toIndex: insertion.toIndex,
+      columns: finalContainers,
+      toStatusId: finalColumn.statusId,
+      toIndex: finalIndex,
     });
     if (payload) onMoveRequest(task, payload);
   };
 
   const activeTask = activeTaskId !== null ? findTask(Number(activeTaskId)) : undefined;
 
-  const collisionDetection: typeof closestCorners = (args) => {
-    const within = pointerWithin(args);
-    return within.length > 0 ? within : closestCorners(args);
-  };
-
-  const columnSections: ReactNode = columns.map((column) => (
-    <BoardColumnSection
-      key={column.status.id}
-      projectId={projectId}
-      boardId={boardId}
-      column={column}
-      statuses={statuses}
-      readOnly={readOnly}
-      readOnlyReason={readOnlyReason}
-      dimmed={highlightStatusId !== null && column.status.id !== highlightStatusId}
-      onMoveToStatus={handleMoveToStatus}
-    />
-  ));
+  const columnSections: ReactNode = columns.map((column) => {
+    const orderedIds =
+      displayContainers.find((container) => container.statusId === column.status.id)?.taskIds ?? [];
+    const tasks = orderedIds.flatMap((id) => {
+      const task = taskById.get(id);
+      return task ? [task] : [];
+    });
+    return (
+      <BoardColumnSection
+        key={column.status.id}
+        projectId={projectId}
+        boardId={boardId}
+        column={column}
+        tasks={tasks}
+        statuses={statuses}
+        readOnly={readOnly}
+        readOnlyReason={readOnlyReason}
+        dimmed={highlightStatusId !== null && column.status.id !== highlightStatusId}
+        onMoveToStatus={handleMoveToStatus}
+      />
+    );
+  });
 
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={collisionDetection}
+      collisionDetection={pointerWithin}
       onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveTaskId(null)}
+      onDragCancel={clearDragState}
     >
       <ScrollRow label="Board columns">{columnSections}</ScrollRow>
       <DragOverlay>

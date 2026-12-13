@@ -80,7 +80,7 @@ describe('RealtimeClient', () => {
     vi.useRealTimers();
   });
 
-  function makeClient() {
+  function makeClient(options: { activityPageSize?: number } = {}) {
     return createRealtimeClient(
       {
         mintTicket,
@@ -88,7 +88,7 @@ describe('RealtimeClient', () => {
         invalidateProject,
         fetchActivityAfter,
       },
-      { pingIntervalMs: 0 },
+      { pingIntervalMs: 0, ...options },
     );
   }
 
@@ -231,6 +231,53 @@ describe('RealtimeClient', () => {
     await flushMicrotasks();
     expect(invalidateProject).not.toHaveBeenCalled();
     expect(fetchActivityAfter).not.toHaveBeenCalled();
+    await client.stop();
+  });
+  it('pages resync fetches until a short page, advancing the cursor per page', async () => {
+    const pages: Record<number, { id: number }[]> = {
+      0: [{ id: 1 }, { id: 2 }],
+      2: [{ id: 3 }],
+    };
+    fetchActivityAfter = vi.fn(async (_projectId: number, afterId: number) => pages[afterId] ?? []);
+    const client = makeClient({ activityPageSize: 2 });
+    await client.start(7);
+    const socket = FakeSocket.instances[0];
+    socket?.open();
+    socket?.receive({ type: 'subscribed', project_id: 7 });
+    await flushMicrotasks();
+    expect(fetchActivityAfter).toHaveBeenCalledTimes(2);
+    expect(fetchActivityAfter).toHaveBeenNthCalledWith(1, 7, 0, 2);
+    expect(fetchActivityAfter).toHaveBeenNthCalledWith(2, 7, 2, 2);
+    expect(client.getCursor(7)).toBe(3);
+    await client.stop();
+  });
+
+  it('awaits invalidation completion before fetching activity on resync', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    invalidateProject = vi.fn(async (projectId: number) => {
+      order.push(`invalidate-start:${projectId}`);
+      await gate;
+      order.push(`invalidate-done:${projectId}`);
+    });
+    fetchActivityAfter = vi.fn(async (projectId: number, afterId: number) => {
+      order.push(`fetch:${projectId}:${afterId}`);
+      return [{ id: 5 }];
+    });
+    const client = makeClient();
+    await client.start(7);
+    const socket = FakeSocket.instances[0];
+    socket?.open();
+    socket?.receive({ type: 'subscribed', project_id: 7 });
+    await flushMicrotasks();
+    expect(order).toEqual(['invalidate-start:7']);
+    expect(fetchActivityAfter).not.toHaveBeenCalled();
+    release();
+    await flushMicrotasks();
+    expect(order).toEqual(['invalidate-start:7', 'invalidate-done:7', 'fetch:7:0']);
+    expect(client.getCursor(7)).toBe(5);
     await client.stop();
   });
 });

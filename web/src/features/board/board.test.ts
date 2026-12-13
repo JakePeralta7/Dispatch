@@ -4,11 +4,20 @@ import {
   applyMovePayloadToColumns,
   buildMovePayload,
   type ColumnTaskIds,
+  isAfterMidpoint,
   isNoOpMove,
-  resolveDropInsertion,
+  moveItemBetweenContainers,
+  moveItemWithinContainer,
+  resolveOverContainer,
 } from './board';
 
 const columns: ColumnTaskIds[] = [
+  { statusId: 10, taskIds: [1, 2, 3] },
+  { statusId: 20, taskIds: [4, 5] },
+  { statusId: 30, taskIds: [] },
+];
+
+const containers: ColumnTaskIds[] = [
   { statusId: 10, taskIds: [1, 2, 3] },
   { statusId: 20, taskIds: [4, 5] },
   { statusId: 30, taskIds: [] },
@@ -63,41 +72,70 @@ describe('buildMovePayload', () => {
   });
 });
 
-describe('resolveDropInsertion', () => {
-  it('resolves a same-column drop onto a lower task', () => {
-    expect(resolveDropInsertion({ columns, taskId: 1, overTaskId: 3, overStatusId: 10 })).toEqual({
-      toStatusId: 10,
-      toIndex: 2,
-    });
+describe('moveItemBetweenContainers', () => {
+  it('inserts before the first card of another column', () => {
+    const next = moveItemBetweenContainers(containers, 1, 20, 0);
+    expect(next).toEqual([
+      { statusId: 10, taskIds: [2, 3] },
+      { statusId: 20, taskIds: [1, 4, 5] },
+      { statusId: 30, taskIds: [] },
+    ]);
   });
 
-  it('resolves a same-column drop onto an upper task', () => {
-    expect(resolveDropInsertion({ columns, taskId: 3, overTaskId: 1, overStatusId: 10 })).toEqual({
-      toStatusId: 10,
-      toIndex: 0,
-    });
+  it('inserts after a card when the index is past its midpoint slot', () => {
+    // Over card 4 (index 0); below-midpoint pointer => insert index 1.
+    expect(isAfterMidpoint({ top: 90, bottom: 130 }, { top: 100, bottom: 140 })).toBe(false);
+    expect(isAfterMidpoint({ top: 130, bottom: 170 }, { top: 100, bottom: 140 })).toBe(true);
+    const next = moveItemBetweenContainers(containers, 1, 20, 1);
+    expect(next[1]?.taskIds).toEqual([4, 1, 5]);
   });
 
-  it('resolves a cross-column drop onto a task as inserting after it', () => {
-    expect(resolveDropInsertion({ columns, taskId: 1, overTaskId: 4, overStatusId: 20 })).toEqual({
-      toStatusId: 20,
-      toIndex: 1,
-    });
+  it('appends into an empty column', () => {
+    const next = moveItemBetweenContainers(containers, 1, 30, 0);
+    expect(next[2]?.taskIds).toEqual([1]);
+    expect(next[0]?.taskIds).toEqual([2, 3]);
   });
 
-  it('resolves a drop over an empty column as append', () => {
-    expect(
-      resolveDropInsertion({ columns, taskId: 1, overTaskId: null, overStatusId: 30 }),
-    ).toEqual({ toStatusId: 30, toIndex: 0 });
+  it('is a same-container no-op (drag-over never reorders within a column)', () => {
+    expect(moveItemBetweenContainers(containers, 1, 10, 2)).toBe(containers);
   });
 
-  it('returns null when dropping a card onto itself', () => {
-    expect(
-      resolveDropInsertion({ columns, taskId: 1, overTaskId: 1, overStatusId: 10 }),
-    ).toBeNull();
+  it('returns the input unchanged for unknown task or status ids', () => {
+    expect(moveItemBetweenContainers(containers, 99, 20, 0)).toBe(containers);
+    expect(moveItemBetweenContainers(containers, 1, 99, 0)).toBe(containers);
   });
 });
 
+describe('moveItemWithinContainer', () => {
+  it('moves a card down within its column (post-removal index)', () => {
+    const next = moveItemWithinContainer(containers, 1, 2);
+    expect(next[0]?.taskIds).toEqual([2, 3, 1]);
+  });
+
+  it('moves a card up within its column', () => {
+    const next = moveItemWithinContainer(containers, 3, 0);
+    expect(next[0]?.taskIds).toEqual([3, 1, 2]);
+  });
+});
+
+describe('resolveOverContainer', () => {
+  it('resolves a card id to its container and task id', () => {
+    expect(resolveOverContainer(containers, 4)).toEqual({ statusId: 20, taskId: 4 });
+  });
+
+  it('resolves a column droppable id to an empty-target container', () => {
+    expect(resolveOverContainer(containers, 'column-30')).toEqual({
+      statusId: 30,
+      taskId: null,
+    });
+  });
+
+  it('returns null for unknown ids', () => {
+    expect(resolveOverContainer(containers, 99)).toBeNull();
+    expect(resolveOverContainer(containers, 'column-99')).toBeNull();
+    expect(resolveOverContainer(containers, 'garbage')).toBeNull();
+  });
+});
 describe('isNoOpMove', () => {
   it('detects the card already occupying the insertion slot', () => {
     expect(isNoOpMove(columns, 2, 10, 1)).toBe(true);

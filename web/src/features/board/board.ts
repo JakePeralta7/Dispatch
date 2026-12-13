@@ -15,12 +15,6 @@ export interface ColumnTaskIds {
   taskIds: readonly number[];
 }
 
-export interface DropInsertion {
-  toStatusId: number;
-  /** Index in the target column after removing the moving task. */
-  toIndex: number;
-}
-
 export function toColumnTaskIds(columns: readonly BoardColumn[]): ColumnTaskIds[] {
   return columns.map((column) => ({
     statusId: column.status.id,
@@ -62,46 +56,6 @@ export function buildMovePayload(args: {
   if (after !== undefined) payload.after_task_id = after;
   if (before !== undefined) payload.before_task_id = before;
   return payload;
-}
-
-/**
- * Translate a drop over a task (or over an empty column, `overTaskId`
- * null) into a post-removal insertion index.
- *
- * - Same column: dropping onto a task moves the card to that task's slot
- *   (arrayMove semantics expressed in post-removal coordinates).
- * - Cross column: dropping onto a task inserts immediately after it,
- *   matching the dnd-kit multi-container recipe.
- * - Empty column / column droppable: append at the end.
- *
- * Returns null for a drop onto the moving card itself or unknown ids.
- */
-export function resolveDropInsertion(args: {
-  columns: readonly ColumnTaskIds[];
-  taskId: number;
-  overTaskId: number | null;
-  overStatusId: number;
-}): DropInsertion | null {
-  const { columns, taskId, overTaskId, overStatusId } = args;
-  const source = columns.find((column) => column.taskIds.includes(taskId));
-  if (!source) return null;
-  const target = columns.find((column) => column.statusId === overStatusId);
-  if (!target) return null;
-  const withoutMoving = target.taskIds.filter((id) => id !== taskId);
-  if (overTaskId === null) {
-    return { toStatusId: overStatusId, toIndex: withoutMoving.length };
-  }
-  if (overTaskId === taskId) return null;
-  const overIndex = target.taskIds.indexOf(overTaskId);
-  if (overIndex === -1) return null;
-  if (source.statusId === overStatusId) {
-    // overIndex is in original coordinates; in post-removal coordinates
-    // the same insertion slot is also overIndex (tasks below the moving
-    // card shift up by one, and the card lands past the hovered task when
-    // moving down / before it when moving up).
-    return { toStatusId: overStatusId, toIndex: overIndex };
-  }
-  return { toStatusId: overStatusId, toIndex: withoutMoving.indexOf(overTaskId) + 1 };
 }
 
 /** True when the insertion would leave the card exactly where it is. */
@@ -170,4 +124,93 @@ export function applyMovePayloadToColumns(
   }
   if (index < 0) index = withoutMovingIds.length;
   return applyMoveToColumns(data, taskId, payload.status_id, index);
+}
+
+/** The container (status) currently holding a task, or null if unknown. */
+export function containerOfTask(
+  containers: readonly ColumnTaskIds[],
+  taskId: number,
+): ColumnTaskIds | null {
+  return containers.find((container) => container.taskIds.includes(taskId)) ?? null;
+}
+
+/** Map a dnd-kit droppable id to its container (and over-card, when any). */
+export function resolveOverContainer(
+  containers: readonly ColumnTaskIds[],
+  overId: string | number,
+): { statusId: number; taskId: number | null } | null {
+  if (typeof overId === 'string' && overId.startsWith('column-')) {
+    const statusId = Number(overId.slice('column-'.length));
+    if (!Number.isInteger(statusId)) return null;
+    return containers.some((container) => container.statusId === statusId)
+      ? { statusId, taskId: null }
+      : null;
+  }
+  const taskId = Number(overId);
+  if (!Number.isInteger(taskId)) return null;
+  const container = containerOfTask(containers, taskId);
+  return container ? { statusId: container.statusId, taskId } : null;
+}
+
+export interface RectLike {
+  top: number;
+  bottom: number;
+}
+
+/** True when the dragged card's centre sits below the over card's midpoint. */
+export function isAfterMidpoint(activeRect: RectLike, overRect: RectLike): boolean {
+  const activeCenter = (activeRect.top + activeRect.bottom) / 2;
+  const overCenter = (overRect.top + overRect.bottom) / 2;
+  return activeCenter > overCenter;
+}
+
+function insertInto(
+  containers: readonly ColumnTaskIds[],
+  taskId: number,
+  targetStatusId: number,
+  insertIndex: number,
+): ColumnTaskIds[] {
+  return containers.map((container) => {
+    const without = container.taskIds.filter((id) => id !== taskId);
+    if (container.statusId !== targetStatusId) {
+      return { statusId: container.statusId, taskIds: without };
+    }
+    const index = clampIndex(insertIndex, without.length);
+    const taskIds = [...without];
+    taskIds.splice(index, 0, taskId);
+    return { statusId: container.statusId, taskIds };
+  });
+}
+
+/**
+ * Move a task into a DIFFERENT container at `insertIndex` (post-removal
+ * coordinates in the target container). Same-container targets are a
+ * no-op returning the input unchanged: within-column reordering happens
+ * at drag end via moveItemWithinContainer, while drag-over only switches
+ * containers. Unknown task/status also returns the input unchanged.
+ */
+export function moveItemBetweenContainers(
+  containers: readonly ColumnTaskIds[],
+  taskId: number,
+  targetStatusId: number,
+  insertIndex: number,
+): readonly ColumnTaskIds[] {
+  const source = containerOfTask(containers, taskId);
+  const target = containers.find((container) => container.statusId === targetStatusId);
+  if (!source || !target || source.statusId === targetStatusId) return containers;
+  return insertInto(containers, taskId, targetStatusId, insertIndex);
+}
+
+/**
+ * Reorder a task within its own container at `toIndex` (post-removal
+ * coordinates). Used at drag end for same-column drops.
+ */
+export function moveItemWithinContainer(
+  containers: readonly ColumnTaskIds[],
+  taskId: number,
+  toIndex: number,
+): readonly ColumnTaskIds[] {
+  const source = containerOfTask(containers, taskId);
+  if (!source) return containers;
+  return insertInto(containers, taskId, source.statusId, toIndex);
 }

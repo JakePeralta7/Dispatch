@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { apiGet, apiPost, CSRF_COOKIE } from './api/client';
-import { fetchProjectActivity, invalidateProjectTaskQueries, projectQueryKey } from './api/hooks';
+import { fetchProjectActivity, projectQueryKey } from './api/hooks';
 
 /**
  * Realtime client for the /api/v1/ws change stream.
@@ -38,7 +38,11 @@ export interface RealtimeDeps {
   mintTicket: () => Promise<{ ticket: string; expires_in?: number }>;
   createSocket: (url: string) => SocketLike;
   invalidateProject: (projectId: number) => void | Promise<void>;
-  fetchActivityAfter: (projectId: number, afterId: number) => Promise<readonly { id: number }[]>;
+  fetchActivityAfter: (
+    projectId: number,
+    afterId: number,
+    limit: number,
+  ) => Promise<readonly { id: number }[]>;
   onError?: (error: unknown) => void;
 }
 
@@ -48,6 +52,10 @@ export interface RealtimeOptions {
   baseBackoffMs?: number;
   maxBackoffMs?: number;
   pingIntervalMs?: number;
+  /** Activity page size for resync fetches. */
+  activityPageSize?: number;
+  /** Bound on pages fetched per resync; cursor keeps partial progress. */
+  maxResyncPages?: number;
   now?: () => number;
 }
 
@@ -64,6 +72,8 @@ export class RealtimeClient {
   private readonly baseBackoffMs: number;
   private readonly maxBackoffMs: number;
   private readonly pingIntervalMs: number;
+  private readonly activityPageSize: number;
+  private readonly maxResyncPages: number;
   private readonly now: () => number;
 
   private socket: SocketLike | null = null;
@@ -87,6 +97,8 @@ export class RealtimeClient {
     this.baseBackoffMs = options.baseBackoffMs ?? 1000;
     this.maxBackoffMs = options.maxBackoffMs ?? 30_000;
     this.pingIntervalMs = options.pingIntervalMs ?? 45_000;
+    this.activityPageSize = options.activityPageSize ?? 100;
+    this.maxResyncPages = options.maxResyncPages ?? 20;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -245,21 +257,32 @@ export class RealtimeClient {
   }
 
   /**
-   * Resync sequencing: invalidate/refetch first, then fetch activity
-   * after the cursor and advance only to ids that fetch returned.
-   * Serialised per project so overlapping triggers cannot race the cursor.
+   * Resync sequencing (ruling-strict): AWAIT the board/list invalidation
+   * (its refetch completion) first, then page through activity fetches
+   * after the cursor, advancing the cursor per page to that page's max
+   * id, until a short page arrives or the page bound is hit. On bound
+   * exhaustion the cursor stays at the last fetched max, so the next
+   * resync continues where this one stopped. Serialised per project.
    */
   private resyncProject(projectId: number): Promise<void> {
     const previous = this.resyncChains.get(projectId) ?? Promise.resolve();
     const next = previous
       .then(async () => {
         await this.deps.invalidateProject(projectId);
-        const items = await this.deps.fetchActivityAfter(projectId, this.getCursor(projectId));
-        let cursor = this.getCursor(projectId);
-        for (const item of items) {
-          if (Number.isInteger(item.id) && item.id > cursor) cursor = item.id;
+        for (let page = 0; page < this.maxResyncPages; page += 1) {
+          const items = await this.deps.fetchActivityAfter(
+            projectId,
+            this.getCursor(projectId),
+            this.activityPageSize,
+          );
+          if (items.length === 0) break;
+          let cursor = this.getCursor(projectId);
+          for (const item of items) {
+            if (Number.isInteger(item.id) && item.id > cursor) cursor = item.id;
+          }
+          this.cursors.set(projectId, cursor);
+          if (items.length < this.activityPageSize) break;
         }
-        this.cursors.set(projectId, cursor);
       })
       .catch((error: unknown) => {
         this.deps.onError?.(error);
@@ -339,11 +362,17 @@ export function useProjectRealtime(projectId: number | null): void {
     const client = createRealtimeClient({
       mintTicket: mintWebSocketTicket,
       createSocket: (url) => new WebSocket(url) as unknown as SocketLike,
+      // Awaited: resync fetches activity only after these refetches
+      // have completed (invalidateQueries resolves once matching active
+      // queries have refetched), never merely initiated.
       invalidateProject: async (pid) => {
-        invalidateProjectTaskQueries(queryClient, pid);
+        await queryClient.invalidateQueries({ queryKey: ['board-columns', pid] });
+        await queryClient.invalidateQueries({ queryKey: ['project-tasks', pid] });
+        await queryClient.invalidateQueries({ queryKey: ['my-tasks', pid] });
         await queryClient.invalidateQueries({ queryKey: projectQueryKey(pid) });
       },
-      fetchActivityAfter: async (pid, afterId) => (await fetchProjectActivity(pid, afterId)).items,
+      fetchActivityAfter: async (pid, afterId, limit) =>
+        (await fetchProjectActivity(pid, afterId, limit)).items,
     });
     void client.start(projectId);
     return () => {

@@ -1,11 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createQueryClient, type TaskRead } from '../api/hooks';
-import { installFetchStub, makeUser, setCsrfCookie } from '../test/fetchStub';
+import { errorBody, installFetchStub, makeUser, setCsrfCookie } from '../test/fetchStub';
 
 function isoOffset(days: number): string {
   const now = new Date();
@@ -183,5 +183,163 @@ describe('MyTasksPage', () => {
 
     const todayLink = screen.getByRole('link', { name: /Today thing/ });
     expect(todayLink).toHaveAttribute('href', '/projects/2');
+  });
+});
+
+describe('MyTasksPage failures and archived projects', () => {
+  beforeEach(() => {
+    setCsrfCookie(null);
+    localStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows a banner naming the failed project while rendering the rest, and Retry refetches it', async () => {
+    let betaCalls = 0;
+    installFetchStub({
+      '/setup/status': () => ({ body: { needs_admin: false, setup_completed: true } }),
+      '/auth/csrf': () => {
+        setCsrfCookie('test-csrf');
+        return { body: { csrf_token: 'test-csrf' } };
+      },
+      '/auth/me': () => ({ body: makeUser() }),
+      '/projects/1/tasks': () => ({
+        body: {
+          items: [
+            makeTask({ id: 11, key: 'DSP-1', title: 'Overdue thing', due_date: isoOffset(-2) }),
+          ],
+        },
+      }),
+      '/projects/2/tasks': () => {
+        betaCalls += 1;
+        if (betaCalls === 1) {
+          return { status: 404, body: errorBody('not_found', 'Not Found') };
+        }
+        return {
+          body: {
+            items: [
+              makeTask({
+                id: 21,
+                key: 'BETA-1',
+                task_number: 1,
+                project_id: 2,
+                title: 'Recovered thing',
+                due_date: isoOffset(0),
+              }),
+            ],
+          },
+        };
+      },
+      '/projects': () => ({
+        body: {
+          items: [
+            {
+              id: 1,
+              workspace_id: 1,
+              name: 'Alpha Project',
+              slug: 'alpha',
+              key_prefix: 'DSP',
+              description: null,
+              is_archived: false,
+              role: 'member',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+            {
+              id: 2,
+              workspace_id: 1,
+              name: 'Beta Project',
+              slug: 'beta',
+              key_prefix: 'BETA',
+              description: null,
+              is_archived: false,
+              role: 'member',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+        },
+      }),
+    });
+    renderMyTasks();
+
+    // Successful project renders normally while the failure is bannered.
+    expect(await screen.findByText('Overdue thing')).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn.t load tasks for Beta Project/)).toBeInTheDocument();
+    expect(screen.queryByText('Recovered thing')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Recovered thing')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Couldn.t load tasks/)).not.toBeInTheDocument());
+  });
+
+  it('excludes archived projects from the fan-out entirely', async () => {
+    let gammaCalled = false;
+    installFetchStub({
+      '/setup/status': () => ({ body: { needs_admin: false, setup_completed: true } }),
+      '/auth/csrf': () => {
+        setCsrfCookie('test-csrf');
+        return { body: { csrf_token: 'test-csrf' } };
+      },
+      '/auth/me': () => ({ body: makeUser() }),
+      '/projects/3/tasks': () => {
+        gammaCalled = true;
+        return {
+          body: {
+            items: [
+              makeTask({
+                id: 31,
+                key: 'GAMMA-1',
+                task_number: 1,
+                project_id: 3,
+                title: 'Gamma thing',
+                due_date: isoOffset(-1),
+              }),
+            ],
+          },
+        };
+      },
+      '/projects/1/tasks': () => ({
+        body: {
+          items: [
+            makeTask({ id: 11, key: 'DSP-1', title: 'Overdue thing', due_date: isoOffset(-2) }),
+          ],
+        },
+      }),
+      '/projects': () => ({
+        body: {
+          items: [
+            {
+              id: 1,
+              workspace_id: 1,
+              name: 'Alpha Project',
+              slug: 'alpha',
+              key_prefix: 'DSP',
+              description: null,
+              is_archived: false,
+              role: 'member',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+            {
+              id: 3,
+              workspace_id: 1,
+              name: 'Gamma Project',
+              slug: 'gamma',
+              key_prefix: 'GAMMA',
+              description: null,
+              is_archived: true,
+              role: 'member',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+        },
+      }),
+    });
+    renderMyTasks();
+
+    expect(await screen.findByText('Overdue thing')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Gamma thing')).not.toBeInTheDocument());
+    expect(gammaCalled).toBe(false);
   });
 });
