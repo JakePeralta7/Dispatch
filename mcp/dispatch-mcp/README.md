@@ -239,6 +239,29 @@ single-board or single-status GET in the Dispatch API, so no `get_board`/
 discover workspaces/projects/tasks with `list_*`/`get_*` tools before
 acting and never to invent IDs or keys.
 
+## Live tests and evaluations
+
+`evals/seed.py` creates a fixed fixture (workspace `mcp-eval`, project with
+key prefix `EVAL`, tasks `EVAL-1`...`EVAL-3`) on a live Dispatch instance
+and prints its IDs/keys;
+`evals/dispatch.xml` holds ten read-only questions with answers verified
+through the MCP tools against that fixture. The opt-in integration suite
+(`tests/test_integration.py`, marker `integration`) exercises the read tools
+against the same seeded instance plus one create/move/comment/delete
+round-trip. Full steps: [`evals/README.md`](evals/README.md).
+
+```powershell
+$env:DISPATCH_URL = "http://127.0.0.1:8888"
+$env:DISPATCH_API_TOKEN = "<write-scope token>"
+uv run python evals/seed.py
+$env:DISPATCH_INTEGRATION = "1"
+$env:DISPATCH_READ_ONLY = "false"
+uv run pytest -q -m integration
+```
+
+Tokens are passed only via the environment and are never printed by the
+seed or the tests.
+
 ## Development
 
 ```bash

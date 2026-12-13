@@ -1,0 +1,42 @@
+<evaluation>
+  <qa_pair>
+    <question>How many tasks are in the Eval Project?</question>
+    <answer>3</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>What is the key of the task titled "Crash on startup" in the Eval Project?</question>
+    <answer>EVAL-1</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>What is the key of the task in the Done status in the Eval Project?</question>
+    <answer>EVAL-3</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many comments does the task "Crash on startup" have?</question>
+    <answer>1</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>What does the only comment on the task "Crash on startup" say?</question>
+    <answer>Confirmed on 1.2.3.</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many boards does the Eval Project have?</question>
+    <answer>2</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many statuses does the Eval Project have?</question>
+    <answer>4</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>What category is the Review status in the Eval Project?</question>
+    <answer>in_progress</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which tag is attached to the task titled "Add export endpoint"?</question>
+    <answer>enhancement</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which task key does a search for "export" return?</question>
+    <answer>EVAL-2</answer>
+  </qa_pair>
+</evaluation>

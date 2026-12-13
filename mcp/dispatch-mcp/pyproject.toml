@@ -31,6 +31,9 @@ packages = ["src/dispatch_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: tests that need a live seeded Dispatch (set DISPATCH_INTEGRATION=1)",
+]
 
 [tool.ruff]
 line-length = 100

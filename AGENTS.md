@@ -16,6 +16,10 @@ task by task — check what exists at HEAD before assuming a feature works.
   named volumes `pgdata` and `attachments`. `.env` is gitignored and holds
   deployment secrets/overrides (`DATABASE_PASSWORD` required, `DISPATCH_*`
   optional); never commit or print it.
+- `mcp/dispatch-mcp/` is a standalone stdio MCP server subproject wrapping
+  this REST API (own `pyproject.toml`/`uv.lock`/`Dockerfile`, local-only on
+  the `dispatch-mcp` branch). Its own `AGENTS.md`/`README.md` govern it;
+  `app/` does not import it and it does not import `app/`.
 - Keep the flat `app/` layout, one responsibility per module, short lowercase
   `snake_case` module names, `CapWords` classes, `Error`-suffixed exceptions.
   Test files mirror the module under test (`tests/test_config.py` for

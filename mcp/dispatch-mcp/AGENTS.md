@@ -7,6 +7,11 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Install: `uv sync --group dev` (Python >= 3.14; creates `.venv`).
 - `check` (edit loop): `uv run ruff check . && uv run ruff format --check . && uv run mypy src`.
 - `check:commit`: the above plus `uv run pytest -q`.
+- `integration` tier (live, opt-in): seed a local Dispatch first
+  (`uv run python evals/seed.py` with `DISPATCH_URL` + a write-scope
+  `DISPATCH_API_TOKEN`), then `DISPATCH_INTEGRATION=1 uv run pytest -q -m integration`.
+  The one write round-trip additionally requires `DISPATCH_READ_ONLY=false`
+  explicitly; read tests run in either mode.
 - Run: `uv run python -m dispatch_mcp` with `DISPATCH_URL` and
   `DISPATCH_API_TOKEN`. Logs go to stderr; stdout is MCP stdio only.
 - Build image: `docker build -t dispatch-mcp:dev .`.
@@ -127,6 +132,12 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   assert request path/params plus result shaping.
 - `tests/test_runtime.py` covers error codes, redaction, correlation IDs,
   the write/confirm gates, annotations and server metadata.
+- `tests/test_integration.py` (marker `integration`, skipped unless
+  `DISPATCH_INTEGRATION=1`) runs against the seeded live fixture from
+  `evals/seed.py`, discovering rows by slug/key prefix — never hardcode IDs.
+  It calls `do_*` helpers directly (no write registration), and
+  `tests/conftest.py` resets the runtime client/flags around every test, so
+  the write round-trip re-enables writes itself via `runtime.set_read_only(False)`.
 
 ## Add a new tool (recipe)
 

@@ -114,6 +114,16 @@ in the UI, while status and membership editing is currently API-only.
 | `DISPATCH_TRUSTED_PROXIES` | no | Comma-separated proxy addresses/CIDRs whose `X-Forwarded-*` headers are believed. Empty trusts nobody. |
 | `DISPATCH_LOG_LEVEL` | no | `debug` / `info` / `warning` / `error` / `critical`. |
 
+## MCP server
+
+`mcp/dispatch-mcp/` is a standalone stdio MCP server that wraps this REST
+API (workspaces, projects, boards, statuses, tasks, comments, search,
+inbox, saved filters) for MCP clients such as coding assistants. It is a
+separate subproject with its own packaging and verification tiers; see
+[`mcp/dispatch-mcp/README.md`](mcp/dispatch-mcp/README.md). Read tools are
+always available, write tools register only with `DISPATCH_READ_ONLY=false`,
+and destructive tools additionally require `confirm=true`.
+
 ## Backup and restore
 
 Dispatch state is two things that must stay consistent with each other:
