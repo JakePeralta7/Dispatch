@@ -157,60 +157,57 @@ export interface RectLike {
   bottom: number;
 }
 
-/** True when the dragged card's centre sits below the over card's midpoint. */
-export function isAfterMidpoint(activeRect: RectLike, overRect: RectLike): boolean {
-  const activeCenter = (activeRect.top + activeRect.bottom) / 2;
-  const overCenter = (overRect.top + overRect.bottom) / 2;
-  return activeCenter > overCenter;
+/**
+ * True when a pointer's clientY sits below the over card's midpoint.
+ * Keyboard activators carry no clientY (null here) and therefore never
+ * insert after: they insert BEFORE the over card.
+ */
+export function isInsertAfterMidpoint(clientY: number | null, overRect: RectLike): boolean {
+  return clientY !== null && clientY > (overRect.top + overRect.bottom) / 2;
 }
 
-function insertInto(
+/**
+ * The one unified drag reducer, used by BOTH drag-over (live) and
+ * drag-end (final): remove the active id from whichever container
+ * currently holds it, THEN compute the insertion index in the
+ * destination container's array-without-active — over a card: that
+ * card's index in the without-active array, +1 when `insertAfter`;
+ * over the container itself (`overCardId` null): append at the end.
+ *
+ * Because insertion is always recomputed against the without-active
+ * array at the FINAL over, post-entry movement inside an entered
+ * container (and same-container reordering) lands on the final hovered
+ * slot, not the entry slot. Unknown active/container/card ids and
+ * dropping onto the active card itself return the input unchanged.
+ */
+export function moveActiveToOver(
   containers: readonly ColumnTaskIds[],
-  taskId: number,
-  targetStatusId: number,
-  insertIndex: number,
-): ColumnTaskIds[] {
+  activeId: number,
+  overContainerId: number,
+  overCardId: number | null,
+  insertAfter: boolean,
+): readonly ColumnTaskIds[] {
+  const source = containerOfTask(containers, activeId);
+  const dest = containers.find((container) => container.statusId === overContainerId);
+  if (!source || !dest) return containers;
+  if (overCardId === activeId) return containers;
+  if (overCardId !== null && !dest.taskIds.includes(overCardId)) return containers;
+  const destWithoutActive = dest.taskIds.filter((id) => id !== activeId);
+  let insertIndex: number;
+  if (overCardId === null) {
+    insertIndex = destWithoutActive.length;
+  } else {
+    const overIndex = destWithoutActive.indexOf(overCardId);
+    if (overIndex < 0) return containers;
+    insertIndex = insertAfter ? overIndex + 1 : overIndex;
+  }
   return containers.map((container) => {
-    const without = container.taskIds.filter((id) => id !== taskId);
-    if (container.statusId !== targetStatusId) {
+    const without = container.taskIds.filter((id) => id !== activeId);
+    if (container.statusId !== overContainerId) {
       return { statusId: container.statusId, taskIds: without };
     }
-    const index = clampIndex(insertIndex, without.length);
     const taskIds = [...without];
-    taskIds.splice(index, 0, taskId);
+    taskIds.splice(clampIndex(insertIndex, without.length), 0, activeId);
     return { statusId: container.statusId, taskIds };
   });
-}
-
-/**
- * Move a task into a DIFFERENT container at `insertIndex` (post-removal
- * coordinates in the target container). Same-container targets are a
- * no-op returning the input unchanged: within-column reordering happens
- * at drag end via moveItemWithinContainer, while drag-over only switches
- * containers. Unknown task/status also returns the input unchanged.
- */
-export function moveItemBetweenContainers(
-  containers: readonly ColumnTaskIds[],
-  taskId: number,
-  targetStatusId: number,
-  insertIndex: number,
-): readonly ColumnTaskIds[] {
-  const source = containerOfTask(containers, taskId);
-  const target = containers.find((container) => container.statusId === targetStatusId);
-  if (!source || !target || source.statusId === targetStatusId) return containers;
-  return insertInto(containers, taskId, targetStatusId, insertIndex);
-}
-
-/**
- * Reorder a task within its own container at `toIndex` (post-removal
- * coordinates). Used at drag end for same-column drops.
- */
-export function moveItemWithinContainer(
-  containers: readonly ColumnTaskIds[],
-  taskId: number,
-  toIndex: number,
-): readonly ColumnTaskIds[] {
-  const source = containerOfTask(containers, taskId);
-  if (!source) return containers;
-  return insertInto(containers, taskId, source.statusId, toIndex);
 }

@@ -4,10 +4,9 @@ import {
   applyMovePayloadToColumns,
   buildMovePayload,
   type ColumnTaskIds,
-  isAfterMidpoint,
+  isInsertAfterMidpoint,
   isNoOpMove,
-  moveItemBetweenContainers,
-  moveItemWithinContainer,
+  moveActiveToOver,
   resolveOverContainer,
 } from './board';
 
@@ -72,9 +71,9 @@ describe('buildMovePayload', () => {
   });
 });
 
-describe('moveItemBetweenContainers', () => {
-  it('inserts before the first card of another column', () => {
-    const next = moveItemBetweenContainers(containers, 1, 20, 0);
+describe('moveActiveToOver', () => {
+  it('entry: inserts before the first card of another column', () => {
+    const next = moveActiveToOver(containers, 1, 20, 4, false);
     expect(next).toEqual([
       { statusId: 10, taskIds: [2, 3] },
       { statusId: 20, taskIds: [1, 4, 5] },
@@ -82,42 +81,103 @@ describe('moveItemBetweenContainers', () => {
     ]);
   });
 
-  it('inserts after a card when the index is past its midpoint slot', () => {
-    // Over card 4 (index 0); below-midpoint pointer => insert index 1.
-    expect(isAfterMidpoint({ top: 90, bottom: 130 }, { top: 100, bottom: 140 })).toBe(false);
-    expect(isAfterMidpoint({ top: 130, bottom: 170 }, { top: 100, bottom: 140 })).toBe(true);
-    const next = moveItemBetweenContainers(containers, 1, 20, 1);
+  it('entry with pointer below midpoint inserts after the over card', () => {
+    const next = moveActiveToOver(containers, 1, 20, 4, true);
     expect(next[1]?.taskIds).toEqual([4, 1, 5]);
+    expect(next[0]?.taskIds).toEqual([2, 3]);
   });
 
-  it('appends into an empty column', () => {
-    const next = moveItemBetweenContainers(containers, 1, 30, 0);
+  it('post-entry: moving over a later card in the entered column moves the slot there', () => {
+    // Entry A->B over B's first card (before) lands at B index 0...
+    const entered = moveActiveToOver(containers, 1, 20, 4, false);
+    expect(entered[1]?.taskIds).toEqual([1, 4, 5]);
+    // ...then hovering B's later card 5 (after) must move it after 5.
+    // Round-1 drag-over returned state unchanged here (same-container
+    // guard), freezing the entry index 0.
+    const postEntry = moveActiveToOver(entered, 1, 20, 5, true);
+    expect(postEntry[1]?.taskIds).toEqual([4, 5, 1]);
+    // And before that same later card:
+    const beforeLater = moveActiveToOver(entered, 1, 20, 5, false);
+    expect(beforeLater[1]?.taskIds).toEqual([4, 1, 5]);
+  });
+
+  it('post-entry: over the entered column droppable appends to its end', () => {
+    const entered = moveActiveToOver(containers, 1, 20, 4, false);
+    const appended = moveActiveToOver(entered, 1, 20, null, false);
+    expect(appended[1]?.taskIds).toEqual([4, 5, 1]);
+  });
+
+  it('post-entry: moving back up within the entered column', () => {
+    const entered = moveActiveToOver(containers, 1, 20, 4, false);
+    const atEnd = moveActiveToOver(entered, 1, 20, 5, true);
+    expect(atEnd[1]?.taskIds).toEqual([4, 5, 1]);
+    const backUp = moveActiveToOver(atEnd, 1, 20, 4, false);
+    expect(backUp[1]?.taskIds).toEqual([1, 4, 5]);
+  });
+
+  it('re-entering the source column lands on the final hovered slot', () => {
+    const entered = moveActiveToOver(containers, 1, 20, 4, false);
+    const back = moveActiveToOver(entered, 1, 10, 3, true);
+    expect(back[0]?.taskIds).toEqual([2, 3, 1]);
+    expect(back[1]?.taskIds).toEqual([4, 5]);
+  });
+
+  it('same-container down-move uses without-active indices', () => {
+    // [1,2,3], active 1 over card 3 after: without-active [2,3], insert at 2.
+    const next = moveActiveToOver(containers, 1, 10, 3, true);
+    expect(next[0]?.taskIds).toEqual([2, 3, 1]);
+    // Over card 3 before: insert at its without-active index 1.
+    const before = moveActiveToOver(containers, 1, 10, 3, false);
+    expect(before[0]?.taskIds).toEqual([2, 1, 3]);
+  });
+
+  it('same-container up-move uses without-active indices', () => {
+    // [1,2,3], active 3 over card 1 before: without-active [1,2], insert at 0.
+    const next = moveActiveToOver(containers, 3, 10, 1, false);
+    expect(next[0]?.taskIds).toEqual([3, 1, 2]);
+    // After card 1: insert at 1.
+    const after = moveActiveToOver(containers, 3, 10, 1, true);
+    expect(after[0]?.taskIds).toEqual([1, 3, 2]);
+  });
+
+  it('appends into an empty destination column', () => {
+    const next = moveActiveToOver(containers, 1, 30, null, false);
     expect(next[2]?.taskIds).toEqual([1]);
     expect(next[0]?.taskIds).toEqual([2, 3]);
   });
 
-  it('is a same-container no-op (drag-over never reorders within a column)', () => {
-    expect(moveItemBetweenContainers(containers, 1, 10, 2)).toBe(containers);
+  it('returns the input unchanged for self-over and unknown ids', () => {
+    expect(moveActiveToOver(containers, 1, 10, 1, false)).toBe(containers);
+    expect(moveActiveToOver(containers, 99, 20, 4, false)).toBe(containers);
+    expect(moveActiveToOver(containers, 1, 99, null, false)).toBe(containers);
+    expect(moveActiveToOver(containers, 1, 20, 99, false)).toBe(containers);
   });
 
-  it('returns the input unchanged for unknown task or status ids', () => {
-    expect(moveItemBetweenContainers(containers, 99, 20, 0)).toBe(containers);
-    expect(moveItemBetweenContainers(containers, 1, 99, 0)).toBe(containers);
+  it('derives payload neighbours from the final array in a post-entry scenario', () => {
+    const entered = moveActiveToOver(containers, 1, 20, 4, false);
+    const final = moveActiveToOver(entered, 1, 20, 5, false); // B = [4,1,5]
+    expect(final[1]?.taskIds).toEqual([4, 1, 5]);
+    const finalIndex = final[1]?.taskIds.indexOf(1) ?? -1;
+    const payload = buildMovePayload({
+      taskId: 1,
+      version: 7,
+      columns: final,
+      toStatusId: 20,
+      toIndex: finalIndex,
+    });
+    expect(payload).toEqual({ status_id: 20, version: 7, after_task_id: 4, before_task_id: 5 });
   });
 });
 
-describe('moveItemWithinContainer', () => {
-  it('moves a card down within its column (post-removal index)', () => {
-    const next = moveItemWithinContainer(containers, 1, 2);
-    expect(next[0]?.taskIds).toEqual([2, 3, 1]);
-  });
-
-  it('moves a card up within its column', () => {
-    const next = moveItemWithinContainer(containers, 3, 0);
-    expect(next[0]?.taskIds).toEqual([3, 1, 2]);
+describe('isInsertAfterMidpoint', () => {
+  it('compares clientY against the over rect midpoint; null (keyboard) never inserts after', () => {
+    const rect = { top: 100, bottom: 140 }; // midpoint 120
+    expect(isInsertAfterMidpoint(119, rect)).toBe(false);
+    expect(isInsertAfterMidpoint(120, rect)).toBe(false);
+    expect(isInsertAfterMidpoint(121, rect)).toBe(true);
+    expect(isInsertAfterMidpoint(null, rect)).toBe(false);
   });
 });
-
 describe('resolveOverContainer', () => {
   it('resolves a card id to its container and task id', () => {
     expect(resolveOverContainer(containers, 4)).toEqual({ statusId: 20, taskId: 4 });

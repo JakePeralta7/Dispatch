@@ -43,10 +43,9 @@ import {
   buildMovePayload,
   type ColumnTaskIds,
   containerOfTask,
-  isAfterMidpoint,
+  isInsertAfterMidpoint,
   isNoOpMove,
-  moveItemBetweenContainers,
-  moveItemWithinContainer,
+  moveActiveToOver,
   type RectLike,
   resolveOverContainer,
   toColumnTaskIds,
@@ -402,7 +401,9 @@ export function BoardView({
   // containers on drag-over, and discarded on cancel. The optimistic
   // cache apply still happens at drop through the move mutation.
   const [localContainers, setLocalContainers] = useState<readonly ColumnTaskIds[] | null>(null);
-  const dragSourceRef = useRef<{ taskId: number; statusId: number } | null>(null);
+  // Last applied over+insertAfter key: unchanged overs are no-ops so
+  // drag-over streams do not churn local state on every pointer move.
+  const lastOverRef = useRef<string | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -440,60 +441,33 @@ export function BoardView({
   };
 
   const clearDragState = () => {
-    dragSourceRef.current = null;
+    lastOverRef.current = null;
     setLocalContainers(null);
     setActiveTaskId(null);
   };
 
   /**
-   * Move the active card into the over container (no-op when already
-   * there). Pointer sensors insert before/after the over card by
-   * midpoint; keyboard drags insert at the over card's index. Over an
-   * empty column droppable appends.
+   * Resolve a droppable to its container/card plus the pointer-midpoint
+   * decision. Pointer activators carry clientY (below the over card's
+   * midpoint = insert after); keyboard activators have no clientY and
+   * insert before the over card.
    */
-  const applyCrossContainerMove = (
+  const toOverTarget = (
     containers: readonly ColumnTaskIds[],
-    taskId: number,
     overId: UniqueIdentifier,
     activatorEvent: Event,
-    activeRect: RectLike | null,
-    overRect: RectLike | null,
-  ): readonly ColumnTaskIds[] => {
+    overRect: RectLike,
+  ) => {
     const overInfo = resolveOverContainer(containers, overId);
-    if (!overInfo) return containers;
-    const current = containerOfTask(containers, taskId);
-    if (!current || current.statusId === overInfo.statusId) return containers;
-    const target = containers.find((container) => container.statusId === overInfo.statusId);
-    if (!target) return containers;
-    if (overInfo.taskId === null) {
-      return moveItemBetweenContainers(
-        containers,
-        taskId,
-        overInfo.statusId,
-        target.taskIds.length,
-      );
-    }
-    const overIndex = target.taskIds.indexOf(overInfo.taskId);
-    if (overIndex < 0) return containers;
-    const isKeyboard =
-      typeof KeyboardEvent !== 'undefined' && activatorEvent instanceof KeyboardEvent;
-    const afterMidpoint =
-      !isKeyboard && activeRect !== null && overRect !== null
-        ? isAfterMidpoint(activeRect, overRect)
-        : false;
-    return moveItemBetweenContainers(
-      containers,
-      taskId,
-      overInfo.statusId,
-      afterMidpoint ? overIndex + 1 : overIndex,
-    );
+    if (!overInfo) return null;
+    const maybeClientY = (activatorEvent as { clientY?: unknown }).clientY;
+    const clientY = typeof maybeClientY === 'number' ? maybeClientY : null;
+    return { ...overInfo, insertAfter: isInsertAfterMidpoint(clientY, overRect) };
   };
 
   const handleDragStart = (event: DragStartEvent) => {
     if (readOnly) return;
-    const taskId = Number(event.active.id);
-    const source = containerOfTask(propContainers, taskId);
-    dragSourceRef.current = source ? { taskId, statusId: source.statusId } : null;
+    lastOverRef.current = null;
     setActiveTaskId(event.active.id);
     setLocalContainers(propContainers);
   };
@@ -501,57 +475,41 @@ export function BoardView({
   const handleDragOver = (event: DragOverEvent) => {
     if (readOnly || !event.over) return;
     const taskId = Number(event.active.id);
-    const translated = event.active.rect.current.translated;
-    const activeRect = translated ? { top: translated.top, bottom: translated.bottom } : null;
     const overRect = { top: event.over.rect.top, bottom: event.over.rect.bottom };
     const overId = event.over.id;
     const activatorEvent = event.activatorEvent;
-    setLocalContainers((previous) =>
-      previous
-        ? applyCrossContainerMove(previous, taskId, overId, activatorEvent, activeRect, overRect)
-        : previous,
-    );
+    setLocalContainers((previous) => {
+      if (!previous) return previous;
+      const target = toOverTarget(previous, overId, activatorEvent, overRect);
+      if (!target) return previous;
+      const key = `${taskId}:${String(overId)}:${target.insertAfter ? 'after' : 'before'}`;
+      if (lastOverRef.current === key) return previous;
+      lastOverRef.current = key;
+      return moveActiveToOver(previous, taskId, target.statusId, target.taskId, target.insertAfter);
+    });
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const taskId = Number(event.active.id);
     const task = findTask(taskId);
-    const source = dragSourceRef.current;
     const containersAtEnd = localContainers ?? propContainers;
     clearDragState();
-    if (readOnly || !task || !source) return;
+    if (readOnly || !task) return;
     // Pointer outside every droppable: cancel, local state already restored.
     if (!event.over) return;
-    let finalContainers = containersAtEnd;
-    const overInfo = resolveOverContainer(finalContainers, event.over.id);
-    if (!overInfo) return;
-    const current = containerOfTask(finalContainers, taskId);
-    if (!current) return;
-    if (current.statusId !== overInfo.statusId) {
-      // Crossed into a new container without a drag-over landing there.
-      const translated = event.active.rect.current.translated;
-      finalContainers = applyCrossContainerMove(
-        finalContainers,
-        taskId,
-        event.over.id,
-        event.activatorEvent,
-        translated ? { top: translated.top, bottom: translated.bottom } : null,
-        { top: event.over.rect.top, bottom: event.over.rect.bottom },
-      );
-    } else if (
-      current.statusId === source.statusId &&
-      overInfo.taskId !== null &&
-      overInfo.taskId !== taskId
-    ) {
-      // Same-column drop: reorder within the column at the over card's slot.
-      const columnNow = finalContainers.find(
-        (container) => container.statusId === current.statusId,
-      );
-      const overIndex = columnNow ? columnNow.taskIds.indexOf(overInfo.taskId) : -1;
-      if (overIndex >= 0) {
-        finalContainers = moveItemWithinContainer(finalContainers, taskId, overIndex);
-      }
-    }
+    // Final position through the SAME reducer as drag-over, so the drop
+    // lands on the final hovered slot (source-container reordering and
+    // any post-entry movement blur included).
+    const overRect = { top: event.over.rect.top, bottom: event.over.rect.bottom };
+    const target = toOverTarget(containersAtEnd, event.over.id, event.activatorEvent, overRect);
+    if (!target) return;
+    const finalContainers = moveActiveToOver(
+      containersAtEnd,
+      taskId,
+      target.statusId,
+      target.taskId,
+      target.insertAfter,
+    );
     const finalColumn = containerOfTask(finalContainers, taskId);
     if (!finalColumn) return;
     // The card's index in its final container is its post-removal index.
