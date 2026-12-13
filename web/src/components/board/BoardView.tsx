@@ -492,6 +492,14 @@ export function BoardView({
   // containers on drag-over, and discarded on cancel. The optimistic
   // cache apply still happens at drop through the move mutation.
   const [localContainers, setLocalContainers] = useState<readonly ColumnTaskIds[] | null>(null);
+  // Final slot of the last completed drag, held until the prop containers
+  // reflect the move (see handleDragEnd). Null while idle/dragging.
+  const [pendingDrop, setPendingDrop] = useState<{
+    taskId: number;
+    statusId: number;
+    index: number;
+  } | null>(null);
+  const [activatorWidth, setActivatorWidth] = useState<number | undefined>(undefined);
   // Last applied over+insertAfter key: unchanged overs are no-ops so
   // drag-over streams do not churn local state on every pointer move.
   const lastOverRef = useRef<string | null>(null);
@@ -510,6 +518,28 @@ export function BoardView({
   }, [columns]);
   const propContainers = useMemo(() => toColumnTaskIds(columns), [columns]);
   const displayContainers = localContainers ?? propContainers;
+
+  // Release the held final arrangement once the move mutation's optimistic
+  // update (or its rollback) reaches the prop containers; the timeout is a
+  // safety net for refetch timing differences.
+  useEffect(() => {
+    if (!pendingDrop) return;
+    const landed =
+      propContainers.find((c) => c.statusId === pendingDrop.statusId)?.taskIds[
+        pendingDrop.index
+      ] === pendingDrop.taskId;
+    const stillPresent = propContainers.some((c) => c.taskIds.includes(pendingDrop.taskId));
+    if (landed || !stillPresent) {
+      setPendingDrop(null);
+      setLocalContainers(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPendingDrop(null);
+      setLocalContainers(null);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [propContainers, pendingDrop]);
 
   const findTask = (taskId: number): TaskRead | undefined => taskById.get(taskId);
 
@@ -535,6 +565,8 @@ export function BoardView({
     lastOverRef.current = null;
     setLocalContainers(null);
     setActiveTaskId(null);
+    setPendingDrop(null);
+    setActivatorWidth(undefined);
   };
 
   /**
@@ -567,6 +599,8 @@ export function BoardView({
   const handleDragStart = (event: DragStartEvent) => {
     if (readOnly) return;
     lastOverRef.current = null;
+    setPendingDrop(null);
+    setActivatorWidth(event.active.rect.current.initial?.width);
     setActiveTaskId(event.active.id);
     setLocalContainers(propContainers);
   };
@@ -600,10 +634,10 @@ export function BoardView({
     const taskId = Number(event.active.id);
     const task = findTask(taskId);
     const containersAtEnd = localContainers ?? propContainers;
-    clearDragState();
-    if (readOnly || !task) return;
-    // Pointer outside every droppable: cancel, local state already restored.
-    if (!event.over) return;
+    if (readOnly || !task || !event.over) {
+      clearDragState();
+      return;
+    }
     // Final position through the SAME reducer as drag-over, so the drop
     // lands on the final hovered slot (source-container reordering and
     // any post-entry movement blur included).
@@ -615,7 +649,10 @@ export function BoardView({
       event.delta.y,
       overRect,
     );
-    if (!target) return;
+    if (!target) {
+      clearDragState();
+      return;
+    }
     const finalContainers = moveActiveToOver(
       containersAtEnd,
       taskId,
@@ -624,10 +661,16 @@ export function BoardView({
       target.insertAfter,
     );
     const finalColumn = containerOfTask(finalContainers, taskId);
-    if (!finalColumn) return;
+    if (!finalColumn) {
+      clearDragState();
+      return;
+    }
     // The card's index in its final container is its post-removal index.
     const finalIndex = finalColumn.taskIds.indexOf(taskId);
-    if (isNoOpMove(propContainers, taskId, finalColumn.statusId, finalIndex)) return;
+    if (isNoOpMove(propContainers, taskId, finalColumn.statusId, finalIndex)) {
+      clearDragState();
+      return;
+    }
     const payload = buildMovePayload({
       taskId,
       version: task.version,
@@ -635,7 +678,19 @@ export function BoardView({
       toStatusId: finalColumn.statusId,
       toIndex: finalIndex,
     });
-    if (payload) onMoveRequest(task, payload);
+    if (!payload) {
+      clearDragState();
+      return;
+    }
+    // Keep the final local arrangement mounted until the optimistic cache
+    // update lands (pending-drop effect above): clearing it here renders the
+    // source at its origin for a frame, and the overlay drop animation then
+    // flies the card back there before it snaps to the destination.
+    lastOverRef.current = null;
+    setActiveTaskId(null);
+    setActivatorWidth(undefined);
+    setPendingDrop({ taskId, statusId: finalColumn.statusId, index: finalIndex });
+    onMoveRequest(task, payload);
   };
 
   const activeTask = activeTaskId !== null ? findTask(Number(activeTaskId)) : undefined;
@@ -683,7 +738,7 @@ export function BoardView({
       </section>
       <DragOverlay>
         {activeTask ? (
-          <div className="w-72">
+          <div style={{ width: activatorWidth ?? 288 }}>
             <TaskCardBody
               task={activeTask}
               statuses={statuses}
