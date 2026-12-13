@@ -8,6 +8,7 @@ import {
   type StatusSummary,
 } from '../api/hooks';
 import { EMPTY_FILTERS } from '../features/project-filters';
+import { expectNoSeriousAxeViolations } from '../test/axe';
 import { installFetchStub, setCsrfCookie } from '../test/fetchStub';
 import { ProjectFilterBar } from './ProjectFilterBar';
 
@@ -73,5 +74,27 @@ describe('ProjectFilterBar saved filters', () => {
       due: null,
       q: 'login',
     });
+  });
+
+  it('has no serious axe violations', async () => {
+    installFetchStub({
+      '/saved-filters': () => ({ body: { items: [SAVED] } }),
+      '/tags': () => ({ body: { items: [] } }),
+    });
+    const { container } = render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProjectFilterBar
+          projectId={1}
+          workspaceId={1}
+          statuses={[TODO]}
+          members={[MEMBER]}
+          value={EMPTY_FILTERS}
+          onChange={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'My overload' })).toBeInTheDocument();
+    await expectNoSeriousAxeViolations(container);
   });
 });

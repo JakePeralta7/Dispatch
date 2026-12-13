@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createQueryClient, type StatusSummary, type TaskRead } from '../api/hooks';
+import { expectNoSeriousAxeViolations } from '../test/axe';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
 
 const TODO: StatusSummary = {
@@ -413,6 +414,15 @@ describe('ProjectPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
     expect(await screen.findByRole('button', { name: 'DSP-1' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Switch to list view' })).not.toBeInTheDocument();
+  });
+
+  it('project list view has no serious axe violations', async () => {
+    stubProjectPage();
+    const { container } = renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
+    expect(await screen.findByRole('button', { name: 'DSP-1' })).toBeInTheDocument();
+    await expectNoSeriousAxeViolations(container);
   });
 
   it('archived project shows the banner and disables create/move affordances', async () => {
