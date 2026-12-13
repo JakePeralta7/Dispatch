@@ -9,9 +9,14 @@ never printed.
 storage-sweep lists objects in the attachment directory that no
 non-deleted attachment row references (true orphans, plus objects whose
 row was soft-deleted). It is a dry run by default; --delete removes the
-candidates and prunes directories left empty. It never prints the
-database URL or any other secret, and it does not run migrations: point
-it at a database the app has already migrated (app startup does).
+candidates and prunes directories left empty. Safety rails: in-progress
+`.part-*` upload temps are always excluded, symlinks are never followed,
+and unreferenced objects younger than the grace period (--grace-hours,
+default 1) are skipped because their upload row may not have committed
+yet — stop the app before --delete for a fully quiesced sweep. It never
+prints the database URL or any other secret, and it does not run
+migrations: point it at a database the app has already migrated (app
+startup does).
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ import asyncio
 import getpass
 import os
 import sys
+import time
 from pathlib import Path, PurePosixPath
 
 from sqlalchemy import select
@@ -111,21 +117,46 @@ async def _create_admin(
     return 0
 
 
-def _collect_candidates(root: Path, referenced: set[str]) -> list[tuple[str, int]]:
-    """(posix key, size) for every file under *root* not in *referenced*.
+def _collect_objects(
+    root: Path, referenced: set[str], *, grace_seconds: float, now: float
+) -> tuple[list[tuple[str, int]], int, int]:
+    """Split unreferenced files under *root* into sweep buckets.
 
-    Keys are relative POSIX paths, matching how storage keys are stored
-    on attachment rows. A missing root yields no candidates.
+    Returns (candidates, recent_count, part_count). Candidates are
+    (posix key, size) pairs for unreferenced regular files older than the
+    grace period. Recent files (younger than the grace) are skipped: an
+    upload may have been renamed into place while its row is still
+    uncommitted. `.part-*` temps are always excluded: they are uploads
+    still streaming, by construction. Symlink files and directories are
+    never followed or counted. Keys are relative POSIX paths, matching
+    how storage keys are stored on attachment rows. A missing root
+    yields three empty buckets.
     """
     if not root.is_dir():
-        return []
+        return [], 0, 0
     candidates: list[tuple[str, int]] = []
-    for path in sorted(root.rglob("*")):
-        if path.is_file():
+    recent = 0
+    part = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        # Never descend into a symlinked directory.
+        dirnames[:] = [name for name in dirnames if not (Path(dirpath) / name).is_symlink()]
+        for filename in sorted(filenames):
+            path = Path(dirpath) / filename
+            if path.is_symlink() or not path.is_file():
+                continue
             key = path.relative_to(root).as_posix()
-            if key not in referenced:
-                candidates.append((key, path.stat().st_size))
-    return candidates
+            if key in referenced:
+                continue
+            if filename.startswith(".part-"):
+                part += 1
+                continue
+            result = path.stat()
+            if now - result.st_mtime > grace_seconds:
+                candidates.append((key, result.st_size))
+            else:
+                recent += 1
+    candidates.sort()
+    return candidates, recent, part
 
 
 def _prune_empty_dirs(root: Path) -> None:
@@ -134,7 +165,7 @@ def _prune_empty_dirs(root: Path) -> None:
         return
     for dirpath, _dirnames, _filenames in os.walk(root, topdown=False):
         directory = Path(dirpath)
-        if directory == root:
+        if directory == root or directory.is_symlink():
             continue
         try:
             directory.rmdir()
@@ -159,26 +190,60 @@ async def _referenced_storage_keys(database_url: str) -> set[str]:
         await engine.dispose()
 
 
-def _storage_sweep(database_url: str, root: Path, *, delete: bool) -> int:
+def _resolve_inside_root(root: Path, key: str) -> Path:
+    """Resolve *key* inside *root*, refusing escapes and symlink hops.
+
+    Mirrors `LocalStorageBackend._resolve_key` (app/storage.py), plus a
+    per-component symlink check: a candidate collected a moment ago may
+    have been swapped for a symlink since, and unlinking through it could
+    delete a file outside the sweep's remit (or a referenced object).
+    """
+    if not key or PurePosixPath(key).is_absolute() or Path(key).is_absolute():
+        raise ValueError(f"Invalid storage key: {key!r}")
+    current = root
+    for part in PurePosixPath(key).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Storage key traverses a symlink: {key!r}")
+    resolved_root = root.resolve()
+    candidate = (resolved_root.joinpath(*PurePosixPath(key).parts)).resolve()
+    if candidate != resolved_root and resolved_root not in candidate.parents:
+        raise ValueError(f"Storage key escapes the storage root: {key!r}")
+    return candidate
+
+
+def _storage_sweep(database_url: str, root: Path, *, delete: bool, grace_hours: float = 1.0) -> int:
     referenced = asyncio.run(_referenced_storage_keys(database_url))
     if not root.is_dir():
         print(f"Attachment directory {root} does not exist; nothing to sweep.")
-    candidates = _collect_candidates(root, referenced)
+    candidates, recent, part = _collect_objects(
+        root, referenced, grace_seconds=grace_hours * 3600, now=time.time()
+    )
     total_bytes = sum(size for _key, size in candidates)
     for key, size in candidates:
         print(f"{key} ({size} bytes)")
-    if delete:
-        for key, _size in candidates:
-            # Candidates come from walking *root*, so this path is inside
-            # it by construction; join posix parts for Windows hosts.
-            root.joinpath(*PurePosixPath(key).parts).unlink(missing_ok=True)
-        _prune_empty_dirs(root)
-        print(f"Deleted {len(candidates)} candidate(s), {total_bytes} bytes.")
-    else:
+    skipped = f"{recent} recent (skipped by grace); {part} in-progress (.part-) excluded."
+    if not delete:
         print(
-            f"Dry run: {len(candidates)} candidate(s), {total_bytes} bytes. "
-            "Pass --delete to remove them."
+            f"Dry run: {len(candidates)} candidate(s), {total_bytes} bytes. {skipped} "
+            "Pass --delete to remove the candidates."
         )
+        return 0
+    failures = 0
+    deleted_bytes = 0
+    for key, size in candidates:
+        try:
+            _resolve_inside_root(root, key).unlink()
+        except (OSError, ValueError) as exc:
+            failures += 1
+            print(f"Failed to delete {key}: {exc}", file=sys.stderr)
+        else:
+            deleted_bytes += size
+    _prune_empty_dirs(root)
+    print(f"Deleted {len(candidates) - failures} candidate(s), {deleted_bytes} bytes. {skipped}")
+    if failures:
+        print(f"Delete failed for {failures} candidate(s).", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -198,6 +263,16 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Delete the candidates (default is a dry run that only lists them)",
     )
+    sweep.add_argument(
+        "--grace-hours",
+        type=float,
+        default=1.0,
+        help=(
+            "Only sweep objects older than this many hours (default 1.0). "
+            "Younger unreferenced objects are skipped as possibly "
+            "in-flight uploads; 0 sweeps every non-.part- candidate"
+        ),
+    )
     return parser
 
 
@@ -205,7 +280,12 @@ def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.command == "storage-sweep":
         settings = Settings()
-        return _storage_sweep(settings.database_url, settings.attachment_dir, delete=args.delete)
+        return _storage_sweep(
+            settings.database_url,
+            settings.attachment_dir,
+            delete=args.delete,
+            grace_hours=args.grace_hours,
+        )
     if args.command != "create-admin":  # pragma: no cover - argparse enforces
         return 2
     password = _read_password()
