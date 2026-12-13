@@ -34,9 +34,11 @@ import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import {
   type CommentRead,
+  fetchTaskByKey,
   type ProjectMemberRead,
   type RelationRead,
   type StatusSummary,
+  type TaskKeyRead,
   type TaskPatchPayload,
   type TaskRead,
   useAttachTaskTag,
@@ -149,8 +151,6 @@ export interface TaskDetailProps {
   taskId: number;
   statuses: readonly StatusSummary[];
   members: readonly ProjectMemberRead[];
-  /** Fetched project tasks used to resolve relation keys (exact match). */
-  projectTasks: readonly TaskRead[];
   readOnly: boolean;
   readOnlyReason?: string;
   onClose: () => void;
@@ -162,7 +162,6 @@ export function TaskDetail({
   taskId,
   statuses,
   members,
-  projectTasks,
   readOnly,
   readOnlyReason,
   onClose,
@@ -208,6 +207,7 @@ export function TaskDetail({
   const [relationKey, setRelationKey] = useState('');
   const [relationKind, setRelationKind] = useState<'blocks' | 'related'>('blocks');
   const [relationError, setRelationError] = useState<string | null>(null);
+  const [relationResolving, setRelationResolving] = useState(false);
   const [newTagName, setNewTagName] = useState('');
 
   const [composerDraft, setComposerDraft] = useState<EditorJson | null>(null);
@@ -255,7 +255,12 @@ export function TaskDetail({
       (startDraft !== null && startDraft !== (detail.start_date ?? '')) ||
       (estimateDraft !== null &&
         estimateDraft !== (detail.estimate === null ? '' : String(detail.estimate))));
-  const anyDirty = descriptionDirty || titleDirty || dateDirty;
+  // Comment composer text and any open inline comment-edit session also
+  // count as unsaved work: closing must confirm before discarding them.
+  const composerDirty = normalizeEditorJson(composerDraft) !== null;
+  const commentEditActive = editingCommentId !== null;
+  const anyDirty =
+    descriptionDirty || titleDirty || dateDirty || composerDirty || commentEditActive;
 
   const resetDrafts = () => {
     setTitleDraft(null);
@@ -265,18 +270,22 @@ export function TaskDetail({
     setDescriptionDraft(undefined);
   };
 
-  const doReload = () => {
+  const doReload = async () => {
     setConflictMessage(null);
     resetDrafts();
-    setEditorNonce((nonce) => nonce + 1);
-    void detailQuery.refetch();
+    // Remount the description editor only AFTER the refetch resolves, so
+    // its initialJson is the reloaded document, not the cached stale one.
+    const result = await detailQuery.refetch();
+    if (result.data !== undefined) {
+      setEditorNonce((nonce) => nonce + 1);
+    }
   };
 
   const handleReloadClick = () => {
     if (anyDirty) {
       setReloadConfirmOpen(true);
     } else {
-      doReload();
+      void doReload();
     }
   };
 
@@ -441,7 +450,7 @@ export function TaskDetail({
     );
   };
 
-  const handleAddRelation = (event: FormEvent) => {
+  const handleAddRelation = async (event: FormEvent) => {
     event.preventDefault();
     if (detail === undefined) return;
     const key = relationKey.trim();
@@ -449,16 +458,27 @@ export function TaskDetail({
       setRelationError('Enter the key of a task in this project, for example DSP-5.');
       return;
     }
-    const target = projectTasks.find((task) => task.key === key);
-    if (target === undefined) {
-      setRelationError('No task with key ' + key + ' exists in this project.');
+    setRelationError(null);
+    setRelationResolving(true);
+    let target: TaskKeyRead;
+    try {
+      // Server-side by-key resolution: subtasks and tasks beyond any
+      // fetched list resolve too, and the 404 copy is honest everywhere.
+      target = await fetchTaskByKey(projectId, key);
+    } catch (error) {
+      setRelationResolving(false);
+      if (error instanceof ApiError) {
+        setRelationError(error.message);
+      } else {
+        toast.error(error instanceof Error ? error.message : 'Could not look up that task.');
+      }
       return;
     }
+    setRelationResolving(false);
     if (target.id === detail.id) {
       setRelationError('A task cannot relate to itself.');
       return;
     }
-    setRelationError(null);
     createRelation.mutate(
       {
         taskId: detail.id,
@@ -895,7 +915,12 @@ export function TaskDetail({
                 </ul>
               )}
               {readOnly ? null : (
-                <form onSubmit={handleAddRelation} className="space-y-2">
+                <form
+                  onSubmit={(event) => {
+                    void handleAddRelation(event);
+                  }}
+                  className="space-y-2"
+                >
                   <div className="grid grid-cols-2 gap-3">
                     <Field id="task-relation-key" label="Task key">
                       <Input
@@ -931,7 +956,7 @@ export function TaskDetail({
                     size="sm"
                     variant="secondary"
                     disabled={!relationKey.trim()}
-                    loading={createRelation.isPending}
+                    loading={relationResolving || createRelation.isPending}
                   >
                     <Plus size={16} aria-hidden="true" />
                     Add relation
@@ -1127,7 +1152,7 @@ export function TaskDetail({
         variant="primary"
         onConfirm={() => {
           setReloadConfirmOpen(false);
-          doReload();
+          void doReload();
         }}
         onOpenChange={(open) => {
           if (!open) setReloadConfirmOpen(false);

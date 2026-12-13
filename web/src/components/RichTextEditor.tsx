@@ -40,7 +40,7 @@ import {
   UNDO_COMMAND,
 } from 'lexical';
 import { Bold, Code, Italic, Link2, List, ListOrdered, Redo2, Undo2 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 /** Wire shape shared with the API schemas (Record<string, unknown>). */
 export type EditorJson = Record<string, unknown>;
@@ -87,6 +87,73 @@ export function editorJsonIsEmpty(json: EditorJson | null | undefined): boolean 
 export function normalizeEditorJson(json: EditorJson | null | undefined): EditorJson | null {
   if (recordOf(json) === null || editorJsonIsEmpty(json)) return null;
   return json as EditorJson;
+}
+
+const ALLOWED_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+
+/**
+ * Link URL allowlist (insertion + render defence): only http:, https: and
+ * mailto: URLs may become links. Returns the normalized href, or null for
+ * anything else — javascript:/data:/vbscript: URLs, scheme-less strings
+ * and other garbage never produce a link node.
+ */
+export function allowedLinkUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (!ALLOWED_LINK_PROTOCOLS.has(url.protocol)) return null;
+  if ((url.protocol === 'http:' || url.protocol === 'https:') && url.hostname === '') {
+    return null;
+  }
+  if (url.protocol === 'mailto:' && url.pathname === '') return null;
+  return url.href;
+}
+
+export function isAllowedLinkHref(href: string): boolean {
+  return allowedLinkUrl(href) !== null;
+}
+
+/**
+ * Strip disallowed link nodes from a serialized document, keeping their
+ * children as plain inline content. Applied to initialJson at mount so
+ * stored or imported documents cannot smuggle a javascript:/data: href
+ * into the DOM; formatting inside allowed links is untouched.
+ */
+export function sanitizeEditorLinks(json: EditorJson): EditorJson {
+  const visitValue = (value: unknown): unknown => {
+    const record = recordOf(value);
+    if (record === null) return value;
+    const copy: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(record)) {
+      copy[key] = key === 'children' && Array.isArray(entry) ? visitList(entry) : visitValue(entry);
+    }
+    return copy;
+  };
+  const visitList = (nodes: unknown[]): unknown[] => {
+    const out: unknown[] = [];
+    for (const node of nodes) {
+      const record = recordOf(node);
+      if (record !== null && record.type === 'link') {
+        const href = typeof record.url === 'string' ? record.url : '';
+        const rawChildren = Array.isArray(record.children) ? record.children : [];
+        const kids = visitList(rawChildren);
+        if (isAllowedLinkHref(href)) {
+          out.push({ ...record, children: kids });
+        } else {
+          out.push(...kids);
+        }
+        continue;
+      }
+      out.push(visitValue(node));
+    }
+    return out;
+  };
+  return visitValue(json) as EditorJson;
 }
 
 /** Plain-text lines of a Lexical document (client preview helper only). */
@@ -187,6 +254,7 @@ function ToolbarButton({
 
 function EditorToolbar({ compact }: { compact: boolean }) {
   const [editor] = useLexicalComposerContext();
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   const toggleLink = () => {
     let hasLink = false;
@@ -203,6 +271,7 @@ function EditorToolbar({ compact }: { compact: boolean }) {
       }
     });
     if (hasLink) {
+      setLinkError(null);
       editor.dispatchCommand(TOGGLE_LINK_COMMAND, null);
       return;
     }
@@ -212,9 +281,14 @@ function EditorToolbar({ compact }: { compact: boolean }) {
     } catch {
       url = null;
     }
-    if (url !== null && url.trim() !== '') {
-      editor.dispatchCommand(TOGGLE_LINK_COMMAND, url.trim());
+    if (url === null || url.trim() === '') return;
+    const accepted = allowedLinkUrl(url);
+    if (accepted === null) {
+      setLinkError('Links must start with http://, https://, or mailto:');
+      return;
     }
+    setLinkError(null);
+    editor.dispatchCommand(TOGGLE_LINK_COMMAND, accepted);
   };
 
   return (
@@ -242,6 +316,11 @@ function EditorToolbar({ compact }: { compact: boolean }) {
       <ToolbarButton label="Link" onClick={toggleLink}>
         <Link2 size={16} aria-hidden="true" />
       </ToolbarButton>
+      {linkError !== null ? (
+        <span role="alert" className="px-1 text-caption text-danger-700">
+          {linkError}
+        </span>
+      ) : null}
       {compact ? null : (
         <>
           <ToolbarButton
@@ -269,6 +348,26 @@ function EditorToolbar({ compact }: { compact: boolean }) {
   );
 }
 
+/**
+ * Session-side link defence: pasted or otherwise inserted link nodes with
+ * a non-allowlisted href are unwrapped (children kept, anchor dropped).
+ * Stored documents are additionally sanitized at mount (see
+ * sanitizeEditorLinks), which covers the read-only rendering path.
+ */
+function LinkSafetyPlugin() {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    return editor.registerNodeTransform(LinkNode, (node) => {
+      if (isAllowedLinkHref(node.getURL())) return;
+      for (const child of node.getChildren()) {
+        node.insertBefore(child);
+      }
+      node.remove();
+    });
+  }, [editor]);
+  return null;
+}
+
 export interface RichTextEditorProps {
   /** Document to load at mount; ignored on later prop changes (remount via key). */
   initialJson?: EditorJson | null;
@@ -293,8 +392,9 @@ export function RichTextEditor({
 }: RichTextEditorProps) {
   const generatedId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const namespace = `dispatch-${variant === 'compact' ? 'comment-' : 'rich-'}${generatedId}`;
-  const [isEmpty, setIsEmpty] = useState(() => editorJsonIsEmpty(initialJson));
-  const initialSerializedRef = useRef(JSON.stringify(normalizeEditorJson(initialJson)));
+  const safeInitialJson = initialJson === null ? null : sanitizeEditorLinks(initialJson);
+  const [isEmpty, setIsEmpty] = useState(() => editorJsonIsEmpty(safeInitialJson));
+  const initialSerializedRef = useRef(JSON.stringify(normalizeEditorJson(safeInitialJson)));
   const hasEmittedRef = useRef(false);
 
   const handleChange = (editorState: EditorState) => {
@@ -321,7 +421,7 @@ export function RichTextEditor({
         initialConfig={{
           namespace,
           editable,
-          editorState: initialJson === null ? undefined : JSON.stringify(initialJson),
+          editorState: safeInitialJson === null ? undefined : JSON.stringify(safeInitialJson),
           onError: handleEditorError,
           theme: EDITOR_THEME,
           nodes: EDITOR_NODES,
@@ -347,6 +447,7 @@ export function RichTextEditor({
             <LinkPlugin />
           </>
         ) : null}
+        <LinkSafetyPlugin />
         <OnChangePlugin ignoreSelectionChange={true} onChange={handleChange} />
       </LexicalComposer>
     </div>

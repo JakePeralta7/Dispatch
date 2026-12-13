@@ -447,6 +447,26 @@ export interface RelationCreatePayload {
   relation: 'blocks' | 'related';
 }
 
+/** TaskKeyRead: lite by-key summary (relations add-by-key lookup). */
+export interface TaskKeyRead {
+  id: number;
+  key: string;
+  title: string;
+  status_id: number;
+}
+
+/**
+ * Resolve a rendered task key inside one project via
+ * GET /projects/{id}/tasks/key/{key}. Any miss (unknown, malformed,
+ * deleted, other-project or invisible project) rejects with the API
+ * 404 task_not_found; callers surface its message verbatim.
+ */
+export async function fetchTaskByKey(projectId: number, key: string): Promise<TaskKeyRead> {
+  return apiGet<TaskKeyRead>(
+    '/projects/' + projectId + '/tasks/key/' + encodeURIComponent(key.trim()),
+  );
+}
+
 export const myProjectsQueryKey = ['my-projects'] as const;
 export const projectQueryKey = (projectId: number) => ['project', projectId] as const;
 export const projectBoardsQueryKey = (projectId: number) => ['project-boards', projectId] as const;

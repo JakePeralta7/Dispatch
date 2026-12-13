@@ -312,7 +312,6 @@ export function ProjectPage() {
           taskId={selectedTaskId}
           statuses={statuses}
           members={memberItems}
-          projectTasks={tasks.data?.items ?? []}
           readOnly={readOnly}
           readOnlyReason={readOnlyReason}
           onClose={closeTaskDetail}

@@ -10,10 +10,13 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
+  allowedLinkUrl,
   editorJsonIsEmpty,
   extractEditorText,
+  isAllowedLinkHref,
   normalizeEditorJson,
   RichTextEditor,
+  sanitizeEditorLinks,
 } from './RichTextEditor';
 
 function textNode(text: string) {
@@ -36,6 +39,31 @@ function paragraph(children: unknown[]) {
     indent: 0,
     type: 'paragraph',
     version: 1,
+  };
+}
+
+function linkNode(url: string, text: string) {
+  return {
+    children: [textNode(text)],
+    direction: null,
+    format: 0,
+    indent: 0,
+    type: 'link',
+    url,
+    version: 1,
+  };
+}
+
+function docWithNodes(nodes: unknown[]) {
+  return {
+    root: {
+      children: [paragraph(nodes)],
+      direction: null,
+      format: '',
+      indent: 0,
+      type: 'root',
+      version: 1,
+    },
   };
 }
 
@@ -111,5 +139,63 @@ describe('RichTextEditor rendering', () => {
     expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Code' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bulleted list' })).not.toBeInTheDocument();
+  });
+});
+
+describe('link URL allowlist', () => {
+  it('accepts http, https and mailto URLs (normalized)', () => {
+    expect(allowedLinkUrl('https://example.com/page')).toBe('https://example.com/page');
+    expect(allowedLinkUrl('http://example.com')).toBe('http://example.com/');
+    expect(allowedLinkUrl('  mailto:alice@example.com  ')).toBe('mailto:alice@example.com');
+    expect(isAllowedLinkHref('https://example.com')).toBe(true);
+  });
+
+  it('rejects javascript:, data: and scheme-less garbage', () => {
+    expect(allowedLinkUrl('javascript:alert(1)')).toBeNull();
+    expect(allowedLinkUrl('data:text/html,<b>x</b>')).toBeNull();
+    expect(allowedLinkUrl('vbscript:msgbox(1)')).toBeNull();
+    expect(allowedLinkUrl('example.com')).toBeNull();
+    expect(allowedLinkUrl('www.example.com/page')).toBeNull();
+    expect(allowedLinkUrl('/relative/path')).toBeNull();
+    expect(allowedLinkUrl('')).toBeNull();
+    expect(isAllowedLinkHref('javascript:alert(1)')).toBe(false);
+  });
+
+  it('sanitizes disallowed link nodes out of a stored document, keeping text', () => {
+    const doc = docWithNodes([
+      linkNode('javascript:alert(1)', 'click me'),
+      textNode(' tail'),
+      linkNode('https://example.com', 'Example'),
+    ]);
+    const sanitized = sanitizeEditorLinks(doc);
+    expect(JSON.stringify(sanitized)).not.toContain('javascript:');
+    expect(extractEditorText(sanitized)).toBe('click me tailExample');
+    const rootNode = sanitized.root as { children: { children: { type: string }[] }[] };
+    const paragraphNode = rootNode.children[0];
+    expect(paragraphNode?.children.map((node) => node.type)).toEqual(['text', 'text', 'link']);
+  });
+
+  it('read-only rendering shows no anchor for a stored javascript: link', () => {
+    const { container } = render(
+      <RichTextEditor
+        editable={false}
+        initialJson={docWithNodes([linkNode('javascript:alert(1)', 'evil text')])}
+        ariaLabel="Preview"
+      />,
+    );
+    expect(screen.getByText('evil text')).toBeInTheDocument();
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('read-only rendering keeps an allowed https link as an anchor', () => {
+    const { container } = render(
+      <RichTextEditor
+        editable={false}
+        initialJson={docWithNodes([linkNode('https://example.com', 'Example')])}
+        ariaLabel="Preview"
+      />,
+    );
+    const anchor = container.querySelector('a');
+    expect(anchor?.getAttribute('href')).toContain('https://example.com');
   });
 });

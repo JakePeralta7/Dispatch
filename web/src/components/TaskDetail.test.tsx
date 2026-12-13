@@ -10,7 +10,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, type StatusSummary } from '../api/hooks';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
+import * as RichTextEditorModule from './RichTextEditor';
 import { TaskDetail } from './TaskDetail';
+
+const editorMountLog = (RichTextEditorModule as unknown as { editorMountLog: string[] })
+  .editorMountLog;
 
 vi.mock('./RichTextEditor', async () => {
   const React = await import('react');
@@ -59,6 +63,10 @@ vi.mock('./RichTextEditor', async () => {
     };
   }
 
+  // Records the text each Description-editor mount received, so the 409
+  // reload test can prove the remount used the RELOADED document.
+  const editorMountLog: string[] = [];
+
   function StubEditor(props: {
     initialJson?: Record<string, unknown> | null;
     onChange?: (json: Record<string, unknown> | null) => void;
@@ -66,6 +74,13 @@ vi.mock('./RichTextEditor', async () => {
     ariaLabel?: string;
   }) {
     const [value, setValue] = React.useState(() => collectText(props.initialJson));
+    const recordedRef = React.useRef(false);
+    if (!recordedRef.current) {
+      recordedRef.current = true;
+      if (props.ariaLabel === 'Description') {
+        editorMountLog.push(collectText(props.initialJson));
+      }
+    }
     if (props.editable === false) {
       return React.createElement('div', null, collectText(props.initialJson));
     }
@@ -79,7 +94,7 @@ vi.mock('./RichTextEditor', async () => {
     });
   }
 
-  return { ...actual, RichTextEditor: StubEditor };
+  return { ...actual, RichTextEditor: StubEditor, editorMountLog };
 });
 
 const TODO: StatusSummary = {
@@ -182,6 +197,7 @@ interface StubState {
     patch42?: Record<string, unknown>;
     patch43?: Record<string, unknown>;
     commentPost?: Record<string, unknown>;
+    relationPost?: Record<string, unknown>;
     detailGets: number;
   };
   serverDetail: Record<string, unknown>;
@@ -369,12 +385,31 @@ function stubDetailApi(options: { conflictOnPatch?: boolean } = {}) {
       if (target !== undefined) applyPatchTo(target, body);
       return { body: target ?? {} };
     },
+    '/key/': () => ({
+      body: { id: 43, key: 'DSP-43', title: 'Draft outline', status_id: 10 },
+    }),
     '/tasks/42': (init) => {
       const method = init.method ?? 'GET';
+      if (method === 'POST') {
+        const body = parseBody(init);
+        captured.relationPost = body;
+        const relation = {
+          id: 9,
+          direction: body.relation === 'related' ? 'related' : 'blocks',
+          other_task_id: body.related_task_id,
+          other_key: 'DSP-43',
+          other_title: 'Draft outline',
+        };
+        (serverDetail.relations as Record<string, unknown>[]).push(relation);
+        return { status: 201, body: relation };
+      }
       if (method === 'PATCH') {
         const body = parseBody(init);
         captured.patch42 = body;
         if (options.conflictOnPatch === true) {
+          // Another user saved first: the server document moves on.
+          serverDetail.description_json = docWithText('Reloaded copy');
+          serverDetail.version = 8;
           return {
             status: 409,
             body: errorBody('version_conflict', 'Version conflict: current version is 8.'),
@@ -417,10 +452,6 @@ function renderDetail() {
             created_at: '2026-01-01T00:00:00Z',
           },
         ]}
-        projectTasks={[
-          makeTask({ id: 42, key: 'DSP-42', title: 'Write the launch post' }) as never,
-          makeTask({ id: 77, key: 'DSP-77', title: 'Legal review' }) as never,
-        ]}
         readOnly={false}
         onClose={() => {}}
         onOpenTask={() => {}}
@@ -432,6 +463,7 @@ function renderDetail() {
 describe('TaskDetail', () => {
   beforeEach(() => {
     setCsrfCookie(null);
+    editorMountLog.length = 0;
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -523,6 +555,68 @@ describe('TaskDetail', () => {
     });
     await waitFor(() => {
       expect(screen.queryByText(/Version conflict/)).not.toBeInTheDocument();
+    });
+    // The remounted editor must mount with the RELOADED document: the
+    // server moved to "Reloaded copy" (version 8) while we conflicted.
+    // Round-0 code remounted immediately with the stale cached document
+    // and failed this assertion.
+    await waitFor(() => {
+      expect(editorMountLog[editorMountLog.length - 1]).toBe('Reloaded copy');
+    });
+    expect(editorMountLog[0]).toBe('Launch copy draft');
+    expect(screen.getByLabelText('Description')).toHaveValue('Reloaded copy');
+  });
+
+  it('closing with a comment composer draft asks for confirmation', async () => {
+    stubDetailApi();
+    renderDetail();
+    await screen.findByText('Ship it Friday');
+
+    fireEvent.change(screen.getByLabelText('Comment body'), {
+      target: { value: 'Draft in progress' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Title')).toBeInTheDocument();
+    expect(screen.getByLabelText('Comment body')).toHaveValue('Draft in progress');
+  });
+
+  it('closing with an open comment edit asks for confirmation', async () => {
+    stubDetailApi();
+    renderDetail();
+    await screen.findByText('Ship it Friday');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit comment by Alice Admin' }));
+    fireEvent.change(await screen.findByLabelText('Edit comment'), {
+      target: { value: 'Revised note' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Edit comment')).toHaveValue('Revised note');
+  });
+
+  it('adds a relation by key resolved server-side for a task outside any fetched list', async () => {
+    const { captured } = stubDetailApi();
+    renderDetail();
+    await screen.findByLabelText('Related task key');
+
+    // DSP-43 is a subtask: it is not in any top-level fetched list, so
+    // only the by-key endpoint can resolve it.
+    fireEvent.change(screen.getByLabelText('Related task key'), {
+      target: { value: 'DSP-43' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add relation' }));
+
+    await waitFor(() => expect(captured.relationPost).toBeDefined());
+    expect(captured.relationPost).toEqual({ related_task_id: 43, relation: 'blocks' });
+    await waitFor(() => {
+      expect(screen.getAllByText(/DSP-43 - Draft outline/)).toHaveLength(2);
     });
   });
 });
