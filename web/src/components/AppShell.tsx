@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Moon,
+  RadioTower,
   Search,
   Sun,
   Users,
@@ -70,7 +71,14 @@ export function AppShell() {
   return (
     <AppLayout
       items={items}
-      brand={<span className="text-page-title text-fg">Dispatch</span>}
+      brand={
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
+        >
+          <RadioTower size={18} />
+        </span>
+      }
       title="Dispatch"
       user={user?.display_name ?? null}
       onLogout={handleLogout}

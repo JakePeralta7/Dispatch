@@ -32,7 +32,7 @@ function ToggleChip({
     <Button
       type="button"
       size="sm"
-      variant={active ? 'secondary' : 'ghost'}
+      variant={active ? 'primary' : 'outline'}
       aria-pressed={active}
       onClick={onToggle}
     >
@@ -58,7 +58,7 @@ export function SavedFilterChips({
   if (filters.length === 0) return null;
   return (
     <fieldset className="flex flex-wrap items-center gap-1" aria-label="Saved filters">
-      <span className="text-small text-fg-muted">Saved:</span>
+      <span className="text-sm font-medium text-fg-muted">Saved:</span>
       {filters.map((saved) => (
         <span
           key={saved.id}
@@ -206,55 +206,65 @@ export function ProjectFilterBar({
 
   return (
     <fieldset className="space-y-2" aria-label="Task filters">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-56">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-64 space-y-1.5">
+          <label htmlFor="filter-q" className="block text-sm font-medium text-fg-muted">
+            Search
+          </label>
           <Input
+            id="filter-q"
             aria-label="Filter tasks by text"
             placeholder="Filter by text…"
             value={value.q}
             onChange={(event) => set({ q: event.target.value })}
           />
-        </span>
-        <SelectField
-          id="filter-assignee"
-          label="Assignee"
-          value={value.assigneeId === null ? '' : String(value.assigneeId)}
-          onChange={(next) =>
-            set({ assigneeId: next === '' ? null : next === 'me' ? 'me' : Number(next) })
-          }
-          options={assigneeOptions}
-        />
-        <SelectField
-          id="filter-category"
-          label="Category"
-          value={value.statusCategory ?? ''}
-          onChange={(next) =>
-            set({
-              statusCategory: next === '' ? null : (next as ProjectTaskFilters['statusCategory']),
-            })
-          }
-          options={[
-            { value: '', label: 'Any category' },
-            { value: 'todo', label: 'To do' },
-            { value: 'in_progress', label: 'In progress' },
-            { value: 'done', label: 'Done' },
-          ]}
-        />
-        <SelectField
-          id="filter-due"
-          label="Due"
-          value={value.due ?? ''}
-          onChange={(next) =>
-            set({ due: next === '' ? null : (next as ProjectTaskFilters['due']) })
-          }
-          options={[
-            { value: '', label: 'Any due date' },
-            { value: 'overdue', label: 'Overdue' },
-            { value: 'today', label: 'Due today' },
-            { value: 'week', label: 'Due this week' },
-            { value: 'none', label: 'No due date' },
-          ]}
-        />
+        </div>
+        <div className="w-48">
+          <SelectField
+            id="filter-assignee"
+            label="Assignee"
+            value={value.assigneeId === null ? '' : String(value.assigneeId)}
+            onChange={(next) =>
+              set({ assigneeId: next === '' ? null : next === 'me' ? 'me' : Number(next) })
+            }
+            options={assigneeOptions}
+          />
+        </div>
+        <div className="w-44">
+          <SelectField
+            id="filter-category"
+            label="Category"
+            value={value.statusCategory ?? ''}
+            onChange={(next) =>
+              set({
+                statusCategory: next === '' ? null : (next as ProjectTaskFilters['statusCategory']),
+              })
+            }
+            options={[
+              { value: '', label: 'Any category' },
+              { value: 'todo', label: 'To do' },
+              { value: 'in_progress', label: 'In progress' },
+              { value: 'done', label: 'Done' },
+            ]}
+          />
+        </div>
+        <div className="w-44">
+          <SelectField
+            id="filter-due"
+            label="Due"
+            value={value.due ?? ''}
+            onChange={(next) =>
+              set({ due: next === '' ? null : (next as ProjectTaskFilters['due']) })
+            }
+            options={[
+              { value: '', label: 'Any due date' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'today', label: 'Due today' },
+              { value: 'week', label: 'Due this week' },
+              { value: 'none', label: 'No due date' },
+            ]}
+          />
+        </div>
         {!isEmptyFilters(value) ? (
           <Button
             type="button"
@@ -286,7 +296,7 @@ export function ProjectFilterBar({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <span className="text-small text-fg-muted">Status:</span>
+        <span className="text-sm font-medium text-fg-muted">Status:</span>
         {statuses.map((status) => (
           <ToggleChip
             key={status.id}
@@ -295,7 +305,7 @@ export function ProjectFilterBar({
             onToggle={() => toggleStatus(status.id)}
           />
         ))}
-        {tags.length > 0 ? <span className="text-small text-fg-muted">Tags:</span> : null}
+        {tags.length > 0 ? <span className="text-sm font-medium text-fg-muted">Tags:</span> : null}
         {tags.map((tag) => (
           <ToggleChip
             key={tag.id}

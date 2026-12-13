@@ -196,11 +196,30 @@ export function ProjectPage() {
 
   return (
     <PageLayout
+      maxWidth="xl"
       title={projectData?.name ?? 'Project'}
       subtitle={
-        <span className="inline-flex items-center gap-2">
-          <Badge variant="neutral">{projectData?.key_prefix}</Badge>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <Badge variant="neutral" className="font-mono tabular-nums">
+            {projectData?.key_prefix}
+          </Badge>
           {isArchived ? <Badge variant="warning">Archived</Badge> : null}
+          <span className="ml-1 flex items-center gap-1" role="img" aria-label="Project members">
+            {memberItems.slice(0, 8).map((member) => (
+              <span
+                key={member.user_id}
+                role="img"
+                title={member.display_name}
+                aria-label={member.display_name}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg"
+              >
+                {initialsFor(member.display_name)}
+              </span>
+            ))}
+            {memberItems.length > 8 ? (
+              <span className="text-caption text-fg-muted">+{memberItems.length - 8}</span>
+            ) : null}
+          </span>
         </span>
       }
       actions={
@@ -247,24 +266,6 @@ export function ProjectPage() {
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1" role="img" aria-label="Project members">
-            {memberItems.slice(0, 8).map((member) => (
-              <span
-                key={member.user_id}
-                role="img"
-                title={member.display_name}
-                aria-label={member.display_name}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg"
-              >
-                {initialsFor(member.display_name)}
-              </span>
-            ))}
-            {memberItems.length > 8 ? (
-              <span className="text-caption text-fg-muted">+{memberItems.length - 8}</span>
-            ) : null}
-          </span>
-        </div>
         <ProjectFilterBar
           projectId={projectId}
           workspaceId={projectData?.workspace_id ?? null}

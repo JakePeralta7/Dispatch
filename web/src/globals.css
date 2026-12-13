@@ -4,3 +4,37 @@
 @import "../ui-components/src/styles/theme.css";
 
 @source "../ui-components/src";
+
+/* Dispatch identity: a control-room dispatch board. Signal amber replaces
+   the shared blue accent (the accent contract allows app-level --accent-*
+   overrides). Mono is
+   reserved for data — task keys, timestamps, counts — never for prose. */
+:root,
+.light {
+  --accent-50: 38 95% 94%;
+  --accent-100: 38 92% 85%;
+  --accent-500: 36 92% 48%;
+  --accent-600: 32 90% 41%;
+  --accent-700: 28 85% 33%;
+  /* Bright amber needs dark text: white on --accent-500 is only ~2.5:1. */
+  --accent-fg: 36 95% 12%;
+}
+
+.dark {
+  --accent-50: 36 65% 15%;
+  --accent-100: 36 70% 21%;
+  --accent-500: 38 95% 55%;
+  --accent-600: 40 95% 63%;
+  --accent-700: 42 95% 72%;
+  --accent-fg: 222 25% 8%;
+}
+
+@theme inline {
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+}
+
+/* Focus rings follow the accent hue. The token contract forbids overriding
+   --border-focus itself, so this local rule recolours the shared ring. */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-color: hsl(var(--accent-700));
+}

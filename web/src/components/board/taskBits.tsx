@@ -44,7 +44,14 @@ export function DueDateLabel({ dueDate }: { dueDate: string | null }) {
   if (!dueDate) return null;
   const overdue = isOverdueDate(dueDate);
   return (
-    <time dateTime={dueDate} className={overdue ? 'font-medium text-danger-700' : 'text-fg-muted'}>
+    <time
+      dateTime={dueDate}
+      className={
+        overdue
+          ? 'font-mono font-medium tabular-nums text-danger-700'
+          : 'font-mono tabular-nums text-fg-muted'
+      }
+    >
       {overdue ? 'Overdue · ' : ''}
       {formatISODate(dueDate)}
     </time>

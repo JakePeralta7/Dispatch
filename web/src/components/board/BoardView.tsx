@@ -18,17 +18,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import {
-  Badge,
-  Button,
-  Input,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuTrigger,
-  ScrollRow,
-} from '@ui';
+import { Badge, Button, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@ui';
 import { MoreHorizontal, Plus } from 'lucide-react';
 import {
   type FormEvent,
@@ -45,6 +35,7 @@ import {
   type BoardColumn,
   type StatusSummary,
   type TaskMovePayload,
+  type TaskPriority,
   type TaskRead,
   useCreateTask,
 } from '../../api/hooks';
@@ -150,6 +141,16 @@ function TaskCardMenu({
   );
 }
 
+/* Signal bar: only the two highest priorities spend color; everything
+   else keeps the plain border so the bar stays meaningful. */
+const PRIORITY_BAR_COLORS: Record<TaskPriority, string> = {
+  urgent: 'hsl(var(--danger-500))',
+  high: 'hsl(var(--warning-500))',
+  medium: 'hsl(var(--border-default))',
+  low: 'hsl(var(--border-default))',
+  none: 'hsl(var(--border-default))',
+};
+
 function TaskCardBody({
   task,
   statuses,
@@ -168,9 +169,14 @@ function TaskCardBody({
   showMenu?: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-bg-surface p-3 shadow-sm">
+    <div
+      style={{ borderLeftColor: PRIORITY_BAR_COLORS[task.priority] }}
+      className="rounded-md border border-border border-l-2 bg-bg-surface p-3 shadow-sm"
+    >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-caption font-medium text-fg-muted">{task.key}</span>
+        <span className="font-mono text-caption font-medium tabular-nums text-fg-muted">
+          {task.key}
+        </span>
         <div className="flex items-center gap-1">
           <PriorityBadge priority={task.priority} />
           {showMenu ? (
@@ -410,11 +416,11 @@ function BoardColumnSection({
     <section
       ref={setNodeRef}
       aria-label={column.status.name}
-      className={`flex w-72 shrink-0 flex-col rounded-lg border bg-bg-muted/40 ${
+      className={`flex min-w-72 flex-1 basis-72 flex-col rounded-md border bg-bg-muted/40 ${
         isOver ? 'border-accent-500' : 'border-border'
       } ${dimmed ? 'opacity-40' : ''}`}
     >
-      <header className="flex items-center gap-2 px-3 py-2">
+      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <span
           aria-hidden="true"
           style={column.status.color ? { backgroundColor: column.status.color } : undefined}
@@ -667,7 +673,14 @@ export function BoardView({
       onDragEnd={handleDragEnd}
       onDragCancel={clearDragState}
     >
-      <ScrollRow label="Board columns">{columnSections}</ScrollRow>
+      <section
+        aria-label="Board columns"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard-focusable so sighted keyboard users can scroll it
+        tabIndex={0}
+        className="scrollbar-thin flex gap-3 overflow-x-auto pb-2 focus-ring"
+      >
+        {columnSections}
+      </section>
       <DragOverlay>
         {activeTask ? (
           <div className="w-72">
