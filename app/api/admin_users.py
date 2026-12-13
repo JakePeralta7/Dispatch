@@ -18,6 +18,7 @@ from app.api.schemas import (
 )
 from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import revoke_user_sessions
+from app.auth.setup import acquire_setup_lock
 from app.models import User
 
 router = APIRouter(tags=["admin"])
@@ -34,6 +35,14 @@ async def _other_effective_admin_count(db: DbSession, exclude_user_id: int) -> i
 
 async def _load_user(db: DbSession, user_id: int) -> User:
     user = await db.get(User, user_id)
+    if user is None:
+        raise not_found("User")
+    return user
+
+
+async def _load_user_locked(db: DbSession, user_id: int) -> User:
+    """Load *user_id* FOR UPDATE so credential/admin mutations serialise."""
+    user = await db.scalar(select(User).where(User.id == user_id).with_for_update())
     if user is None:
         raise not_found("User")
     return user
@@ -80,8 +89,17 @@ async def patch_user(
     db: DbSession,
     current: InstanceAdminCaller,
 ) -> UserRead:
-    target = await _load_user(db, user_id)
     data = payload.model_dump(exclude_unset=True)
+    auth_fields_changing = "is_instance_admin" in data or "is_disabled" in data
+    if auth_fields_changing:
+        # Last-admin TOCTOU guard: the setup advisory lock serialises every
+        # admin-flag mutation (bootstrap/CLI take it too), then the target
+        # row lock serialises against login/reset. Login never takes the
+        # advisory lock, so no lock-order cycle exists.
+        await acquire_setup_lock(db)
+        target = await _load_user_locked(db, user_id)
+    else:
+        target = await _load_user(db, user_id)
 
     new_is_admin = (
         payload.is_instance_admin
@@ -111,17 +129,16 @@ async def patch_user(
     if "is_disabled" in data and payload.is_disabled is not None:
         target.is_disabled = payload.is_disabled
 
+    if target.is_disabled:
+        # Disabled accounts lose every live session in the same transaction
+        # as the flag change (the auth dependency also rejects them).
+        await revoke_user_sessions(db, target.id)
+
     try:
         await db.commit()
     except IntegrityError:
         await db.rollback()
         raise conflict("email_taken", "That email is already in use.") from None
-
-    if target.is_disabled:
-        # Disabled accounts lose every live session immediately (the auth
-        # dependency also rejects them, belt and braces).
-        await revoke_user_sessions(db, target.id)
-        await db.commit()
     return user_read(target)
 
 
@@ -132,7 +149,9 @@ async def reset_password(
     db: DbSession,
     current: InstanceAdminCaller,
 ) -> UserRead:
-    target = await _load_user(db, user_id)
+    # Lock the target row before mutating the hash/revoking sessions so a
+    # racing login cannot mint a session against the old password.
+    target = await _load_user_locked(db, user_id)
     validate_password_policy(payload.password, username=target.username, email=target.email)
     target.password_hash = hash_password(payload.password)
     except_session_id = (

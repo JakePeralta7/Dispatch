@@ -319,6 +319,33 @@ async def test_fail_closed_allowlist_until_setup_completes(
         assert after.json()["code"] == "unauthorized"
 
 
+async def test_bearer_header_does_not_waive_bootstrap_csrf(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _wire(app, session_factory)
+    token = await _mint(session_factory, caplog)
+    async with real_client(app) as client:
+        sneaky = await client.post(
+            "/api/v1/setup/bootstrap",
+            json={
+                "setup_token": token,
+                "username": "root-admin",
+                "display_name": "Root Admin",
+                "password": STRONG_PASSWORD,
+            },
+            headers={"Authorization": "Bearer some-token"},
+        )
+        assert sneaky.status_code == 403
+        assert sneaky.json()["code"] == "csrf_invalid"
+        assert "dispatch_csrf" in sneaky.cookies
+        # Genuine cookie+CSRF flow still works with the same token.
+        created = await bootstrap_request(client, token)
+        assert created.status_code == 201, created.text
+
+
 async def test_seeded_completion_marker_alone_opens_gate(
     app: FastAPI,
     session_factory: async_sessionmaker[AsyncSession],

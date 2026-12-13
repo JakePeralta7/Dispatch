@@ -4,7 +4,9 @@ Order per request: safe methods and non-API paths pass; the setup
 allowlist passes the gate; every other /api/v1 path requires completed
 setup (403 setup_incomplete). Mutating API requests then require a valid
 double-submit CSRF token (403 csrf_invalid carrying a fresh cookie so the
-frontend can retry once). Bearer-token requests skip CSRF (Task 12 seam).
+frontend can retry once). There is no Bearer CSRF exemption: no bearer
+validation exists yet, so an Authorization header waives nothing; Task 12
+may reintroduce a narrow exemption for validated-token requests only.
 """
 
 from __future__ import annotations
@@ -136,16 +138,8 @@ def register_guards(app: FastAPI) -> None:
             if not completed:
                 return _error_response("setup_incomplete", "Setup is not complete.", 403)
 
-        if method not in SAFE_METHODS:
-            authorization = request.headers.get("authorization", "")
-            has_session_cookie = bool(request.cookies.get("dispatch_session"))
-            if authorization.lower().startswith("bearer ") and not has_session_cookie:
-                # Task 12 seam: bearer-token calls skip CSRF. A session
-                # cookie takes precedence (matching get_current_user), so
-                # a dummy Bearer header cannot waive CSRF on cookie auth.
-                pass
-            elif not csrf_valid(request):
-                response = _error_response("csrf_invalid", "CSRF token missing or invalid.", 403)
-                set_csrf_cookie(response, request, fresh_csrf_token(request))
-                return response
+        if method not in SAFE_METHODS and not csrf_valid(request):
+            response = _error_response("csrf_invalid", "CSRF token missing or invalid.", 403)
+            set_csrf_cookie(response, request, fresh_csrf_token(request))
+            return response
         return await call_next(request)

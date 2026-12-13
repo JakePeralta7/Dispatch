@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import FastAPI
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth.sessions import create_session
+from app.models import Session, User
 from tests.auth_helpers import (
     OTHER_PASSWORD,
     STRONG_PASSWORD,
@@ -147,7 +151,7 @@ async def test_csrf_missing_and_wrong_403_with_fresh_cookie_retryable(
         assert created.status_code == 201, created.text
 
 
-async def test_bearer_branch_401_and_bearer_header_does_not_waive_cookie_csrf(
+async def test_bearer_header_never_waives_csrf(
     app: FastAPI,
     session_factory: async_sessionmaker[AsyncSession],
     override_get_session: None,
@@ -157,19 +161,38 @@ async def test_bearer_branch_401_and_bearer_header_does_not_waive_cookie_csrf(
     await seed_setup_completed(db_session)
     await create_real_user(db_session, "alice")
     async with real_client(app) as client:
-        # No session cookie: the Task 12 bearer seam fails closed (401),
-        # and CSRF is skipped for the bearer-shaped request.
+        # No session cookie and no CSRF: a dummy Bearer header waives
+        # nothing (Task 12 may reintroduce an exemption for validated
+        # tokens only). The fresh-cookie contract still applies.
         bearer_only = await client.post(
             "/api/v1/workspaces",
             json={"name": "Bearer"},
             headers={"Authorization": "Bearer some-token"},
         )
-        assert bearer_only.status_code == 401
-        assert bearer_only.json()["code"] == "unauthorized"
+        assert bearer_only.status_code == 403
+        assert bearer_only.json()["code"] == "csrf_invalid"
+        assert "dispatch_csrf" in bearer_only.cookies
+
+        # Safe methods still reach the (fail-closed) Task 12 branch.
+        bearer_get = await client.get(
+            "/api/v1/workspaces", headers={"Authorization": "Bearer some-token"}
+        )
+        assert bearer_get.status_code == 401
+        assert bearer_get.json()["code"] == "unauthorized"
+
+        # Dummy Bearer on login without CSRF -> csrf_invalid.
+        sneaky_login = await client.post(
+            "/api/v1/auth/login",
+            json={"username": "alice", "password": STRONG_PASSWORD},
+            headers={"Authorization": "Bearer some-token"},
+        )
+        assert sneaky_login.status_code == 403
+        assert sneaky_login.json()["code"] == "csrf_invalid"
+        assert "dispatch_csrf" in sneaky_login.cookies
 
         await _login_ok(client, "alice")
         # With a session cookie present, a dummy Bearer header must not
-        # waive CSRF: cookie auth takes precedence.
+        # waive CSRF either.
         waived = await client.post(
             "/api/v1/workspaces",
             json={"name": "Waived"},
@@ -369,3 +392,143 @@ async def test_admin_user_management_last_admin_reset_and_disable(
             bob_login = await login_request(bob_client, "bob", RESET_PASSWORD)
             assert bob_login.status_code == 403
             assert bob_login.json()["code"] == "account_disabled"
+
+
+# --- fix round 1: throttle spoofing, login/reset race, last-admin race --------
+
+
+async def _wait_for_waiters(session_factory: async_sessionmaker[AsyncSession], count: int) -> None:
+    while True:
+        async with session_factory() as probe:
+            waiting = await probe.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
+        if waiting is not None and int(waiting) >= count:
+            return
+        await asyncio.sleep(0)
+
+
+async def test_rotating_spoofed_xff_does_not_evade_lockout(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    _wire(app, session_factory)
+    app.state.settings.trusted_proxies = ["10.0.0.0/8"]
+    await seed_setup_completed(db_session)
+    await create_real_user(db_session, "alice")
+    async with real_client(app) as client:
+        for index in range(5):
+            await prime_csrf(client)
+            failed = await client.post(
+                "/api/v1/auth/login",
+                json={"username": "alice", "password": "Wrong-Password-Value-1"},
+                headers={
+                    **csrf_headers(client),
+                    "X-Forwarded-For": f"1.1.1.{index}",
+                },
+            )
+            assert failed.status_code == 401
+        locked = await login_request(client, "alice", STRONG_PASSWORD)
+        assert locked.status_code == 401
+        app.state.login_throttle.reset()
+        unlocked = await login_request(client, "alice", STRONG_PASSWORD)
+        assert unlocked.status_code == 200, unlocked.text
+
+
+async def test_login_racing_password_reset_leaves_no_live_session(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    await create_real_user(db_session, "root-admin", is_instance_admin=True)
+    alice = await create_real_user(db_session, "alice")
+
+    async with session_factory() as holder:
+        locked_alice = await holder.scalar(
+            select(User).where(User.id == alice.id).with_for_update()
+        )
+        assert locked_alice is not None
+
+        async with real_client(app) as login_client, real_client(app) as admin_client:
+            await _login_ok(admin_client, "root-admin")
+            login_task = asyncio.create_task(login_request(login_client, "alice", STRONG_PASSWORD))
+            reset_task = asyncio.create_task(
+                admin_client.post(
+                    f"/api/v1/admin/users/{alice.id}/reset-password",
+                    json={"password": RESET_PASSWORD},
+                    headers=csrf_headers(admin_client),
+                )
+            )
+            # Both requests are queued on alice's row lock (login first,
+            # then reset) while the holder keeps it; releasing the holder
+            # lets them serialise in lock order with no sleeps.
+            await asyncio.wait_for(_wait_for_waiters(session_factory, 2), timeout=15)
+            await holder.commit()
+            login_response, reset_response = await asyncio.wait_for(
+                asyncio.gather(login_task, reset_task), timeout=15
+            )
+
+    assert reset_response.status_code == 200, reset_response.text
+    assert login_response.status_code in (200, 401)
+    async with session_factory() as db:
+        live = await db.scalar(
+            select(func.count(Session.id)).where(
+                Session.user_id == alice.id, Session.revoked_at.is_(None)
+            )
+        )
+        assert live == 0
+
+    async with real_client(app) as client:
+        relogin = await login_request(client, "alice", RESET_PASSWORD)
+        assert relogin.status_code == 200, relogin.text
+
+
+async def test_concurrent_last_admin_demotions_leave_one_admin(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    admin_a = await create_real_user(db_session, "admin-a", is_instance_admin=True)
+    admin_b = await create_real_user(db_session, "admin-b", is_instance_admin=True)
+
+    async with session_factory() as holder:
+        await holder.execute(text("SELECT pg_advisory_xact_lock(0, 0)"))
+        async with real_client(app) as client_a, real_client(app) as client_b:
+            await _login_ok(client_a, "admin-a")
+            await _login_ok(client_b, "admin-b")
+            demote_a = asyncio.create_task(
+                client_b.patch(
+                    f"/api/v1/admin/users/{admin_a.id}",
+                    json={"is_instance_admin": False},
+                    headers=csrf_headers(client_b),
+                )
+            )
+            demote_b = asyncio.create_task(
+                client_a.patch(
+                    f"/api/v1/admin/users/{admin_b.id}",
+                    json={"is_instance_admin": False},
+                    headers=csrf_headers(client_a),
+                )
+            )
+            # Both patchers passed auth and are queued on the setup
+            # advisory lock held by the holder; no sleeps.
+            await asyncio.wait_for(_wait_for_waiters(session_factory, 2), timeout=15)
+            await holder.commit()
+            results = await asyncio.wait_for(asyncio.gather(demote_a, demote_b), timeout=15)
+
+    assert sorted(r.status_code for r in results) == [200, 409]
+    loser = next(r for r in results if r.status_code == 409)
+    assert loser.json()["code"] == "last_admin"
+    async with session_factory() as db:
+        effective = await db.scalar(
+            select(func.count(User.id)).where(
+                User.is_instance_admin.is_(True), User.is_disabled.is_(False)
+            )
+        )
+        assert effective == 1

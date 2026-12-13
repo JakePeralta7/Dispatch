@@ -77,7 +77,11 @@ async def login(
     """
     throttle = _throttle(request)
     source = client_ip(request, _settings(request))
-    user = await db.scalar(select(User).where(User.username == payload.username))
+    # Lock the user row before verifying: Argon2 takes long enough that an
+    # unlocked verify could race a password reset/disable and mint a
+    # session against the stale hash. Serialising verify under the row
+    # lock closes that window; commit/rollback releases the lock.
+    user = await db.scalar(select(User).where(User.username == payload.username).with_for_update())
     locked = throttle.is_locked(source)
     candidate_hash = user.password_hash if user is not None else dummy_password_hash()
     password_ok = verify_password(candidate_hash, payload.password)
@@ -121,7 +125,11 @@ async def change_password(
     payload: ChangePasswordCreate, current: Caller, db: DbSession
 ) -> UserRead:
     """Change own password; every other session of the user is revoked."""
-    user = current.user
+    # Lock the row first so the verified hash cannot go stale mid-request
+    # and a concurrent reset/login serialises behind this change.
+    user = await db.scalar(select(User).where(User.id == current.user.id).with_for_update())
+    if user is None:
+        raise _invalid_credentials()
     if not verify_password(user.password_hash, payload.current_password):
         raise _invalid_credentials()
     validate_password_policy(payload.new_password, username=user.username, email=user.email)
