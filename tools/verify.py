@@ -58,7 +58,8 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Web test", "web", "pnpm test"),
     ("Web build", "web", "pnpm build"),
     ("Web icon check", "web", "pnpm check:icons"),
-    ("Web token lint", "web", "pnpm lint:tokens"),
+    ("Web token check", "web", "pnpm check:tokens"),
+    ("Web contrast check", "web", "pnpm check:contrast"),
 ]
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"

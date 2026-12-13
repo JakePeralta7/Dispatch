@@ -32,7 +32,13 @@
         "noLabelWithoutControl": {
           "level": "error",
           "options": { "inputComponents": ["Input"] }
-        }
+        },
+        "noSvgWithoutTitle": "error",
+        "noNoninteractiveTabindex": "error",
+        "noNoninteractiveElementToInteractiveRole": "error",
+        "useAriaPropsSupportedByRole": "error",
+        "useFocusableInteractive": "error",
+        "useSemanticElements": "error"
       },
       "complexity": {
         "useOptionalChain": "error"

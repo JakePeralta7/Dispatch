@@ -84,7 +84,7 @@ task by task — check what exists at HEAD before assuming a feature works.
 - Frontend (in `web/`, pnpm version pinned by `packageManager`):
   `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
-  `pnpm lint:tokens`. The `@ui` alias compiles the `web/ui-components`
+  `pnpm check:tokens`, `pnpm check:contrast`. The `@ui` alias compiles the `web/ui-components`
   submodule source directly, and the `sharedIcons` Vite plugin emits only
   `*.svg` files from the `web/icons` submodule into `dist/`.
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`

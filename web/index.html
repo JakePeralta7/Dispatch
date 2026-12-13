@@ -5,9 +5,11 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <!-- Pre-paint theme bootstrap (shared ui-components snippet, default
-         storage key). Keep the icon name in sync with src/icons.ts; the
-         sharedIcons Vite plugin emits it from the icons submodule. -->
+    <!-- Pre-paint theme bootstrap: themeInitPlugin (ui-components tooling)
+         emits the pre-paint script with the default storage key; this
+         blocking tag is left in place for the plugin to recognise.
+         Keep the icon name in sync with src/icons.ts; the sharedIcons
+         Vite plugin emits it from the icons submodule. -->
     <script src="/theme-init.js"></script>
     <title>Dispatch</title>
   </head>

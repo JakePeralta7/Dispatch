@@ -108,6 +108,9 @@ jobs:
       - name: Web icon check
         run: pnpm check:icons
         working-directory: web
-      - name: Web token lint
-        run: pnpm lint:tokens
+      - name: Web token check
+        run: pnpm check:tokens
+        working-directory: web
+      - name: Web contrast check
+        run: pnpm check:contrast
         working-directory: web
