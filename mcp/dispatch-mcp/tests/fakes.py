@@ -1,0 +1,137 @@
+"""Test doubles for the HTTP seam (no network)."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from dispatch_mcp import runtime
+from dispatch_mcp.client import list_page as _client_list_page
+from dispatch_mcp.results import ListResult
+from dispatch_mcp.server import Settings
+
+
+@dataclass
+class RecordedCall:
+    """One call recorded by the fake client."""
+
+    method: str
+    path: str
+    params: dict[str, Any] | None = None
+    json: dict[str, Any] | None = None
+
+
+def make_response(
+    payload: Any = None,
+    *,
+    status: int = 200,
+    headers: dict[str, str] | None = None,
+    text: str | None = None,
+) -> httpx.Response:
+    """Build a real httpx.Response so status/JSON handling is exercised."""
+    request = httpx.Request("GET", "https://dispatch.invalid/api/v1")
+    if text is not None:
+        return httpx.Response(status, headers=headers, text=text, request=request)
+    return httpx.Response(status, headers=headers, json=payload, request=request)
+
+
+@dataclass
+class FakeClient:
+    """Mirrors the DispatchClient surface used by helpers/_shared (no network).
+
+    Responses are queued like httpx responses; non-2xx responses raise the
+    same coded DispatchMcpError a real DispatchClient would raise, and
+    list_page delegates to the real client envelope logic.
+    """
+
+    responses: list[httpx.Response] = field(default_factory=list)
+    calls: list[RecordedCall] = field(default_factory=list)
+
+    def queue(self, *responses: httpx.Response) -> FakeClient:
+        self.responses.extend(responses)
+        return self
+
+    def request_response(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        self.calls.append(RecordedCall(method, path, params, json))
+        resp = self.responses.pop(0) if self.responses else make_response({})
+        if resp.request is None:
+            resp.request = httpx.Request(method, "https://dispatch.invalid/api/v1")
+        if resp.status_code >= 400:
+            error = httpx.HTTPStatusError(
+                f"HTTP {resp.status_code}", request=resp.request, response=resp
+            )
+            raise runtime.dispatch_error_from_http(error) from error
+        return resp
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
+        resp = self.request_response(method, path, params=params, json=json)
+        if resp.status_code == 204 or not resp.content:
+            return {"success": True, "status": resp.status_code}
+        try:
+            return resp.json()
+        except ValueError:
+            return {"success": True, "status": resp.status_code}
+
+    def list_page(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        page: int = 1,
+        limit: int = 50,
+        items_key: str | None = None,
+    ) -> ListResult:
+        return _client_list_page(
+            self,  # type: ignore[arg-type]
+            method,
+            path,
+            params=params,
+            page=page,
+            limit=limit,
+            items_key=items_key,
+        )
+
+
+def make_settings(**overrides: Any) -> Settings:
+    """Build Settings with test defaults."""
+    values: dict[str, Any] = {
+        "url": "https://dispatch.invalid",
+        "api_token": "secret-token",
+        "timeout": 30.0,
+        "read_only": False,
+        "max_rows": 100,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+    """Invoke a registered MCP tool synchronously (tests only)."""
+    return asyncio.run(runtime.mcp.call_tool(name, arguments))
+
+
+__all__ = [
+    "FakeClient",
+    "RecordedCall",
+    "call_tool",
+    "make_response",
+    "make_settings",
+]

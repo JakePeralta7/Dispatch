@@ -1,0 +1,356 @@
+"""HTTP seam: client construction, request routing and pagination envelopes."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+import respx
+
+import dispatch_mcp.server as server
+from dispatch_mcp import runtime
+from dispatch_mcp.client import (
+    DispatchClient,
+    json_body,
+    pagination_params,
+    validate_page,
+)
+from dispatch_mcp.helpers import _shared
+from dispatch_mcp.runtime import DispatchMcpError
+from tests.fakes import FakeClient, make_response, make_settings
+
+BASE = "https://dispatch.invalid/api/v1"
+
+
+def make_client(**kwargs) -> DispatchClient:
+    kwargs.setdefault("api_token", "secret-token")
+    return DispatchClient("https://dispatch.invalid", **kwargs)
+
+
+class TestCreateClient:
+    def test_create_client_wiring(self, monkeypatch):
+        captured: dict[str, object] = {}
+
+        def fake_transport(*, verify=True, limits=None):
+            captured["verify"] = verify
+            return "transport-sentinel"
+
+        class FakeDispatchClient:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr(server, "create_transport", fake_transport)
+        monkeypatch.setattr(server, "DispatchClient", FakeDispatchClient)
+
+        server.create_client(make_settings())
+
+        assert captured["base_url"] == "https://dispatch.invalid/api/v1"
+        assert captured["api_token"] == "secret-token"
+        assert captured["timeout"] == 30.0
+        assert captured["transport"] == "transport-sentinel"
+        assert captured["verify"] is True
+
+    @pytest.mark.parametrize(
+        ("given", "expected"),
+        [
+            ("https://dispatch.invalid", "https://dispatch.invalid/api/v1"),
+            ("https://dispatch.invalid/", "https://dispatch.invalid/api/v1"),
+            ("https://dispatch.invalid/api/v1", "https://dispatch.invalid/api/v1"),
+            ("https://dispatch.invalid/api/v1/", "https://dispatch.invalid/api/v1"),
+        ],
+    )
+    def test_base_url_normalization(self, given, expected):
+        assert DispatchClient(given).base_url == expected
+
+    def test_empty_base_url_raises(self):
+        with pytest.raises(ValueError, match="base_url"):
+            DispatchClient("  ")
+
+
+class TestRequest:
+    @respx.mock
+    def test_request_joins_api_v1_path(self):
+        route = respx.get(f"{BASE}/workspaces").respond(json={"items": []})
+        result = make_client().request("GET", "workspaces")
+        assert route.called
+        assert route.calls[0].request.url.path == "/api/v1/workspaces"
+        assert result == {"items": []}
+
+    @respx.mock
+    def test_request_sends_bearer_header(self):
+        route = respx.get(f"{BASE}/workspaces").respond(json={"items": []})
+        make_client(api_token="tok-123").request("GET", "/workspaces")
+        assert route.calls[0].request.headers["Authorization"] == "Bearer tok-123"
+
+    @respx.mock
+    def test_request_forwards_params_and_json(self):
+        route = respx.post(f"{BASE}/workspaces").respond(status_code=201, json={"id": 1})
+        result = make_client().request(
+            "POST",
+            "workspaces",
+            params={"dry_run": "true"},
+            json={"name": "Ops"},
+        )
+        assert route.called
+        assert dict(route.calls[0].request.url.params) == {"dry_run": "true"}
+        assert route.calls[0].request.content == b'{"name":"Ops"}'
+        assert result == {"id": 1}
+
+    @respx.mock
+    def test_empty_body_returns_success_envelope(self):
+        respx.delete(f"{BASE}/workspaces/1").respond(status_code=204, text="")
+        assert make_client().request("DELETE", "/workspaces/1") == {
+            "success": True,
+            "status": 204,
+        }
+
+    @respx.mock
+    def test_write_is_blocked_in_read_only_mode(self):
+        route = respx.post(f"{BASE}/workspaces").respond(json={"id": 1})
+        runtime.set_read_only(True)
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("POST", "/workspaces", json={"name": "Ops"})
+        assert caught.value.code == "READ_ONLY"
+        assert not route.called
+
+    @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+    @respx.mock
+    def test_all_write_methods_blocked_in_read_only_mode(self, method):
+        runtime.set_read_only(True)
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request(method, "/workspaces", json={})
+        assert caught.value.code == "READ_ONLY"
+
+
+class TestErrorMapping:
+    @respx.mock
+    def test_404_surfaces_dispatch_code_and_message(self):
+        respx.get(f"{BASE}/workspaces/9").respond(
+            status_code=404, json={"code": "not_found", "message": "Workspace not found."}
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("GET", "/workspaces/9")
+        assert caught.value.code == "NOT_FOUND"
+        assert "not_found" in str(caught.value)
+        assert "Workspace not found." in str(caught.value)
+
+    @respx.mock
+    def test_401_maps_to_auth_failed(self):
+        respx.get(f"{BASE}/auth/me").respond(
+            status_code=401, json={"code": "unauthorized", "message": "Bad token."}
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("GET", "/auth/me")
+        assert caught.value.code == "AUTH_FAILED"
+
+    @respx.mock
+    def test_403_maps_to_forbidden(self):
+        respx.get(f"{BASE}/workspaces/1").respond(
+            status_code=403,
+            json={"code": "forbidden", "message": "You do not have permission."},
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("GET", "/workspaces/1")
+        assert caught.value.code == "FORBIDDEN"
+
+    @respx.mock
+    def test_409_maps_to_conflict(self):
+        respx.post(f"{BASE}/workspaces").respond(
+            status_code=409, json={"code": "slug_taken", "message": "Slug in use."}
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("POST", "/workspaces", json={"name": "x"})
+        assert caught.value.code == "CONFLICT"
+        assert "slug_taken" in str(caught.value)
+
+    @respx.mock
+    def test_422_maps_to_invalid_input_with_fields(self):
+        respx.post(f"{BASE}/workspaces").respond(
+            status_code=422,
+            json={
+                "code": "validation_error",
+                "message": "Request validation failed.",
+                "fields": {"name": ["Field required"]},
+            },
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("POST", "/workspaces", json={})
+        assert caught.value.code == "INVALID_INPUT"
+        assert "validation_error" in str(caught.value)
+        assert "name" in str(caught.value)
+        assert "Field required" in str(caught.value)
+
+    @respx.mock
+    def test_429_and_500_codes(self):
+        respx.get(f"{BASE}/a").respond(status_code=429, json={"code": "x", "message": "slow"})
+        respx.get(f"{BASE}/b").respond(status_code=500, json={"code": "y", "message": "boom"})
+        with pytest.raises(DispatchMcpError) as slow:
+            make_client().request("GET", "/a")
+        assert slow.value.code == "RATE_LIMITED"
+        with pytest.raises(DispatchMcpError) as boom:
+            make_client().request("GET", "/b")
+        assert boom.value.code == "HTTP_ERROR"
+
+    @respx.mock
+    def test_non_json_error_body_falls_back_to_text(self):
+        respx.get(f"{BASE}/workspaces").respond(status_code=404, text="missing thing")
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("GET", "/workspaces")
+        assert caught.value.code == "NOT_FOUND"
+        assert "missing thing" in str(caught.value)
+
+
+class TestListPage:
+    @respx.mock
+    def test_items_envelope_is_unwrapped_with_probe_row(self):
+        route = respx.get(f"{BASE}/workspaces").respond(
+            json={"items": [{"id": 1}, {"id": 2}, {"id": 3}]}
+        )
+        result = make_client().list_page("GET", "/workspaces", page=1, limit=2)
+
+        assert route.calls[0].request.url.params["limit"] == "3"
+        assert route.calls[0].request.url.params["page"] == "1"
+        assert result["items"] == [{"id": 1}, {"id": 2}]
+        assert result["returned_count"] == 2
+        assert result["has_more"] is True
+        assert result["next_page"] == 2
+        assert result["total_count"] is None
+        assert result["query_id"]
+
+    @respx.mock
+    def test_items_envelope_without_more_rows(self):
+        respx.get(f"{BASE}/workspaces").respond(json={"items": [{"id": 1}]})
+        result = make_client().list_page("GET", "/workspaces", page=1, limit=50)
+        assert result["items"] == [{"id": 1}]
+        assert result["has_more"] is False
+        assert result["next_page"] is None
+        assert result["total_count"] is None
+
+    @respx.mock
+    def test_bare_array_body_is_unwrapped(self):
+        respx.get(f"{BASE}/workspaces").respond(json=[{"id": 1}])
+        result = make_client().list_page("GET", "/workspaces")
+        assert result["items"] == [{"id": 1}]
+
+    @respx.mock
+    def test_header_total_count_wins(self):
+        respx.get(f"{BASE}/workspaces").respond(
+            json={"items": [{"id": 1}]}, headers={"x-total-count": "7"}
+        )
+        result = make_client().list_page("GET", "/workspaces")
+        assert result["total_count"] == 7
+
+    @respx.mock
+    def test_body_total_count_fallback(self):
+        respx.get(f"{BASE}/workspaces").respond(json={"items": [{"id": 1}], "total_count": 9})
+        result = make_client().list_page("GET", "/workspaces")
+        assert result["total_count"] == 9
+
+    @respx.mock
+    def test_list_page_rejects_bad_page_before_request(self):
+        route = respx.get(f"{BASE}/workspaces").respond(json={"items": []})
+        with pytest.raises(ValueError, match="page"):
+            make_client().list_page("GET", "/workspaces", page=0)
+        assert not route.called
+
+    def test_limit_is_clamped_to_max_rows(self):
+        runtime.set_max_rows(2)
+        page, limit = validate_page(1, 50)
+        assert (page, limit) == (1, 2)
+
+
+class TestValidation:
+    @pytest.mark.parametrize("page,limit", [(0, 10), (-1, 10), (1, 0), (1, -5)])
+    def test_out_of_range_raises(self, page, limit):
+        with pytest.raises(ValueError):
+            validate_page(page, limit)
+
+    @pytest.mark.parametrize("page,limit", [(True, 10), (1, True), (1.5, 10), (1, "10")])
+    def test_non_int_raises(self, page, limit):
+        with pytest.raises(ValueError):
+            validate_page(page, limit)
+
+
+class TestJsonBody:
+    def test_empty_body_becomes_success(self):
+        assert json_body(
+            httpx.Response(204, content=b"", request=httpx.Request("GET", "https://x"))
+        ) == {"success": True, "status": 204}
+
+    def test_object_body_passes_through(self):
+        response = httpx.Response(200, json={"id": 1}, request=httpx.Request("GET", "https://x"))
+        assert json_body(response) == {"id": 1}
+
+    def test_list_body_is_wrapped(self):
+        response = httpx.Response(200, json=[1, 2], request=httpx.Request("GET", "https://x"))
+        assert json_body(response) == {"items": [1, 2], "status": 200}
+
+
+class TestPaginationParams:
+    def test_empty(self):
+        assert pagination_params() == {}
+
+    def test_page(self):
+        assert pagination_params(page=2) == {"page": 2}
+
+    def test_limit_clamped(self):
+        runtime.set_max_rows(100)
+        assert pagination_params(limit=500)["limit"] == 100
+
+    def test_page_below_one_raises(self):
+        with pytest.raises(ValueError, match=r"page: must be >= 1 \(got 0\)"):
+            pagination_params(page=0)
+
+    def test_limit_below_one_raises(self):
+        with pytest.raises(ValueError, match=r"limit: must be >= 1 \(got 0\)"):
+            pagination_params(limit=0)
+
+
+class TestSharedWrappers:
+    def test_paged_records_probe_params(self):
+        client = FakeClient([make_response({"items": [{"id": 1}, {"id": 2}]})])
+        result = _shared.paged(client, "GET", "/workspaces", page=1, limit=1)
+        assert result["items"] == [{"id": 1}]
+        assert result["has_more"] is True
+        call = client.calls[0]
+        assert (call.method, call.path) == ("GET", "/workspaces")
+        assert call.params == {"page": 1, "limit": 2}
+
+    def test_one_returns_object(self):
+        client = FakeClient([make_response({"id": 3})])
+        assert _shared.one(client, "GET", "/workspaces/3") == {"id": 3}
+        assert client.calls[0].path == "/workspaces/3"
+
+    def test_one_rejects_non_object(self):
+        client = FakeClient([make_response([1, 2])])
+        with pytest.raises(ValueError, match="expected a JSON object"):
+            _shared.one(client, "GET", "/workspaces/3")
+
+    def test_write_returns_payload_and_records_body(self):
+        client = FakeClient([make_response({"id": 9}, status=201)])
+        result = _shared.write(client, "POST", "/workspaces", json={"name": "Ops"})
+        assert result == {"id": 9}
+        assert client.calls[0].json == {"name": "Ops"}
+
+    def test_deleted_and_success_envelopes(self):
+        client = FakeClient(
+            [
+                make_response(None, status=204, text=""),
+                make_response(None, status=204, text=""),
+            ]
+        )
+        assert _shared.deleted(client, "DELETE", "/workspaces/1") == {
+            "deleted": True,
+            "status": 204,
+        }
+        assert _shared.success(client, "POST", "/projects/1/archive", json={}) == {
+            "success": True,
+            "status": 204,
+        }
+
+    def test_fake_client_error_translation(self):
+        client = FakeClient(
+            [make_response({"code": "not_found", "message": "Workspace not found."}, status=404)]
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            _shared.one(client, "GET", "/workspaces/9")
+        assert caught.value.code == "NOT_FOUND"
