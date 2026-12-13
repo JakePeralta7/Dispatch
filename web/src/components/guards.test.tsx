@@ -88,7 +88,7 @@ describe('route guards', () => {
     stubApp({ completed: true, me: () => ({ body: makeUser() }) });
     renderAppAt('/');
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'My Tasks' })).toBeInTheDocument();
   });
 });

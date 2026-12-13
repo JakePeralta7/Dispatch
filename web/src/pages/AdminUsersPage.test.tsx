@@ -85,7 +85,7 @@ describe('AdminUsersPage', () => {
     });
     renderAtUsers();
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
     expect(listCalled).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/admin/users'))).toBe(false);
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();

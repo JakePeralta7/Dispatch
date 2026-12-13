@@ -2,8 +2,11 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { RequireAuth, RequireSetup } from './components/guards';
 import { AdminUsersPage } from './pages/AdminUsersPage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MyTasksPage } from './pages/MyTasksPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ProjectPage } from './pages/ProjectPage';
 import { SetupPage } from './pages/SetupPage';
 
 const PLACEHOLDER = 'This screen is a scaffold placeholder; the real page lands in a later task.';
@@ -21,14 +24,9 @@ export function AppRoutes() {
       <Route element={<RequireSetup />}>
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
-            <Route
-              index
-              element={<PlaceholderPage title="Dashboard" description={PLACEHOLDER} />}
-            />
-            <Route
-              path="my-tasks"
-              element={<PlaceholderPage title="My Tasks" description={PLACEHOLDER} />}
-            />
+            <Route index element={<HomePage />} />
+            <Route path="projects/:projectId" element={<ProjectPage />} />
+            <Route path="my-tasks" element={<MyTasksPage />} />
             <Route
               path="inbox"
               element={<PlaceholderPage title="Inbox" description={PLACEHOLDER} />}

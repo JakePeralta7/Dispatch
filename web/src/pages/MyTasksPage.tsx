@@ -1,0 +1,96 @@
+import { useQueries } from '@tanstack/react-query';
+import { Badge, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
+import { Link } from 'react-router-dom';
+import { myTasksQueryOptions, type ProjectRead, type TaskRead, useMyProjects } from '../api/hooks';
+import { DueDateLabel } from '../components/board/taskBits';
+import { groupMyTasks } from '../features/my-tasks/grouping';
+import { localTodayISO } from '../features/shared/dates';
+
+/**
+ * My Tasks: tasks assigned to me across every visible project, grouped
+ * Overdue / Today / This week / Later / No date. Per-project fan-out
+ * (one assignee_id=me list per visible project) is N+1, acceptable for
+ * v1 instance sizes; grouping is the pure helper in features/my-tasks/grouping.
+ */
+export function MyTasksPage() {
+  const projects = useMyProjects();
+  const projectItems = projects.data?.items ?? [];
+
+  const perProjectQueries = useQueries({
+    queries: projectItems.map((project) => myTasksQueryOptions(project.id)),
+    combine: (results) => ({
+      tasks: results.flatMap((result) => result.data?.items ?? []),
+      isLoading: results.some((result) => result.isLoading),
+      firstError: results.find((result) => result.isError)?.error,
+      refetchAll: () => Promise.all(results.map((result) => result.refetch())),
+    }),
+  });
+
+  const projectName = new Map<number, ProjectRead>(
+    projectItems.map((project) => [project.id, project]),
+  );
+  const groups = groupMyTasks(perProjectQueries.tasks, localTodayISO());
+  const hasAnyTasks = groups.some((group) => group.tasks.length > 0);
+
+  return (
+    <PageLayout title="My Tasks" subtitle="Assigned to you across all projects">
+      {projects.isLoading || perProjectQueries.isLoading ? (
+        <Skeleton lines={3} />
+      ) : projects.isError ? (
+        <ErrorState
+          error={projects.error}
+          title="Unable to load projects"
+          onRetry={() => void projects.refetch()}
+        />
+      ) : perProjectQueries.firstError !== undefined && perProjectQueries.tasks.length === 0 ? (
+        <ErrorState
+          error={perProjectQueries.firstError}
+          title="Unable to load your tasks"
+          onRetry={() => void perProjectQueries.refetchAll()}
+        />
+      ) : !hasAnyTasks ? (
+        <EmptyState
+          title="No tasks assigned to you"
+          description="Tasks assigned to you will appear here, grouped by due date."
+        />
+      ) : (
+        <div className="space-y-6">
+          {groups
+            .filter((group) => group.tasks.length > 0)
+            .map((group) => (
+              <section key={group.id} aria-label={group.label}>
+                <h2 className="mb-2 flex items-center gap-2 text-section-title text-fg">
+                  {group.label}
+                  <Badge variant="neutral">{group.tasks.length}</Badge>
+                </h2>
+                <ul className="divide-y divide-border rounded-lg border border-border bg-bg-surface">
+                  {group.tasks.map((task: TaskRead) => {
+                    const project = projectName.get(task.project_id);
+                    return (
+                      <li key={task.id}>
+                        <Link
+                          to={`/projects/${task.project_id}`}
+                          className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-bg-muted focus-ring"
+                        >
+                          <span className="text-caption font-medium text-fg-muted">{task.key}</span>
+                          <span className="font-medium text-fg">{task.title}</span>
+                          {project ? (
+                            <span className="text-small text-fg-muted">
+                              {project.name} ({project.key_prefix})
+                            </span>
+                          ) : null}
+                          <span className="ms-auto text-small">
+                            <DueDateLabel dueDate={task.due_date} />
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+        </div>
+      )}
+    </PageLayout>
+  );
+}
