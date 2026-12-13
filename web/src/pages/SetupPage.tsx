@@ -82,6 +82,11 @@ export function SetupPage() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (password !== confirmPassword) {
+      // Every submit attempt clears the secrets, client-validation
+      // failures included; only the non-secret fields stay filled.
+      setSetupToken('');
+      setPassword('');
+      setConfirmPassword('');
       setErrors([{ fieldId: CONFIRM_FIELD_ID, message: 'Passwords do not match.' }]);
       return;
     }

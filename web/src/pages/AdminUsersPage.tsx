@@ -253,6 +253,10 @@ function ResetPasswordDialog({ user, onClose }: { user: User; onClose: () => voi
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (password !== confirmPassword) {
+      // Every submit attempt clears the secrets, client-validation
+      // failures included.
+      setPassword('');
+      setConfirmPassword('');
       setErrors([{ fieldId: 'reset-confirm-password', message: 'Passwords do not match.' }]);
       return;
     }

@@ -131,6 +131,30 @@ describe('SetupPage', () => {
     expect(window.location.search).not.toContain('wrong-secret-token');
   });
 
+  it('clears secrets on a password-mismatch submit without calling the API', async () => {
+    const fetchMock = setupRoutes(() => ({ status: 201, body: makeUser() }));
+    renderSetup();
+
+    await screen.findByLabelText('Setup token');
+    fillSetupForm('mismatch-secret-token');
+    fireEvent.change(screen.getByLabelText('Confirm password'), {
+      target: { value: 'a-different-password-999' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create admin account' }));
+
+    expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
+    // DOM input values, not just state: all secrets cleared, non-secrets kept.
+    expect(screen.getByLabelText('Setup token')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(screen.getByLabelText('Confirm password')).toHaveValue('');
+    expect(screen.getByLabelText('Username')).toHaveValue('alice');
+    expect(screen.getByLabelText('Display name')).toHaveValue('Alice Admin');
+    // Client-validation failure: no bootstrap request was made.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/setup/bootstrap'))).toBe(
+      false,
+    );
+  });
+
   it('surfaces password-policy field errors from the API (422 fields.password)', async () => {
     setupRoutes(() => ({
       status: 422,

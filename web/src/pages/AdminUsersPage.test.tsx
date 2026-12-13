@@ -170,4 +170,29 @@ describe('AdminUsersPage', () => {
     expect(resetPayload).toEqual({ password: 'bob-brand-new-password' });
     expect(screen.queryByText(/bob-brand-new-password/)).not.toBeInTheDocument();
   });
+
+  it('clears both password fields on a mismatch submit without calling the API', async () => {
+    let resetCalled = false;
+    stubAdminPage(admin, {
+      reset: () => {
+        resetCalled = true;
+        return { body: member };
+      },
+    });
+    renderAtUsers();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset password for bob' }));
+    fireEvent.change(await screen.findByLabelText('New password'), {
+      target: { value: 'bob-brand-new-password' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      target: { value: 'a-different-password-999' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+
+    expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
+    expect(screen.getByLabelText('New password')).toHaveValue('');
+    expect(screen.getByLabelText('Confirm new password')).toHaveValue('');
+    expect(resetCalled).toBe(false);
+  });
 });
