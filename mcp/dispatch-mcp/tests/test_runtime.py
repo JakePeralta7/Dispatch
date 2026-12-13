@@ -225,8 +225,23 @@ def test_server_metadata_and_instructions() -> None:
         assert field in instructions
 
 
-def test_no_tools_registered_in_scaffold() -> None:
-    assert asyncio.run(runtime.mcp.list_tools()) == []
+READ_TOOL_NAMES = {
+    "get_me",
+    "list_workspaces",
+    "get_workspace",
+    "list_workspace_members",
+    "list_projects",
+    "get_project",
+    "list_project_members",
+    "list_boards",
+    "list_statuses",
+}
+
+
+def test_task2_read_tools_registered_at_import() -> None:
+    tools = asyncio.run(runtime.mcp.list_tools())
+    assert {tool.name for tool in tools} == READ_TOOL_NAMES
+    assert all(tool.annotations == runtime.READ_ONLY for tool in tools)
 
 
 def test_register_writes_stub_is_idempotent() -> None:
@@ -234,7 +249,9 @@ def test_register_writes_stub_is_idempotent() -> None:
     assert helpers.writes_registered() is True
     helpers.register_writes()
     assert helpers.writes_registered() is True
-    assert asyncio.run(runtime.mcp.list_tools()) == []
+    # Task 2 write registration is still a stub: only the read tools exist.
+    tools = asyncio.run(runtime.mcp.list_tools())
+    assert {tool.name for tool in tools} == READ_TOOL_NAMES
 
 
 def test_read_only_mode_skips_write_registration(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,20 +4,26 @@ Importing this package registers every read tool. Write tools are
 registered by register_writes(), which server.main calls only after
 settings are loaded and only when the process is not read-only.
 
-No domain helper modules land in the scaffold task; Tasks 2-3 add the read
-modules here and Task 4 fills in register_writes().
+Task 2 lands the user/workspaces/projects/boards/statuses read modules;
+Task 3 adds the remaining read domains and Task 4 fills in the writes.
 """
 
 from __future__ import annotations
+
+from dispatch_mcp.helpers import boards, projects, statuses, user, workspaces
+
+_MODULES = (user, workspaces, projects, boards, statuses)
 
 _writes_registered = False
 
 
 def register_writes() -> None:
-    """Register write tools for every domain exactly once (stub for now)."""
+    """Register write tools for every domain exactly once."""
     global _writes_registered
     if _writes_registered:
         return
+    for module in _MODULES:
+        module.register_writes()
     _writes_registered = True
 
 

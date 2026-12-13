@@ -121,10 +121,14 @@ accept `page`/`limit` and return a uniform envelope:
 }
 ```
 
-`limit` defaults to 50 and is clamped to `DISPATCH_MAX_ROWS`. The helper
-fetches one extra probe row, so `has_more` and `next_page` are reliable
-even when the server omits a total; `total_count` is `null` in that case
-(most Dispatch list endpoints return only an `Items[...]` envelope).
+`limit` defaults to 50 and is clamped to `DISPATCH_MAX_ROWS`. When the
+Dispatch endpoint honours `page`/`limit`, the helper fetches one extra
+probe row; `total_count` is `null` when the server omits a total (most
+Dispatch list endpoints return only an `Items[...]` envelope). The
+workspace/project/member/board/status lists above accept no pagination
+server-side, so those tools fetch the full `Items[...]` list and slice
+the requested page locally instead of sending unsupported `page`/`limit`
+params — `total_count` is then the real row count.
 `query_id` is the same correlation ID written to stderr, so a tool call can
 be lined up with server logs.
 
@@ -141,12 +145,26 @@ before they reach the model; API tokens are never logged.
 
 ## Tools
 
-Not yet: this scaffold registers no tools. Read tools land first
-(`get_me`, `list_workspaces`, `get_workspace`, projects, boards,
-statuses, then tasks, comments, search, inbox and saved filters), followed
-by write tools behind the `DISPATCH_READ_ONLY=false` gate. The server
-instructions tell the model to discover workspaces/projects/tasks with
-`list_*`/`get_*` tools before acting and never to invent IDs or keys.
+Read tools registered so far (all `READ_ONLY`):
+
+| Tool | Dispatch route |
+| ---- | -------------- |
+| `get_me` | `GET /auth/me` |
+| `list_workspaces` | `GET /workspaces` |
+| `get_workspace` | `GET /workspaces/{id}` |
+| `list_workspace_members` | `GET /workspaces/{id}/members` |
+| `list_projects` | `GET /projects`, or `GET /workspaces/{workspace_id}/projects` when `workspace_id` is given |
+| `get_project` | `GET /projects/{id}` |
+| `list_project_members` | `GET /projects/{id}/members` |
+| `list_boards` | `GET /projects/{project_id}/boards` |
+| `list_statuses` | `GET /projects/{project_id}/statuses` |
+
+Tasks/comments/search/inbox/saved-filter reads and all write tools (behind
+the `DISPATCH_READ_ONLY=false` gate) land in later tasks. There is no
+single-board or single-status GET in the Dispatch API, so no `get_board`/
+`get_status` tools exist. The server instructions tell the model to
+discover workspaces/projects/tasks with `list_*`/`get_*` tools before
+acting and never to invent IDs or keys.
 
 ## Development
 
