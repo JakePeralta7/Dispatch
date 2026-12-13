@@ -1,0 +1,89 @@
+"""FastAPI application factory: logging, request ids, health, error shape."""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
+
+from fastapi import FastAPI, Request, Response
+
+from app import __version__
+from app.config import Settings
+from app.errors import register_exception_handlers
+
+logger = logging.getLogger("dispatch.api")
+
+API_PREFIX = "/api/v1"
+
+# The current request's id, bound for the duration of one request so log
+# records emitted while handling it can carry the same value.
+request_id_var: ContextVar[str] = ContextVar("dispatch_request_id", default="-")
+
+
+class _RequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = request_id_var.get()
+        return True
+
+
+def _configure_logging(level: str) -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(
+        logging.Formatter(
+            "%(asctime)s %(levelname)s %(name)s request_id=%(request_id)s %(message)s"
+        )
+    )
+    handler.addFilter(_RequestIdFilter())
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.addHandler(handler)
+    root.setLevel(level.upper())
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the Dispatch app. `settings` defaults to a fresh `Settings()`."""
+    resolved = settings if settings is not None else Settings()
+    _configure_logging(resolved.log_level)
+
+    app = FastAPI(title="Dispatch", version=__version__)
+    app.state.settings = resolved
+
+    register_exception_handlers(app)
+
+    @app.middleware("http")
+    async def request_id_and_logging(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        token = request_id_var.set(request_id)
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+            response.headers["X-Request-ID"] = request_id
+            # Log before the finally-block reset, while the context var
+            # still carries this request's id for the log filter.
+            logger.info(
+                "%s %s -> %s (%sms)",
+                request.method,
+                request.url.path,
+                response.status_code,
+                round((time.perf_counter() - started) * 1000, 1),
+            )
+            return response
+        finally:
+            request_id_var.reset(token)
+
+    @app.get(f"{API_PREFIX}/healthz")
+    def healthz() -> dict[str, str]:
+        # Liveness only: deliberately no database dependency, so a database
+        # outage cannot make a running process look dead to the supervisor.
+        return {"status": "ok", "version": __version__}
+
+    return app
+
+
+app = create_app()

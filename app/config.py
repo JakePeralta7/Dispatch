@@ -1,0 +1,92 @@
+"""Deployment-only settings, read from the environment (or a local `.env`).
+
+Environment variables are plumbing only: bind address/port, the database
+DSN, where attachment files live on disk, which reverse proxies are
+trusted, whether cookies are Secure, and the log level. Operator and
+application configuration lives in the database/UI, never here. In
+particular there is no environment-supplied setup token: first-run
+access uses a per-boot token minted at startup (see `AGENTS.md`).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import AliasChoices, Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+LogLevel = Literal["debug", "info", "warning", "error", "critical"]
+
+
+class Settings(BaseSettings):
+    """Process settings sourced exclusively from deployment env vars."""
+
+    # Extra keys are ignored, not rejected: a developer's `.env` is shared
+    # with Compose interpolation (e.g. `DATABASE_PASSWORD`), which may carry
+    # keys this app does not consume. A stray key must never block startup.
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+        validate_assignment=True,
+    )
+
+    bind_host: str = Field(
+        default="127.0.0.1",
+        validation_alias=AliasChoices("DISPATCH_BIND_HOST", "BIND_HOST"),
+    )
+    bind_port: int = Field(
+        default=8000,
+        ge=1,
+        le=65535,
+        validation_alias=AliasChoices("DISPATCH_BIND_PORT", "BIND_PORT"),
+    )
+    # Local-development default only; Compose always assembles DATABASE_URL
+    # from the discrete DATABASE_* variables (with a required password).
+    database_url: str = Field(
+        default="postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch",
+        validation_alias=AliasChoices("DATABASE_URL", "DISPATCH_DATABASE_URL"),
+    )
+    attachment_dir: Path = Field(
+        default=Path("data/attachments"),
+        validation_alias=AliasChoices("DISPATCH_ATTACHMENT_DIR", "ATTACHMENT_DIR"),
+    )
+    # Addresses/CIDRs of reverse proxies whose X-Forwarded-* headers are
+    # believed. Empty (default) trusts nobody: the direct peer is used.
+    # NoDecode: pydantic-settings would otherwise JSON-decode the env value,
+    # so the comma-separated form Compose forwards would crash startup; the
+    # raw string goes to the validator below instead (Ampy3 pattern).
+    trusted_proxies: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("DISPATCH_TRUSTED_PROXIES", "TRUSTED_PROXIES"),
+    )
+    cookie_secure: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("DISPATCH_COOKIE_SECURE", "COOKIE_SECURE"),
+    )
+    log_level: LogLevel = Field(
+        default="info",
+        validation_alias=AliasChoices("DISPATCH_LOG_LEVEL", "LOG_LEVEL"),
+    )
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _lower_log_level(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.lower()
+        return value
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _parse_trusted_proxies(cls, value: Any) -> Any:
+        """Accept a comma-separated string or a JSON array; blank means none."""
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+
+# Process-wide settings for the `python -m app` entrypoint. Tests and the
+# app factory accept an explicit instance instead of touching this one.
+settings = Settings()

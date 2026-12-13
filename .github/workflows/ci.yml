@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      # The pins below are copied from the current sibling workflows
+      # (Plogger checkout, mcp-gateway setup-uv). Task 2 extends this file
+      # with the frontend job; every `run:` step must also be mirrored in
+      # `tools/verify.py` (enforced by tests/test_ci_parity.py).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - name: Lockfile is current
+        run: uv lock --check
+      - name: Install (locked)
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check app tests tools
+      - name: Format check
+        run: uv run ruff format --check app tests tools
+      - name: Type check
+        run: uv run mypy app tests
+      - name: Test
+        run: uv run pytest -q

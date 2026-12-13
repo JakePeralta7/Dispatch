@@ -1,0 +1,15 @@
+.git
+.github
+.superpowers
+.env
+.venv
+data
+__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+tools
+web/dist
+node_modules

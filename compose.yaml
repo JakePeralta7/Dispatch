@@ -1,0 +1,90 @@
+name: dispatch
+
+# Log rotation for every long-running service (adapted Dossier anchor).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Common hardening for services that need no kernel capabilities
+# (adapted Dossier anchor). The database keeps its default capabilities:
+# the official entrypoint chowns its data directory and drops to the
+# postgres user, so cap_drop would break first boot on a fresh volume.
+x-hardening: &hardening
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    # Postgres 18 from day one. Digest copied from Ampy3's compose pin
+    # (`postgres:18-alpine`); an upstream tag move cannot silently change
+    # the database image under an existing deployment.
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    init: true
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DATABASE_USERNAME:-dispatch}
+      # Fail fast: starting without a database password is a configuration
+      # error, never a silent default. Set DATABASE_PASSWORD in the shell
+      # or in a local `.env` (see README.md).
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD before starting Dispatch}
+      POSTGRES_DB: ${DATABASE_NAME:-dispatch}
+    volumes:
+      # Postgres 18+ images keep versioned data under /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  app:
+    build: .
+    image: dispatch:local
+    restart: unless-stopped
+    # Single replica by design in v1: realtime change events are published
+    # through an in-process bus, so exactly one application process must run.
+    deploy:
+      replicas: 1
+    <<: *hardening
+    logging: *logging
+    # The application writes only to the attachments volume (below) and
+    # spools to /tmp; everything else is read-only.
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      # Bind inside the container; the published host port below stays
+      # loopback-only unless DISPATCH_BIND_HOST is overridden on the host.
+      DISPATCH_BIND_HOST: "0.0.0.0"
+      DISPATCH_BIND_PORT: "8000"
+      # Assembled here from the discrete DATABASE_* variables so the app
+      # only ever sees a finished DSN. The password must be URL-safe
+      # (e.g. generated with `secrets.token_urlsafe`); interpolation
+      # cannot percent-encode special characters.
+      DATABASE_URL: postgresql+asyncpg://${DATABASE_USERNAME:-dispatch}:${DATABASE_PASSWORD:?Set DATABASE_PASSWORD before starting Dispatch}@db:5432/${DATABASE_NAME:-dispatch}
+      DISPATCH_ATTACHMENT_DIR: /data/attachments
+      DISPATCH_TRUSTED_PROXIES: ${DISPATCH_TRUSTED_PROXIES:-}
+      DISPATCH_COOKIE_SECURE: ${DISPATCH_COOKIE_SECURE:-false}
+      DISPATCH_LOG_LEVEL: ${DISPATCH_LOG_LEVEL:-info}
+    ports:
+      - "${DISPATCH_BIND_HOST:-127.0.0.1}:${DISPATCH_PORT:-8080}:8000"
+    volumes:
+      - attachments:/data/attachments
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/healthz', timeout=2).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  pgdata:
+  attachments:

@@ -1,0 +1,80 @@
+# AGENTS.md
+
+## What this is
+Dispatch is a self-hosted task-board / project-management app (projects, boards,
+tasks with human keys like `DSP-123`, comments, attachments, realtime change
+events). The repo is **local-only with no remote** and is still being built
+task by task — check what exists at HEAD before assuming a feature works.
+
+## Repository shape
+- `app/` is the flat Python package (no `src/` layer — a single deployable app,
+  not a distributable library; Plogger pattern). Entrypoint: `python -m app` ->
+  `app/__main__.py` -> `create_app()` under uvicorn. `alembic/` lives at the repo
+  root (Task 3). The React SPA lives in `web/` (added in Task 2, served by the
+  backend in Task 8).
+- `compose.yaml` is the deployment entrypoint: `app` + Postgres 18 `db` only,
+  named volumes `pgdata` and `attachments`. `.env` is gitignored and holds
+  deployment secrets/overrides (`DATABASE_PASSWORD` required, `DISPATCH_*`
+  optional); never commit or print it.
+- Keep the flat `app/` layout, one responsibility per module, short lowercase
+  `snake_case` module names, `CapWords` classes, `Error`-suffixed exceptions.
+  Test files mirror the module under test (`tests/test_config.py` for
+  `app/config.py`).
+
+## Configuration rules
+- Environment variables are deployment plumbing only (`app/config.py`):
+  `DISPATCH_BIND_HOST`/`DISPATCH_BIND_PORT`, `DATABASE_URL`,
+  `DISPATCH_ATTACHMENT_DIR`, `DISPATCH_TRUSTED_PROXIES`,
+  `DISPATCH_COOKIE_SECURE`, `DISPATCH_LOG_LEVEL`. Operator/application config
+  lives in the database and is edited in the UI — never add product settings
+  to env. `uv.lock` is the dependency source of truth (next-major caps on
+  direct deps); regenerate it when `pyproject.toml` changes.
+- **No environment setup token, anywhere.** First access uses a per-boot setup
+  token minted at startup, hashed into the `setup_state` singleton, rotated on
+  each boot while no admin exists, and logged once as `setup_token=`. Recovery
+  is CLI-only (`create-admin`, refuses when an admin already exists).
+- **Never edit an applied migration.** Schema changes are new Alembic revisions
+  (numbered `0001`, `0002`, ...). Downgrades must drop what the revision made.
+
+## Documented deviations (do not "fix" these)
+- **TanStack Query** for frontend data fetching (not SWR/trpc etc.), with
+  react-router-dom v7 for routing. The fetch client maps the `{code, message,
+  fields?}` error body to a thrown `ApiError` and retries once on
+  `403` + `csrf_invalid` after refreshing the CSRF cookie.
+- **Single-replica WebSocket.** Realtime runs on an in-process event bus:
+  exactly one app process/replica (pinned in `compose.yaml`). Scale-out means
+  replacing the bus (e.g. Postgres `LISTEN/NOTIFY`), not adding replicas.
+- **Project-private visibility returns 404.** Every business query is scoped to
+  projects the user can see (instance admin, workspace owner/admin, or project
+  member). Invisible resources are indistinguishable from missing ones (404);
+  visible-but-insufficient-role is 403. Viewers are read-only.
+- API errors always look like `{"code": "...", "message": "..."}` plus
+  `"fields": {field: [messages]}` on validation failures (`app/errors.py`);
+  raise `AppError(code, message, status)` instead of inventing new shapes.
+  Health is `GET /api/v1/healthz` -> `{"status": "ok", "version": ...}` and has
+  no database dependency.
+
+## Verification
+- `python tools/verify.py` runs the full backend CI command list locally, in
+  order, stopping at the first failure; `tests/test_ci_parity.py` fails when
+  `tools/verify.py` and `.github/workflows/ci.yml` drift in either direction.
+  It uses stdlib `subprocess` argv lists (no shell), so it runs unchanged on
+  Windows and Linux.
+- `uv sync --frozen`, then `uv run ruff check app tests tools`,
+  `uv run ruff format --check app tests tools`, `uv run mypy app tests`,
+  `uv run pytest -q`. Ruff targets `py314` at line-length 100; mypy runs with
+  `check_untyped_defs`.
+- `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
+  first — Compose fails fast without it); `docker compose up --build` boots
+  app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on
+  purpose: bump them deliberately, never float a tag.
+
+## Sibling repos worth copying from (read, then write your own code)
+- `E:\Git\Plogger` — flat `app/` layout, `AGENTS.md` shape, verify/CI parity,
+  logging/request-id middleware, trusted-proxy handling, single-process
+  WebSocket rationale.
+- `C:\Git\Ampy3` — pydantic-settings shape (trusted-proxies parsing, URL
+  construction), Alembic-at-startup approach.
+- `C:\Git\mcp-gateway` — Dockerfile `uv sync --frozen` builder pattern,
+  per-boot setup-token standard, digest pinning.
+- `E:\Git\Dossier` — `compose.yaml` `x-hardening`/`x-logging` anchors.
