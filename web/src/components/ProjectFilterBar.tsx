@@ -207,7 +207,7 @@ export function ProjectFilterBar({
   return (
     <fieldset className="space-y-2" aria-label="Task filters">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="w-64 space-y-1.5">
+        <div className="w-full space-y-1.5 sm:w-64">
           <label htmlFor="filter-q" className="block text-sm font-medium text-fg-muted">
             Search
           </label>
@@ -219,7 +219,7 @@ export function ProjectFilterBar({
             onChange={(event) => set({ q: event.target.value })}
           />
         </div>
-        <div className="w-48">
+        <div className="w-full sm:w-48">
           <SelectField
             id="filter-assignee"
             label="Assignee"
@@ -230,7 +230,7 @@ export function ProjectFilterBar({
             options={assigneeOptions}
           />
         </div>
-        <div className="w-44">
+        <div className="w-full sm:w-44">
           <SelectField
             id="filter-category"
             label="Category"
@@ -248,7 +248,7 @@ export function ProjectFilterBar({
             ]}
           />
         </div>
-        <div className="w-44">
+        <div className="w-full sm:w-44">
           <SelectField
             id="filter-due"
             label="Due"

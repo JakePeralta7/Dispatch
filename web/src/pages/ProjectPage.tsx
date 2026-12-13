@@ -223,7 +223,7 @@ export function ProjectPage() {
         </span>
       }
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Tabs
             tabs={[
               { id: 'board', label: 'Board' },
@@ -280,6 +280,23 @@ export function ProjectPage() {
             This project is archived. Tasks can be viewed, but drag, create, and move actions are
             disabled.
           </Alert>
+        ) : null}
+
+        {view === 'board' ? (
+          <div className="md:hidden">
+            <Alert variant="info" role="status">
+              <span className="flex flex-wrap items-center gap-3">
+                <span>
+                  Board drag is easiest on a wider screen. Here the columns stack vertically — the
+                  list view is simpler at this width, and every card menu can still move a task by
+                  status.
+                </span>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setView('list')}>
+                  Switch to list view
+                </Button>
+              </span>
+            </Alert>
+          </div>
         ) : null}
 
         {conflictMessage !== null ? (

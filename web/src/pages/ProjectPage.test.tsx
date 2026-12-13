@@ -404,6 +404,17 @@ describe('ProjectPage', () => {
     expect(secondKeyButton.closest('tr')?.className).toContain('bg-accent-50');
   });
 
+  it('narrow-width board notice offers the list view fallback', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    expect(screen.getByText(/Board drag is easiest on a wider screen/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
+    expect(await screen.findByRole('button', { name: 'DSP-1' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch to list view' })).not.toBeInTheDocument();
+  });
+
   it('archived project shows the banner and disables create/move affordances', async () => {
     stubProjectPage({ archived: true });
     renderAt('/projects/1');

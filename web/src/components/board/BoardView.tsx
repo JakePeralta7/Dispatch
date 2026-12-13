@@ -416,7 +416,7 @@ function BoardColumnSection({
     <section
       ref={setNodeRef}
       aria-label={column.status.name}
-      className={`flex min-w-72 flex-1 basis-72 flex-col rounded-md border bg-bg-muted/40 ${
+      className={`flex w-full flex-col rounded-md border bg-bg-muted/40 md:min-w-72 md:flex-1 md:basis-72 ${
         isOver ? 'border-accent-500' : 'border-border'
       } ${dimmed ? 'opacity-40' : ''}`}
     >
@@ -732,7 +732,7 @@ export function BoardView({
         aria-label="Board columns"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard-focusable so sighted keyboard users can scroll it
         tabIndex={0}
-        className="scrollbar-thin flex gap-3 overflow-x-auto pb-2 focus-ring"
+        className="scrollbar-thin flex flex-col gap-3 pb-2 focus-ring md:flex-row md:overflow-x-auto"
       >
         {columnSections}
       </section>
