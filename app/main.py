@@ -5,14 +5,17 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 
 from fastapi import FastAPI, Request, Response
 
 from app import __version__
 from app.config import Settings
+from app.db import create_engine, create_session_factory, init_db
 from app.errors import register_exception_handlers
+from app.events import get_event_bus
 
 logger = logging.getLogger("dispatch.api")
 
@@ -48,8 +51,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings if settings is not None else Settings()
     _configure_logging(resolved.log_level)
 
-    app = FastAPI(title="Dispatch", version=__version__)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # The engine lives for the process, built from the explicit URL (never
+        # the settings singleton); init_db migrates the Postgres database.
+        engine = create_engine(resolved.database_url)
+        app.state.engine = engine
+        app.state.session_factory = create_session_factory(engine)
+        await init_db(resolved.database_url, engine=engine)
+        try:
+            yield
+        finally:
+            await engine.dispose()
+
+    app = FastAPI(title="Dispatch", version=__version__, lifespan=lifespan)
     app.state.settings = resolved
+    app.state.event_bus = get_event_bus()
 
     register_exception_handlers(app)
 

@@ -40,6 +40,16 @@ python tools/verify.py   # the full CI gate: lockfile, lint, format, types, test
 python -m app            # run the backend directly (reads .env / environment)
 ```
 
+Tests run against real PostgreSQL 18 (there is no SQLite path). For the test
+step, `tools/verify.py` starts a throwaway `postgres:18-alpine` container on a
+free loopback port -- the same digest `compose.yaml` deploys -- and removes it
+afterwards; CI mirrors this with a `services: postgres` container. To use an
+existing database instead, set `DISPATCH_TEST_DATABASE_URL` to an empty
+PostgreSQL 18 database the role owns -- the migration tests reset its `public`
+schema -- for example
+`postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch` before
+running `uv run pytest`.
+
 Ruff (line-length 100, py314), mypy (`check_untyped_defs`), and pytest with
 pytest-asyncio in auto mode are configured in `pyproject.toml`; `AGENTS.md`
 records the layout, conventions, and documented deviations for contributors.

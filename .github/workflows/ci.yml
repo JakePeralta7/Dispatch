@@ -15,6 +15,25 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # PostgreSQL 18 is the only database, in CI too. A service container gives
+    # the tests a real server without Docker-in-Docker; the digest matches
+    # compose.yaml so CI and deployment cannot silently diverge.
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_USER: dispatch
+          POSTGRES_PASSWORD: dispatch
+          POSTGRES_DB: dispatch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dispatch -d dispatch"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DISPATCH_TEST_DATABASE_URL: postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch
     steps:
       # The pins below are copied from the current sibling workflows
       # (Plogger checkout, mcp-gateway setup-uv). Every `run:` step must

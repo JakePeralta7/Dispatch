@@ -1,0 +1,67 @@
+"""ORM models, one module per area.
+
+Importing this package registers every table on :class:`app.db.Base.metadata`
+(the Alembic environment and the test fixtures rely on that side effect).
+"""
+
+from __future__ import annotations
+
+from app.models.base import (
+    API_TOKEN_SCOPES,
+    TASK_CATEGORIES,
+    TASK_PRIORITIES,
+    TASK_RELATIONS,
+    WORKSPACE_ROLES,
+    SoftDeleteMixin,
+    TimestampMixin,
+    utcnow,
+)
+from app.models.content import ActivityEvent, Attachment, Comment
+from app.models.identity import ApiToken, InboxRead, Session, SetupState, User
+from app.models.task import (
+    ProjectTaskSequence,
+    Tag,
+    Task,
+    TaskRelation,
+    TaskTag,
+    TaskWatcher,
+)
+from app.models.workspace import (
+    Board,
+    Project,
+    ProjectMember,
+    TaskStatus,
+    Workspace,
+    WorkspaceMember,
+)
+
+__all__ = [
+    "API_TOKEN_SCOPES",
+    "TASK_CATEGORIES",
+    "TASK_PRIORITIES",
+    "TASK_RELATIONS",
+    "WORKSPACE_ROLES",
+    "ActivityEvent",
+    "ApiToken",
+    "Attachment",
+    "Board",
+    "Comment",
+    "InboxRead",
+    "Project",
+    "ProjectMember",
+    "ProjectTaskSequence",
+    "Session",
+    "SetupState",
+    "SoftDeleteMixin",
+    "Tag",
+    "Task",
+    "TaskRelation",
+    "TaskStatus",
+    "TaskTag",
+    "TaskWatcher",
+    "TimestampMixin",
+    "User",
+    "Workspace",
+    "WorkspaceMember",
+    "utcnow",
+]

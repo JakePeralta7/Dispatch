@@ -1,0 +1,164 @@
+"""Task domain: tasks, per-project key sequence, tags, watchers, relations."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+from app.models.base import (
+    TASK_PRIORITIES,
+    TASK_RELATIONS,
+    SoftDeleteMixin,
+    TimestampMixin,
+    enum_check,
+)
+
+
+class Task(TimestampMixin, SoftDeleteMixin, Base):
+    """A task/subtask with a human key (``PREFIX-number``) and fractional order.
+
+    ``workspace_id`` is denormalised from the project for workspace-scoped
+    queries (My Tasks). ``version`` is the optimistic-concurrency counter.
+    ``description_json`` is the Lexical source of truth and
+    ``description_text`` the server-derived plain text (``app.editor_text``).
+    Subtasks are same-table rows with ``parent_task_id`` set (depth 1).
+    """
+
+    __tablename__ = "task"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("project.id", ondelete="CASCADE"), nullable=False
+    )
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspace.id", ondelete="CASCADE"), nullable=False
+    )
+    board_id: Mapped[int | None] = mapped_column(ForeignKey("board.id"))
+    status_id: Mapped[int] = mapped_column(ForeignKey("task_status.id"), nullable=False)
+    parent_task_id: Mapped[int | None] = mapped_column(ForeignKey("task.id"))
+    task_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    description_json: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    description_text: Mapped[str | None] = mapped_column(Text)
+    priority: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="none", server_default="none"
+    )
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
+    creator_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    start_date: Mapped[date | None] = mapped_column(Date)
+    estimate: Mapped[int | None] = mapped_column(Integer)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    position_key: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    custom_fields: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "task_number", name="uq_task_project_number"),
+        CheckConstraint(enum_check("priority", TASK_PRIORITIES), name="priority"),
+        Index(
+            "ix_task_project_status_position",
+            "project_id",
+            "status_id",
+            "position_key",
+        ),
+        Index("ix_task_assignee_id", "assignee_id"),
+        Index("ix_task_workspace_assignee", "workspace_id", "assignee_id"),
+    )
+
+
+class ProjectTaskSequence(TimestampMixin, Base):
+    """Per-project counter for task numbers; allocated with a row lock (Task 5)."""
+
+    __tablename__ = "project_task_sequence"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("project.id", ondelete="CASCADE"), primary_key=True
+    )
+    next_number: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+
+
+class Tag(TimestampMixin, Base):
+    """A workspace-scoped label tasks can carry."""
+
+    __tablename__ = "tag"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspace.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(50), nullable=False)
+    color: Mapped[str | None] = mapped_column(String(20))
+
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name", name="uq_tag_workspace_name"),
+        Index("ix_tag_workspace_id", "workspace_id"),
+    )
+
+
+class TaskTag(TimestampMixin, Base):
+    """Task <-> tag association."""
+
+    __tablename__ = "task_tag"
+
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("task.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag_id: Mapped[int] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
+
+
+class TaskWatcher(TimestampMixin, Base):
+    """Users watching a task (feeds the inbox)."""
+
+    __tablename__ = "task_watcher"
+
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("task.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class TaskRelation(TimestampMixin, Base):
+    """A directional link between tasks.
+
+    Only ``blocks`` is stored directionally (``task_id`` blocks
+    ``related_task_id``); ``blocked_by`` is its inverse read. ``related`` is
+    symmetric in meaning but stored once in the direction it was created.
+    """
+
+    __tablename__ = "task_relation"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"), nullable=False)
+    related_task_id: Mapped[int] = mapped_column(
+        ForeignKey("task.id", ondelete="CASCADE"), nullable=False
+    )
+    relation: Mapped[str] = mapped_column(String(16), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("task_id", "related_task_id", "relation", name="uq_task_relation_triple"),
+        CheckConstraint(enum_check("relation", TASK_RELATIONS), name="relation"),
+        CheckConstraint("task_id <> related_task_id", name="no_self_relation"),
+        Index("ix_task_relation_related_task_id", "related_task_id"),
+    )

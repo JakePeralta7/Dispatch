@@ -1,0 +1,86 @@
+"""Task content and history: comments, attachments, append-only activity log."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+from app.models.base import SoftDeleteMixin, TimestampMixin
+
+
+class Comment(TimestampMixin, SoftDeleteMixin, Base):
+    """A comment on a task: Lexical JSON plus its derived plain text."""
+
+    __tablename__ = "comment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"), nullable=False)
+    author_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    body_json: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    body_text: Mapped[str] = mapped_column(Text, nullable=False)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_comment_task_id", "task_id"),)
+
+
+class Attachment(TimestampMixin, SoftDeleteMixin, Base):
+    """File metadata for an object in the storage backend (bytes land later).
+
+    ``storage_key`` is null while no object exists (URL-only/deferred states)
+    and unique once stored. Soft delete keeps the row for audit; Task 13 sweeps
+    orphaned objects.
+    """
+
+    __tablename__ = "attachment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"), nullable=False)
+    comment_id: Mapped[int | None] = mapped_column(ForeignKey("comment.id"))
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str | None] = mapped_column(String(500))
+
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_attachment_storage_key"),
+        Index("ix_attachment_task_id", "task_id"),
+    )
+
+
+class ActivityEvent(TimestampMixin, Base):
+    """Append-only activity log; ``id`` is the monotonic realtime resync cursor.
+
+    Rows are never updated or deleted by the application (``updated_at`` comes
+    from the shared timestamp mixin but stays equal to ``created_at``). Actor
+    NULL means a system/CLI action. ``changes`` never carries editor content.
+    """
+
+    __tablename__ = "activity_event"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id"), nullable=False)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("project.id"))
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("task.id"))
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
+    verb: Mapped[str] = mapped_column(Text, nullable=False)
+    changes: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+
+    __table_args__ = (
+        Index("ix_activity_project_id_id", "project_id", "id"),
+        Index("ix_activity_task_id_id", "task_id", "id"),
+    )

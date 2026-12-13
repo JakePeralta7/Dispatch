@@ -59,6 +59,10 @@ WORKDIR /app
 
 COPY --from=builder /build/.venv /app/.venv
 COPY --from=builder /build/app ./app
+# Migrations run at startup (app.db.init_db), so the Alembic config and
+# revision files must ship with the runtime image.
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
 # Static SPA bundle; the backend serves it from /app/web/dist (Task 8).
 COPY --from=frontend /build/web/dist ./web/dist
 
