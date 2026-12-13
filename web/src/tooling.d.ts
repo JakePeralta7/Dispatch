@@ -6,6 +6,11 @@
  * single wildcard declaration covers all three imports; each named export
  * is typed per its real signature in tooling/*.mjs, so argument shapes are
  * checked at call sites.
+ *
+ * Lives under src/ (not the web/ root) because the Dockerfile copies
+ * src/ wholesale but enumerates root files explicitly — a root-level
+ * tooling.d.ts is absent in the Docker build and vite.config.ts would
+ * fail there with TS7016.
  */
 
 declare module './ui-components/tooling/*.mjs' {
