@@ -5,12 +5,30 @@ projects with board columns, tasks with human keys (e.g. `DSP-123`), comments,
 attachments, per-project activity, and realtime change events — run from one
 Compose file on your own machine.
 
-## Status
+## Features
 
-Local-only, in development. This repository has **no remote** yet; everything
-is committed locally on `main` while the app is being built. The backend
-skeleton (health endpoint, deployment config) is in place; the UI and domain
-APIs follow in subsequent tasks.
+- **Workspaces and projects** — projects live in workspaces and carry a short
+  key prefix (2–5 uppercase alphanumerics), so tasks get stable human keys
+  like `DSP-123` that work in search and URLs.
+- **Boards, list and My Tasks** — each project has configurable board columns
+  (statuses with todo / in-progress / done categories and optional WIP
+  limits); drag and drop tasks on the kanban board, or use list and
+  assigned-to-me views. Changes broadcast live to other open clients.
+- **Tasks** — rich-text (Lexical) descriptions, subtasks (one level deep),
+  priorities, assignees, start/due dates, estimates, tags, watchers, and
+  relations (blocks / related). Soft-deleted tasks can be restored.
+- **Comments and activity** — comment threads with author-only edits, plus an
+  append-only activity log per project and task.
+- **File attachments** — streaming uploads (25 MiB default cap) stored on
+  local disk with content-type sniffing, scoped downloads, and soft delete.
+- **Search, inbox, saved filters** — full-text search across tasks and
+  comments, a personal inbox, and reusable saved filters.
+- **Project export** — CSV export of a project's tasks.
+- **API tokens** — personal `dsp_...` tokens with read or write scope for
+  scripts and integrations (the plaintext secret is shown once, at creation).
+- **Instance administration** — instance admins manage user accounts
+  (create, disable, reset passwords) from the admin UI. There is no public
+  sign-up.
 
 ## Quickstart (Compose)
 
@@ -23,13 +41,124 @@ docker compose up --build
 ```
 
 The app is published on loopback only by default:
-`http://127.0.0.1:8080/api/v1/healthz`. Override the host bind/port with
+`http://127.0.0.1:8080/`. Override the host bind/port with
 `DISPATCH_BIND_HOST` / `DISPATCH_PORT` in `.env` (e.g. `DISPATCH_PORT=9090`).
-Postgres state lives in the `pgdata` volume; uploaded files will live in the
+Postgres state lives in the `pgdata` volume; uploaded files live in the
 `attachments` volume. Use a URL-safe `DATABASE_PASSWORD` — Compose assembles
 `DATABASE_URL` by interpolation and cannot percent-encode special characters.
 
-Backup/restore: documented in a later task.
+## First run: the setup token
+
+On first boot Dispatch has no admin account. The app mints a fresh setup
+token on **every boot while setup is incomplete**, stores only its hash, and
+prints exactly one line per boot containing it:
+
+```sh
+docker compose logs app | grep setup_token
+```
+
+Open `http://127.0.0.1:8080/` and paste that token into the setup page
+together with the first admin's username, display name, and password. The
+latest boot's token is the only valid one — if you restart the app before
+finishing setup, read the new line from the logs again. Once setup completes
+the token is destroyed and no further token lines are logged.
+
+Recovery path (never involves the setup token): an operator with shell
+access can create the first admin directly. It refuses to run when an
+instance admin already exists:
+
+```sh
+docker compose exec app python -m app.cli create-admin --username admin --display-name "Instance Admin"
+```
+
+Set `DISPATCH_CLI_PASSWORD` in the environment or run interactively so the
+command can prompt for the password; it is never printed.
+
+## Users and permissions
+
+Dispatch is **project-private**: a project — and everything in it (tasks,
+comments, attachments, activity) — is visible only to an instance admin, a
+workspace owner/admin, or a project member. Anything you cannot see is
+indistinguishable from something that does not exist (404); a visible project
+you lack the role for returns 403 instead. Viewers are read-only.
+
+- **Instance admins** (created at setup, via the CLI above, or by another
+  instance admin) can do everything and manage user accounts.
+- **Workspace roles**, ranked: owner > admin > member > viewer.
+- **Project members** carry the same role scale inside their project.
+- Mutations generally require member or above; viewers can read but not
+  change anything.
+
+Sessions use an HttpOnly cookie plus a CSRF token (fetch
+`GET /api/v1/auth/csrf` before mutating calls). API tokens authenticate as
+their owner (`Authorization: Bearer dsp_...`), are limited to read- or
+write-scoped calls, and can never call instance-admin, setup, or
+token-management endpoints.
+
+## Configuration
+
+Environment variables are deployment plumbing only (`app/config.py`); all
+operator/application configuration lives in the database and is edited in
+the UI.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_PASSWORD` | yes | Postgres password (URL-safe; see Quickstart). Compose fails fast without it. |
+| `DISPATCH_PORT` | no | Host port for the app (default `8080`, loopback only). |
+| `DISPATCH_BIND_HOST` | no | Host bind address (default `127.0.0.1`). |
+| `DISPATCH_ATTACHMENT_DIR` | no | Where attachment bytes live (default `data/attachments` locally; `/data/attachments` in Compose). |
+| `DATABASE_URL` | no | Full DSN for local (non-Compose) runs; Compose assembles it from the discrete `DATABASE_*` variables. |
+| `DISPATCH_COOKIE_SECURE` | no | Mark session/CSRF cookies `Secure` (set behind HTTPS). |
+| `DISPATCH_TRUSTED_PROXIES` | no | Comma-separated proxy addresses/CIDRs whose `X-Forwarded-*` headers are believed. Empty trusts nobody. |
+| `DISPATCH_LOG_LEVEL` | no | `debug` / `info` / `warning` / `error` / `critical`. |
+
+## Backup and restore
+
+Dispatch state is two things that must stay consistent with each other:
+
+1. the **Postgres database** in the `pgdata` volume, and
+2. the **attachment files** in the `attachments` volume.
+
+Backing up only one of them loses data (rows pointing at missing files, or
+files no row references). Take both from the same quiet moment: stop the app
+first, then dump the database and archive the attachments volume:
+
+```sh
+mkdir -p backups
+docker compose stop app
+docker compose exec -T db pg_dump -U dispatch -d dispatch > backups/dispatch.sql
+docker run --rm -v dispatch_attachments:/src:ro -v "$PWD/backups:/dst" postgres:18-alpine tar czf /dst/attachments.tar.gz -C /src .
+docker compose start app
+```
+
+(If your `.env` sets a non-default `DATABASE_NAME`/`DATABASE_USERNAME`, use
+those values with `pg_dump`/`psql` instead of `dispatch`.)
+
+Restore onto a fresh deployment:
+
+```sh
+docker compose down
+docker compose up -d db
+docker compose exec -T db psql -U dispatch -d dispatch < backups/dispatch.sql
+docker run --rm -v dispatch_attachments:/dst -v "$PWD/backups:/src" postgres:18-alpine tar xzf /src/attachments.tar.gz -C /dst
+docker compose up -d
+curl http://127.0.0.1:8080/api/v1/healthz
+```
+
+The health check answers `{"status": "ok", ...}` without touching the
+database. Then confirm the restored instance is intact: sign in with a
+restored account and check that setup still shows as completed
+(`GET /api/v1/setup/status` reports `setup_completed: true` — the setup page
+also reflects this). Finally, tidy up any objects a restore may have orphaned
+(files whose attachment row was soft-deleted or that predate the dump):
+
+```sh
+docker compose exec app python -m app.cli storage-sweep
+```
+
+That lists candidates (dry run by default); add `--delete` to remove them
+and prune directories left empty. Objects referenced by a non-deleted
+attachment row are never listed.
 
 ## Development
 
@@ -37,12 +166,12 @@ Backup/restore: documented in a later task.
 uv sync --frozen
 uv run pytest
 python tools/verify.py   # the full CI gate: lockfile, lint, format, types, tests
-python -m app            # run the backend directly (reads .env / environment)
+python -m app            # run the backend directly (reads .env / environment); mounts web/dist if present
 ```
 
 Tests run against real PostgreSQL 18 (there is no SQLite path). For the test
 step, `tools/verify.py` starts a throwaway `postgres:18-alpine` container on a
-free loopback port -- the same digest `compose.yaml` deploys -- and removes it
+free loopback port — the same digest `compose.yaml` deploys — and removes it
 afterwards; CI mirrors this with a `services: postgres` container. Both use the
 `dispatch_test` database. To use an existing server instead, set
 `DISPATCH_TEST_DATABASE_URL` to a PostgreSQL 18 database whose name contains
@@ -54,5 +183,23 @@ acknowledge the data loss. The role must own the database and be able to
 create/drop scratch databases (the guard's own tests do this).
 
 Ruff (line-length 100, py314), mypy (`check_untyped_defs`), and pytest with
-pytest-asyncio in auto mode are configured in `pyproject.toml`; `AGENTS.md`
-records the layout, conventions, and documented deviations for contributors.
+pytest-asyncio in auto mode are configured in `pyproject.toml`. The frontend
+lives in `web/` (pnpm; see `web/package.json` for its scripts) and is served
+by the backend when built.
+
+## Status and architecture
+
+Local-only: this repository has **no remote**; everything is committed
+locally on `main`. `v1.0.0` is tagged at the v1 feature set described above.
+
+- `AGENTS.md` — layout, conventions, configuration rules, and documented
+  deviations for contributors (read this before changing code).
+- `app/` — the flat Python package (FastAPI backend, auth, realtime,
+  storage); `python -m app` is the entrypoint.
+- `web/` — the React SPA, served by the backend from `web/dist` when built.
+- `alembic/` — schema migrations (run automatically at app startup).
+- `compose.yaml` — the deployment entrypoint: `app` + Postgres 18 `db`,
+  named volumes `pgdata` and `attachments`, single app replica by design
+  (realtime events use an in-process bus).
+- `tools/verify.py` and `.github/workflows/ci.yml` mirror each other step for
+  step; `tests/test_ci_parity.py` fails when they drift.
