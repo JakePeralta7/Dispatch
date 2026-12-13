@@ -1,6 +1,26 @@
 # syntax=docker/dockerfile:1
 
-# ---- Stage 1: resolve the locked dependency set into a venv ----
+# ---- Stage 1: build the frontend (web/dist) ----
+# Node/pnpm pins copied from mcp-gateway; the pnpm version matches
+# `packageManager` in web/package.json. The build needs the ui-components
+# and Icons submodules populated in the build context.
+FROM node:26.13.0-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS frontend
+
+RUN npm install -g pnpm@12.21.0
+
+WORKDIR /build/web
+
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY web/tsconfig.json web/vite.config.ts web/index.html web/biome.json ./
+COPY web/public ./public
+COPY web/src ./src
+COPY web/ui-components ./ui-components
+COPY web/icons ./icons
+RUN pnpm build
+
+# ---- Stage 2: resolve the locked dependency set into a venv ----
 # The uv image pin is copied from mcp-gateway (verified against its
 # Dockerfile); `uv.lock` is the source of truth, so the image installs
 # exactly the locked versions.
@@ -20,7 +40,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 RUN uv sync --frozen --no-dev
 
-# ---- Stage 2: runtime ----
+# ---- Stage 3: runtime ----
 # Same Python pin as the builder (mcp-gateway's current 3.15.2-slim digest).
 FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
@@ -39,6 +59,8 @@ WORKDIR /app
 
 COPY --from=builder /build/.venv /app/.venv
 COPY --from=builder /build/app ./app
+# Static SPA bundle; the backend serves it from /app/web/dist (Task 8).
+COPY --from=frontend /build/web/dist ./web/dist
 
 USER dispatch
 

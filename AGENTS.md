@@ -55,15 +55,22 @@ task by task — check what exists at HEAD before assuming a feature works.
   no database dependency.
 
 ## Verification
-- `python tools/verify.py` runs the full backend CI command list locally, in
-  order, stopping at the first failure; `tests/test_ci_parity.py` fails when
-  `tools/verify.py` and `.github/workflows/ci.yml` drift in either direction.
-  It uses stdlib `subprocess` argv lists (no shell), so it runs unchanged on
-  Windows and Linux.
+- `python tools/verify.py` runs the full CI command list (backend, then the
+  frontend steps in `web/`) locally, in order, stopping at the first failure;
+  `tests/test_ci_parity.py` fails when `tools/verify.py` and
+  `.github/workflows/ci.yml` drift in either direction. It uses stdlib
+  `subprocess` argv lists (no shell), so it runs unchanged on Windows and
+  Linux. Frontend entries carry a `web` cwd element in the `COMMANDS` table.
 - `uv sync --frozen`, then `uv run ruff check app tests tools`,
   `uv run ruff format --check app tests tools`, `uv run mypy app tests`,
   `uv run pytest -q`. Ruff targets `py314` at line-length 100; mypy runs with
   `check_untyped_defs`.
+- Frontend (in `web/`, pnpm version pinned by `packageManager`):
+  `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),
+  `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
+  `pnpm lint:tokens`. The `@ui` alias compiles the `web/ui-components`
+  submodule source directly, and the `sharedIcons` Vite plugin emits only
+  `*.svg` files from the `web/icons` submodule into `dist/`.
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on

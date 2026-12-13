@@ -184,4 +184,6 @@ cython_debug/
 .superpowers/
 data/
 web/dist/
+web/coverage/
+web/*.tsbuildinfo
 node_modules/

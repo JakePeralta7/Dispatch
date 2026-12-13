@@ -17,9 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The pins below are copied from the current sibling workflows
-      # (Plogger checkout, mcp-gateway setup-uv). Task 2 extends this file
-      # with the frontend job; every `run:` step must also be mirrored in
-      # `tools/verify.py` (enforced by tests/test_ci_parity.py).
+      # (Plogger checkout, mcp-gateway setup-uv). Every `run:` step must
+      # also be mirrored in `tools/verify.py` (enforced by
+      # tests/test_ci_parity.py).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -39,3 +39,45 @@ jobs:
         run: uv run mypy app tests
       - name: Test
         run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      # Pins copied from mcp-gateway's frontend workflow (pnpm 12.21.0 is
+      # the `packageManager` pin in web/package.json). Submodules must be
+      # populated: the build compiles ui-components source and emits the
+      # shared icons.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.21.0
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Web install (locked)
+        run: pnpm install --frozen-lockfile
+        working-directory: web
+      - name: Web typecheck
+        run: pnpm typecheck
+        working-directory: web
+      - name: Web lint
+        run: pnpm lint
+        working-directory: web
+      - name: Web test
+        run: pnpm test
+        working-directory: web
+      - name: Web build
+        run: pnpm build
+        working-directory: web
+      - name: Web icon check
+        run: pnpm check:icons
+        working-directory: web
+      - name: Web token lint
+        run: pnpm lint:tokens
+        working-directory: web

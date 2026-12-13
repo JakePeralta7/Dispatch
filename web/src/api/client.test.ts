@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, apiGet, apiPost, CSRF_COOKIE } from './client';
+
+const fetchMock = vi.fn();
+
+function jsonResponse(body: unknown, status = 200, statusText = 'OK'): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  } as Response;
+}
+
+function errorBody(code: string, message: string) {
+  return { code, message };
+}
+
+const setCsrfCookie = (value: string) => {
+  // biome-ignore lint/suspicious/noDocumentCookie: test sets the CSRF cookie the client reads
+  document.cookie = `${CSRF_COOKIE}=${value}`;
+};
+const clearCsrfCookie = () => {
+  // biome-ignore lint/suspicious/noDocumentCookie: test clears the cookie set above
+  document.cookie = `${CSRF_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+};
+
+describe('apiRequest', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    clearCsrfCookie();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearCsrfCookie();
+  });
+
+  it('sends API requests to /api/v1 with same-origin credentials and a JSON content type', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ value: 42 }));
+
+    await expect(apiGet<{ value: number }>('/thing')).resolves.toEqual({ value: 42 });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/thing',
+      expect.objectContaining({ method: 'GET', credentials: 'same-origin' }),
+    );
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
+  });
+
+  it('resolves empty success bodies as undefined', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 204,
+      statusText: 'No Content',
+      json: async () => {
+        throw new Error('no body');
+      },
+      text: async () => '',
+    } as unknown as Response);
+
+    await expect(apiGet('/nothing')).resolves.toBeUndefined();
+  });
+
+  it('maps the {code, message, fields} error body onto ApiError', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'validation_error',
+          message: 'Request validation failed.',
+          fields: { name: ['Field required'] },
+        },
+        422,
+        'Unprocessable Entity',
+      ),
+    );
+
+    const error = await apiGet('/thing').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    const apiError = error as ApiError;
+    expect(apiError.name).toBe('ApiError');
+    expect(apiError.code).toBe('validation_error');
+    expect(apiError.status).toBe(422);
+    expect(apiError.message).toBe('Request validation failed.');
+    expect(apiError.fields).toEqual({ name: ['Field required'] });
+  });
+
+  it('falls back to http_error when the error body is not the standard shape', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: 'nope' }, 409, 'Conflict'));
+
+    const error = await apiGet('/thing').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe('http_error');
+    expect((error as ApiError).status).toBe(409);
+    expect((error as ApiError).message).toBe('Conflict');
+  });
+
+  it('echoes the CSRF cookie on mutating requests only', async () => {
+    setCsrfCookie('token-123');
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await apiGet('/read');
+    const readInit = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(new Headers(readInit.headers).get('X-CSRF-Token')).toBeNull();
+
+    await apiPost('/write', { value: 1 });
+    const writeInit = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(new Headers(writeInit.headers).get('X-CSRF-Token')).toBe('token-123');
+  });
+
+  it('retries exactly once on a csrf_invalid 403, carrying the refreshed cookie', async () => {
+    setCsrfCookie('stale-token');
+    fetchMock
+      .mockImplementationOnce(async () => {
+        // Simulate the server minting a fresh CSRF cookie on the 403 response.
+        setCsrfCookie('fresh-token');
+        return jsonResponse(errorBody('csrf_invalid', 'CSRF token missing or invalid.'), 403);
+      })
+      .mockResolvedValueOnce(jsonResponse({ updated: true }));
+
+    await expect(apiPost('/write', { value: 1 })).resolves.toEqual({ updated: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retryInit = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(new Headers(retryInit.headers).get('X-CSRF-Token')).toBe('fresh-token');
+  });
+
+  it('surfaces a second csrf_invalid 403 as an ApiError after exactly one retry', async () => {
+    setCsrfCookie('stale-token');
+    fetchMock
+      .mockImplementationOnce(async () => {
+        setCsrfCookie('fresh-token');
+        return jsonResponse(errorBody('csrf_invalid', 'CSRF token missing or invalid.'), 403);
+      })
+      .mockResolvedValueOnce(
+        jsonResponse(errorBody('csrf_invalid', 'CSRF token missing or invalid.'), 403),
+      );
+
+    const error = await apiPost('/write', { value: 1 }).catch((e: unknown) => e);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe('csrf_invalid');
+    expect((error as ApiError).status).toBe(403);
+    expect((error as ApiError).message).toBe('CSRF token missing or invalid.');
+  });
+
+  it('does not retry a genuine authorization 403', async () => {
+    setCsrfCookie('token-123');
+    fetchMock.mockResolvedValue(
+      jsonResponse(errorBody('forbidden', 'You do not have permission to edit this task.'), 403),
+    );
+
+    const error = await apiPost('/write', { value: 1 }).catch((e: unknown) => e);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((error as ApiError).code).toBe('forbidden');
+  });
+
+  it('forwards caller aborts to the request signal', async () => {
+    const caller = new AbortController();
+    let internalSignal: AbortSignal | undefined;
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+      internalSignal = init.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        internalSignal?.addEventListener(
+          'abort',
+          () => reject(internalSignal?.reason ?? new DOMException('Aborted', 'AbortError')),
+          { once: true },
+        );
+      });
+    });
+
+    const reason = new Error('cancelled');
+    const request = apiGet('/thing', { signal: caller.signal });
+    caller.abort(reason);
+
+    await expect(request).rejects.toBe(reason);
+    expect(internalSignal).toBeInstanceOf(AbortSignal);
+    expect(internalSignal).not.toBe(caller.signal);
+    expect(internalSignal?.aborted).toBe(true);
+  });
+});
