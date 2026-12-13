@@ -1,9 +1,25 @@
 import { useQueries } from '@tanstack/react-query';
 import { Alert, Badge, Button, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { myTasksQueryOptions, type ProjectRead, type TaskRead, useMyProjects } from '../api/hooks';
+import {
+  myTasksQueryOptions,
+  type ProjectRead,
+  type TaskRead,
+  useMe,
+  useMyProjects,
+  useSavedFilters,
+} from '../api/hooks';
 import { DueDateLabel } from '../components/board/taskBits';
+import { SavedFilterChips } from '../components/ProjectFilterBar';
 import { groupMyTasks } from '../features/my-tasks/grouping';
+import {
+  filtersFromCriteria,
+  isEmptyFilters,
+  type ProjectTaskFilters,
+  type TaskFilterCriteria,
+  taskMatchesFilters,
+} from '../features/project-filters';
 import { localTodayISO } from '../features/shared/dates';
 
 /**
@@ -17,6 +33,16 @@ import { localTodayISO } from '../features/shared/dates';
  * successful groups still render.
  */
 export function MyTasksPage() {
+  const me = useMe();
+  const savedQuery = useSavedFilters();
+  // Saved-filter application here is client-side over the already-fetched
+  // groups (no extra fan-out). The assignee criterion is dropped: every
+  // task in this view is already assigned to me, so replaying another
+  // user's assignee would be meaningless (documented Task 12 behaviour).
+  const [applied, setApplied] = useState<{
+    filters: ProjectTaskFilters;
+    projectId: number | null;
+  } | null>(null);
   const projects = useMyProjects();
   const projectItems = projects.data?.items ?? [];
   const fanOutProjects = projectItems.filter((project) => !project.is_archived);
@@ -40,7 +66,15 @@ export function MyTasksPage() {
   const projectName = new Map<number, ProjectRead>(
     fanOutProjects.map((project) => [project.id, project]),
   );
-  const groups = groupMyTasks(perProjectQueries.tasks, localTodayISO());
+  const visibleTasks =
+    applied === null
+      ? perProjectQueries.tasks
+      : perProjectQueries.tasks.filter(
+          (task) =>
+            (applied.projectId === null || task.project_id === applied.projectId) &&
+            taskMatchesFilters(task, applied.filters, me.data?.id ?? null, localTodayISO()),
+        );
+  const groups = groupMyTasks(visibleTasks, localTodayISO());
   const hasAnyTasks = groups.some((group) => group.tasks.length > 0);
   const failureNames = perProjectQueries.failures.map((failure) => failure.project.name).join(', ');
 
@@ -56,6 +90,23 @@ export function MyTasksPage() {
         />
       ) : (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <SavedFilterChips
+              filters={savedQuery.data?.items ?? []}
+              onApply={(criteria: TaskFilterCriteria) => {
+                const parsed = filtersFromCriteria(criteria);
+                setApplied({
+                  filters: { ...parsed, assigneeId: null },
+                  projectId: criteria.project_ids?.[0] ?? null,
+                });
+              }}
+            />
+            {applied !== null && !isEmptyFilters(applied.filters) ? (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setApplied(null)}>
+                Clear saved filter
+              </Button>
+            ) : null}
+          </div>
           {perProjectQueries.failures.length > 0 ? (
             <Alert variant="warning" role="status">
               <span className="flex flex-wrap items-center gap-3">

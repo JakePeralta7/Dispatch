@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import type { BoardColumn, StatusCategory, StatusSummary, TaskRead } from '../api/hooks';
+import {
+  buildTaskFilterQuery,
+  criteriaFromFilters,
+  EMPTY_FILTERS,
+  filterBoardColumns,
+  filtersFromCriteria,
+  isEmptyFilters,
+  type ProjectTaskFilters,
+  taskMatchesFilters,
+} from './project-filters';
+
+function status(id: number, name: string, category: StatusCategory): StatusSummary {
+  return { id, name, color: null, position_key: 'a', category, wip_limit: null, is_default: false };
+}
+
+const TODO = status(10, 'Todo', 'todo');
+const DOING = status(20, 'In Progress', 'in_progress');
+
+function makeTask(overrides: Partial<TaskRead> = {}): TaskRead {
+  const taskStatus = overrides.status ?? TODO;
+  return {
+    id: 1,
+    key: 'DSP-1',
+    task_number: 1,
+    project_id: 1,
+    workspace_id: 1,
+    board_id: 7,
+    parent_task_id: null,
+    title: 'Fix login',
+    description_json: null,
+    description_text: 'the auth token',
+    priority: 'none',
+    status: taskStatus,
+    status_id: taskStatus.id,
+    assignee: null,
+    assignee_id: 42,
+    creator_id: 1,
+    due_date: null,
+    start_date: null,
+    estimate: null,
+    completed_at: null,
+    position_key: 'p1',
+    version: 1,
+    custom_fields: null,
+    subtask_total: 0,
+    subtask_done: 0,
+    attachment_count: 0,
+    tag_ids: [],
+    watching: false,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
+function filters(patch: Partial<ProjectTaskFilters> = {}): ProjectTaskFilters {
+  return { ...EMPTY_FILTERS, ...patch };
+}
+
+describe('criteria round-trip', () => {
+  it('serialises only non-empty criteria and parses them back', () => {
+    const value = filters({
+      statusIds: [10, 20],
+      statusCategory: 'todo',
+      assigneeId: 'me',
+      tagIds: [5],
+      due: 'overdue',
+      q: ' login ',
+    });
+    const criteria = criteriaFromFilters(value);
+    expect(criteria).toEqual({
+      status_ids: [10, 20],
+      status_category: 'todo',
+      assignee_id: 'me',
+      tag_ids: [5],
+      due: 'overdue',
+      q: 'login',
+    });
+    expect(filtersFromCriteria(criteria)).toEqual({ ...value, q: 'login' });
+    expect(criteriaFromFilters(EMPTY_FILTERS)).toEqual({});
+    expect(isEmptyFilters(EMPTY_FILTERS)).toBe(true);
+    expect(isEmptyFilters(value)).toBe(false);
+  });
+
+  it('builds the server replay query with repeatable params', () => {
+    expect(buildTaskFilterQuery(EMPTY_FILTERS)).toBe('');
+    const query = buildTaskFilterQuery(
+      filters({ statusIds: [10, 20], tagIds: [5, 6], assigneeId: 'me', due: 'week', q: 'a b' }),
+    );
+    const params = new URLSearchParams(query.slice(1));
+    expect(params.getAll('status_id')).toEqual(['10', '20']);
+    expect(params.getAll('tag_id')).toEqual(['5', '6']);
+    expect(params.get('assignee_id')).toBe('me');
+    expect(params.get('due')).toBe('week');
+    expect(params.get('q')).toBe('a b');
+  });
+});
+
+describe('taskMatchesFilters', () => {
+  const today = '2026-01-15';
+
+  it('matches status, category, assignee (incl. me), tags, due, and text', () => {
+    const task = makeTask({ tag_ids: [5], due_date: '2026-01-10' });
+    expect(taskMatchesFilters(task, filters(), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ statusIds: [10] }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ statusIds: [20] }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ statusCategory: 'todo' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ statusCategory: 'done' }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ assigneeId: 'me' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ assigneeId: 'me' }), 7, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ assigneeId: 42 }), 7, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ tagIds: [9, 5] }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ tagIds: [9] }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ due: 'overdue' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ due: 'today' }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ due: 'none' }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ q: 'AUTH' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ q: 'dsp-1' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ q: 'absent' }), 42, today)).toBe(false);
+  });
+
+  it('week window is today through today+7 inclusive', () => {
+    const edge = makeTask({ due_date: '2026-01-22' });
+    const beyond = makeTask({ due_date: '2026-01-23' });
+    expect(taskMatchesFilters(edge, filters({ due: 'week' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(beyond, filters({ due: 'week' }), 42, today)).toBe(false);
+  });
+});
+
+describe('filterBoardColumns', () => {
+  it('filters tasks per column and recomputes counts', () => {
+    const columns: BoardColumn[] = [
+      {
+        status: TODO,
+        wip_limit: null,
+        task_count: 2,
+        tasks: [makeTask({ id: 1 }), makeTask({ id: 2, title: 'Other' })],
+      },
+      {
+        status: DOING,
+        wip_limit: 1,
+        task_count: 1,
+        tasks: [makeTask({ id: 3, status: DOING, title: 'Login page' })],
+      },
+    ];
+    const filtered = filterBoardColumns(columns, filters({ q: 'login' }), 42, '2026-01-15');
+    expect(filtered[0]?.tasks.map((task) => task.id)).toEqual([1]);
+    expect(filtered[0]?.task_count).toBe(1);
+    expect(filtered[1]?.tasks.map((task) => task.id)).toEqual([3]);
+  });
+});

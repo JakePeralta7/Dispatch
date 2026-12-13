@@ -1,0 +1,96 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ReactRouterUiProvider } from '@ui/adapters/react-router';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+import { type ApiTokenRead, createQueryClient } from '../api/hooks';
+import {
+  authRoutes,
+  installFetchStub,
+  makeUser,
+  parseBody,
+  setCsrfCookie,
+} from '../test/fetchStub';
+
+function makeToken(overrides: Partial<ApiTokenRead> = {}): ApiTokenRead {
+  return {
+    id: 4,
+    name: 'CI pipeline',
+    scopes: ['read'],
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    last_used_at: '2026-01-02T00:00:00Z',
+    expires_at: null,
+    ...overrides,
+  };
+}
+
+function renderTokens() {
+  const captured: { createBody?: Record<string, unknown>; revoked: boolean } = { revoked: false };
+  const fetchMock = installFetchStub({
+    ...authRoutes(() => ({ body: makeUser() })),
+    '/auth/tokens': (init) => {
+      const method = init.method ?? 'GET';
+      if (method === 'POST') {
+        captured.createBody = parseBody(init);
+        return {
+          status: 201,
+          body: { ...makeToken({ id: 7, name: 'Fresh token' }), token: 'dsp_secret-once-only' },
+        };
+      }
+      if (method === 'DELETE') {
+        captured.revoked = true;
+        return { status: 204, body: {} };
+      }
+      return { body: { items: [makeToken()] } };
+    },
+  });
+  render(
+    <MemoryRouter initialEntries={['/settings/tokens']}>
+      <ReactRouterUiProvider>
+        <QueryClientProvider client={createQueryClient()}>
+          <App />
+        </QueryClientProvider>
+      </ReactRouterUiProvider>
+    </MemoryRouter>,
+  );
+  return { captured, fetchMock };
+}
+
+describe('TokensPage', () => {
+  beforeEach(() => {
+    setCsrfCookie(null);
+    localStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the plaintext once, then hides it on dismiss', async () => {
+    const { captured } = renderTokens();
+    expect(await screen.findByText('CI pipeline')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Fresh token' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
+
+    expect(await screen.findByText('dsp_secret-once-only')).toBeInTheDocument();
+    expect(captured.createBody).toEqual({ name: 'Fresh token', scopes: ['read'] });
+
+    fireEvent.click(screen.getByRole('button', { name: /saved it/ }));
+    await waitFor(() => {
+      expect(screen.queryByText('dsp_secret-once-only')).not.toBeInTheDocument();
+    });
+  });
+
+  it('revokes a token behind the confirmation dialog', async () => {
+    const { captured, fetchMock } = renderTokens();
+    expect(await screen.findByText('CI pipeline')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke CI pipeline' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke token' }));
+    await waitFor(() => expect(captured.revoked).toBe(true));
+    const deleteCall = fetchMock.mock.calls.find(
+      ([url, init]) => String(url).includes('/auth/tokens/4') && init?.method === 'DELETE',
+    );
+    expect(deleteCall).toBeDefined();
+  });
+});

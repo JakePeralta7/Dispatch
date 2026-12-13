@@ -1,14 +1,26 @@
 import { AppLayout, Button, type NavItem, useTheme } from '@ui';
 import { Toaster } from '@ui/adapters/sonner';
-import { Inbox, LayoutDashboard, ListChecks, Moon, Search, Sun, Users } from 'lucide-react';
+import {
+  Inbox,
+  KeyRound,
+  LayoutDashboard,
+  ListChecks,
+  Moon,
+  Search,
+  Sun,
+  Users,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useLogout, useMe } from '../api/hooks';
+import { SearchPalette } from './SearchPalette';
 
 const baseItems: NavItem[] = [
   { path: '/', label: 'My Projects', icon: LayoutDashboard },
   { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
   { path: '/inbox', label: 'Inbox', icon: Inbox },
   { path: '/search', label: 'Search', icon: Search },
+  { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
 ];
 
 function ThemeToggle() {
@@ -30,6 +42,19 @@ export function AppShell() {
   const navigate = useNavigate();
   const me = useMe();
   const logout = useLogout();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Cmd/Ctrl-K toggles the task search palette from anywhere in the shell.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const user = me.data ?? null;
   const items: NavItem[] = user?.is_instance_admin
@@ -51,13 +76,24 @@ export function AppShell() {
       onLogout={handleLogout}
       storageKey="dispatch:sidebar-collapsed"
       header={
-        <div className="flex justify-end px-4 pt-3">
+        <div className="flex items-center justify-end gap-1 px-4 pt-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="Search tasks"
+            title="Search tasks (Ctrl+K)"
+            onClick={() => setPaletteOpen(true)}
+          >
+            <Search size={16} aria-hidden="true" /> Search…
+          </Button>
           <ThemeToggle />
         </div>
       }
       toaster={<Toaster position="bottom-right" richColors closeButton duration={4000} />}
     >
       <Outlet />
+      <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </AppLayout>
   );
 }

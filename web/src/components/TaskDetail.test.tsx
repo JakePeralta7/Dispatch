@@ -186,6 +186,7 @@ function makeTask(overrides: Record<string, unknown>) {
     subtask_total: 0,
     subtask_done: 0,
     attachment_count: 0,
+    tag_ids: [],
     watching: false,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',

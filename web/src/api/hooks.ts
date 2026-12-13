@@ -9,6 +9,7 @@
 import {
   QueryClient,
   queryOptions,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -330,6 +331,7 @@ export interface TaskRead {
   subtask_total: number;
   subtask_done: number;
   attachment_count: number;
+  tag_ids: number[];
   watching: boolean;
   created_at: string;
   updated_at: string;
@@ -478,7 +480,10 @@ export const boardColumnsQueryKey = (projectId: number, boardId?: number | null)
   boardId == null
     ? (['board-columns', projectId] as const)
     : (['board-columns', projectId, boardId] as const);
-export const projectTasksQueryKey = (projectId: number) => ['project-tasks', projectId] as const;
+export const projectTasksQueryKey = (projectId: number, taskQuery = '') =>
+  taskQuery === ''
+    ? (['project-tasks', projectId] as const)
+    : (['project-tasks', projectId, taskQuery] as const);
 export const projectMembersQueryKey = (projectId: number) =>
   ['project-members', projectId] as const;
 export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as const;
@@ -533,14 +538,21 @@ export function useBoardColumns(projectId: number | null, boardId: number | null
   });
 }
 
-/** Top-level project tasks for the list view (server order, capped page). */
-export function useProjectTasks(projectId: number | null) {
+/**
+ * Top-level project tasks for the list view (server order, capped page).
+ * `taskQuery` is a pre-built filter suffix (`&status_id=…&tag_id=…` from
+ * features/project-filters) replayed against the server list endpoint.
+ */
+export function useProjectTasks(projectId: number | null, taskQuery = '') {
   return useQuery({
-    queryKey: projectTasksQueryKey(projectId ?? -1),
+    queryKey: projectTasksQueryKey(projectId ?? -1, taskQuery),
     queryFn: ({ signal }) =>
-      apiGet<Items<TaskRead>>(`/projects/${projectId}/tasks?parent_task_id=none&limit=500`, {
-        signal,
-      }),
+      apiGet<Items<TaskRead>>(
+        `/projects/${projectId}/tasks?parent_task_id=none&limit=500${taskQuery}`,
+        {
+          signal,
+        },
+      ),
     enabled: projectId !== null,
   });
 }
@@ -917,6 +929,211 @@ export function useUploadAttachment(
       return upload({ taskId, file, onProgress });
     },
     onSuccess: () => invalidateAttachmentQueries(queryClient, taskId, projectId),
+  });
+}
+
+// --- search, saved filters, inbox, API tokens (Task 12) -----------------------
+//
+// Mirror app/api/schemas.py exactly. The board/list TaskRead gains
+// `tag_ids` server-side (Task 12), so the shared filter bar can apply tag
+// criteria client-side over the columns payload as well as server-side.
+
+export interface SearchResultRead {
+  task_id: number;
+  key: string;
+  title: string;
+  status: StatusSummary;
+  project_id: number;
+  project_name: string;
+  project_key: string;
+  matched_in: 'key' | 'title' | 'description' | 'comment';
+}
+
+export const searchQueryKey = (q: string) => ['search', q] as const;
+
+/** Cross-project task search (GET /search); empty queries stay disabled. */
+export function useSearch(q: string, enabled = true) {
+  const trimmed = q.trim();
+  return useQuery({
+    queryKey: searchQueryKey(trimmed),
+    queryFn: ({ signal }) =>
+      apiGet<Items<SearchResultRead>>(`/search?q=${encodeURIComponent(trimmed)}&limit=20`, {
+        signal,
+      }),
+    enabled: enabled && trimmed !== '',
+  });
+}
+
+export interface SavedFilterRead {
+  id: number;
+  name: string;
+  project_id: number | null;
+  criteria: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export const savedFiltersQueryKey = ['saved-filters'] as const;
+
+/** The caller's saved filters (GET /saved-filters). */
+export function useSavedFilters() {
+  return useQuery({
+    queryKey: savedFiltersQueryKey,
+    queryFn: ({ signal }) => apiGet<Items<SavedFilterRead>>('/saved-filters', { signal }),
+  });
+}
+
+/** Store a saved filter (POST /saved-filters). */
+export function useCreateSavedFilter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      project_id?: number | null;
+      criteria: Record<string, unknown>;
+    }) => {
+      await primeCsrf();
+      return apiPost<SavedFilterRead>('/saved-filters', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: savedFiltersQueryKey });
+    },
+  });
+}
+
+/** Delete a saved filter (DELETE /saved-filters/{id}). */
+export function useDeleteSavedFilter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (filterId: number) => {
+      await primeCsrf();
+      await apiDelete<void>(`/saved-filters/${filterId}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: savedFiltersQueryKey });
+    },
+  });
+}
+
+export interface InboxEntryRead {
+  id: number;
+  workspace_id: number | null;
+  project_id: number;
+  project_name: string;
+  project_key: string;
+  task_id: number;
+  task_key: string;
+  task_title: string;
+  actor_id: number | null;
+  actor: UserRef | null;
+  verb: string;
+  changes: Record<string, unknown> | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export const inboxQueryKey = ['inbox'] as const;
+
+/** One derived inbox page (GET /inbox), newest first with cursor. */
+export function fetchInboxPage(
+  beforeId?: number,
+  signal?: AbortSignal,
+): Promise<Items<InboxEntryRead>> {
+  const cursor = beforeId === undefined ? '' : `&before_id=${beforeId}`;
+  return apiGet<Items<InboxEntryRead>>(`/inbox?limit=50${cursor}`, { signal });
+}
+
+/** Derived inbox entries as pages walked by `before_id` (GET /inbox). */
+export function useInbox() {
+  return useInfiniteQuery({
+    queryKey: inboxQueryKey,
+    queryFn: ({ signal, pageParam }) => fetchInboxPage(pageParam as number | undefined, signal),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (lastPage) => {
+      const items = lastPage.items;
+      return items.length === 50 ? items[items.length - 1]?.id : undefined;
+    },
+  });
+}
+
+/** Mark specific inbox entries read (POST /inbox/read). */
+export function useMarkInboxRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (activityIds: number[]) => {
+      await primeCsrf();
+      return apiPost<{ marked: number }>('/inbox/read', { activity_ids: activityIds });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
+    },
+  });
+}
+
+/** Mark every matching inbox entry read (POST /inbox/read-all). */
+export function useMarkAllInboxRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      await primeCsrf();
+      return apiPost<{ marked: number }>('/inbox/read-all');
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
+    },
+  });
+}
+
+export interface ApiTokenRead {
+  id: number;
+  name: string;
+  scopes: string[];
+  created_at: string;
+  updated_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+}
+
+export interface ApiTokenCreatedRead extends ApiTokenRead {
+  /** Plaintext, present only in the single creation response. */
+  token: string;
+}
+
+export const apiTokensQueryKey = ['api-tokens'] as const;
+
+/** The caller's API tokens (GET /auth/tokens; metadata only). */
+export function useApiTokens() {
+  return useQuery({
+    queryKey: apiTokensQueryKey,
+    queryFn: ({ signal }) => apiGet<Items<ApiTokenRead>>('/auth/tokens', { signal }),
+  });
+}
+
+/** Create an API token (POST /auth/tokens); plaintext returned once. */
+export function useCreateApiToken() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { name: string; scopes?: string[] }) => {
+      await primeCsrf();
+      return apiPost<ApiTokenCreatedRead>('/auth/tokens', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: apiTokensQueryKey });
+    },
+  });
+}
+
+/** Revoke an API token (DELETE /auth/tokens/{id}). */
+export function useRevokeApiToken() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (tokenId: number) => {
+      await primeCsrf();
+      await apiDelete<void>(`/auth/tokens/${tokenId}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: apiTokensQueryKey });
+    },
   });
 }
 

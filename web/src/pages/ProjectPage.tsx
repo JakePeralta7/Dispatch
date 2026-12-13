@@ -7,6 +7,7 @@ import {
   type TaskMovePayload,
   type TaskRead,
   useBoardColumns,
+  useMe,
   useMoveTask,
   useProject,
   useProjectBoards,
@@ -17,7 +18,15 @@ import { BoardView } from '../components/board/BoardView';
 import { NewTaskDialog } from '../components/board/NewTaskDialog';
 import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
+import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
+import {
+  buildTaskFilterQuery,
+  EMPTY_FILTERS,
+  filterBoardColumns,
+  isEmptyFilters,
+  type ProjectTaskFilters,
+} from '../features/project-filters';
 import { useProjectRealtime } from '../realtime';
 
 type ProjectView = 'board' | 'list';
@@ -36,7 +45,12 @@ export function ProjectPage() {
   const project = useProject(projectId);
   const boards = useProjectBoards(projectId);
   const members = useProjectMembers(projectId);
-  const tasks = useProjectTasks(projectId);
+  const me = useMe();
+  const [filters, setFilters] = useState<ProjectTaskFilters>(EMPTY_FILTERS);
+  const filtersActive = !isEmptyFilters(filters);
+  // The list view replays the shared filter state as server query params;
+  // the board applies the same state client-side over its columns payload.
+  const tasks = useProjectTasks(projectId, buildTaskFilterQuery(filters));
 
   const defaultBoardId = useMemo(() => {
     const items = boards.data?.items ?? [];
@@ -74,7 +88,6 @@ export function ProjectPage() {
       setSearchParams(next, { replace: true });
     }
   };
-  const [statusFilterId, setStatusFilterId] = useState<number | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
 
@@ -93,12 +106,20 @@ export function ProjectPage() {
     [columns.data],
   );
 
-  const filteredTasks = useMemo(() => {
-    const items = tasks.data?.items ?? [];
-    return statusFilterId === null
-      ? items
-      : items.filter((task) => task.status_id === statusFilterId);
-  }, [tasks.data, statusFilterId]);
+  const filteredTasks = useMemo(() => tasks.data?.items ?? [], [tasks.data]);
+
+  const visibleColumns = useMemo(() => {
+    const allColumns = columns.data?.columns ?? [];
+    return filtersActive
+      ? filterBoardColumns(allColumns, filters, me.data?.id ?? null)
+      : allColumns;
+  }, [columns.data, filters, filtersActive, me.data]);
+  // Dragging over a filtered subset could misplace cards against hidden
+  // neighbours, so an active filter makes the board read-only (list
+  // filtering stays fully available).
+  const boardReadOnlyReason = filtersActive
+    ? 'Clear the active filters to rearrange tasks on the board.'
+    : readOnlyReason;
 
   const handleMoveRequest = (task: TaskRead, payload: TaskMovePayload) => {
     setConflictMessage(null);
@@ -192,6 +213,22 @@ export function ProjectPage() {
             variant="segmented"
             label="Project view"
           />
+          <Button asChild variant="secondary">
+            <a
+              href={`/api/v1/projects/${projectId}/export?format=json`}
+              download={`dispatch-${projectData?.slug ?? 'project'}-export.json`}
+            >
+              Export JSON
+            </a>
+          </Button>
+          <Button asChild variant="secondary">
+            <a
+              href={`/api/v1/projects/${projectId}/export?format=csv`}
+              download={`dispatch-${projectData?.slug ?? 'project'}-export.csv`}
+            >
+              Export CSV
+            </a>
+          </Button>
           <Button
             type="button"
             disabled={readOnly}
@@ -221,30 +258,15 @@ export function ProjectPage() {
               <span className="text-caption text-fg-muted">+{memberItems.length - 8}</span>
             ) : null}
           </span>
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-          <span className="text-small text-fg-muted">Status:</span>
-          <Button
-            type="button"
-            size="sm"
-            variant={statusFilterId === null ? 'secondary' : 'ghost'}
-            aria-pressed={statusFilterId === null}
-            onClick={() => setStatusFilterId(null)}
-          >
-            All
-          </Button>
-          {statuses.map((status) => (
-            <Button
-              key={status.id}
-              type="button"
-              size="sm"
-              variant={statusFilterId === status.id ? 'secondary' : 'ghost'}
-              aria-pressed={statusFilterId === status.id}
-              onClick={() => setStatusFilterId(statusFilterId === status.id ? null : status.id)}
-            >
-              {status.name}
-            </Button>
-          ))}
         </div>
+        <ProjectFilterBar
+          projectId={projectId}
+          workspaceId={projectData?.workspace_id ?? null}
+          statuses={statuses}
+          members={memberItems}
+          value={filters}
+          onChange={setFilters}
+        />
 
         {isArchived ? (
           <Alert variant="warning" role="status">
@@ -282,10 +304,10 @@ export function ProjectPage() {
             <BoardView
               projectId={projectId}
               boardId={defaultBoardId}
-              columns={columns.data.columns}
-              readOnly={readOnly}
-              readOnlyReason={readOnlyReason}
-              highlightStatusId={statusFilterId}
+              columns={visibleColumns}
+              readOnly={readOnly || filtersActive}
+              readOnlyReason={boardReadOnlyReason}
+              highlightStatusId={null}
               onMoveRequest={handleMoveRequest}
             />
           ) : (

@@ -3,13 +3,13 @@ import { AppShell } from './components/AppShell';
 import { RequireAuth, RequireSetup } from './components/guards';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { HomePage } from './pages/HomePage';
+import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyTasksPage } from './pages/MyTasksPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ProjectPage } from './pages/ProjectPage';
+import { SearchPage } from './pages/SearchPage';
 import { SetupPage } from './pages/SetupPage';
-
-const PLACEHOLDER = 'This screen is a scaffold placeholder; the real page lands in a later task.';
+import { TokensPage } from './pages/TokensPage';
 
 /**
  * Route tree: /setup and /login live outside the app shell; every other
@@ -27,14 +27,9 @@ export function AppRoutes() {
             <Route index element={<HomePage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />
             <Route path="my-tasks" element={<MyTasksPage />} />
-            <Route
-              path="inbox"
-              element={<PlaceholderPage title="Inbox" description={PLACEHOLDER} />}
-            />
-            <Route
-              path="search"
-              element={<PlaceholderPage title="Search" description={PLACEHOLDER} />}
-            />
+            <Route path="inbox" element={<InboxPage />} />
+            <Route path="search" element={<SearchPage />} />
+            <Route path="settings/tokens" element={<TokensPage />} />
             <Route path="users" element={<AdminUsersPage />} />
           </Route>
         </Route>
