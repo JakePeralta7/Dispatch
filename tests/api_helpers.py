@@ -144,6 +144,29 @@ async def create_sequence(db: AsyncSession, project: Project) -> ProjectTaskSequ
     return sequence
 
 
+async def create_seeded_project(
+    db: AsyncSession,
+    workspace: Workspace,
+    *,
+    name: str = "Project",
+    key_prefix: str = "DSP",
+    slug: str | None = None,
+) -> tuple[Project, Board, TaskStatus, TaskStatus, TaskStatus]:
+    """A project with Task 4's creation seeds: default board, Todo default
+    status, In Progress, Done, and the task-number sequence at 1.
+
+    Tasks 5+ tests arrange through this fixture instead of HTTP project
+    creation when the test is not about seeding itself.
+    """
+    project = await create_project(db, workspace, name=name, key_prefix=key_prefix, slug=slug)
+    board = await create_board(db, project, name="Board", is_default=True)
+    todo = await create_status(db, project, name="Todo", category="todo", is_default=True)
+    doing = await create_status(db, project, name="In Progress", category="in_progress")
+    done = await create_status(db, project, name="Done", category="done")
+    await create_sequence(db, project)
+    return project, board, todo, doing, done
+
+
 async def create_task(
     db: AsyncSession,
     project: Project,
