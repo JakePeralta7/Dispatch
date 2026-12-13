@@ -65,7 +65,7 @@ describe('route guards', () => {
     let signedIn = false;
     stubApp({
       completed: true,
-      me: () => (signedIn ? { body: user } : unauthorized({} as RequestInit)),
+      me: () => (signedIn ? { body: user } : unauthorized({} as RequestInit, '')),
       extra: {
         '/auth/login': () => {
           signedIn = true;

@@ -295,6 +295,47 @@ describe('ProjectPage', () => {
     });
   });
 
+  it('board card click opens detail but menu button click does not', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Task actions for DSP-1' }));
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Fix the thing'));
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
+      'Fix the thing',
+    );
+  });
+
+  it('card menu Open item opens the detail', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Task actions for DSP-1' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
+
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
+      'Fix the thing',
+    );
+  });
+
+  it('Enter on the focused card opens detail instead of lifting a drag', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    const card = screen.getByText('Fix the thing').closest('[role="button"]');
+    expect(card).not.toBeNull();
+    fireEvent.keyDown(card as HTMLElement, { key: 'Enter' });
+
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
+      'Fix the thing',
+    );
+  });
+
   it('rolls back and shows ConflictPanel with Reload on a 409 version conflict', async () => {
     stubProjectPage({
       move: () => ({

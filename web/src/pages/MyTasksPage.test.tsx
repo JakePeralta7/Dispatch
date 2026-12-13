@@ -185,7 +185,7 @@ describe('MyTasksPage', () => {
     expect(screen.queryByText('Finished thing')).not.toBeInTheDocument();
 
     const todayLink = screen.getByRole('link', { name: /Today thing/ });
-    expect(todayLink).toHaveAttribute('href', '/projects/2');
+    expect(todayLink).toHaveAttribute('href', '/projects/2?task=21');
   });
 });
 

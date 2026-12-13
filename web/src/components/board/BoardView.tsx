@@ -30,7 +30,16 @@ import {
   ScrollRow,
 } from '@ui';
 import { MoreHorizontal, Plus } from 'lucide-react';
-import { type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import {
   type BoardColumn,
@@ -78,6 +87,9 @@ export interface BoardViewProps {
   /** Status filter shortcut highlight: non-matching columns dim. */
   highlightStatusId: number | null;
   onMoveRequest: (task: TaskRead, payload: TaskMovePayload) => void;
+  /** Open a task's detail (card click / Enter / menu Open). Optional: board
+   *  hosts without a detail surface simply omit it. */
+  onOpenTask?: (taskId: number) => void;
 }
 
 function errorMessage(error: unknown): string {
@@ -90,12 +102,14 @@ function TaskCardMenu({
   readOnly,
   readOnlyReason,
   onMoveToStatus,
+  onOpenTask,
 }: {
   task: TaskRead;
   statuses: readonly StatusSummary[];
   readOnly: boolean;
   readOnlyReason: string;
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
+  onOpenTask?: (taskId: number) => void;
 }) {
   const label = `Task actions for ${task.key}`;
   if (readOnly) {
@@ -124,6 +138,7 @@ function TaskCardMenu({
         </Button>
       </MenuTrigger>
       <MenuContent align="end">
+        {onOpenTask ? <MenuItem onSelect={() => onOpenTask(task.id)}>Open</MenuItem> : null}
         <MenuLabel>Move to status…</MenuLabel>
         {statuses.map((status) => (
           <MenuItem key={status.id} onSelect={() => onMoveToStatus(task, status.id)}>
@@ -141,6 +156,7 @@ function TaskCardBody({
   readOnly,
   readOnlyReason,
   onMoveToStatus,
+  onOpenTask,
   showMenu = true,
 }: {
   task: TaskRead;
@@ -148,6 +164,7 @@ function TaskCardBody({
   readOnly: boolean;
   readOnlyReason: string;
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
+  onOpenTask?: (taskId: number) => void;
   showMenu?: boolean;
 }) {
   return (
@@ -163,6 +180,7 @@ function TaskCardBody({
               readOnly={readOnly}
               readOnlyReason={readOnlyReason}
               onMoveToStatus={onMoveToStatus}
+              onOpenTask={onOpenTask}
             />
           ) : null}
         </div>
@@ -185,18 +203,70 @@ function SortableTaskCard({
   readOnly,
   readOnlyReason,
   onMoveToStatus,
+  onOpenTask,
 }: {
   task: TaskRead;
   statuses: readonly StatusSummary[];
   readOnly: boolean;
   readOnlyReason: string;
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
+  onOpenTask?: (taskId: number) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     disabled: readOnly,
   });
+  // A genuine click (pointerdown/up within the PointerSensor distance
+  // constraint) never starts a drag, so its click opens the detail. A
+  // drag ends with a click-like pointerup whose click event must NOT
+  // open: remember when the last drag ended and swallow clicks landing
+  // immediately after it.
+  const wasDraggingRef = useRef(false);
+  const lastDragEndedAtRef = useRef(0);
+  useEffect(() => {
+    if (isDragging) {
+      wasDraggingRef.current = true;
+    } else if (wasDraggingRef.current) {
+      wasDraggingRef.current = false;
+      lastDragEndedAtRef.current = Date.now();
+    }
+  }, [isDragging]);
+
+  const handleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!onOpenTask || isDragging) return;
+    if (Date.now() - lastDragEndedAtRef.current < 500) return;
+    // The card menu trigger lives inside the card; its clicks open the
+    // menu, never the detail. Menu content renders in a Radix portal
+    // outside this DOM node but inside this React tree, so also require
+    // the target to be a DOM descendant of the card.
+    const origin = event.target as HTMLElement;
+    if (!event.currentTarget.contains(origin)) return;
+    if (origin.closest('button') !== null) return;
+    onOpenTask(task.id);
+  };
+
+  // Keyboard pattern (documented choice): the sortable node carries
+  // role="button" from dnd-kit, whose KeyboardSensor would otherwise
+  // claim BOTH Enter and Space to lift/drop a drag. Native button
+  // semantics cannot share both keys, so Enter opens the detail when
+  // not dragging (and drops the card when a keyboard drag is active,
+  // matching the sensor), while Space keeps dnd-kit's lift/drop role
+  // for sortable keyboard operation.
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const origin = event.target as HTMLElement;
+    if (!event.currentTarget.contains(origin)) return;
+    if (origin.closest('button') !== null) return;
+    if (event.key === 'Enter' && !isDragging && onOpenTask) {
+      event.preventDefault();
+      event.stopPropagation();
+      onOpenTask?.(task.id);
+      return;
+    }
+    listeners?.onKeyDown?.(event);
+  };
+
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the sortable attributes spread below put role="button" and tabIndex on this node; the explicit handlers are the card-open affordance.
     <div
       ref={setNodeRef}
       style={{
@@ -204,9 +274,11 @@ function SortableTaskCard({
         transition,
         touchAction: 'none',
       }}
-      className={isDragging ? 'opacity-40' : ''}
+      className={isDragging ? 'opacity-40' : onOpenTask ? 'cursor-pointer' : ''}
       {...attributes}
       {...listeners}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
     >
       <TaskCardBody
         task={task}
@@ -214,6 +286,7 @@ function SortableTaskCard({
         readOnly={readOnly}
         readOnlyReason={readOnlyReason}
         onMoveToStatus={onMoveToStatus}
+        onOpenTask={onOpenTask}
       />
     </div>
   );
@@ -314,6 +387,7 @@ function BoardColumnSection({
   readOnlyReason,
   dimmed,
   onMoveToStatus,
+  onOpenTask,
 }: {
   projectId: number;
   boardId: number;
@@ -324,6 +398,7 @@ function BoardColumnSection({
   readOnlyReason: string;
   dimmed: boolean;
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
+  onOpenTask?: (taskId: number) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `column-${column.status.id}`,
@@ -375,6 +450,7 @@ function BoardColumnSection({
               readOnly={readOnly}
               readOnlyReason={readOnlyReason}
               onMoveToStatus={onMoveToStatus}
+              onOpenTask={onOpenTask}
             />
           ))}
         </SortableContext>
@@ -401,6 +477,7 @@ export function BoardView({
   readOnlyReason,
   highlightStatusId,
   onMoveRequest,
+  onOpenTask,
 }: BoardViewProps) {
   const statuses = columns.map((column) => column.status);
   const [activeTaskId, setActiveTaskId] = useState<UniqueIdentifier | null>(null);
@@ -576,6 +653,7 @@ export function BoardView({
         readOnlyReason={readOnlyReason}
         dimmed={highlightStatusId !== null && column.status.id !== highlightStatusId}
         onMoveToStatus={handleMoveToStatus}
+        onOpenTask={onOpenTask}
       />
     );
   });
@@ -599,6 +677,7 @@ export function BoardView({
               readOnly={readOnly}
               readOnlyReason={readOnlyReason}
               onMoveToStatus={handleMoveToStatus}
+              onOpenTask={onOpenTask}
               showMenu={false}
             />
           </div>

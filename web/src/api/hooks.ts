@@ -508,6 +508,73 @@ export function useMyProjects(enabled = true) {
   });
 }
 
+/** WorkspaceRead from the backend schemas. */
+export interface WorkspaceRead {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+  role: 'owner' | 'admin' | 'member' | 'viewer';
+}
+
+export const workspacesQueryKey = ['workspaces'] as const;
+
+/** Workspaces the caller belongs to (GET /workspaces). */
+export function useWorkspaces(enabled = true) {
+  return useQuery({
+    queryKey: workspacesQueryKey,
+    queryFn: ({ signal }) => apiGet<Items<WorkspaceRead>>('/workspaces', { signal }),
+    enabled,
+  });
+}
+
+/** Create a workspace (POST /workspaces); the slug is derived server-side
+ *  when omitted, so callers send the name only. */
+export function useCreateWorkspace() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { name: string }) => {
+      await primeCsrf();
+      return apiPost<WorkspaceRead>('/workspaces', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: workspacesQueryKey });
+      void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
+    },
+  });
+}
+
+/** ProjectCreate payload (mirrors app/api/schemas.py; slug may be omitted). */
+export interface ProjectCreatePayload {
+  name: string;
+  key_prefix: string;
+  slug?: string;
+  description?: string | null;
+}
+
+/** Create a project in a workspace (POST /workspaces/{id}/projects). */
+export function useCreateProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      workspaceId,
+      payload,
+    }: {
+      workspaceId: number;
+      payload: ProjectCreatePayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<ProjectRead>('/workspaces/' + workspaceId + '/projects', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: workspacesQueryKey });
+    },
+  });
+}
+
 /** One visible project (GET /projects/{id}). */
 export function useProject(projectId: number | null) {
   return useQuery({

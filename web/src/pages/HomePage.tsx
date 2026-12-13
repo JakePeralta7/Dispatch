@@ -1,6 +1,8 @@
-import { Badge, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
+import { Badge, Button, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMyProjects } from '../api/hooks';
+import { useMyProjects, useWorkspaces } from '../api/hooks';
+import { NewProjectDialog } from '../components/NewProjectDialog';
 
 /**
  * Home: minimal My Projects picker. The project pages are otherwise
@@ -9,9 +11,23 @@ import { useMyProjects } from '../api/hooks';
  */
 export function HomePage() {
   const projects = useMyProjects();
+  const workspaces = useWorkspaces();
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const projectItems = projects.data?.items ?? [];
+  const hasProjects = projectItems.length > 0;
+
+  const newProjectButton = (
+    <Button type="button" onClick={() => setNewProjectOpen(true)}>
+      New project
+    </Button>
+  );
 
   return (
-    <PageLayout title="My Projects" subtitle="Projects you can access">
+    <PageLayout
+      title="My Projects"
+      subtitle="Projects you can access"
+      actions={hasProjects ? newProjectButton : undefined}
+    >
       {projects.isLoading ? (
         <Skeleton lines={3} />
       ) : projects.isError ? (
@@ -23,7 +39,8 @@ export function HomePage() {
       ) : (projects.data?.items.length ?? 0) === 0 ? (
         <EmptyState
           title="No projects yet"
-          description="Projects you are a member of will appear here."
+          description="Create your first project, or projects you are a member of will appear here."
+          action={newProjectButton}
         />
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border bg-bg-surface">
@@ -41,6 +58,12 @@ export function HomePage() {
           ))}
         </ul>
       )}
+      {newProjectOpen ? (
+        <NewProjectDialog
+          workspaces={workspaces.data?.items ?? []}
+          onClose={() => setNewProjectOpen(false)}
+        />
+      ) : null}
     </PageLayout>
   );
 }

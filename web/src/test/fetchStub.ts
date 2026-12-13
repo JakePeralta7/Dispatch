@@ -6,7 +6,7 @@ export interface StubResult {
   body?: unknown;
 }
 
-export type StubHandler = (init: RequestInit) => StubResult;
+export type StubHandler = (init: RequestInit, url: string) => StubResult;
 
 export function jsonResponse(body: unknown, status = 200, statusText = 'OK'): Response {
   return {
@@ -40,7 +40,7 @@ export function installFetchStub(routes: Record<string, StubHandler>) {
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     for (const [suffix, handler] of Object.entries(routes)) {
       if (String(url).includes(suffix)) {
-        const result = handler(init);
+        const result = handler(init, String(url));
         return jsonResponse(result.body ?? {}, result.status ?? 200);
       }
     }

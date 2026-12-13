@@ -315,6 +315,7 @@ export function ProjectPage() {
               readOnlyReason={boardReadOnlyReason}
               highlightStatusId={null}
               onMoveRequest={handleMoveRequest}
+              onOpenTask={openTaskDetail}
             />
           ) : (
             <TaskListView

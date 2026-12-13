@@ -88,13 +88,19 @@ const VERB_LABELS: Record<string, string> = {
   'comment.deleted': 'deleted a comment',
   'attachment.added': 'attached a file',
   'attachment.deleted': 'removed an attachment',
+  'task.tag_added': 'added a tag',
+  'task.tag_removed': 'removed a tag',
+  'task.watcher_added': 'added a watcher',
+  'task.watcher_removed': 'removed a watcher',
+  'task.relation_added': 'added a relation',
+  'task.relation_removed': 'removed a relation',
 };
 
 /** Human sentence fragment for an activity verb ("Alice created this task"). */
 export function humanizeVerb(verb: string): string {
   const known = VERB_LABELS[verb];
   if (known !== undefined) return known;
-  const pretty = verb.replace(/./g, ' ').replace(/_/g, ' ');
+  const pretty = verb.replace(/\./g, ' ').replace(/_/g, ' ');
   return pretty.charAt(0).toLowerCase() + pretty.slice(1);
 }
 

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, type StatusSummary } from '../api/hooks';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
 import * as RichTextEditorModule from './RichTextEditor';
-import { TaskDetail } from './TaskDetail';
+import { humanizeVerb, TaskDetail } from './TaskDetail';
 
 const editorMountLog = (RichTextEditorModule as unknown as { editorMountLog: string[] })
   .editorMountLog;
@@ -621,5 +621,21 @@ describe('TaskDetail', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/DSP-43 - Draft outline/)).toHaveLength(2);
     });
+  });
+});
+
+describe('humanizeVerb', () => {
+  it('labels the tag/watcher/relation activity verbs', () => {
+    expect(humanizeVerb('task.tag_added')).toBe('added a tag');
+    expect(humanizeVerb('task.tag_removed')).toBe('removed a tag');
+    expect(humanizeVerb('task.watcher_added')).toBe('added a watcher');
+    expect(humanizeVerb('task.watcher_removed')).toBe('removed a watcher');
+    expect(humanizeVerb('task.relation_added')).toBe('added a relation');
+    expect(humanizeVerb('task.relation_removed')).toBe('removed a relation');
+  });
+
+  it('falls back to words for unknown verbs (dot becomes a space, not a blank)', () => {
+    expect(humanizeVerb('task.some_new_thing')).toBe('task some new thing');
+    expect(humanizeVerb('weird.verb_here')).toBe('weird verb here');
   });
 });

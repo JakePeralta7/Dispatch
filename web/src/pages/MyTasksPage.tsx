@@ -149,7 +149,7 @@ export function MyTasksPage() {
                         return (
                           <li key={task.id}>
                             <Link
-                              to={`/projects/${task.project_id}`}
+                              to={`/projects/${task.project_id}?task=${task.id}`}
                               className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-bg-muted focus-ring"
                             >
                               <span className="text-caption font-medium text-fg-muted">
