@@ -15,6 +15,7 @@ from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
     create_seeded_project,
+    create_status,
     create_user,
     create_workspace,
 )
@@ -157,6 +158,17 @@ async def test_invalid_expired_and_revoked_tokens(
         assert gone.status_code == 204, gone.text
         # Revoking again under the same owner stays a no-error 204.
         assert (await session_client.delete(f"/api/v1/auth/tokens/{revoked.id}")).status_code == 204
+        # Fix round 1: the read model exposes revoked_at so revoked rows
+        # are distinguishable from live ones in listings.
+        listed = await session_client.get("/api/v1/auth/tokens")
+        by_id = {row["id"]: row for row in listed.json()["items"]}
+        assert by_id[revoked.id]["revoked_at"] is not None
+        live = await _token_row(
+            db_session, env["owner"], "dsp-live-token-000000000000000000000", ("read",)
+        )
+        listed = await session_client.get("/api/v1/auth/tokens")
+        by_id = {row["id"]: row for row in listed.json()["items"]}
+        assert by_id[live.id]["revoked_at"] is None
 
     for plaintext in ("dsp-never-issued-0000000000000000", expired_pt, revoked_pt):
         read = await client.get("/api/v1/auth/me", headers=_bearer(plaintext))
@@ -418,3 +430,53 @@ async def test_export_authorization_and_format_validation(authed_client, db_sess
             f"/api/v1/projects/{env['project'].id}/export", params={"format": "xml"}
         )
         assert bad.status_code == 422, bad.text
+
+
+async def test_export_csv_neutralises_formula_injection(authed_client, db_session) -> None:
+    """Fix round 1 (OWASP CSV injection): any cell whose first non-
+    whitespace character is one of = + - @ | % is prefixed with a single
+    quote when written, so spreadsheet apps cannot execute it; ordinary
+    cells pass through unchanged with BOM/headers intact."""
+    env = await _env(db_session, name="Csvguard")
+    owner = env["owner"]
+    hostile_status = await create_status(
+        db_session, env["project"], name="=status-formula", category="todo"
+    )
+    hostile_assignee = await create_user(
+        db_session, "hostile-assignee", display_name="\t@SUM(A1:A9)"
+    )
+    titles = {
+        61: '=HYPERLINK("http://evil.example","click")',
+        62: "  =2+5",
+        63: "\t@SUM(A1:A9)",
+        64: "+cmd|' /C calc'!A0",
+        65: "-2+3+cmd|' /C calc'!A0",
+        66: "Plain ordinary title",
+    }
+    for number, title in titles.items():
+        row = await create_task_row(
+            db_session, env["project"], hostile_status, owner, number=number, title=title
+        )
+        row.assignee_id = hostile_assignee.id
+        await db_session.commit()
+    async with authed_client(owner) as client:
+        response = await client.get(
+            f"/api/v1/projects/{env['project'].id}/export", params={"format": "csv"}
+        )
+        assert response.status_code == 200, response.text
+        text = response.content.decode("utf-8")
+        assert text.startswith("\ufeff")
+        rows = {row["key"]: row for row in csv.DictReader(io.StringIO(text.lstrip("\ufeff")))}
+        expected_titles = {
+            "TOK-61": "'" + titles[61],
+            "TOK-62": "'" + titles[62],
+            "TOK-63": "'" + titles[63],
+            "TOK-64": "'" + titles[64],
+            "TOK-65": "'" + titles[65],
+            "TOK-66": titles[66],
+        }
+        for key, expected_title in expected_titles.items():
+            assert rows[key]["title"] == expected_title, key
+            assert rows[key]["status"] == "'=status-formula", key
+            assert rows[key]["assignee"] == "'\t@SUM(A1:A9)", key
+        assert rows["TOK-66"]["priority"] == "none"

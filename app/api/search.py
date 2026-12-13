@@ -26,6 +26,10 @@ router = APIRouter(tags=["search"])
 
 _DEFAULT_LIMIT = 20
 _MAX_LIMIT = 50
+# Deterministic bound on user query text: NUL bytes are stripped (they are
+# illegal in Postgres text binds and would 500 the query) and the result
+# is truncated to this many characters.
+_MAX_Q_LENGTH = 200
 
 
 def _escape_like(value: str) -> str:
@@ -39,8 +43,12 @@ async def search_tasks(
     q: str = "",
     limit: int = Query(default=_DEFAULT_LIMIT, ge=1),
 ) -> Items[SearchResultRead]:
-    """Search visible tasks by key, title, description, or comment text."""
-    query_text = q.strip()
+    """Search visible tasks by key, title, description, or comment text.
+
+    NUL bytes are stripped and the query truncated to 200 characters
+    (deterministic, documented bound); blank-after-strip yields no hits.
+    """
+    query_text = q.replace("\x00", "").strip()[:_MAX_Q_LENGTH]
     if not query_text:
         return Items(items=[])
 

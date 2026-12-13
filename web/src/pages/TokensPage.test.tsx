@@ -22,11 +22,12 @@ function makeToken(overrides: Partial<ApiTokenRead> = {}): ApiTokenRead {
     updated_at: '2026-01-01T00:00:00Z',
     last_used_at: '2026-01-02T00:00:00Z',
     expires_at: null,
+    revoked_at: null,
     ...overrides,
   };
 }
 
-function renderTokens() {
+function renderTokens(tokenItems: ApiTokenRead[] = [makeToken()]) {
   const captured: { createBody?: Record<string, unknown>; revoked: boolean } = { revoked: false };
   const fetchMock = installFetchStub({
     ...authRoutes(() => ({ body: makeUser() })),
@@ -43,7 +44,7 @@ function renderTokens() {
         captured.revoked = true;
         return { status: 204, body: {} };
       }
-      return { body: { items: [makeToken()] } };
+      return { body: { items: tokenItems } };
     },
   });
   render(
@@ -79,6 +80,13 @@ describe('TokensPage', () => {
     await waitFor(() => {
       expect(screen.queryByText('dsp_secret-once-only')).not.toBeInTheDocument();
     });
+  });
+
+  it('renders revoked tokens as Revoked with no Revoke button (fix round 1)', async () => {
+    renderTokens([makeToken({ revoked_at: '2026-01-03T00:00:00Z' })]);
+    expect(await screen.findByText('CI pipeline')).toBeInTheDocument();
+    expect(screen.getByText('Revoked')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revoke CI pipeline' })).not.toBeInTheDocument();
   });
 
   it('revokes a token behind the confirmation dialog', async () => {

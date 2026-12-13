@@ -129,6 +129,31 @@ describe('taskMatchesFilters', () => {
   });
 });
 
+describe('filtersFromCriteria hardening (fix round 1)', () => {
+  it('malformed server criteria degrade to empty filters, never crash', () => {
+    const malformed = {
+      status_ids: 'not-an-array',
+      tag_ids: [5, 'x', null, Number.NaN],
+      assignee_id: { id: 1 },
+      status_category: 'doing',
+      due: 'someday',
+      q: 42,
+    } as unknown as Parameters<typeof filtersFromCriteria>[0];
+    expect(filtersFromCriteria(malformed)).toEqual({
+      ...EMPTY_FILTERS,
+      tagIds: [5],
+    });
+    expect(
+      filtersFromCriteria(null as unknown as Parameters<typeof filtersFromCriteria>[0]),
+    ).toEqual(EMPTY_FILTERS);
+    expect(
+      filtersFromCriteria({ status_ids: [10, 'bad', 20] } as unknown as Parameters<
+        typeof filtersFromCriteria
+      >[0]).statusIds,
+    ).toEqual([10, 20]);
+  });
+});
+
 describe('filterBoardColumns', () => {
   it('filters tasks per column and recomputes counts', () => {
     const columns: BoardColumn[] = [

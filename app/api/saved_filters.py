@@ -17,7 +17,7 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.authz import get_project
+from app.api.authz import get_accessible_project
 from app.api.deps import Caller, DbSession
 from app.api.errors import not_found, validation_error
 from app.api.schemas import (
@@ -27,7 +27,7 @@ from app.api.schemas import (
     SavedFilterRead,
     saved_filter_read,
 )
-from app.models import SavedFilter
+from app.models import SavedFilter, User
 
 router = APIRouter(tags=["saved-filters"])
 
@@ -88,10 +88,13 @@ def validate_criteria(raw: Any) -> dict[str, object]:
     return normalized
 
 
-async def _validate_scope(db: AsyncSession, project_id: int | None) -> None:
+async def _validate_scope(db: AsyncSession, user: User, project_id: int | None) -> None:
+    # Visibility first: an invisible project (including one under a deleted
+    # project/workspace) is indistinguishable from a missing one, so scope
+    # validation can never oracle project existence (same 422 either way).
     if project_id is None:
         return
-    if await get_project(db, project_id) is None:
+    if await get_accessible_project(db, user, project_id) is None:
         raise validation_error(
             "validation_error",
             "Request validation failed.",
@@ -131,7 +134,7 @@ async def create_saved_filter(
 ) -> SavedFilterRead:
     """Store a new saved filter for the caller."""
     criteria = validate_criteria(payload.criteria)
-    await _validate_scope(db, payload.project_id)
+    await _validate_scope(db, current.user, payload.project_id)
     row = SavedFilter(
         user_id=current.user.id,
         name=payload.name,
@@ -168,7 +171,7 @@ async def update_saved_filter(
             )
         row.name = data["name"]
     if "project_id" in data:
-        await _validate_scope(db, data["project_id"])
+        await _validate_scope(db, current.user, data["project_id"])
         row.project_id = data["project_id"]
     if "criteria" in data:
         if data["criteria"] is None:

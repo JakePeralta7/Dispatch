@@ -161,16 +161,19 @@ export function TokensPage() {
                 <span className="text-small text-fg-muted">
                   Last used {formatWhen(token.last_used_at)}
                 </span>
+                {token.revoked_at !== null ? <Badge variant="danger">Revoked</Badge> : null}
                 <span className="ms-auto">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="danger-outline"
-                    aria-label={`Revoke ${token.name}`}
-                    onClick={() => setRevoking(token)}
-                  >
-                    Revoke
-                  </Button>
+                  {token.revoked_at === null ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger-outline"
+                      aria-label={`Revoke ${token.name}`}
+                      onClick={() => setRevoking(token)}
+                    >
+                      Revoke
+                    </Button>
+                  ) : null}
                 </span>
               </li>
             ))}

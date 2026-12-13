@@ -95,6 +95,8 @@ class FakeWebSocket {
 interface StubOptions {
   archived?: boolean;
   move?: (init: RequestInit) => { status?: number; body: unknown };
+  /** Effective project role in the `/projects/1` body (default member). */
+  role?: string;
 }
 
 function stubProjectPage(options: StubOptions = {}) {
@@ -227,7 +229,7 @@ function stubProjectPage(options: StubOptions = {}) {
         key_prefix: 'DSP',
         description: null,
         is_archived: options.archived === true,
-        role: 'member',
+        role: options.role ?? 'member',
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
       },
@@ -433,5 +435,24 @@ describe('HomePage picker', () => {
     expect(link).toHaveAttribute('href', '/projects/1');
     expect(screen.getByText('DSP')).toBeInTheDocument();
     expect(screen.getByText('Archived')).toBeInTheDocument();
+  });
+
+  it('shows export buttons to members (fix round 1)', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    const jsonLink = await screen.findByRole('link', { name: 'Export JSON' });
+    expect(jsonLink).toHaveAttribute('href', '/api/v1/projects/1/export?format=json');
+    expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
+      'href',
+      '/api/v1/projects/1/export?format=csv',
+    );
+  });
+
+  it('hides export buttons from viewers (fix round 1)', async () => {
+    stubProjectPage({ role: 'viewer' });
+    renderAt('/projects/1');
+    expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Export JSON' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Export CSV' })).not.toBeInTheDocument();
   });
 });

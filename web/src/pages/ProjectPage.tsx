@@ -94,6 +94,8 @@ export function ProjectPage() {
   const projectData = project.data;
   const isArchived = projectData?.is_archived === true;
   const isViewer = projectData?.role === 'viewer';
+  // Export is member+ server-side; viewers do not even see the buttons.
+  const canExport = projectData !== undefined && !isViewer;
   const readOnly = projectData === undefined || isArchived || isViewer;
   const readOnlyReason = isArchived
     ? 'This project is archived and read-only.'
@@ -213,22 +215,26 @@ export function ProjectPage() {
             variant="segmented"
             label="Project view"
           />
-          <Button asChild variant="secondary">
-            <a
-              href={`/api/v1/projects/${projectId}/export?format=json`}
-              download={`dispatch-${projectData?.slug ?? 'project'}-export.json`}
-            >
-              Export JSON
-            </a>
-          </Button>
-          <Button asChild variant="secondary">
-            <a
-              href={`/api/v1/projects/${projectId}/export?format=csv`}
-              download={`dispatch-${projectData?.slug ?? 'project'}-export.csv`}
-            >
-              Export CSV
-            </a>
-          </Button>
+          {canExport ? (
+            <>
+              <Button asChild variant="secondary">
+                <a
+                  href={`/api/v1/projects/${projectId}/export?format=json`}
+                  download={`dispatch-${projectData?.slug ?? 'project'}-export.json`}
+                >
+                  Export JSON
+                </a>
+              </Button>
+              <Button asChild variant="secondary">
+                <a
+                  href={`/api/v1/projects/${projectId}/export?format=csv`}
+                  download={`dispatch-${projectData?.slug ?? 'project'}-export.csv`}
+                >
+                  Export CSV
+                </a>
+              </Button>
+            </>
+          ) : null}
           <Button
             type="button"
             disabled={readOnly}

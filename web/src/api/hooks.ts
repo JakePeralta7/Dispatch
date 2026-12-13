@@ -1092,6 +1092,7 @@ export interface ApiTokenRead {
   updated_at: string;
   last_used_at: string | null;
   expires_at: string | null;
+  revoked_at: string | null;
 }
 
 export interface ApiTokenCreatedRead extends ApiTokenRead {

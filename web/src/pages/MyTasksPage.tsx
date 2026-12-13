@@ -93,11 +93,14 @@ export function MyTasksPage() {
           <div className="flex flex-wrap items-center gap-2">
             <SavedFilterChips
               filters={savedQuery.data?.items ?? []}
-              onApply={(criteria: TaskFilterCriteria) => {
+              onApply={(saved) => {
+                const criteria = saved.criteria as TaskFilterCriteria;
                 const parsed = filtersFromCriteria(criteria);
                 setApplied({
                   filters: { ...parsed, assigneeId: null },
-                  projectId: criteria.project_ids?.[0] ?? null,
+                  // The saved filter's project scope wins; criteria
+                  // project_ids remains as the fallback for older rows.
+                  projectId: saved.project_id ?? criteria.project_ids?.[0] ?? null,
                 });
               }}
             />

@@ -696,6 +696,7 @@ class ApiTokenRead(BaseModel):
     updated_at: datetime
     last_used_at: datetime | None
     expires_at: datetime | None
+    revoked_at: datetime | None
 
 
 class ApiTokenCreatedRead(ApiTokenRead):
@@ -853,6 +854,7 @@ def api_token_read(row: ApiToken) -> ApiTokenRead:
         updated_at=row.updated_at,
         last_used_at=row.last_used_at,
         expires_at=row.expires_at,
+        revoked_at=row.revoked_at,
     )
 
 

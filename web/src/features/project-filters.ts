@@ -55,15 +55,42 @@ export function criteriaFromFilters(filters: ProjectTaskFilters): TaskFilterCrit
   return criteria;
 }
 
-/** Parse stored criteria back into bar state (project_ids are page scope). */
+function intList(value: unknown): number[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is number => typeof item === 'number' && Number.isFinite(item))
+    : [];
+}
+
+const CATEGORIES: readonly string[] = ['todo', 'in_progress', 'done'];
+const DUE_VALUES: readonly string[] = ['overdue', 'today', 'week', 'none'];
+
+/**
+ * Parse stored criteria back into bar state (project_ids are page scope).
+ * Server criteria are externally-shaped data: every field is guarded so a
+ * malformed payload degrades to empty criteria instead of crashing the
+ * board (non-array lists → [], non-finite ids dropped, unknown enum
+ * values → null, non-string q → '').
+ */
 export function filtersFromCriteria(criteria: TaskFilterCriteria): ProjectTaskFilters {
+  const raw: Record<string, unknown> =
+    criteria !== null && typeof criteria === 'object' ? (criteria as Record<string, unknown>) : {};
+  const assignee = raw.assignee_id;
   return {
-    statusIds: criteria.status_ids ?? [],
-    statusCategory: criteria.status_category ?? null,
-    assigneeId: criteria.assignee_id ?? null,
-    tagIds: criteria.tag_ids ?? [],
-    due: criteria.due ?? null,
-    q: criteria.q ?? '',
+    statusIds: intList(raw.status_ids),
+    statusCategory:
+      typeof raw.status_category === 'string' && CATEGORIES.includes(raw.status_category)
+        ? (raw.status_category as StatusCategory)
+        : null,
+    assigneeId:
+      assignee === 'me'
+        ? 'me'
+        : typeof assignee === 'number' && Number.isFinite(assignee)
+          ? assignee
+          : null,
+    tagIds: intList(raw.tag_ids),
+    due:
+      typeof raw.due === 'string' && DUE_VALUES.includes(raw.due) ? (raw.due as DueFilter) : null,
+    q: typeof raw.q === 'string' ? raw.q : '',
   };
 }
 

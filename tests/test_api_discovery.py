@@ -127,24 +127,51 @@ async def test_search_never_returns_invisible_project_tasks(authed_client, db_se
     hidden_todo = await create_status(
         db_session, hidden, name="Todo", category="todo", is_default=True
     )
-    await create_task_row(
+    hidden_task = await create_task_row(
         db_session, hidden, hidden_todo, env["owner"], number=1, title="needle hidden"
     )
+    # Trivially-adjacent fix-round coverage: a comment on the hidden task
+    # must not leak it into the member's search either. The owner
+    # (workspace owner) can comment and does find it.
+    async with authed_client(env["owner"]) as owner_client:
+        posted = await owner_client.post(
+            f"/api/v1/tasks/{hidden_task.id}/comments",
+            json={"body_json": _doc("needlecomment secret")},
+        )
+        assert posted.status_code == 201, posted.text
+        owner_hits = await _search(owner_client, "needlecomment")
+        assert [hit["task_id"] for hit in owner_hits] == [hidden_task.id]
     async with authed_client(env["member"]) as client:
         await _create_task(client, env, "needle visible")
         hits = await _search(client, "needle")
         assert [hit["project_id"] for hit in hits] == [env["project"].id]
         # Even an exact key from the hidden project finds nothing.
         assert await _search(client, "HID-1") == []
+        # Comment text on the hidden task is invisible too.
+        assert await _search(client, "needlecomment") == []
 
 
 async def test_search_user_input_cannot_break_the_query(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:
         await _create_task(client, env, "Plain task")
-        for hostile in ("!!!", "'unclosed", "login OR title", "a:*&|!<>*", "%_%"):
+        # Fix round 1: NUL bytes are stripped (illegal in Postgres text
+        # binds) and overlong queries truncate deterministically at 200
+        # chars — neither may 500; blank-after-strip returns no hits.
+        for hostile in (
+            "!!!",
+            "'unclosed",
+            "login OR title",
+            "a:*&|!<>*",
+            "%_%",
+            "a\x00b",
+            "\x00",
+            "x" * 500,
+            "task" + "x" * 300,
+        ):
             response = await client.get("/api/v1/search", params={"q": hostile})
             assert response.status_code == 200, (hostile, response.text)
+        assert await _search(client, "\x00") == []
 
 
 async def test_task_list_tag_and_category_filters(authed_client, db_session) -> None:
@@ -394,3 +421,45 @@ async def test_inbox_excludes_deleted_tasks_and_invisible_projects(
         ).all()
     )
     assert rows
+
+
+async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) -> None:
+    """Fix round 1: an invisible project id must answer exactly like a
+    nonexistent one (same 422 body), so scope validation cannot oracle
+    project existence. Covers the previously-accepted invisible-live case."""
+    env = await _env(db_session, name="Oracle")
+    other_workspace = await create_workspace(db_session, name="Elsewhere")
+    invisible = await create_project(
+        db_session, other_workspace, name="Elsewhere Project", key_prefix="ELS"
+    )
+    async with authed_client(env["owner"]) as client:
+        missing = await client.post(
+            "/api/v1/saved-filters",
+            json={"name": "x", "project_id": 999999, "criteria": {}},
+        )
+        assert missing.status_code == 422, missing.text
+        hidden = await client.post(
+            "/api/v1/saved-filters",
+            json={"name": "x", "project_id": invisible.id, "criteria": {}},
+        )
+        assert hidden.status_code == 422, hidden.text
+        # Indistinguishable: same status, code, message, and fields.
+        assert hidden.json() == missing.json()
+
+        created = await client.post(
+            "/api/v1/saved-filters", json={"name": "Mine", "criteria": {"q": "x"}}
+        )
+        assert created.status_code == 201, created.text
+        filter_id = created.json()["id"]
+        patched = await client.patch(
+            f"/api/v1/saved-filters/{filter_id}",
+            json={"project_id": invisible.id},
+        )
+        assert patched.status_code == 422, patched.text
+        assert patched.json() == missing.json()
+        # A project the caller CAN see still validates (member role).
+        visible = await client.post(
+            "/api/v1/saved-filters",
+            json={"name": "y", "project_id": env["project"].id, "criteria": {}},
+        )
+        assert visible.status_code == 201, visible.text

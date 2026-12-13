@@ -276,6 +276,18 @@
             "title": "Name",
             "type": "string"
           },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -301,6 +313,7 @@
           "updated_at",
           "last_used_at",
           "expires_at",
+          "revoked_at",
           "token"
         ],
         "title": "ApiTokenCreatedRead",
@@ -345,6 +358,18 @@
             "title": "Name",
             "type": "string"
           },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -365,7 +390,8 @@
           "created_at",
           "updated_at",
           "last_used_at",
-          "expires_at"
+          "expires_at",
+          "revoked_at"
         ],
         "title": "ApiTokenRead",
         "type": "object"
@@ -5551,7 +5577,7 @@
     },
     "/api/v1/search": {
       "get": {
-        "description": "Search visible tasks by key, title, description, or comment text.",
+        "description": "Search visible tasks by key, title, description, or comment text.\n\nNUL bytes are stripped and the query truncated to 200 characters\n(deterministic, documented bound); blank-after-strip yields no hits.",
         "operationId": "search_tasks_api_v1_search_get",
         "parameters": [
           {

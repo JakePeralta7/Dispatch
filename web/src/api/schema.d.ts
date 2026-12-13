@@ -727,6 +727,9 @@ export interface paths {
         /**
          * Search Tasks
          * @description Search visible tasks by key, title, description, or comment text.
+         *
+         *     NUL bytes are stripped and the query truncated to 200 characters
+         *     (deterministic, documented bound); blank-after-strip yields no hits.
          */
         get: operations["search_tasks_api_v1_search_get"];
         put?: never;
@@ -1285,6 +1288,8 @@ export interface components {
             last_used_at: string | null;
             /** Name */
             name: string;
+            /** Revoked At */
+            revoked_at: string | null;
             /** Scopes */
             scopes: string[];
             /** Token */
@@ -1310,6 +1315,8 @@ export interface components {
             last_used_at: string | null;
             /** Name */
             name: string;
+            /** Revoked At */
+            revoked_at: string | null;
             /** Scopes */
             scopes: string[];
             /**

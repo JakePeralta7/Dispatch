@@ -69,7 +69,7 @@ const doneStatus: TaskRead['status'] = {
   is_default: false,
 };
 
-function stubMyTasks() {
+function stubMyTasks(savedFilters: unknown[] = []) {
   return installFetchStub({
     '/setup/status': () => ({ body: { needs_admin: false, setup_completed: true } }),
     '/auth/csrf': () => {
@@ -77,6 +77,7 @@ function stubMyTasks() {
       return { body: { csrf_token: 'test-csrf' } };
     },
     '/auth/me': () => ({ body: makeUser() }),
+    '/saved-filters': () => ({ body: { items: savedFilters } }),
     '/projects/1/tasks': () => ({
       body: {
         items: [
@@ -343,5 +344,26 @@ describe('MyTasksPage failures and archived projects', () => {
     expect(await screen.findByText('Overdue thing')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Gamma thing')).not.toBeInTheDocument());
     expect(gammaCalled).toBe(false);
+  });
+
+  it('honours a saved filter project scope (fix round 1)', async () => {
+    stubMyTasks([
+      {
+        id: 5,
+        name: 'Alpha only',
+        project_id: 1,
+        criteria: {},
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    renderMyTasks();
+
+    // Before applying: tasks from both projects are listed.
+    expect(await screen.findByText('Today thing')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha only' }));
+    await waitFor(() => expect(screen.queryByText('Today thing')).not.toBeInTheDocument());
+    expect(screen.getByText('Overdue thing')).toBeInTheDocument();
+    expect(screen.queryByText('This week thing')).not.toBeInTheDocument();
   });
 });

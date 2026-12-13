@@ -51,7 +51,8 @@ export function SavedFilterChips({
   onApply,
 }: {
   filters: SavedFilterRead[];
-  onApply: (criteria: TaskFilterCriteria) => void;
+  /** Receives the whole saved filter so callers can honour its project scope. */
+  onApply: (saved: SavedFilterRead) => void;
 }) {
   const deleteFilter = useDeleteSavedFilter();
   if (filters.length === 0) return null;
@@ -63,12 +64,7 @@ export function SavedFilterChips({
           key={saved.id}
           className="inline-flex items-center gap-1 rounded-md border border-border bg-bg-surface px-1"
         >
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            onClick={() => onApply(saved.criteria as TaskFilterCriteria)}
-          >
+          <Button type="button" size="xs" variant="ghost" onClick={() => onApply(saved)}>
             {saved.name}
           </Button>
           <Button
@@ -314,7 +310,7 @@ export function ProjectFilterBar({
       </div>
       <SavedFilterChips
         filters={savedForProject}
-        onApply={(criteria) => onChange(filtersFromCriteria(criteria))}
+        onApply={(saved) => onChange(filtersFromCriteria(saved.criteria as TaskFilterCriteria))}
       />
       {saveOpen ? (
         <SaveFilterDialog onClose={() => setSaveOpen(false)} onSave={handleSave} />

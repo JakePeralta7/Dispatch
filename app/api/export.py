@@ -276,6 +276,21 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
     )
 
 
+# Leading characters spreadsheet apps treat as formula entry (OWASP CSV
+# injection guidance). A cell whose first non-whitespace character is one
+# of these gets a single-quote prefix, which spreadsheets display as a
+# literal-text marker instead of evaluating the cell.
+_FORMULA_PREFIXES = frozenset("=+-@|%")
+
+
+def _csv_cell(value: str) -> str:
+    """neutralise spreadsheet formula injection in one CSV cell."""
+    stripped = value.lstrip(" \t\r\n")
+    if stripped and stripped[0] in _FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
 def _render_csv(
     rows: Sequence[ExportTaskRead], project: Project, assignee_names: dict[int, str]
 ) -> str:
@@ -287,15 +302,18 @@ def _render_csv(
         parent = by_id.get(row.parent_task_id) if row.parent_task_id is not None else None
         writer.writerow(
             {
-                "key": row.key,
-                "title": row.title,
-                "status": row.status.name,
-                "priority": row.priority,
-                "assignee": assignee_names.get(row.assignee_id, "") if row.assignee_id else "",
-                "due": row.due_date.isoformat() if isinstance(row.due_date, date) else "",
-                "created": _iso(row.created_at),
-                "updated": _iso(row.updated_at),
-                "parent_key": parent.key if parent is not None else "",
+                field: _csv_cell(value)
+                for field, value in {
+                    "key": row.key,
+                    "title": row.title,
+                    "status": row.status.name,
+                    "priority": row.priority,
+                    "assignee": assignee_names.get(row.assignee_id, "") if row.assignee_id else "",
+                    "due": row.due_date.isoformat() if isinstance(row.due_date, date) else "",
+                    "created": _iso(row.created_at),
+                    "updated": _iso(row.updated_at),
+                    "parent_key": parent.key if parent is not None else "",
+                }.items()
             }
         )
     return "\ufeff" + buffer.getvalue()
