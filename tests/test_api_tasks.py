@@ -290,11 +290,13 @@ async def test_create_neighbours_subtasks_and_depth(authed_client, db_session) -
         )
         assert missing_neighbour.status_code == 422
 
-        # Subtasks inherit the parent's status when none is supplied.
+        # Omitted status_id means the project default status, subtasks
+        # included (fix round 1: brief wins over parent-status inheritance).
         parent = await _create_ok(client, env, "Parent", status_id=env["doing"].id)
         subtask = await _create_ok(client, env, "Child", parent_task_id=parent["id"])
         assert subtask["parent_task_id"] == parent["id"]
-        assert subtask["status"]["id"] == env["doing"].id
+        assert subtask["status"]["id"] == env["todo"].id
+        assert subtask["completed_at"] is None
 
         detail = await client.get(f"/api/v1/tasks/{parent['id']}")
         body = detail.json()
@@ -335,6 +337,20 @@ async def test_create_neighbours_subtasks_and_depth(authed_client, db_session) -
         )
         assert deleted_parent.status_code == 422
         assert deleted_parent.json()["code"] == "invalid_parent"
+
+
+async def test_subtask_under_done_parent_uses_default_status(authed_client, db_session) -> None:
+    """Fix round 1 (Important 3): omitted status_id always means the project
+    default status — a subtask under a Done parent is NOT born done."""
+    env = await _project_with_roles(db_session, name="DoneParent", prefix="DP")
+    async with authed_client(env["owner"]) as client:
+        parent = await _create_ok(client, env, "Done parent", status_id=env["done"].id)
+        assert parent["completed_at"] is not None
+        subtask = await _create_ok(client, env, "Child", parent_task_id=parent["id"])
+        assert subtask["parent_task_id"] == parent["id"]
+        assert subtask["status"]["id"] == env["todo"].id
+        assert subtask["status"]["category"] == "todo"
+        assert subtask["completed_at"] is None
 
 
 async def _titles(client, project) -> list[str]:
@@ -1306,6 +1322,67 @@ async def test_concurrent_move_row_lock_serializes_loser(
         moved = next(item for item in listed if item["id"] == first["id"])
         assert moved["version"] == 2
         assert second["id"] != third["id"]
+
+
+async def test_concurrent_different_task_moves_serialise_on_column_lock(
+    authed_client, db_session, session_factory
+) -> None:
+    """Fix round 1 (Important 1): two moves of DIFFERENT tasks appending to
+    the same column serialise on the per-(project,status) advisory lock.
+
+    Session A performs a move of task B under the column lock and holds it
+    uncommitted; the endpoint move of task C blocks on the advisory lock
+    (detected via pg_locks, no timed sleeps). After A commits, C's move
+    re-reads the pool fresh, appends after B, and succeeds — distinct keys,
+    sane order, both moves applied serially.
+    """
+    env = await _project_with_roles(db_session, name="ConcurrentDiff", prefix="CD")
+    project, todo = env["project"], env["todo"]
+    async with authed_client(env["owner"]) as client:
+        first = await _create_ok(client, env, "A")
+        second = await _create_ok(client, env, "B")
+        third = await _create_ok(client, env, "C")
+        fourth = await _create_ok(client, env, "D")
+
+    async with session_factory() as session_a:
+        # First move, mirroring the endpoint: column advisory lock, then the
+        # row update — held uncommitted while the second move queues.
+        await session_a.execute(
+            text("SELECT pg_advisory_xact_lock(:project_id, :status_id)"),
+            {"project_id": project.id, "status_id": todo.id},
+        )
+        locked_second = await session_a.scalar(
+            select(Task).where(Task.id == second["id"]).with_for_update()
+        )
+        assert locked_second is not None
+        locked_second.position_key = key_between(fourth["position_key"], None)
+        locked_second.version += 1
+        await session_a.flush()
+
+        async with authed_client(env["owner"]) as client:
+            pending = asyncio.create_task(
+                client.post(
+                    f"/api/v1/tasks/{third['id']}/move",
+                    json={"status_id": todo.id, "version": 1},
+                )
+            )
+            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await session_a.commit()
+            response = await asyncio.wait_for(pending, timeout=15)
+        assert response.status_code == 200, response.text
+        assert response.json()["version"] == 2
+        assert response.json()["status_id"] == todo.id
+
+    async with authed_client(env["owner"]) as client:
+        listed = (await _top_level(client, project)).json()["items"]
+        assert [item["title"] for item in listed] == ["A", "D", "B", "C"]
+        keys = [item["position_key"] for item in listed]
+        assert len(keys) == len(set(keys)) == 4
+        by_title = {item["title"]: item for item in listed}
+        assert by_title["B"]["position_key"] < by_title["C"]["position_key"]
+        assert by_title["B"]["version"] == 2
+        assert by_title["A"]["version"] == 1 and by_title["D"]["version"] == 1
+        assert first["id"] != fourth["id"]
 
 
 async def test_viewer_read_only_and_outsider_invisible_matrix(authed_client, db_session) -> None:

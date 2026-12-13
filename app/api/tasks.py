@@ -12,7 +12,12 @@ deleted parents, and restoring a subtask is 409 while its parent is deleted.
 Restoring the parent makes its subtasks reachable again.
 
 Ordering keys are scoped per (project, status): appends, moves and patches
-compute one fresh key between the live neighbours in that scope. Task
+compute one fresh key between the live neighbours in that scope. Every
+position-computing path first takes ``pg_advisory_xact_lock`` per touched
+(project, status) column (ascending status_id when two columns change), so
+concurrent writers in one column serialise and can never compute the same
+candidate key from snapshots that exclude each other's uncommitted rows.
+Neighbours and pool rows are re-read fresh after the locks. Task
 numbers come from ``project_task_sequence`` under a row lock, so numbers are
 sequential per project and never reused, even after deletes.
 
@@ -23,10 +28,11 @@ happens strictly after commit.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import String, exists, func, or_, select
+from sqlalchemy import String, exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -115,8 +121,11 @@ def _not_orphan_condition() -> ColumnElement[bool]:
 async def _parent_deleted(db: AsyncSession, task: Task) -> bool:
     if task.parent_task_id is None:
         return False
-    parent = await db.get(Task, task.parent_task_id)
-    return parent is None or parent.deleted_at is not None
+    # Fresh scalar read of the column only: ``db.get`` would return the
+    # identity-cached parent loaded during resolution, hiding a delete that
+    # committed while this writer waited on the subtask's row lock.
+    row = (await db.execute(select(Task.deleted_at).where(Task.id == task.parent_task_id))).first()
+    return row is None or row[0] is not None
 
 
 async def _resolve_task(
@@ -175,10 +184,31 @@ async def _eligible_user(db: AsyncSession, project: Project, user_id: int, field
     return target
 
 
+async def _column_locks(db: AsyncSession, project_id: int, status_ids: Iterable[int]) -> None:
+    """Serialise position computation per (project, status) column.
+
+    ``pg_advisory_xact_lock`` holds until commit/rollback. Multiple locks
+    are taken in ascending status_id order so cross-column moves cannot
+    deadlock each other. Callers must take these BEFORE reading neighbours
+    or the pool, then re-read those rows fresh (populate_existing below).
+    """
+    for status_id in sorted(set(status_ids)):
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(:project_id, :status_id)"),
+            {"project_id": project_id, "status_id": status_id},
+        )
+
+
 async def _validate_status(
     db: AsyncSession, project: Project, status_id: int, field: str = "status_id"
 ) -> TaskStatus:
-    status = await db.get(TaskStatus, status_id)
+    # populate_existing: always take this read's fresh row values over any
+    # identity-cached copy from earlier in the session.
+    status = await db.scalar(
+        select(TaskStatus)
+        .where(TaskStatus.id == status_id)
+        .execution_options(populate_existing=True)
+    )
     if status is None or status.project_id != project.id:
         raise validation_error(
             "invalid_status",
@@ -235,6 +265,10 @@ async def _pool_tasks(
     )
     if exclude_id is not None:
         stmt = stmt.where(Task.id != exclude_id)
+    # populate_existing: pool rows already in the identity map (e.g. a
+    # neighbour resolved before a lock wait) must refresh to row state as
+    # of this read, or a concurrent move yields a stale candidate key.
+    stmt = stmt.execution_options(populate_existing=True)
     return list((await db.scalars(stmt)).all())
 
 
@@ -248,7 +282,9 @@ async def _neighbour(
     require_top_level: bool,
     moving_task_id: int | None,
 ) -> Task:
-    task = await db.get(Task, neighbour_id)
+    task = await db.scalar(
+        select(Task).where(Task.id == neighbour_id).execution_options(populate_existing=True)
+    )
     invalid = (
         task is None
         or task.project_id != project_id
@@ -574,11 +610,11 @@ async def create_task(
             )
         parent = candidate
 
+    # Omitted status_id always means the project's default status —
+    # subtasks included (no parent-status inheritance).
     status: TaskStatus
     if payload.status_id is not None:
         status = await _validate_status(db, project, payload.status_id)
-    elif parent is not None:
-        status = await _validate_status(db, project, parent.status_id)
     else:
         default_status = await db.scalar(
             select(TaskStatus).where(
@@ -602,6 +638,7 @@ async def create_task(
 
     description_text = _derive_description(payload.description_json)
 
+    await _column_locks(db, project.id, [status.id])
     after, before = await _neighbours(
         db,
         project_id=project.id,
@@ -886,8 +923,7 @@ async def update_task(task_id: int, payload: TaskPatch, db: DbSession, current: 
     if "assignee_id" in data and data["assignee_id"] is not None:
         assignee = await _eligible_user(db, project, int(data["assignee_id"]), "assignee_id")
 
-    current_status = await db.get(TaskStatus, task.status_id)
-    assert current_status is not None  # FK guarantees the status row exists
+    current_status = await _validate_status(db, project, task.status_id)
     target_status = current_status
     if "status_id" in data:
         if data["status_id"] is None:
@@ -902,20 +938,26 @@ async def update_task(task_id: int, payload: TaskPatch, db: DbSession, current: 
     after_id = data.get("after_task_id")
     before_id = data.get("before_task_id")
     has_neighbours = after_id is not None or before_id is not None
-    after = before = None
-    if has_neighbours:
-        after, before = await _neighbours(
-            db,
-            project_id=project.id,
-            target_status_id=target_status.id,
-            after_id=after_id,
-            before_id=before_id,
-            require_top_level=task.parent_task_id is None,
-            moving_task_id=task.id,
-        )
     status_changing = target_status.id != task.status_id
+    after = before = None
     new_position: str | None = None
     if status_changing or has_neighbours:
+        await _column_locks(db, project.id, [current_status.id, target_status.id])
+        # Fresh post-lock reads: statuses/neighbours may have changed while
+        # this writer waited for the column lock(s).
+        current_status = await _validate_status(db, project, task.status_id)
+        if "status_id" in data:
+            target_status = await _validate_status(db, project, target_status.id)
+        if has_neighbours:
+            after, before = await _neighbours(
+                db,
+                project_id=project.id,
+                target_status_id=target_status.id,
+                after_id=after_id,
+                before_id=before_id,
+                require_top_level=task.parent_task_id is None,
+                moving_task_id=task.id,
+            )
         new_position = await _compute_position_key(
             db,
             project_id=project.id,
@@ -990,6 +1032,7 @@ async def move_task(task_id: int, payload: TaskMove, db: DbSession, current: Cal
     await _recheck_live(db, task)
     _check_version(task, payload.version)
 
+    await _column_locks(db, project.id, [task.status_id, payload.status_id])
     target_status = await _validate_status(db, project, payload.status_id)
     after, before = await _neighbours(
         db,
@@ -1008,8 +1051,8 @@ async def move_task(task_id: int, payload: TaskMove, db: DbSession, current: Cal
         before=before,
         exclude_id=task.id,
     )
-    current_status = await db.get(TaskStatus, task.status_id)
-    old_category = current_status.category if current_status is not None else None
+    current_status = await _validate_status(db, project, task.status_id)
+    old_category = current_status.category
     from_status_id = task.status_id
     task.completed_at = _completed_at(old_category, target_status.category, task.completed_at)
     task.status_id = target_status.id
@@ -1074,6 +1117,7 @@ async def duplicate_task(task_id: int, db: DbSession, current: Caller) -> TaskRe
     if board_id is None:
         board = await _resolve_board(db, project, None)
         board_id = board.id if board is not None else None
+    await _column_locks(db, project.id, [status.id])
     number = await _allocate_task_number(db, project.id)
     position_key = await _compute_position_key(
         db, project_id=project.id, status_id=status.id, after=None, before=None
