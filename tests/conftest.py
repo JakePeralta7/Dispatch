@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -31,9 +32,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 import app.models as _models  # noqa: F401  (register every table on Base.metadata)
+from app.api.deps import CurrentUser, get_current_user
 from app.config import Settings
 from app.db import Base, create_engine, create_session_factory, get_session, init_db
 from app.main import create_app
+from app.models import User
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"
 
@@ -221,3 +224,48 @@ def override_get_session(
     app.dependency_overrides[get_session] = _override
     yield
     app.dependency_overrides.clear()
+
+
+#: ``async with authed_client(user) as client:`` -- the stable helper Tasks 5/6
+#: reuse. It installs both the database session and the ``get_current_user``
+#: overrides for the duration of the block, then restores whatever was there.
+AuthedClient = Callable[[User], AbstractAsyncContextManager[httpx.AsyncClient]]
+
+
+@pytest.fixture
+def authed_client(app: FastAPI, session_factory: async_sessionmaker[AsyncSession]) -> AuthedClient:
+    """Factory for an HTTP client authenticated as *user* (DB test database)."""
+
+    @asynccontextmanager
+    async def _client(user: User) -> AsyncIterator[httpx.AsyncClient]:
+        async def _current_user() -> CurrentUser:
+            return CurrentUser(user=user)
+
+        async def _session() -> AsyncIterator[AsyncSession]:
+            async with session_factory() as session:
+                yield session
+
+        previous_user = app.dependency_overrides.get(get_current_user)
+        previous_session = app.dependency_overrides.get(get_session)
+        app.dependency_overrides[get_current_user] = _current_user
+        app.dependency_overrides[get_session] = _session
+        transport = httpx.ASGITransport(app=app)
+        try:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as http_client:
+                yield http_client
+        finally:
+            _restore_override(app, get_current_user, previous_user)
+            _restore_override(app, get_session, previous_session)
+
+    return _client
+
+
+def _restore_override(
+    app: FastAPI, dependency: Callable[..., object], previous: Callable[..., object] | None
+) -> None:
+    if previous is None:
+        app.dependency_overrides.pop(dependency, None)
+    else:
+        app.dependency_overrides[dependency] = previous

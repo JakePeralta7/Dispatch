@@ -12,6 +12,7 @@ from contextvars import ContextVar
 from fastapi import FastAPI, Request, Response
 
 from app import __version__
+from app.api.router import api_router
 from app.config import Settings
 from app.db import create_engine, create_session_factory, init_db
 from app.errors import register_exception_handlers
@@ -99,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Liveness only: deliberately no database dependency, so a database
         # outage cannot make a running process look dead to the supervisor.
         return {"status": "ok", "version": __version__}
+
+    app.include_router(api_router, prefix=API_PREFIX)
 
     return app
 

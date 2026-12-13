@@ -1,0 +1,197 @@
+"""Project-scoped authorization: the single source of the 404/403 distinction.
+
+Rules (frozen for every later task):
+
+* role ranking is ``viewer < member < admin < owner``;
+* an instance admin is effectively ``owner`` everywhere;
+* a workspace owner/admin is effectively ``admin`` on every project in that
+  workspace (never ``owner``: project ownership is the membership row);
+* everyone else has exactly their ``project_member.role``.
+
+Invisible resources are indistinguishable from missing ones (404); a visible
+resource the caller may not modify is a 403. Every lookup filters soft-deleted
+workspaces/projects, so a deleted parent reads as gone on every path.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import Select, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.errors import forbidden, not_found
+from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember
+
+#: Low to high; index is the rank (owner can do everything an admin can).
+ROLE_RANK: dict[str, int] = {"viewer": 0, "member": 1, "admin": 2, "owner": 3}
+
+#: Roles that receive the workspace-admin project bypass.
+_WORKSPACE_ADMIN_ROLES = ("owner", "admin")
+
+
+def role_rank(role: str) -> int:
+    """Rank of *role* (unknown roles rank below viewer)."""
+    return ROLE_RANK.get(role, -1)
+
+
+def has_role(role: str | None, minimum: str) -> bool:
+    """Whether *role* is at least *minimum*."""
+    return role is not None and role_rank(role) >= role_rank(minimum)
+
+
+def project_role_from(
+    workspace_role: str | None,
+    project_role: str | None,
+    *,
+    is_instance_admin: bool = False,
+) -> str | None:
+    """Effective project role from prefetched membership rows.
+
+    The bypass table in one pure function: instance admin → owner; workspace
+    owner/admin → admin; otherwise the project membership role (``None`` when
+    the project is invisible to the caller).
+    """
+    if is_instance_admin:
+        return "owner"
+    if workspace_role in _WORKSPACE_ADMIN_ROLES:
+        return "admin"
+    return project_role
+
+
+async def get_workspace(db: AsyncSession, workspace_id: int) -> Workspace | None:
+    """The live workspace with *workspace_id*, or ``None`` when gone."""
+    workspace = await db.get(Workspace, workspace_id)
+    if workspace is None or workspace.deleted_at is not None:
+        return None
+    return workspace
+
+
+async def workspace_role_for(db: AsyncSession, user: User, workspace_id: int) -> str | None:
+    """The caller's effective workspace role (instance admins are owners)."""
+    if user.is_instance_admin:
+        return "owner"
+    return await db.scalar(
+        select(WorkspaceMember.role).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == user.id,
+        )
+    )
+
+
+async def get_accessible_workspace(
+    db: AsyncSession, user: User, workspace_id: int
+) -> Workspace | None:
+    """The workspace when the caller is a member (or instance admin), else ``None``."""
+    workspace = await get_workspace(db, workspace_id)
+    if workspace is None:
+        return None
+    if await workspace_role_for(db, user, workspace_id) is None:
+        return None
+    return workspace
+
+
+async def require_workspace_role(
+    db: AsyncSession, user: User, workspace_id: int, minimum: str
+) -> tuple[Workspace, str]:
+    """Return ``(workspace, role)`` or raise 404 (invisible) / 403 (insufficient)."""
+    workspace = await get_workspace(db, workspace_id)
+    if workspace is None:
+        raise not_found("Workspace")
+    role = await workspace_role_for(db, user, workspace_id)
+    if role is None:
+        # Non-members must not learn that the workspace exists.
+        raise not_found("Workspace")
+    if not has_role(role, minimum):
+        raise forbidden()
+    return workspace, role
+
+
+async def get_project(db: AsyncSession, project_id: int) -> Project | None:
+    """The live project whose workspace is also live, or ``None``."""
+    project = await db.get(Project, project_id)
+    if project is None or project.deleted_at is not None:
+        return None
+    workspace = await db.get(Workspace, project.workspace_id)
+    if workspace is None or workspace.deleted_at is not None:
+        return None
+    return project
+
+
+async def _project_member_role(db: AsyncSession, user: User, project_id: int) -> str | None:
+    return await db.scalar(
+        select(ProjectMember.role).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == user.id,
+        )
+    )
+
+
+async def effective_project_role(db: AsyncSession, user: User, project: Project) -> str | None:
+    """Effective role in *project* per the bypass table, or ``None`` if invisible."""
+    if user.is_instance_admin:
+        return "owner"
+    workspace_role = await workspace_role_for(db, user, project.workspace_id)
+    if workspace_role in _WORKSPACE_ADMIN_ROLES:
+        return "admin"
+    return await _project_member_role(db, user, project.id)
+
+
+async def get_accessible_project(
+    db: AsyncSession, user: User, project_id: int
+) -> tuple[Project, str] | None:
+    """``(project, effective_role)`` when visible, else ``None``."""
+    project = await get_project(db, project_id)
+    if project is None:
+        return None
+    role = await effective_project_role(db, user, project)
+    if role is None:
+        return None
+    return project, role
+
+
+async def require_project_role(
+    db: AsyncSession, user: User, project_id: int, minimum: str
+) -> tuple[Project, str]:
+    """Return ``(project, effective_role)`` or raise 404 (invisible) / 403."""
+    pair = await get_accessible_project(db, user, project_id)
+    if pair is None:
+        raise not_found("Project")
+    project, role = pair
+    if not has_role(role, minimum):
+        raise forbidden()
+    return project, role
+
+
+async def visible_project_ids(
+    db: AsyncSession, user: User, workspace_id: int
+) -> Select[int] | None:
+    """Select of live project ids the caller may see in *workspace_id*.
+
+    ``None`` means the workspace itself is invisible (no membership); callers
+    substitute ``Project.id.in_(stmt)`` into their list query. Workspace
+    owners/admins (and instance admins) see every project; everyone else sees
+    the projects they hold a ``project_member`` row for.
+    """
+    workspace = await get_accessible_workspace(db, user, workspace_id)
+    if workspace is None:
+        return None
+    effective = await workspace_role_for(db, user, workspace_id)
+    assert effective is not None  # get_accessible_workspace proved membership
+    stmt = select(Project.id).where(
+        Project.workspace_id == workspace_id,
+        Project.deleted_at.is_(None),
+    )
+    if has_role(effective, "admin"):
+        return stmt
+    return stmt.where(
+        Project.id.in_(select(ProjectMember.project_id).where(ProjectMember.user_id == user.id))
+    )
+
+
+async def may_delete_project(db: AsyncSession, user: User, project: Project) -> bool:
+    """Project deletion is project owner or workspace admin+ (not project admin)."""
+    if user.is_instance_admin:
+        return True
+    workspace_role = await workspace_role_for(db, user, project.workspace_id)
+    if has_role(workspace_role, "admin"):
+        return True
+    return await _project_member_role(db, user, project.id) == "owner"

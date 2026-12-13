@@ -1,0 +1,169 @@
+"""Direct-model seeding helpers shared by the Task 4 API tests.
+
+Only tests use these: they create rows without going through the endpoints, so
+a test can arrange hidden projects, membership matrices, or an in-use status
+that no endpoint would produce.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.slugs import slugify, unique_project_slug, unique_workspace_slug
+from app.models import (
+    Board,
+    Project,
+    ProjectMember,
+    ProjectTaskSequence,
+    Task,
+    TaskStatus,
+    User,
+    Workspace,
+    WorkspaceMember,
+    utcnow,
+)
+from app.ordering import initial_key, key_between
+
+
+async def create_user(
+    db: AsyncSession,
+    username: str,
+    *,
+    is_instance_admin: bool = False,
+    display_name: str | None = None,
+) -> User:
+    user = User(
+        username=username,
+        display_name=display_name or username.replace("-", " ").title(),
+        password_hash="not-a-real-hash",
+        is_instance_admin=is_instance_admin,
+    )
+    db.add(user)
+    await db.commit()
+    return user
+
+
+async def create_workspace(
+    db: AsyncSession,
+    *,
+    name: str = "Workspace",
+    slug: str | None = None,
+) -> Workspace:
+    workspace = Workspace(
+        name=name,
+        slug=slug or await unique_workspace_slug(db, slugify(name)),
+    )
+    db.add(workspace)
+    await db.commit()
+    return workspace
+
+
+async def add_workspace_member(
+    db: AsyncSession, workspace: Workspace, user: User, role: str = "member"
+) -> WorkspaceMember:
+    member = WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role=role)
+    db.add(member)
+    await db.commit()
+    return member
+
+
+async def create_project(
+    db: AsyncSession,
+    workspace: Workspace,
+    *,
+    name: str = "Project",
+    key_prefix: str = "DSP",
+    slug: str | None = None,
+    is_archived: bool = False,
+) -> Project:
+    project = Project(
+        workspace_id=workspace.id,
+        name=name,
+        slug=slug or await unique_project_slug(db, workspace.id, slugify(name)),
+        key_prefix=key_prefix,
+        is_archived=is_archived,
+    )
+    db.add(project)
+    await db.commit()
+    return project
+
+
+async def add_project_member(
+    db: AsyncSession, project: Project, user: User, role: str = "member"
+) -> ProjectMember:
+    member = ProjectMember(project_id=project.id, user_id=user.id, role=role)
+    db.add(member)
+    await db.commit()
+    return member
+
+
+async def create_board(
+    db: AsyncSession, project: Project, *, name: str = "Board", is_default: bool = False
+) -> Board:
+    board = Board(project_id=project.id, name=name, is_default=is_default)
+    db.add(board)
+    await db.commit()
+    return board
+
+
+async def create_status(
+    db: AsyncSession,
+    project: Project,
+    *,
+    name: str = "Todo",
+    category: str = "todo",
+    is_default: bool = False,
+    color: str | None = None,
+    wip_limit: int | None = None,
+) -> TaskStatus:
+    last_key = await db.scalar(
+        select(TaskStatus.position_key)
+        .where(TaskStatus.project_id == project.id)
+        .order_by(TaskStatus.position_key.desc())
+        .limit(1)
+    )
+    status = TaskStatus(
+        project_id=project.id,
+        name=name,
+        category=category,
+        color=color,
+        wip_limit=wip_limit,
+        is_default=is_default,
+        position_key=initial_key() if last_key is None else key_between(last_key, None),
+    )
+    db.add(status)
+    await db.commit()
+    return status
+
+
+async def create_sequence(db: AsyncSession, project: Project) -> ProjectTaskSequence:
+    sequence = ProjectTaskSequence(project_id=project.id, next_number=1)
+    db.add(sequence)
+    await db.commit()
+    return sequence
+
+
+async def create_task(
+    db: AsyncSession,
+    project: Project,
+    status: TaskStatus,
+    creator: User,
+    *,
+    number: int = 1,
+    title: str = "Task",
+    deleted: bool = False,
+) -> Task:
+    task = Task(
+        project_id=project.id,
+        workspace_id=project.workspace_id,
+        status_id=status.id,
+        task_number=number,
+        title=title,
+        creator_id=creator.id,
+        position_key=initial_key(),
+        deleted_at=utcnow() if deleted else None,
+    )
+    db.add(task)
+    await db.commit()
+    return task

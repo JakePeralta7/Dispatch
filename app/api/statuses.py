@@ -1,0 +1,203 @@
+"""Project statuses (the board columns in v1).
+
+Statuses are project-scoped and order by ``position_key``. Creation appends;
+PATCH reorders by anchoring to a neighbouring status id, so a single-row write
+moves a column. Deleting a status that still owns a live task is 409
+``status_in_use``.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Response
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.authz import require_project_role
+from app.api.deps import Caller, DbSession
+from app.api.errors import conflict, not_found, validation_error
+from app.api.schemas import Items, StatusCreate, StatusPatch, StatusRead, status_read
+from app.models import Task, TaskStatus
+from app.ordering import initial_key, key_between
+
+router = APIRouter(tags=["statuses"])
+
+
+async def _ordered_statuses(db: AsyncSession, project_id: int) -> list[TaskStatus]:
+    return list(
+        (
+            await db.scalars(
+                select(TaskStatus)
+                .where(TaskStatus.project_id == project_id)
+                .order_by(TaskStatus.position_key)
+            )
+        ).all()
+    )
+
+
+@router.get("/projects/{project_id}/statuses", response_model=Items[StatusRead])
+async def list_statuses(project_id: int, db: DbSession, current: Caller) -> Items[StatusRead]:
+    """List a project's statuses in board order (any member, including viewer)."""
+    project, _ = await require_project_role(db, current.user, project_id, "viewer")
+    statuses = await _ordered_statuses(db, project.id)
+    return Items(items=[status_read(status) for status in statuses])
+
+
+@router.post(
+    "/projects/{project_id}/statuses",
+    response_model=StatusRead,
+    status_code=201,
+)
+async def create_status(
+    project_id: int, payload: StatusCreate, db: DbSession, current: Caller
+) -> StatusRead:
+    """Append a status to the board (project admin+)."""
+    project, _ = await require_project_role(db, current.user, project_id, "admin")
+    statuses = await _ordered_statuses(db, project.id)
+    if payload.is_default:
+        await db.execute(
+            update(TaskStatus).where(TaskStatus.project_id == project.id).values(is_default=False)
+        )
+    position_key = key_between(statuses[-1].position_key, None) if statuses else initial_key()
+    status = TaskStatus(
+        project_id=project.id,
+        name=payload.name,
+        category=payload.category,
+        color=payload.color,
+        wip_limit=payload.wip_limit,
+        is_default=payload.is_default or not statuses,
+        position_key=position_key,
+    )
+    db.add(status)
+    await db.commit()
+    return status_read(status)
+
+
+@router.patch(
+    "/projects/{project_id}/statuses/{status_id}",
+    response_model=StatusRead,
+)
+async def update_status(
+    project_id: int,
+    status_id: int,
+    payload: StatusPatch,
+    db: DbSession,
+    current: Caller,
+) -> StatusRead:
+    """Rename/recolour/recategorise or reorder a status (project admin+)."""
+    project, _ = await require_project_role(db, current.user, project_id, "admin")
+    status = await db.get(TaskStatus, status_id)
+    if status is None or status.project_id != project.id:
+        raise not_found("Status")
+
+    data = payload.model_dump(exclude_unset=True)
+    if "after_status_id" in data or "before_status_id" in data:
+        if "after_status_id" in data and "before_status_id" in data:
+            if data["after_status_id"] is None or data["before_status_id"] is None:
+                raise validation_error(
+                    "invalid_position",
+                    "Position is ambiguous.",
+                    "position",
+                    "Provide both anchors (between) or exactly one (head/tail).",
+                )
+            if data["after_status_id"] == data["before_status_id"]:
+                raise validation_error(
+                    "invalid_position",
+                    "Position is ambiguous.",
+                    "position",
+                    "The before and after anchors must be different statuses.",
+                )
+        others = [row for row in await _ordered_statuses(db, project.id) if row.id != status.id]
+        status.position_key = _position_key(others, data)
+
+    if "name" in data:
+        if data["name"] is None:
+            raise validation_error(
+                "validation_error", "Request validation failed.", "name", "Input should be a string"
+            )
+        status.name = data["name"]
+    if "category" in data:
+        if data["category"] is None:
+            raise validation_error(
+                "validation_error",
+                "Request validation failed.",
+                "category",
+                "Input should be a string",
+            )
+        status.category = data["category"]
+    if "color" in data:
+        status.color = data["color"]
+    if "wip_limit" in data:
+        status.wip_limit = data["wip_limit"]
+    if "is_default" in data and data["is_default"] is not None:
+        if data["is_default"]:
+            await db.execute(
+                update(TaskStatus)
+                .where(TaskStatus.project_id == project.id, TaskStatus.id != status.id)
+                .values(is_default=False)
+            )
+        status.is_default = bool(data["is_default"])
+    await db.commit()
+    return status_read(status)
+
+
+def _position_key(others: list[TaskStatus], data: dict[str, object]) -> str:
+    """Compute the new key from the ``after``/``before`` anchors in *data*."""
+    if "after_status_id" in data and "before_status_id" in data:
+        after = _anchor_status(others, data["after_status_id"], "after_status_id")
+        before = _anchor_status(others, data["before_status_id"], "before_status_id")
+        if others.index(after) >= others.index(before):
+            raise validation_error(
+                "invalid_position",
+                "The anchors are in the wrong order.",
+                "position",
+                "after_status_id must currently sit before before_status_id.",
+            )
+        return key_between(after.position_key, before.position_key)
+
+    if "after_status_id" in data:
+        anchor_id = data["after_status_id"]
+        if anchor_id is None:
+            return key_between(None, others[0].position_key if others else None)
+        anchor = _anchor_status(others, anchor_id, "after_status_id")
+        index = others.index(anchor)
+        following = others[index + 1].position_key if index + 1 < len(others) else None
+        return key_between(anchor.position_key, following)
+
+    anchor_id = data["before_status_id"]
+    if anchor_id is None:
+        return key_between(others[-1].position_key if others else None, None)
+    anchor = _anchor_status(others, anchor_id, "before_status_id")
+    index = others.index(anchor)
+    previous = others[index - 1].position_key if index > 0 else None
+    return key_between(previous, anchor.position_key)
+
+
+def _anchor_status(others: list[TaskStatus], anchor_id: object, field: str) -> TaskStatus:
+    anchor = next((row for row in others if row.id == anchor_id), None)
+    if anchor is None:
+        raise validation_error(
+            "invalid_position",
+            "The anchor status does not exist in this project.",
+            field,
+            "Use a status id from the same project.",
+        )
+    return anchor
+
+
+@router.delete("/projects/{project_id}/statuses/{status_id}", status_code=204)
+async def delete_status(
+    project_id: int, status_id: int, db: DbSession, current: Caller
+) -> Response:
+    """Delete a status (project admin+); 409 while any task still references it."""
+    project, _ = await require_project_role(db, current.user, project_id, "admin")
+    status = await db.get(TaskStatus, status_id)
+    if status is None or status.project_id != project.id:
+        raise not_found("Status")
+    in_use = await db.scalar(select(Task.id).where(Task.status_id == status.id).limit(1))
+    if in_use is not None:
+        # Soft-deleted tasks still reference their status (the FK has no
+        # cascade), so they pin it too rather than silently rewriting history.
+        raise conflict("status_in_use", "Move or delete the tasks in this status first.")
+    await db.delete(status)
+    await db.commit()
+    return Response(status_code=204)
