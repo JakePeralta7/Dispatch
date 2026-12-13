@@ -20,6 +20,7 @@ def test_defaults() -> None:
     assert settings.bind_port == 8000
     assert settings.database_url.startswith("postgresql+asyncpg://")
     assert settings.attachment_dir == Path("data/attachments")
+    assert settings.attachment_max_bytes == 25 * 1024 * 1024
     assert settings.trusted_proxies == []
     assert settings.cookie_secure is False
     assert settings.log_level == "info"
@@ -30,6 +31,7 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPATCH_BIND_PORT", "9000")
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@db:5432/dispatch")
     monkeypatch.setenv("DISPATCH_ATTACHMENT_DIR", "/data/attachments")
+    monkeypatch.setenv("DISPATCH_ATTACHMENT_MAX_BYTES", "1234")
     monkeypatch.setenv("DISPATCH_COOKIE_SECURE", "true")
     monkeypatch.setenv("DISPATCH_LOG_LEVEL", "DEBUG")
 
@@ -38,6 +40,7 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.bind_port == 9000
     assert settings.database_url == "postgresql+asyncpg://u:p@db:5432/dispatch"
     assert settings.attachment_dir == Path("/data/attachments")
+    assert settings.attachment_max_bytes == 1234
     assert settings.cookie_secure is True
     assert settings.log_level == "debug"
 

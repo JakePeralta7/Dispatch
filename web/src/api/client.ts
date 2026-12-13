@@ -55,6 +55,11 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+/** The current CSRF cookie value, for the one XHR upload path (upload.ts). */
+export function readCsrfToken(): string | null {
+  return readCookie(CSRF_COOKIE);
+}
+
 function parseErrorBody(data: unknown, status: number, statusText: string): ApiErrorBody {
   if (data !== null && typeof data === 'object') {
     const record = data as Record<string, unknown>;

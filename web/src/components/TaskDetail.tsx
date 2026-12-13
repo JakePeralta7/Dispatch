@@ -58,9 +58,11 @@ import {
   useUpdateComment,
   useWorkspaceTags,
 } from '../api/hooks';
+import type { AttachmentUploader } from '../api/upload';
 import { formatISODate } from '../features/shared/dates';
 import { initialsFor } from './board/taskBits';
 import { type EditorJson, normalizeEditorJson, RichTextEditor } from './RichTextEditor';
+import { TaskAttachments } from './TaskAttachments';
 
 /** Compact relative time ("just now", "5m ago", "3d ago") for timelines. */
 export function formatRelativeTime(iso: string, now: Date = new Date()): string {
@@ -84,6 +86,8 @@ const VERB_LABELS: Record<string, string> = {
   'comment.added': 'added a comment',
   'comment.edited': 'edited a comment',
   'comment.deleted': 'deleted a comment',
+  'attachment.added': 'attached a file',
+  'attachment.deleted': 'removed an attachment',
 };
 
 /** Human sentence fragment for an activity verb ("Alice created this task"). */
@@ -111,6 +115,12 @@ const FIELD_LABELS: Record<string, string> = {
  * Names of fields a task.field_changed event touched. Values are never
  * shown (description changes are recorded as a boolean marker only).
  */
+/** Attachment filename suffix for an attachment.* activity entry. */
+export function attachmentFilenameText(changes: Record<string, unknown> | null): string {
+  const filename = changes?.filename;
+  return typeof filename === 'string' && filename !== '' ? ' (' + filename + ')' : '';
+}
+
 export function changedFieldsText(changes: Record<string, unknown> | null): string {
   if (changes === null) return '';
   const names = Object.keys(changes).map((key) => FIELD_LABELS[key] ?? key);
@@ -155,6 +165,8 @@ export interface TaskDetailProps {
   readOnlyReason?: string;
   onClose: () => void;
   onOpenTask: (taskId: number) => void;
+  /** Injectable attachment uploader seam (tests); defaults to XHR. */
+  attachmentUploader?: AttachmentUploader;
 }
 
 export function TaskDetail({
@@ -166,6 +178,7 @@ export function TaskDetail({
   readOnlyReason,
   onClose,
   onOpenTask,
+  attachmentUploader,
 }: TaskDetailProps) {
   const queryClient = useQueryClient();
   const me = useMe();
@@ -785,6 +798,15 @@ export function TaskDetail({
               ) : null}
             </Section>
 
+            <TaskAttachments
+              taskId={taskId}
+              projectId={projectId}
+              readOnly={readOnly}
+              meId={meId}
+              myRole={members.find((member) => member.user_id === meId)?.role ?? null}
+              uploader={attachmentUploader}
+            />
+
             <Section title="Subtasks">
               <p className="text-small text-fg-muted">
                 {String(detail.subtask_done) + '/' + String(detail.subtask_total) + ' done'}
@@ -1131,6 +1153,9 @@ export function TaskDetail({
                       <span className="font-medium">{entry.actor?.display_name ?? 'System'}</span>{' '}
                       {humanizeVerb(entry.verb)}
                       {entry.verb === 'task.field_changed' ? changedFieldsText(entry.changes) : ''}
+                      {entry.verb.startsWith('attachment.')
+                        ? attachmentFilenameText(entry.changes)
+                        : ''}
                       <span className="text-fg-muted" title={entry.created_at}>
                         {' - ' + formatRelativeTime(entry.created_at)}
                       </span>

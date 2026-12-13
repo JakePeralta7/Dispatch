@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from app.api import (
     admin_users,
+    attachments,
     auth,
     boards,
     comments,
@@ -23,6 +24,7 @@ api_router.include_router(statuses.router)
 api_router.include_router(boards.router)
 api_router.include_router(tasks.router)
 api_router.include_router(comments.router)
+api_router.include_router(attachments.router)
 api_router.include_router(auth.router)
 api_router.include_router(setup.router)
 api_router.include_router(admin_users.router)

@@ -75,6 +75,7 @@ from app.errors import AppError
 from app.events import ActivityEvent, get_event_bus
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
+    Attachment,
     Board,
     Project,
     ProjectTaskSequence,
@@ -509,6 +510,18 @@ async def _subtask_counts(db: AsyncSession, task_ids: list[int]) -> dict[int, tu
     return counts
 
 
+async def _attachment_counts(db: AsyncSession, task_ids: list[int]) -> dict[int, int]:
+    """Non-deleted attachment counts for *task_ids* in one grouped query."""
+    if not task_ids:
+        return {}
+    rows = await db.execute(
+        select(Attachment.task_id, func.count())
+        .where(Attachment.task_id.in_(task_ids), Attachment.deleted_at.is_(None))
+        .group_by(Attachment.task_id)
+    )
+    return {int(task_id): int(count) for task_id, count in rows.all()}
+
+
 async def _watching_ids(db: AsyncSession, user_id: int, task_ids: list[int]) -> set[int]:
     if not task_ids:
         return set()
@@ -530,6 +543,7 @@ async def _build_reads(
         db, {task.assignee_id for task in tasks if task.assignee_id is not None}
     )
     counts = await _subtask_counts(db, [task.id for task in tasks])
+    attachment_counts = await _attachment_counts(db, [task.id for task in tasks])
     watching = await _watching_ids(db, user.id, [task.id for task in tasks])
     reads: list[TaskRead] = []
     for task in tasks:
@@ -545,6 +559,7 @@ async def _build_reads(
                 key_prefix=project.key_prefix,
                 subtask_total=total,
                 subtask_done=done,
+                attachment_count=attachment_counts.get(task.id, 0),
                 watching=task.id in watching,
             )
         )

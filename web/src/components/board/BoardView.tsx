@@ -50,7 +50,14 @@ import {
   resolveOverContainer,
   toColumnTaskIds,
 } from '../../features/board/board';
-import { AssigneeChip, DueDateLabel, PriorityBadge, SubtaskRollup, WatchingEye } from './taskBits';
+import {
+  AssigneeChip,
+  AttachmentCount,
+  DueDateLabel,
+  PriorityBadge,
+  SubtaskRollup,
+  WatchingEye,
+} from './taskBits';
 
 /**
  * Kanban board: one column per project status, horizontal scroll via
@@ -165,6 +172,7 @@ function TaskCardBody({
         <AssigneeChip task={task} />
         <DueDateLabel dueDate={task.due_date} />
         <SubtaskRollup task={task} />
+        <AttachmentCount task={task} />
         <WatchingEye task={task} />
       </div>
     </div>

@@ -53,6 +53,11 @@ class Settings(BaseSettings):
         default=Path("data/attachments"),
         validation_alias=AliasChoices("DISPATCH_ATTACHMENT_DIR", "ATTACHMENT_DIR"),
     )
+    attachment_max_bytes: int = Field(
+        default=25 * 1024 * 1024,
+        ge=1,
+        validation_alias=AliasChoices("DISPATCH_ATTACHMENT_MAX_BYTES", "ATTACHMENT_MAX_BYTES"),
+    )
     # Addresses/CIDRs of reverse proxies whose X-Forwarded-* headers are
     # believed. Empty (default) trusts nobody: the direct peer is used.
     # NoDecode: pydantic-settings would otherwise JSON-decode the env value,

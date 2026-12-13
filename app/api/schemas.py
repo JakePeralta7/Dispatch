@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import (
     ActivityEvent,
+    Attachment,
     Board,
     Comment,
     Project,
@@ -251,6 +252,7 @@ class TaskRead(BaseModel):
     custom_fields: dict[str, object] | None
     subtask_total: int
     subtask_done: int
+    attachment_count: int
     watching: bool
     created_at: datetime
     updated_at: datetime
@@ -392,6 +394,23 @@ class CommentRead(BaseModel):
     updated_at: datetime
 
 
+# --- attachments -----------------------------------------------------------
+
+
+class AttachmentRead(BaseModel):
+    id: int
+    task_id: int
+    comment_id: int | None
+    uploaded_by: int
+    uploader: UserRef
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+    updated_at: datetime
+
+
 # --- serializers -----------------------------------------------------------
 
 
@@ -492,6 +511,7 @@ def task_read(
     key_prefix: str,
     subtask_total: int = 0,
     subtask_done: int = 0,
+    attachment_count: int = 0,
     watching: bool = False,
 ) -> TaskRead:
     return TaskRead(
@@ -520,6 +540,7 @@ def task_read(
         custom_fields=task.custom_fields,
         subtask_total=subtask_total,
         subtask_done=subtask_done,
+        attachment_count=attachment_count,
         watching=watching,
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -548,6 +569,22 @@ def comment_read(comment: Comment, author: User) -> CommentRead:
         edited_at=comment.edited_at,
         created_at=comment.created_at,
         updated_at=comment.updated_at,
+    )
+
+
+def attachment_read(attachment: Attachment, uploader: User) -> AttachmentRead:
+    return AttachmentRead(
+        id=attachment.id,
+        task_id=attachment.task_id,
+        comment_id=attachment.comment_id,
+        uploaded_by=attachment.uploaded_by,
+        uploader=user_ref(uploader),
+        filename=attachment.filename,
+        content_type=attachment.content_type,
+        size_bytes=attachment.size_bytes,
+        sha256=attachment.sha256,
+        created_at=attachment.created_at,
+        updated_at=attachment.updated_at,
     )
 
 

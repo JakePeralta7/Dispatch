@@ -50,6 +50,7 @@ function makeTask(overrides: Partial<TaskRead>): TaskRead {
     custom_fields: null,
     subtask_total: 0,
     subtask_done: 0,
+    attachment_count: 0,
     watching: false,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',

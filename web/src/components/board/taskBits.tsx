@@ -1,5 +1,5 @@
 import { Badge } from '@ui';
-import { Eye, ListTree } from 'lucide-react';
+import { Eye, ListTree, Paperclip } from 'lucide-react';
 import type { TaskPriority, TaskRead } from '../../api/hooks';
 import { formatISODate, isOverdueDate } from '../../features/shared/dates';
 
@@ -71,6 +71,18 @@ export function WatchingEye({ task }: { task: TaskRead }) {
   return (
     <span className="inline-flex text-fg-muted" title="You are watching this task">
       <Eye size={14} aria-label="Watching" />
+    </span>
+  );
+}
+
+export function AttachmentCount({ task }: { task: TaskRead }) {
+  if (!task.attachment_count || task.attachment_count <= 0) return null;
+  const label =
+    task.attachment_count === 1 ? '1 attachment' : `${String(task.attachment_count)} attachments`;
+  return (
+    <span className="inline-flex items-center gap-1 text-fg-muted" title={label}>
+      <Paperclip size={14} aria-hidden="true" />
+      <span>{task.attachment_count}</span>
     </span>
   );
 }

@@ -15,6 +15,9 @@ import {
 } from '@tanstack/react-query';
 import { applyMovePayloadToColumns } from '../features/board/board';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut, CSRF_COOKIE } from './client';
+import { type AttachmentRead, type AttachmentUploader, xhrUploadAttachment } from './upload';
+
+export type { AttachmentRead } from './upload';
 
 /**
  * Client-level failures (4xx ApiErrors) are deterministic — retrying them
@@ -326,6 +329,7 @@ export interface TaskRead {
   custom_fields: Record<string, unknown> | null;
   subtask_total: number;
   subtask_done: number;
+  attachment_count: number;
   watching: boolean;
   created_at: string;
   updated_at: string;
@@ -643,6 +647,7 @@ export function useMoveTask(projectId: number, boardId: number | null) {
 export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
 export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
 export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
+export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
 export const workspaceTagsQueryKey = (workspaceId: number) =>
   ['workspace-tags', workspaceId] as const;
 
@@ -862,5 +867,67 @@ export function useDeleteComment(taskId: number) {
       void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
       void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
     },
+  });
+}
+
+// --- task attachments (Task 11) ---------------------------------------------
+//
+// Uploads go through the injectable uploader seam (web/src/api/upload.ts):
+// XHR with progress by default, a fake in tests. Mutations invalidate the
+// attachment list, the task detail + activity, and the board/list/my-tasks
+// queries so attachment_count stays correct everywhere it is shown.
+
+export interface UploadAttachmentVariables {
+  file: File;
+  onProgress?: (fraction: number) => void;
+}
+
+/** Attachment metadata for one task, oldest first (server order). */
+export function useTaskAttachments(taskId: number | null) {
+  return useQuery({
+    queryKey: taskAttachmentsQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<AttachmentRead>>('/tasks/' + taskId + '/attachments', { signal }),
+    enabled: taskId !== null,
+  });
+}
+
+function invalidateAttachmentQueries(
+  queryClient: QueryClient,
+  taskId: number,
+  projectId: number,
+): void {
+  void queryClient.invalidateQueries({ queryKey: taskAttachmentsQueryKey(taskId) });
+  void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
+  invalidateTaskDetails(queryClient);
+  invalidateProjectTaskQueries(queryClient, projectId);
+}
+
+/** Upload one file to a task (member+); progress comes from the uploader. */
+export function useUploadAttachment(
+  taskId: number,
+  projectId: number,
+  uploader?: AttachmentUploader,
+) {
+  const queryClient = useQueryClient();
+  const upload = uploader ?? xhrUploadAttachment;
+  return useMutation({
+    mutationFn: async ({ file, onProgress }: UploadAttachmentVariables) => {
+      await primeCsrf();
+      return upload({ taskId, file, onProgress });
+    },
+    onSuccess: () => invalidateAttachmentQueries(queryClient, taskId, projectId),
+  });
+}
+
+/** Soft-delete an attachment (uploader or project admin+, enforced server-side). */
+export function useDeleteAttachment(taskId: number, projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (attachmentId: number) => {
+      await primeCsrf();
+      await apiDelete<void>('/attachments/' + attachmentId);
+    },
+    onSuccess: () => invalidateAttachmentQueries(queryClient, taskId, projectId),
   });
 }

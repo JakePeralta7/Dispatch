@@ -27,6 +27,7 @@ from app.events import InProcessEventBus, set_event_bus
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
+from app.storage import LocalStorageBackend
 
 logger = logging.getLogger("dispatch.api")
 
@@ -146,6 +147,7 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     ws_manager = WsManager(session_factory_resolver=lambda: resolve_session_factory(app))
     event_bus.subscribe(ws_manager.publish)
     app.state.ws_manager = ws_manager
+    app.state.storage = LocalStorageBackend(resolved.attachment_dir)
     app.state.csrf_secret = new_csrf_secret()
     app.state.login_throttle = LoginThrottle()
 

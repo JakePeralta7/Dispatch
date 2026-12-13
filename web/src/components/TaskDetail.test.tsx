@@ -185,6 +185,7 @@ function makeTask(overrides: Record<string, unknown>) {
     custom_fields: null,
     subtask_total: 0,
     subtask_done: 0,
+    attachment_count: 0,
     watching: false,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -388,6 +389,7 @@ function stubDetailApi(options: { conflictOnPatch?: boolean } = {}) {
     '/key/': () => ({
       body: { id: 43, key: 'DSP-43', title: 'Draft outline', status_id: 10 },
     }),
+    '/attachments': () => ({ body: { items: [] } }),
     '/tasks/42': (init) => {
       const method = init.method ?? 'GET';
       if (method === 'POST') {
