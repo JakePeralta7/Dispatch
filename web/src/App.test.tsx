@@ -2,11 +2,19 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createQueryClient } from './api/hooks';
+import { authRoutes, errorBody, installFetchStub, makeUser, setCsrfCookie } from './test/fetchStub';
 
-function renderAt(path: string) {
+function renderAt(path: string, signedIn: boolean) {
+  installFetchStub(
+    authRoutes(() =>
+      signedIn
+        ? { body: makeUser() }
+        : { status: 401, body: errorBody('unauthorized', 'Not signed in.') },
+    ),
+  );
   return render(
     <MemoryRouter initialEntries={[path]}>
       <ReactRouterUiProvider>
@@ -19,26 +27,32 @@ function renderAt(path: string) {
 }
 
 describe('App shell', () => {
-  it('renders the Dispatch brand, nav and Dashboard placeholder at /', () => {
-    renderAt('/');
+  beforeEach(() => {
+    setCsrfCookie(null);
+    localStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
-    expect(screen.getAllByText('Dispatch').length).toBeGreaterThan(0);
+  it('renders the Dispatch brand, nav and Dashboard placeholder at /', async () => {
+    renderAt('/', true);
+
+    expect((await screen.findAllByText('Dispatch')).length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'My Tasks' })).toHaveAttribute('href', '/my-tasks');
     expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('href', '/inbox');
     expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
   });
 
-  it('renders the My Tasks placeholder inside the shell', () => {
-    renderAt('/my-tasks');
+  it('renders the My Tasks placeholder inside the shell', async () => {
+    renderAt('/my-tasks', true);
 
-    expect(screen.getByRole('heading', { name: 'My Tasks' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My Tasks' })).toBeInTheDocument();
   });
 
-  it('renders /login outside the app shell chrome', () => {
-    renderAt('/login');
+  it('renders /login outside the app shell chrome', async () => {
+    renderAt('/login', false);
 
-    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'My Tasks' })).not.toBeInTheDocument();
   });
 });

@@ -20,7 +20,7 @@ from app.auth.passwords import (
 )
 from app.auth.setup import run_startup_setup_hook
 from app.config import Settings
-from app.main import create_app
+from app.main import DEFAULT_WEB_DIST_DIR, create_app
 from app.models import SetupState, User
 from tests.auth_helpers import (
     STRONG_PASSWORD,
@@ -301,7 +301,10 @@ async def test_fail_closed_allowlist_until_setup_completes(
         assert "dispatch_csrf" in csrf.cookies
 
         spa = await client.get("/some/spa/path")
-        assert spa.status_code == 404
+        # Non-API paths pass the setup gate. With a built frontend they
+        # serve the SPA index (Task 8); without one they 404. Never 403.
+        expected_spa = 200 if (DEFAULT_WEB_DIST_DIR / "index.html").is_file() else 404
+        assert spa.status_code == expected_spa
 
         login = await login_request(client, "nobody", STRONG_PASSWORD)
         assert login.status_code == 403

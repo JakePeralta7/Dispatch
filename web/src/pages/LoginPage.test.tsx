@@ -1,0 +1,111 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient, type User } from '../api/hooks';
+import { validateNextPath } from '../lib/nextPath';
+import {
+  authRoutes,
+  errorBody,
+  installFetchStub,
+  makeUser,
+  setCsrfCookie,
+} from '../test/fetchStub';
+import { LoginPage } from './LoginPage';
+
+function renderLogin(entry: string) {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <QueryClientProvider client={createQueryClient()}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/setup" element={<h1>Setup page</h1>} />
+          <Route path="/" element={<h1>Landing</h1>} />
+          <Route path="/inbox" element={<h1>Inbox landing</h1>} />
+          <Route path="/my-tasks" element={<h1>My Tasks landing</h1>} />
+        </Routes>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+}
+
+function stubLogin(user: User | null, loginStatus = 200, loginBody?: unknown) {
+  return installFetchStub({
+    ...authRoutes(() =>
+      user ? { body: user } : { status: 401, body: errorBody('unauthorized', 'Not signed in.') },
+    ),
+    '/auth/login': () =>
+      loginStatus === 200 ? { body: user ?? makeUser() } : { status: loginStatus, body: loginBody },
+  });
+}
+
+describe('validateNextPath', () => {
+  it('accepts same-origin absolute paths', () => {
+    expect(validateNextPath('/my-tasks')).toBe('/my-tasks');
+    expect(validateNextPath('/inbox?unread=1#top')).toBe('/inbox?unread=1#top');
+  });
+
+  it('rejects absolute, protocol-relative, and looping targets', () => {
+    expect(validateNextPath('https://evil.example/phish')).toBe('/');
+    expect(validateNextPath('//evil.example/phish')).toBe('/');
+    expect(validateNextPath('/\\evil.example')).toBe('/');
+    expect(validateNextPath('my-tasks')).toBe('/');
+    expect(validateNextPath('/login')).toBe('/');
+    expect(validateNextPath('/setup')).toBe('/');
+    expect(validateNextPath(null)).toBe('/');
+    expect(validateNextPath('')).toBe('/');
+  });
+});
+
+describe('LoginPage', () => {
+  beforeEach(() => setCsrfCookie(null));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.title = '';
+  });
+
+  it('signs in and redirects to the validated next target', async () => {
+    stubLogin(null);
+    renderLogin('/login?next=%2Finbox');
+
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'some-password-12345' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Inbox landing' })).toBeInTheDocument();
+  });
+
+  it('falls back to / when next is an absolute URL', async () => {
+    stubLogin(null);
+    renderLogin('/login?next=https%3A%2F%2Fevil.example%2Fphish');
+
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'some-password-12345' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Landing' })).toBeInTheDocument();
+  });
+
+  it('shows the generic credential error and clears the password on 401', async () => {
+    stubLogin(null, 401, errorBody('invalid_credentials', 'Invalid username or password.'));
+    renderLogin('/login');
+
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong-password-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(await screen.findByText('Invalid username or password.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''));
+  });
+
+  it('redirects an already signed-in user away from /login', async () => {
+    stubLogin(makeUser());
+    renderLogin('/login?next=%2Fmy-tasks');
+
+    expect(await screen.findByRole('heading', { name: 'My Tasks landing' })).toBeInTheDocument();
+  });
+});

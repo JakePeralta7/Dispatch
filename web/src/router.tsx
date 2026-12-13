@@ -1,32 +1,45 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { RequireAuth, RequireSetup } from './components/guards';
+import { AdminUsersPage } from './pages/AdminUsersPage';
+import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { SetupPage } from './pages/SetupPage';
 
 const PLACEHOLDER = 'This screen is a scaffold placeholder; the real page lands in a later task.';
 
 /**
- * Declarative placeholder routes. Guards (setup/auth) and real pages land in
- * Task 8; until then `/login` and `/setup` render outside the app shell.
+ * Route tree: /setup and /login live outside the app shell; every other
+ * screen sits behind RequireSetup (incomplete setup bounces to /setup) and
+ * RequireAuth (signed-out bounces to /login with a `next` target).
  */
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<PlaceholderPage title="Log in" description={PLACEHOLDER} />} />
-      <Route
-        path="/setup"
-        element={<PlaceholderPage title="Set up Dispatch" description={PLACEHOLDER} />}
-      />
-      <Route element={<AppShell />}>
-        <Route index element={<PlaceholderPage title="Dashboard" description={PLACEHOLDER} />} />
-        <Route
-          path="my-tasks"
-          element={<PlaceholderPage title="My Tasks" description={PLACEHOLDER} />}
-        />
-        <Route path="inbox" element={<PlaceholderPage title="Inbox" description={PLACEHOLDER} />} />
-        <Route
-          path="search"
-          element={<PlaceholderPage title="Search" description={PLACEHOLDER} />}
-        />
+      <Route path="/setup" element={<SetupPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<RequireSetup />}>
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route
+              index
+              element={<PlaceholderPage title="Dashboard" description={PLACEHOLDER} />}
+            />
+            <Route
+              path="my-tasks"
+              element={<PlaceholderPage title="My Tasks" description={PLACEHOLDER} />}
+            />
+            <Route
+              path="inbox"
+              element={<PlaceholderPage title="Inbox" description={PLACEHOLDER} />}
+            />
+            <Route
+              path="search"
+              element={<PlaceholderPage title="Search" description={PLACEHOLDER} />}
+            />
+            <Route path="users" element={<AdminUsersPage />} />
+          </Route>
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

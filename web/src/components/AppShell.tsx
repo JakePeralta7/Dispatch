@@ -1,9 +1,10 @@
 import { AppLayout, Button, type NavItem, useTheme } from '@ui';
 import { Toaster } from '@ui/adapters/sonner';
-import { Inbox, LayoutDashboard, ListChecks, Moon, Search, Sun } from 'lucide-react';
-import { Outlet } from 'react-router-dom';
+import { Inbox, LayoutDashboard, ListChecks, Moon, Search, Sun, Users } from 'lucide-react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { useLogout, useMe } from '../api/hooks';
 
-const items: NavItem[] = [
+const baseItems: NavItem[] = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
   { path: '/inbox', label: 'Inbox', icon: Inbox },
@@ -26,11 +27,28 @@ function ThemeToggle() {
 }
 
 export function AppShell() {
+  const navigate = useNavigate();
+  const me = useMe();
+  const logout = useLogout();
+
+  const user = me.data ?? null;
+  const items: NavItem[] = user?.is_instance_admin
+    ? [...baseItems, { path: '/users', label: 'Users', icon: Users }]
+    : baseItems;
+
+  const handleLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => navigate('/login', { replace: true }),
+    });
+  };
+
   return (
     <AppLayout
       items={items}
       brand={<span className="text-page-title text-fg">Dispatch</span>}
       title="Dispatch"
+      user={user?.display_name ?? null}
+      onLogout={handleLogout}
       storageKey="dispatch:sidebar-collapsed"
       header={
         <div className="flex justify-end px-4 pt-3">

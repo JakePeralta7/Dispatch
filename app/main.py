@@ -8,8 +8,11 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
 from app.api.router import api_router
@@ -19,7 +22,7 @@ from app.auth.setup import run_startup_setup_hook
 from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.db import create_engine, create_session_factory, init_db
-from app.errors import register_exception_handlers
+from app.errors import http_error_handler, register_exception_handlers
 from app.events import InProcessEventBus, set_event_bus
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
@@ -64,8 +67,52 @@ def _configure_logging(level: str) -> None:
     root.setLevel(level.upper())
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the Dispatch app. `settings` defaults to a fresh `Settings()`."""
+# The built frontend, served by the backend when present (Task 8). Derived
+# from this file's location so the working directory never matters; tests
+# pass an explicit directory instead.
+DEFAULT_WEB_DIST_DIR = Path(__file__).resolve().parents[1] / "web" / "dist"
+
+
+def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
+    """Serve the built SPA from the 404 handler, registered last.
+
+    Matching runs before this handler, so real routes always win (a
+    catch-all route would shadow routes registered after the app factory
+    runs). Unmatched non-API GETs serve the matching file under *dist_dir*
+    when one exists, else ``index.html`` so client routes deep-link.
+    Everything else delegates to the standard JSON error handler: unknown
+    ``/api`` paths stay JSON 404s and the API surface never returns HTML.
+    The fail-closed middleware already passes non-API paths, and the
+    ``/api/v1`` gate is untouched.
+    """
+    index = dist_dir / "index.html"
+    if not index.is_file():
+        return
+    resolved_dist = dist_dir.resolve()
+
+    @app.exception_handler(StarletteHTTPException)
+    async def spa_or_http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        path = request.url.path
+        if (
+            exc.status_code == 404
+            and request.method in {"GET", "HEAD"}
+            and path != "/api"
+            and not path.startswith("/api/")
+        ):
+            relative = path.lstrip("/")
+            candidate = (resolved_dist / relative).resolve() if relative else resolved_dist
+            if relative and resolved_dist in candidate.parents and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(index)
+        return await http_error_handler(request, exc)
+
+
+def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = None) -> FastAPI:
+    """Build the Dispatch app. `settings` defaults to a fresh `Settings()`.
+
+    `web_dist_dir` overrides the SPA directory served by the catch-all
+    fallback (default: ``web/dist`` beside this package, when built).
+    """
     resolved = settings if settings is not None else Settings()
     _configure_logging(resolved.log_level)
 
@@ -138,6 +185,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(api_router, prefix=API_PREFIX)
     app.include_router(realtime_router, prefix=API_PREFIX)
+
+    _register_spa_serving(app, web_dist_dir or DEFAULT_WEB_DIST_DIR)
 
     return app
 
