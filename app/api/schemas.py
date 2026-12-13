@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.models import (
     ActivityEvent,
     Board,
+    Comment,
     Project,
     ProjectMember,
     Tag,
@@ -355,6 +356,33 @@ class RelationCreate(BaseModel):
     relation: Literal["blocks", "related"]
 
 
+# --- comments ----------------------------------------------------------------
+#
+# Editor JSON is the source of truth; the server derives body_text from it
+# and never trusts client-sent text. body_json=None (an empty editor)
+# derives to "".
+
+
+class CommentCreate(BaseModel):
+    body_json: dict[str, object] | None = None
+
+
+class CommentPatch(BaseModel):
+    body_json: dict[str, object] | None = None
+
+
+class CommentRead(BaseModel):
+    id: int
+    task_id: int
+    author_id: int
+    author: UserRef
+    body_json: dict[str, object] | None
+    body_text: str
+    edited_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
 # --- serializers -----------------------------------------------------------
 
 
@@ -497,6 +525,20 @@ def tag_read(tag: Tag) -> TagRead:
         color=tag.color,
         created_at=tag.created_at,
         updated_at=tag.updated_at,
+    )
+
+
+def comment_read(comment: Comment, author: User) -> CommentRead:
+    return CommentRead(
+        id=comment.id,
+        task_id=comment.task_id,
+        author_id=comment.author_id,
+        author=user_ref(author),
+        body_json=comment.body_json,
+        body_text=comment.body_text or "",
+        edited_at=comment.edited_at,
+        created_at=comment.created_at,
+        updated_at=comment.updated_at,
     )
 
 
