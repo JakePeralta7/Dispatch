@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { apiGet, apiPost, CSRF_COOKIE } from './api/client';
 import { fetchProjectActivity, projectQueryKey } from './api/hooks';
+import type { TicketRead } from './api/types';
 import { POLLING_CONFIG } from './lib/pollingConfig';
 
 /**
@@ -36,7 +37,7 @@ export interface SocketLike {
 }
 
 export interface RealtimeDeps {
-  mintTicket: () => Promise<{ ticket: string; expires_in?: number }>;
+  mintTicket: () => Promise<TicketRead>;
   createSocket: (url: string) => SocketLike;
   invalidateProject: (projectId: number) => void | Promise<void>;
   fetchActivityAfter: (
@@ -340,7 +341,7 @@ export function buildWebSocketUrl(
 }
 
 /** Mint a fresh single-use ticket (memory only; primed CSRF first). */
-export async function mintWebSocketTicket(): Promise<{ ticket: string; expires_in?: number }> {
+export async function mintWebSocketTicket(): Promise<TicketRead> {
   if (!document.cookie.includes(`${CSRF_COOKIE}=`)) {
     try {
       await apiGet('/auth/csrf');
@@ -348,7 +349,7 @@ export async function mintWebSocketTicket(): Promise<{ ticket: string; expires_i
       // Forgiving by design: the mint's own CSRF retry recovers, as in hooks.
     }
   }
-  return apiPost<{ ticket: string; expires_in?: number }>('/ws/tickets');
+  return apiPost<TicketRead>('/ws/tickets');
 }
 
 /**

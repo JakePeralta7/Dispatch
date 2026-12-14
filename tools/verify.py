@@ -58,7 +58,7 @@ COMMANDS: list[tuple[str, ...]] = [
     (
         "Generated API types are current",
         "web",
-        "pnpm run gen:api\ngit diff --exit-code -- openapi.json src/api/schema.d.ts",
+        "pnpm run check:api",
     ),
     ("Web typecheck", "web", "pnpm typecheck"),
     ("Web lint", "web", "pnpm lint"),

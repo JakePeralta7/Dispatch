@@ -100,9 +100,7 @@ jobs:
           python-version: "3.15"
           enable-cache: true
       - name: Generated API types are current
-        run: |
-          pnpm run gen:api
-          git diff --exit-code -- openapi.json src/api/schema.d.ts
+        run: pnpm run check:api
         working-directory: web
       - name: Web typecheck
         run: pnpm typecheck

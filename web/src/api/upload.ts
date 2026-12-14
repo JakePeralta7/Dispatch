@@ -11,21 +11,10 @@
  */
 
 import { API_BASE_URL, ApiError, CSRF_HEADER, CSRF_INVALID_CODE, readCsrfToken } from './client';
+import type { AttachmentRead } from './types';
 
-/** AttachmentRead from the backend schemas (mirror app/api/schemas.py). */
-export interface AttachmentRead {
-  id: number;
-  task_id: number;
-  comment_id: number | null;
-  uploaded_by: number;
-  uploader: { id: number; username: string; display_name: string };
-  filename: string;
-  content_type: string;
-  size_bytes: number;
-  sha256: string;
-  created_at: string;
-  updated_at: string;
-}
+/** Generated AttachmentRead alias, re-exported for existing importers. */
+export type { AttachmentRead } from './types';
 
 export interface UploadAttachmentArgs {
   taskId: number;

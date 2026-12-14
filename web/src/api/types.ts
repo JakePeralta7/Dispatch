@@ -1,0 +1,109 @@
+/**
+ * API types used by the UI (catalog F4 step 2).
+ *
+ * Every HTTP request/response shape is an alias of the generated
+ * OpenAPI types in './schema' (pnpm run gen:api -> openapi.json +
+ * schema.d.ts, tool pinned in web/gen-api), so these cannot drift
+ * from the server. Names match the previous hand-mirrored types in
+ * hooks.ts/upload.ts, so call sites did not change. The check:api
+ * script is the staleness gate in CI.
+ *
+ * Pagination (Task 7 audit, master docs/pattern-unification/
+ * pagination-audit.md): aliasing the generated types changes no
+ * envelope -- the audit proved all 18 Dispatch Items routes
+ * append-safe and left total/limit/offset to a later D2 decision,
+ * so no route is carved here. Two structural exceptions remain,
+ * neither of them a per-route mirror:
+ *
+ * - Items<T> is generic; the generated schema has one concrete
+ *   Items_<T>_ type per instantiation and no generic equivalent.
+ *   The shape is the backend Items[T] { items } envelope
+ *   (app/api/schemas/common.py).
+ * - HealthStatus: /healthz has no response_model upstream
+ *   (app/main.py returns a plain dict), so the generated type is an
+ *   untyped index signature. This alias keeps the actual payload
+ *   fields the liveness probe returns.
+ *
+ * Transport-internal types stay with their transports, not here:
+ * ApiErrorBody/FetchOptions (api/client.ts error contract, not
+ * modelled in OpenAPI) and the XHR upload args (api/upload.ts).
+ */
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+
+// --- health / auth / setup ---------------------------------------------------
+
+/** Liveness payload (GET /healthz); see header note on the carve-out. */
+export interface HealthStatus {
+  status: string;
+  version: string;
+}
+
+export type User = Schemas['UserRead'];
+export type SetupStatus = Schemas['SetupStatusRead'];
+export type LoginPayload = Schemas['LoginCreate'];
+export type BootstrapPayload = Schemas['BootstrapCreate'];
+export type AdminUserCreatePayload = Schemas['AdminUserCreate'];
+export type AdminUserPatchPayload = Schemas['AdminUserPatch'];
+export type CsrfRead = Schemas['CsrfRead'];
+
+/** List envelope used by every collection endpoint (Items[T] upstream). */
+export interface Items<T> {
+  items: T[];
+}
+
+// --- projects / boards / tasks ----------------------------------------------
+
+export type ProjectRead = Schemas['ProjectRead'];
+export type BoardRead = Schemas['BoardRead'];
+export type UserRef = Schemas['UserRef'];
+export type StatusCategory = Schemas['StatusSummary']['category'];
+export type StatusSummary = Schemas['StatusSummary'];
+export type TaskPriority = Schemas['TaskRead']['priority'];
+export type TaskRead = Schemas['TaskRead'];
+export type BoardColumn = Schemas['BoardColumnRead'];
+export type BoardColumns = Schemas['BoardColumnsRead'];
+export type ProjectMemberRead = Schemas['ProjectMemberRead'];
+export type ActivityRead = Schemas['ActivityRead'];
+
+/**
+ * TaskCreate with priority optional: the server defaults it to
+ * 'none', but the generated type marks it required (defaulted
+ * field), which would force every create dialog to send it.
+ */
+export type TaskCreatePayload = Omit<Schemas['TaskCreate'], 'priority'> & {
+  priority?: TaskPriority;
+};
+
+export type TaskMovePayload = Schemas['TaskMove'];
+export type TagRead = Schemas['TagRead'];
+export type RelationDirection = Schemas['RelationRead']['direction'];
+export type RelationRead = Schemas['RelationRead'];
+export type TaskDetailRead = Schemas['TaskDetailRead'];
+export type CommentRead = Schemas['CommentRead'];
+export type TaskPatchPayload = Schemas['TaskPatch'];
+export type TagCreatePayload = Schemas['TagCreate'];
+export type RelationCreatePayload = Schemas['RelationCreate'];
+export type TaskKeyRead = Schemas['TaskKeyRead'];
+export type WorkspaceRead = Schemas['WorkspaceRead'];
+export type ProjectCreatePayload = Schemas['ProjectCreate'];
+export type WorkspaceCreatePayload = Schemas['WorkspaceCreate'];
+
+// --- attachments / search / saved filters / inbox / tokens -------------------
+
+export type AttachmentRead = Schemas['AttachmentRead'];
+export type SearchResultRead = Schemas['SearchResultRead'];
+export type SavedFilterRead = Schemas['SavedFilterRead'];
+export type SavedFilterCreatePayload = Schemas['SavedFilterCreate'];
+export type InboxEntryRead = Schemas['InboxEntryRead'];
+export type InboxMarkReadPayload = Schemas['InboxMarkRead'];
+export type InboxMarkResult = Schemas['InboxMarkResult'];
+export type ApiTokenRead = Schemas['ApiTokenRead'];
+export type ApiTokenCreatedRead = Schemas['ApiTokenCreatedRead'];
+export type ApiTokenCreatePayload = Schemas['ApiTokenCreate'];
+
+// --- realtime ----------------------------------------------------------------
+
+/** WS ticket mint response (POST /ws/tickets); frames carry ids only. */
+export type TicketRead = Schemas['TicketRead'];

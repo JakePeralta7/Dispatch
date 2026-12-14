@@ -16,9 +16,92 @@ import {
 } from '@tanstack/react-query';
 import { applyMovePayloadToColumns } from '../features/board/board';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut, CSRF_COOKIE } from './client';
-import { type AttachmentRead, type AttachmentUploader, xhrUploadAttachment } from './upload';
+import type {
+  ActivityRead,
+  AdminUserCreatePayload,
+  AdminUserPatchPayload,
+  ApiTokenCreatedRead,
+  ApiTokenCreatePayload,
+  ApiTokenRead,
+  AttachmentRead,
+  BoardColumns,
+  BoardRead,
+  BootstrapPayload,
+  CommentRead,
+  CsrfRead,
+  HealthStatus,
+  InboxEntryRead,
+  InboxMarkReadPayload,
+  InboxMarkResult,
+  Items,
+  LoginPayload,
+  ProjectCreatePayload,
+  ProjectMemberRead,
+  ProjectRead,
+  RelationCreatePayload,
+  RelationRead,
+  SavedFilterCreatePayload,
+  SavedFilterRead,
+  SearchResultRead,
+  SetupStatus,
+  TagCreatePayload,
+  TagRead,
+  TaskCreatePayload,
+  TaskDetailRead,
+  TaskKeyRead,
+  TaskMovePayload,
+  TaskPatchPayload,
+  TaskRead,
+  User,
+  WorkspaceCreatePayload,
+  WorkspaceRead,
+} from './types';
+import { type AttachmentUploader, xhrUploadAttachment } from './upload';
 
-export type { AttachmentRead } from './upload';
+/**
+ * Generated-type aliases (./types) re-exported under their previous
+ * hand-mirrored names so existing imports from './hooks' keep working.
+ */
+export type {
+  ActivityRead,
+  AdminUserCreatePayload,
+  AdminUserPatchPayload,
+  ApiTokenCreatedRead,
+  ApiTokenRead,
+  AttachmentRead,
+  BoardColumn,
+  BoardColumns,
+  BoardRead,
+  BootstrapPayload,
+  CommentRead,
+  HealthStatus,
+  InboxEntryRead,
+  Items,
+  LoginPayload,
+  ProjectCreatePayload,
+  ProjectMemberRead,
+  ProjectRead,
+  RelationCreatePayload,
+  RelationDirection,
+  RelationRead,
+  SavedFilterRead,
+  SearchResultRead,
+  SetupStatus,
+  StatusCategory,
+  StatusSummary,
+  TagCreatePayload,
+  TagRead,
+  TaskCreatePayload,
+  TaskDetailRead,
+  TaskKeyRead,
+  TaskMovePayload,
+  TaskPatchPayload,
+  TaskPriority,
+  TaskRead,
+  User,
+  UserRef,
+  WorkspaceRead,
+} from './types';
 
 /**
  * Client-level failures (4xx ApiErrors) are deterministic — retrying them
@@ -43,71 +126,12 @@ export function createQueryClient(): QueryClient {
   });
 }
 
-export interface HealthStatus {
-  status: string;
-  version: string;
-}
-
 /** Liveness probe (GET /api/v1/healthz); has no database dependency. */
 export function useHealthQuery() {
   return useQuery({
     queryKey: ['healthz'],
     queryFn: ({ signal }) => apiGet<HealthStatus>('/healthz', { signal }),
   });
-}
-
-// --- auth / setup types (mirror app/api/schemas.py exactly) ----------------
-
-/** UserRead from the backend schemas. */
-export interface User {
-  id: number;
-  username: string;
-  email: string | null;
-  display_name: string;
-  is_instance_admin: boolean;
-  is_disabled: boolean;
-  last_login_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-/** SetupStatusRead from the backend schemas. */
-export interface SetupStatus {
-  needs_admin: boolean;
-  setup_completed: boolean;
-}
-
-export interface LoginPayload {
-  username: string;
-  password: string;
-}
-
-export interface BootstrapPayload {
-  setup_token: string;
-  username: string;
-  display_name: string;
-  password: string;
-  email?: string | null;
-}
-
-export interface AdminUserCreatePayload {
-  username: string;
-  display_name: string;
-  password: string;
-  email?: string | null;
-  is_instance_admin?: boolean;
-}
-
-export interface AdminUserPatchPayload {
-  display_name?: string;
-  email?: string | null;
-  is_disabled?: boolean;
-  is_instance_admin?: boolean;
-}
-
-/** List envelope used by every collection endpoint (Items[T] in schemas.py). */
-export interface Items<T> {
-  items: T[];
 }
 
 export const setupStatusQueryKey = ['setup-status'] as const;
@@ -148,7 +172,7 @@ export function useSetupStatus() {
 export function useCsrf() {
   return useQuery({
     queryKey: ['csrf'],
-    queryFn: ({ signal }) => apiGet<{ csrf_token: string }>('/auth/csrf', { signal }),
+    queryFn: ({ signal }) => apiGet<CsrfRead>('/auth/csrf', { signal }),
     enabled: false,
     staleTime: 0,
     gcTime: 0,
@@ -260,207 +284,6 @@ export function useResetAdminUserPassword() {
   });
 }
 
-// --- projects / boards / tasks (mirror app/api/schemas.py exactly) -----------
-
-export interface ProjectRead {
-  id: number;
-  workspace_id: number;
-  name: string;
-  slug: string;
-  key_prefix: string;
-  description: string | null;
-  is_archived: boolean;
-  created_at: string;
-  updated_at: string;
-  role: 'owner' | 'admin' | 'member' | 'viewer';
-}
-
-export interface BoardRead {
-  id: number;
-  project_id: number;
-  name: string;
-  is_default: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface UserRef {
-  id: number;
-  username: string;
-  display_name: string;
-}
-
-export type StatusCategory = 'todo' | 'in_progress' | 'done';
-
-export interface StatusSummary {
-  id: number;
-  name: string;
-  color: string | null;
-  position_key: string;
-  category: StatusCategory;
-  wip_limit: number | null;
-  is_default: boolean;
-}
-
-export type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
-
-export interface TaskRead {
-  id: number;
-  key: string;
-  task_number: number;
-  project_id: number;
-  workspace_id: number;
-  board_id: number | null;
-  parent_task_id: number | null;
-  title: string;
-  description_json: Record<string, unknown> | null;
-  description_text: string;
-  priority: TaskPriority;
-  status: StatusSummary;
-  status_id: number;
-  assignee: UserRef | null;
-  assignee_id: number | null;
-  creator_id: number;
-  due_date: string | null;
-  start_date: string | null;
-  estimate: number | null;
-  completed_at: string | null;
-  position_key: string;
-  version: number;
-  custom_fields: Record<string, unknown> | null;
-  subtask_total: number;
-  subtask_done: number;
-  attachment_count: number;
-  tag_ids: number[];
-  watching: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface BoardColumn {
-  status: StatusSummary;
-  wip_limit: number | null;
-  task_count: number;
-  tasks: TaskRead[];
-}
-
-/** BoardColumnsRead from the backend schemas. */
-export interface BoardColumns {
-  board_id: number;
-  project_id: number;
-  columns: BoardColumn[];
-}
-
-export interface ProjectMemberRead {
-  user_id: number;
-  username: string;
-  display_name: string;
-  role: 'owner' | 'admin' | 'member' | 'viewer';
-  created_at: string;
-}
-
-export interface ActivityRead {
-  id: number;
-  workspace_id: number | null;
-  project_id: number | null;
-  task_id: number | null;
-  actor_id: number | null;
-  actor: UserRef | null;
-  verb: string;
-  changes: Record<string, unknown> | null;
-  created_at: string;
-}
-
-export interface TaskCreatePayload {
-  title: string;
-  status_id?: number;
-  board_id?: number;
-  parent_task_id?: number;
-  description_json?: Record<string, unknown> | null;
-  assignee_id?: number;
-  priority?: TaskPriority;
-}
-
-/** TaskMove from the backend schemas; version is always sent by this UI. */
-export interface TaskMovePayload {
-  status_id: number;
-  before_task_id?: number;
-  after_task_id?: number;
-  version?: number;
-}
-
-export interface TagRead {
-  id: number;
-  workspace_id: number;
-  name: string;
-  color: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export type RelationDirection = 'blocks' | 'blocked_by' | 'related';
-
-export interface RelationRead {
-  id: number;
-  direction: RelationDirection;
-  other_task_id: number;
-  other_key: string;
-  other_title: string;
-}
-
-/** TaskDetailRead from the backend schemas: TaskRead plus detail sections. */
-export interface TaskDetailRead extends TaskRead {
-  subtasks: TaskRead[];
-  watcher_ids: number[];
-  watchers: UserRef[];
-  tags: TagRead[];
-  relations: RelationRead[];
-}
-
-/** CommentRead from the backend schemas (Task 10 backend addition). */
-export interface CommentRead {
-  id: number;
-  task_id: number;
-  author_id: number;
-  author: UserRef;
-  body_json: Record<string, unknown> | null;
-  body_text: string;
-  edited_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-/** TaskPatch from the backend schemas; version is always sent by this UI. */
-export interface TaskPatchPayload {
-  title?: string;
-  description_json?: Record<string, unknown> | null;
-  priority?: TaskPriority;
-  assignee_id?: number | null;
-  due_date?: string | null;
-  start_date?: string | null;
-  estimate?: number | null;
-  status_id?: number;
-  version?: number;
-}
-
-export interface TagCreatePayload {
-  name: string;
-  color?: string | null;
-}
-
-export interface RelationCreatePayload {
-  related_task_id: number;
-  relation: 'blocks' | 'related';
-}
-
-/** TaskKeyRead: lite by-key summary (relations add-by-key lookup). */
-export interface TaskKeyRead {
-  id: number;
-  key: string;
-  title: string;
-  status_id: number;
-}
-
 /**
  * Resolve a rendered task key inside one project via
  * GET /projects/{id}/tasks/key/{key}. Any miss (unknown, malformed,
@@ -508,17 +331,6 @@ export function useMyProjects(enabled = true) {
   });
 }
 
-/** WorkspaceRead from the backend schemas. */
-export interface WorkspaceRead {
-  id: number;
-  name: string;
-  slug: string;
-  description: string | null;
-  created_at: string;
-  updated_at: string;
-  role: 'owner' | 'admin' | 'member' | 'viewer';
-}
-
 export const workspacesQueryKey = ['workspaces'] as const;
 
 /** Workspaces the caller belongs to (GET /workspaces). */
@@ -535,7 +347,7 @@ export function useWorkspaces(enabled = true) {
 export function useCreateWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: { name: string }) => {
+    mutationFn: async (payload: WorkspaceCreatePayload) => {
       await primeCsrf();
       return apiPost<WorkspaceRead>('/workspaces', payload);
     },
@@ -544,14 +356,6 @@ export function useCreateWorkspace() {
       void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
     },
   });
-}
-
-/** ProjectCreate payload (mirrors app/api/schemas.py; slug may be omitted). */
-export interface ProjectCreatePayload {
-  name: string;
-  key_prefix: string;
-  slug?: string;
-  description?: string | null;
 }
 
 /** Create a project in a workspace (POST /workspaces/{id}/projects). */
@@ -721,7 +525,7 @@ export function useMoveTask(projectId: number, boardId: number | null) {
   });
 }
 
-// --- task detail / comments (Task 10; mirror app/api/schemas.py exactly) ----
+// --- task detail / comments ------------------------------------------------
 
 export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
 export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
@@ -1001,20 +805,9 @@ export function useUploadAttachment(
 
 // --- search, saved filters, inbox, API tokens (Task 12) -----------------------
 //
-// Mirror app/api/schemas.py exactly. The board/list TaskRead gains
-// `tag_ids` server-side (Task 12), so the shared filter bar can apply tag
+// The board/list TaskRead gains tag_ids server-side (Task 12), so the
+// shared filter bar can apply tag
 // criteria client-side over the columns payload as well as server-side.
-
-export interface SearchResultRead {
-  task_id: number;
-  key: string;
-  title: string;
-  status: StatusSummary;
-  project_id: number;
-  project_name: string;
-  project_key: string;
-  matched_in: 'key' | 'title' | 'description' | 'comment';
-}
 
 export const searchQueryKey = (q: string) => ['search', q] as const;
 
@@ -1031,15 +824,6 @@ export function useSearch(q: string, enabled = true) {
   });
 }
 
-export interface SavedFilterRead {
-  id: number;
-  name: string;
-  project_id: number | null;
-  criteria: Record<string, unknown>;
-  created_at: string;
-  updated_at: string;
-}
-
 export const savedFiltersQueryKey = ['saved-filters'] as const;
 
 /** The caller's saved filters (GET /saved-filters). */
@@ -1054,11 +838,7 @@ export function useSavedFilters() {
 export function useCreateSavedFilter() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: {
-      name: string;
-      project_id?: number | null;
-      criteria: Record<string, unknown>;
-    }) => {
+    mutationFn: async (payload: SavedFilterCreatePayload) => {
       await primeCsrf();
       return apiPost<SavedFilterRead>('/saved-filters', payload);
     },
@@ -1080,23 +860,6 @@ export function useDeleteSavedFilter() {
       void queryClient.invalidateQueries({ queryKey: savedFiltersQueryKey });
     },
   });
-}
-
-export interface InboxEntryRead {
-  id: number;
-  workspace_id: number | null;
-  project_id: number;
-  project_name: string;
-  project_key: string;
-  task_id: number;
-  task_key: string;
-  task_title: string;
-  actor_id: number | null;
-  actor: UserRef | null;
-  verb: string;
-  changes: Record<string, unknown> | null;
-  is_read: boolean;
-  created_at: string;
 }
 
 export const inboxQueryKey = ['inbox'] as const;
@@ -1129,7 +892,8 @@ export function useMarkInboxRead() {
   return useMutation({
     mutationFn: async (activityIds: number[]) => {
       await primeCsrf();
-      return apiPost<{ marked: number }>('/inbox/read', { activity_ids: activityIds });
+      const payload: InboxMarkReadPayload = { activity_ids: activityIds };
+      return apiPost<InboxMarkResult>('/inbox/read', payload);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
@@ -1143,28 +907,12 @@ export function useMarkAllInboxRead() {
   return useMutation({
     mutationFn: async () => {
       await primeCsrf();
-      return apiPost<{ marked: number }>('/inbox/read-all');
+      return apiPost<InboxMarkResult>('/inbox/read-all');
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
     },
   });
-}
-
-export interface ApiTokenRead {
-  id: number;
-  name: string;
-  scopes: string[];
-  created_at: string;
-  updated_at: string;
-  last_used_at: string | null;
-  expires_at: string | null;
-  revoked_at: string | null;
-}
-
-export interface ApiTokenCreatedRead extends ApiTokenRead {
-  /** Plaintext, present only in the single creation response. */
-  token: string;
 }
 
 export const apiTokensQueryKey = ['api-tokens'] as const;
@@ -1181,7 +929,7 @@ export function useApiTokens() {
 export function useCreateApiToken() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: { name: string; scopes?: string[] }) => {
+    mutationFn: async (payload: ApiTokenCreatePayload) => {
       await primeCsrf();
       return apiPost<ApiTokenCreatedRead>('/auth/tokens', payload);
     },
