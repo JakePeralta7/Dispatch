@@ -15,13 +15,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
-from app.api.authz import has_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import forbidden, not_found, validation_error
 from app.api.schemas.comments import CommentCreate, CommentPatch, CommentRead, comment_read
 from app.api.schemas.common import Items
 from app.editor_text import derive_text
 from app.models import Comment, Project, Task, User, utcnow
+from app.services.authz import has_role
 from app.services.tasks import publish_activity_row, resolve_task
 
 router = APIRouter(tags=["comments"])

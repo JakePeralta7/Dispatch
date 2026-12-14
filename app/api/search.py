@@ -1,7 +1,7 @@
 """Cross-project task search (Task 12).
 
 Visibility is enforced in SQL: every candidate task must belong to a
-project returned by :func:`app.api.authz.visible_project_id_select`, so
+project returned by :func:`app.services.authz.visible_project_id_select`, so
 an invisible project's tasks can never contribute a hit. Matching covers
 the rendered task key (exact, then prefix), the trigger-maintained
 tsvector columns on task (title A + description_text B) and comment
@@ -16,12 +16,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Query
 from sqlalchemy import String, case, func, or_, select
 
-from app.api.authz import visible_project_id_select
 from app.api.deps import Caller, DbSession
 from app.api.schemas.common import Items
 from app.api.schemas.search import SearchResultRead
 from app.api.schemas.statuses import status_summary
 from app.models import Comment, Project, Task, TaskStatus
+from app.services.authz import visible_project_id_select
 from app.services.tasks import not_orphan_condition
 
 router = APIRouter(tags=["search"])

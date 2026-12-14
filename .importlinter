@@ -6,9 +6,10 @@
 # the same change. Do not add baseline entries casually - that is the
 # whole point of the ratchet.
 #
-# Baseline counts (2026-12-14, commit base 8a24062):
-#   layers:                  2 ignored imports
-#   no-api-imports-below-api: 4 ignored imports
+# Baseline counts (2026-12-14, commit base 8a24062; pruned in
+# retrofit/task-12):
+#   layers:                  1 ignored import
+#   no-api-imports-below-api: 0 ignored imports
 #   no-http-imports-below-api: 9 ignored imports
 #
 # `app.api`, `app.realtime`, `app.main` and `app.errors` are the HTTP /
@@ -27,13 +28,12 @@ layers =
     app.auth
     app.models
     app.db
-# Baseline (2):
-# - app.auth.deps -> app.api.errors: auth dependency helpers import the
-#   API error constructors (Wave 2 authz/service extraction removes it).
+# Baseline (1):
 # - app.db -> app.models: function-level import in _existing_app_tables
 #   registering every table on Base.metadata for the startup stamp check.
+#   (app.auth.deps -> app.api.errors was pruned in retrofit/task-12: the
+#   error constructors now live in app.errors, below the API layer.)
 ignore_imports =
-    app.auth.deps -> app.api.errors
     app.db -> app.models
 
 [importlinter:contract:no-api-imports-below-api]
@@ -46,14 +46,11 @@ source_modules =
     app.db
 forbidden_modules =
     app.api
-# Baseline (4): the same auth.deps edge as the layers contract, plus the
-# realtime transport reaching into API authz/deps helpers. Wave 2 moves
-# those helpers below the API layer, then prunes these entries.
-ignore_imports =
-    app.auth.deps -> app.api.errors
-    app.realtime.manager -> app.api.authz
-    app.realtime.router -> app.api.authz
-    app.realtime.router -> app.api.deps
+# Baseline (0): pruned in retrofit/task-12. The realtime transport now
+# imports its authz helpers from app.services.authz and its caller
+# dependency shape from app.auth.deps; app.auth.deps imports the error
+# constructors from app.errors. Nothing below the API layer imports
+# app.api any more, so this contract carries no ignores.
 
 [importlinter:contract:no-http-imports-below-api]
 name = No HTTP imports below the API layer

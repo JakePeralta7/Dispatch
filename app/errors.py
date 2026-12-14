@@ -116,3 +116,29 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _handle_unhandled(request: Request, exc: Exception) -> JSONResponse:
         return await unhandled_error_handler(request, exc)
+
+
+# --- shared error constructors -------------------------------------------------
+# These live below the HTTP layer so app.auth and app.services can build
+# the canonical {code, message, fields} errors without importing app.api.
+# (Moved from app.api.errors, which now re-exports them.)
+
+
+def not_found(entity: str) -> AppError:
+    """Invisible or missing resource: both are deliberately indistinguishable."""
+    return AppError("not_found", f"{entity} not found.", 404)
+
+
+def forbidden() -> AppError:
+    """The caller can see the resource but lacks the required role."""
+    return AppError("forbidden", "You do not have permission to perform this action.", 403)
+
+
+def validation_error(code: str, message: str, field: str, detail: str) -> AppError:
+    """A domain validation failure shaped like FastAPI's own 422s."""
+    return AppError(code, message, 422, fields={field: [detail]})
+
+
+def conflict(code: str, message: str) -> AppError:
+    """A state conflict (duplicate membership, last owner, status in use)."""
+    return AppError(code, message, 409)

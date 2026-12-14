@@ -1,25 +1,13 @@
-"""Shared API error constructors for the ``{code, message, fields}`` shape."""
+"""Shared API error constructors for the ``{code, message, fields}`` shape.
+
+The constructors themselves live in ``app.errors`` (below the API layer,
+so ``app.auth`` and ``app.services`` can use them without importing
+``app.api``); this module re-exports them for the existing
+``app.api.errors`` import path used by the routers.
+"""
 
 from __future__ import annotations
 
-from app.errors import AppError
+from app.errors import conflict, forbidden, not_found, validation_error
 
-
-def not_found(entity: str) -> AppError:
-    """Invisible or missing resource: both are deliberately indistinguishable."""
-    return AppError("not_found", f"{entity} not found.", 404)
-
-
-def forbidden() -> AppError:
-    """The caller can see the resource but lacks the required role."""
-    return AppError("forbidden", "You do not have permission to perform this action.", 403)
-
-
-def validation_error(code: str, message: str, field: str, detail: str) -> AppError:
-    """A domain validation failure shaped like FastAPI's own 422s."""
-    return AppError(code, message, 422, fields={field: [detail]})
-
-
-def conflict(code: str, message: str) -> AppError:
-    """A state conflict (duplicate membership, last owner, status in use)."""
-    return AppError(code, message, 409)
+__all__ = ["conflict", "forbidden", "not_found", "validation_error"]

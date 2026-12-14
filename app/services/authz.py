@@ -18,7 +18,7 @@ from __future__ import annotations
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.errors import forbidden, not_found
+from app.errors import forbidden, not_found
 from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember
 
 #: Low to high; index is the rank (owner can do everything an admin can).

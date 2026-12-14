@@ -12,23 +12,28 @@ import asyncio
 import json
 import logging
 import time
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Request, WebSocket
+from fastapi import APIRouter, Depends, Request, WebSocket
 from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
 
-from app.api.authz import get_accessible_project
-from app.api.deps import Caller
+from app.auth.deps import CurrentUser, get_current_user
 from app.auth.setup import is_setup_completed
 from app.models import User
 from app.realtime.manager import Connection, WsManager, credential_is_live, resolve_session_factory
 from app.realtime.tickets import TICKET_TTL_SECONDS, TicketGrant, TicketStore
+from app.services.authz import get_accessible_project
 
 logger = logging.getLogger("dispatch.realtime")
 
 router = APIRouter(tags=["realtime"])
+
+# The ticket-mint endpoint's caller dependency, spelled directly from
+# app.auth.deps so this module needs no app.api import (the same
+# Annotated[CurrentUser, Depends(...)] shape as app.api.deps.Caller).
+Caller = Annotated[CurrentUser, Depends(get_current_user)]
 
 CLOSE_INVALID_TICKET = 4401
 CLOSE_FORBIDDEN = 4403

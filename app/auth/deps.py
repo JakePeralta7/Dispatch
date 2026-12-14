@@ -14,7 +14,6 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.errors import forbidden
 from app.auth.sessions import SESSION_COOKIE, authenticate_session
 from app.auth.tokens import (
     SAFE_METHODS,
@@ -23,7 +22,7 @@ from app.auth.tokens import (
     is_token_forbidden_path,
 )
 from app.db import get_session
-from app.errors import AppError
+from app.errors import AppError, forbidden
 from app.models import Session, User
 
 

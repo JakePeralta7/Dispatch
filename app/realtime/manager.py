@@ -29,10 +29,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.websockets import WebSocket
 
-from app.api.authz import effective_project_role, get_project
 from app.db import create_engine, create_session_factory
 from app.events import ActivityEvent
 from app.models import ApiToken, Session, User, utcnow
+from app.services.authz import effective_project_role, get_project
 
 logger = logging.getLogger("dispatch.realtime")
 

@@ -4,7 +4,7 @@ Creation is atomic: the project, its default board, the three default statuses
 (``Todo``/``In Progress``/``Done`` with fractional positions), the task-number
 sequence row, and the creator's owner membership commit together.
 
-Project visibility follows :mod:`app.api.authz`: workspace admin/owner (and
+Project visibility follows :mod:`app.services.authz`: workspace admin/owner (and
 instance admin) see every project, everyone else only projects they are a
 member of; invisible ids are 404 on every project-scoped route.
 """
@@ -17,15 +17,6 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.authz import (
-    can_manage_role,
-    may_delete_project,
-    project_role_from,
-    require_project_role,
-    require_workspace_role,
-    visible_project_ids,
-    workspace_role_for,
-)
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
 from app.api.schemas.common import Items
@@ -57,6 +48,15 @@ from app.models import (
 )
 from app.models.workspace import KEY_PREFIX_PATTERN
 from app.ordering import initial_key, key_between
+from app.services.authz import (
+    can_manage_role,
+    may_delete_project,
+    project_role_from,
+    require_project_role,
+    require_workspace_role,
+    visible_project_ids,
+    workspace_role_for,
+)
 
 router = APIRouter(tags=["projects"])
 

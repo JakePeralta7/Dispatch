@@ -17,7 +17,6 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.authz import get_accessible_project
 from app.api.deps import Caller, DbSession
 from app.api.errors import not_found, validation_error
 from app.api.schemas.common import Items
@@ -28,6 +27,7 @@ from app.api.schemas.saved_filters import (
     saved_filter_read,
 )
 from app.models import SavedFilter, User
+from app.services.authz import get_accessible_project
 
 router = APIRouter(tags=["saved-filters"])
 

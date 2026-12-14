@@ -11,11 +11,6 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.authz import (
-    can_manage_role,
-    effective_workspace_role,
-    require_workspace_role,
-)
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
 from app.api.schemas.common import Items
@@ -31,6 +26,11 @@ from app.api.schemas.workspaces import (
 )
 from app.api.slugs import slugify, unique_workspace_slug, workspace_slug_taken
 from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember, utcnow
+from app.services.authz import (
+    can_manage_role,
+    effective_workspace_role,
+    require_workspace_role,
+)
 
 router = APIRouter(tags=["workspaces"])
 

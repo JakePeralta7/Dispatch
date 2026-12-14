@@ -44,14 +44,6 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.activity import record_activity
-from app.api.authz import (
-    effective_project_role,
-    get_accessible_project,
-    has_role,
-    require_project_role,
-    require_workspace_role,
-)
-from app.api.errors import conflict, forbidden, not_found, validation_error
 from app.api.schemas.common import Items
 from app.api.schemas.statuses import status_summary
 from app.api.schemas.tasks import (
@@ -75,7 +67,7 @@ from app.api.schemas.tasks import (
 )
 from app.api.schemas.users import user_ref
 from app.editor_text import derive_text
-from app.errors import AppError
+from app.errors import AppError, conflict, forbidden, not_found, validation_error
 from app.events import ActivityEvent, get_event_bus
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
@@ -93,6 +85,13 @@ from app.models import (
     utcnow,
 )
 from app.ordering import key_between
+from app.services.authz import (
+    effective_project_role,
+    get_accessible_project,
+    has_role,
+    require_project_role,
+    require_workspace_role,
+)
 
 _DUE_FILTERS = ("overdue", "today", "week", "none")
 

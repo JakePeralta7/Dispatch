@@ -14,12 +14,12 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.authz import require_project_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, not_found, validation_error
 from app.api.schemas.boards import BoardCreate, BoardPatch, BoardRead, board_read
 from app.api.schemas.common import Items
 from app.models import Board, Task
+from app.services.authz import require_project_role
 
 router = APIRouter(tags=["boards"])
 

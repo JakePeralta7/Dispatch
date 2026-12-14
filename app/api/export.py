@@ -22,7 +22,6 @@ from fastapi import APIRouter, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.authz import require_project_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import validation_error
 from app.api.schemas.boards import board_read
@@ -47,6 +46,7 @@ from app.models import (
     TaskTag,
     TaskWatcher,
 )
+from app.services.authz import require_project_role
 from app.services.tasks import not_orphan_condition, resolved_relation
 
 router = APIRouter(tags=["export"])
