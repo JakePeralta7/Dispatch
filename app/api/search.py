@@ -21,8 +21,8 @@ from app.api.deps import Caller, DbSession
 from app.api.schemas.common import Items
 from app.api.schemas.search import SearchResultRead
 from app.api.schemas.statuses import status_summary
-from app.api.tasks import _not_orphan_condition
 from app.models import Comment, Project, Task, TaskStatus
+from app.services.tasks import not_orphan_condition
 
 router = APIRouter(tags=["search"])
 
@@ -95,7 +95,7 @@ async def search_tasks(
         .join(TaskStatus, TaskStatus.id == Task.status_id)
         .where(
             Task.deleted_at.is_(None),
-            _not_orphan_condition(),
+            not_orphan_condition(),
             Project.deleted_at.is_(None),
             Task.project_id.in_(visible_project_id_select(current.user)),
             or_(

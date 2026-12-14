@@ -35,7 +35,6 @@ from app.api.schemas.export import (
 from app.api.schemas.projects import ProjectRead, project_read
 from app.api.schemas.statuses import status_read, status_summary
 from app.api.schemas.tasks import RelationRead, TaskPriority, tag_read
-from app.api.tasks import _not_orphan_condition, _resolved_relation
 from app.models import (
     Attachment,
     Board,
@@ -48,6 +47,7 @@ from app.models import (
     TaskTag,
     TaskWatcher,
 )
+from app.services.tasks import not_orphan_condition, resolved_relation
 
 router = APIRouter(tags=["export"])
 
@@ -84,7 +84,7 @@ async def _export_tasks(
                 .where(
                     Task.project_id == project.id,
                     Task.deleted_at.is_(None),
-                    _not_orphan_condition(),
+                    not_orphan_condition(),
                 )
                 .order_by(TaskStatus.position_key, Task.position_key, Task.id)
                 .join(TaskStatus, TaskStatus.id == Task.status_id)
@@ -158,7 +158,7 @@ async def _export_tasks(
                 other = task_by_id.get(other_id)
                 if other is not None:
                     relations_by_task[owner_id].append(
-                        _resolved_relation(row, owner_id, other, project)
+                        resolved_relation(row, owner_id, other, project)
                     )
 
     def _key(task: Task) -> str:
