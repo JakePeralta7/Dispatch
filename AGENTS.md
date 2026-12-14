@@ -97,7 +97,15 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
   `pnpm check:tokens`, `pnpm check:contrast`. The `@ui` alias compiles the `web/ui-components`
   submodule source directly, and the `sharedIcons` Vite plugin emits only
-  `*.svg` files from the `web/icons` submodule into `dist/`.
+  `*.svg` files from the `web/icons` submodule into `dist/`. `web/tsconfig.json`
+  and `web/biome.json` extend the ui-components `tooling/` bases; deviations are
+  explicit in `tsconfig.json` (comments) and, because `biome.json` is strict
+  JSON with no comments, recorded here: `noLabelWithoutControl` keeps its
+  `Input` component option, `useOptionalChain` stays `error`, and
+  `useExhaustiveDependencies` stays `error` (the base sets `warn`).
+  `pnpm check:icons:canonical` additionally runs the shared ui-components
+  icon check with `--no-favicon`, matching the stricter local `check:icons`
+  public-dir rule (the local script remains in place and stricter).
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on

@@ -1,6 +1,6 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
-  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "extends": ["./ui-components/tooling/biome.base.json"],
   "files": {
     "includes": [
       "**",
@@ -15,55 +15,19 @@
     ]
   },
   "linter": {
-    "enabled": true,
     "rules": {
-      "preset": "recommended",
-      "style": {
-        "noNonNullAssertion": "warn"
-      },
-      "suspicious": {
-        "noExplicitAny": "warn",
-        "noArrayIndexKey": "warn"
-      },
       "a11y": {
-        "noStaticElementInteractions": "error",
-        "useKeyWithClickEvents": "error",
-        "useButtonType": "error",
         "noLabelWithoutControl": {
           "level": "error",
           "options": { "inputComponents": ["Input"] }
-        },
-        "noSvgWithoutTitle": "error",
-        "noNoninteractiveTabindex": "error",
-        "noNoninteractiveElementToInteractiveRole": "error",
-        "useAriaPropsSupportedByRole": "error",
-        "useFocusableInteractive": "error",
-        "useSemanticElements": "error"
+        }
       },
       "complexity": {
         "useOptionalChain": "error"
       },
       "correctness": {
-        "useExhaustiveDependencies": "error",
-        "noUnusedVariables": "warn",
-        "noUnusedFunctionParameters": "warn",
-        "noInvalidUseBeforeDeclaration": "warn"
+        "useExhaustiveDependencies": "error"
       }
     }
-  },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 100
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "single"
-    }
-  },
-  "css": {
-    "parser": { "tailwindDirectives": true },
-    "linter": { "enabled": false }
   }
 }

@@ -1,19 +1,14 @@
 {
+  // Shared base: ui-components tooling (Wave 1). The base carries only the
+  // options every host already had (strict, noUnused*, Bundler resolution,
+  // react-jsx, ...); no new strict flags (D15). Location-sensitive options
+  // (paths/types/include) stay host-side: TS resolves relative paths in an
+  // extended config relative to the declaring file.
+  "extends": "./ui-components/tooling/tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
+    // Host deviations from the base, retained explicitly:
     "useDefineForClassFields": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "skipLibCheck": true,
-    "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "noEmit": true,
-    "jsx": "react-jsx",
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
     "paths": {
@@ -22,5 +17,14 @@
     },
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "vitest.config.ts",
+    // Shared declarations for ui-components tooling/*.mjs imports
+    // (replaces the deleted host copy that lived in src/tooling.d.ts;
+    // the Dockerfile copies web/ui-components wholesale, so this path
+    // is present in the Docker frontend build too).
+    "ui-components/tooling/tooling.d.ts"
+  ]
 }
