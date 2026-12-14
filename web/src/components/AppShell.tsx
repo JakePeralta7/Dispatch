@@ -1,5 +1,5 @@
 import { AppLayout, Button, type NavItem, useTheme } from '@ui';
-import { Toaster } from '@ui/adapters/sonner';
+import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
   Inbox,
   KeyRound,
@@ -98,7 +98,7 @@ export function AppShell() {
           <ThemeToggle />
         </div>
       }
-      toaster={<Toaster position="bottom-right" richColors closeButton duration={4000} />}
+      toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
     >
       <Outlet />
       <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

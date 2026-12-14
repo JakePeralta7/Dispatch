@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { apiGet, apiPost, CSRF_COOKIE } from './api/client';
 import { fetchProjectActivity, projectQueryKey } from './api/hooks';
+import { POLLING_CONFIG } from './lib/pollingConfig';
 
 /**
  * Realtime client for the /api/v1/ws change stream.
@@ -93,10 +94,10 @@ export class RealtimeClient {
 
   constructor(deps: RealtimeDeps, options: RealtimeOptions = {}) {
     this.deps = deps;
-    this.dirtyFlushMs = options.dirtyFlushMs ?? 1000;
-    this.baseBackoffMs = options.baseBackoffMs ?? 1000;
-    this.maxBackoffMs = options.maxBackoffMs ?? 30_000;
-    this.pingIntervalMs = options.pingIntervalMs ?? 45_000;
+    this.dirtyFlushMs = options.dirtyFlushMs ?? POLLING_CONFIG.REALTIME_DIRTY_FLUSH_MS;
+    this.baseBackoffMs = options.baseBackoffMs ?? POLLING_CONFIG.REALTIME_RECONNECT_BASE_MS;
+    this.maxBackoffMs = options.maxBackoffMs ?? POLLING_CONFIG.REALTIME_RECONNECT_MAX_MS;
+    this.pingIntervalMs = options.pingIntervalMs ?? POLLING_CONFIG.REALTIME_PING_MS;
     this.activityPageSize = options.activityPageSize ?? 100;
     this.maxResyncPages = options.maxResyncPages ?? 20;
     this.now = options.now ?? (() => Date.now());
