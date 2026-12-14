@@ -58,6 +58,18 @@ class Settings(BaseSettings):
         ge=1,
         validation_alias=AliasChoices("DISPATCH_ATTACHMENT_MAX_BYTES", "ATTACHMENT_MAX_BYTES"),
     )
+    # Byte-storage and event-bus implementations, selected by name at
+    # app startup (see app.storage.STORAGE_BACKENDS / app.events.EVENT_BUSES).
+    # Defaults are today's only implementations; an unknown name fails
+    # startup naming the valid keys.
+    storage_backend: str = Field(
+        default="local",
+        validation_alias=AliasChoices("DISPATCH_STORAGE_BACKEND", "STORAGE_BACKEND"),
+    )
+    event_bus: str = Field(
+        default="inprocess",
+        validation_alias=AliasChoices("DISPATCH_EVENT_BUS", "EVENT_BUS"),
+    )
     # Addresses/CIDRs of reverse proxies whose X-Forwarded-* headers are
     # believed. Empty (default) trusts nobody: the direct peer is used.
     # NoDecode: pydantic-settings would otherwise JSON-decode the env value,
@@ -88,6 +100,13 @@ class Settings(BaseSettings):
     def _lower_log_level(cls, value: Any) -> Any:
         if isinstance(value, str):
             return value.lower()
+        return value
+
+    @field_validator("storage_backend", "event_bus", mode="before")
+    @classmethod
+    def _lower_provider_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
         return value
 
     @field_validator("trusted_proxies", mode="before")

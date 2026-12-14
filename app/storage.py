@@ -198,3 +198,21 @@ class LocalStorageBackend:
             path.parent.rmdir()
         except OSError:
             pass
+
+
+#: Name -> backend class, selected by ``Settings.storage_backend``. The
+#: local filesystem backend is today's only implementation and the default.
+STORAGE_BACKENDS: dict[str, type[LocalStorageBackend]] = {"local": LocalStorageBackend}
+
+
+def build_storage_backend(name: str, root: Path) -> StorageBackend:
+    """Instantiate the backend named *name* rooted at *root*.
+
+    An unknown name fails naming the valid keys, so a typo in deployment
+    config is a startup error, never a silent fallback to local disk.
+    """
+    cls = STORAGE_BACKENDS.get(name)
+    if cls is None:
+        valid = ", ".join(sorted(STORAGE_BACKENDS))
+        raise ValueError(f"Unknown storage backend {name!r}; valid backends: {valid}")
+    return cls(root)

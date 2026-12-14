@@ -76,6 +76,25 @@ class InProcessEventBus:
                 logger.exception("activity subscriber %r failed", subscriber)
 
 
+#: Name -> bus class, selected by ``Settings.event_bus``. The in-process
+#: bus is today's only implementation and the default (single-replica
+#: deployment is pinned in compose).
+EVENT_BUSES: dict[str, type[InProcessEventBus]] = {"inprocess": InProcessEventBus}
+
+
+def build_event_bus(name: str) -> EventBus:
+    """Instantiate the event bus named *name*.
+
+    An unknown name fails naming the valid keys, so a typo in deployment
+    config is a startup error, never a silent fallback to in-process.
+    """
+    cls = EVENT_BUSES.get(name)
+    if cls is None:
+        valid = ", ".join(sorted(EVENT_BUSES))
+        raise ValueError(f"Unknown event bus {name!r}; valid event buses: {valid}")
+    return cls()
+
+
 _event_bus: EventBus | None = None
 
 

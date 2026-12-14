@@ -32,8 +32,8 @@ from app.models import Attachment, Comment, Project, Task, User, utcnow
 from app.services.tasks import publish_activity_row, resolve_task
 from app.storage import (
     FileTooLargeError,
-    LocalStorageBackend,
     StorageBackend,
+    build_storage_backend,
     sanitize_filename,
     sniff_content_type,
 )
@@ -46,10 +46,19 @@ MAX_ATTACHMENTS_PER_TASK = 100
 
 
 def _backend(request: Request) -> StorageBackend:
-    """The app's storage backend, built lazily for factories without one."""
+    """The app's resolved storage backend (settings-selected at startup).
+
+    ``create_app`` always installs one on ``app.state``; a hand-built
+    factory without one resolves by settings name through the same
+    ``STORAGE_BACKENDS`` map and caches it, rather than hardwiring the
+    local backend here.
+    """
     backend: StorageBackend | None = getattr(request.app.state, "storage", None)
     if backend is None:
-        backend = LocalStorageBackend(request.app.state.settings.attachment_dir)
+        backend = build_storage_backend(
+            request.app.state.settings.storage_backend,
+            request.app.state.settings.attachment_dir,
+        )
         request.app.state.storage = backend
     return backend
 

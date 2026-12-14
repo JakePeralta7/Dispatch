@@ -28,11 +28,11 @@ from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.db import create_engine, create_session_factory, init_db
 from app.errors import http_error_handler, register_exception_handlers
-from app.events import InProcessEventBus, set_event_bus
+from app.events import build_event_bus, set_event_bus
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
-from app.storage import LocalStorageBackend
+from app.storage import build_storage_backend
 
 logger = logging.getLogger("dispatch.api")
 
@@ -217,14 +217,14 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # this app's WebSocket manager. Sequential create_app() calls (every
     # test) make the swap safe: the previous app's bus and manager are
     # simply abandoned with it, so no subscriber can leak across apps.
-    event_bus = InProcessEventBus()
+    event_bus = build_event_bus(resolved.event_bus)
     set_event_bus(event_bus)
     app.state.event_bus = event_bus
     app.state.ticket_store = TicketStore()
     ws_manager = WsManager(session_factory_resolver=lambda: resolve_session_factory(app))
     event_bus.subscribe(ws_manager.publish)
     app.state.ws_manager = ws_manager
-    app.state.storage = LocalStorageBackend(resolved.attachment_dir)
+    app.state.storage = build_storage_backend(resolved.storage_backend, resolved.attachment_dir)
     app.state.csrf_secret = new_csrf_secret()
     app.state.login_throttle = LoginThrottle()
 
