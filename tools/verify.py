@@ -47,6 +47,12 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Format check", "uv run ruff format --check app tests tools"),
     ("Type check", "uv run mypy app tests"),
     ("Test", "uv run pytest -q"),
+    (
+        "Audit dependencies",
+        "uv export --frozen --no-dev --no-emit-project --format requirements-txt "
+        "-o requirements.lock\n"
+        "uvx pip-audit==2.10.1 --require-hashes --disable-pip -r requirements.lock",
+    ),
     ("Web install (locked)", "web", "pnpm install --frozen-lockfile"),
     (
         "Generated API types are current",

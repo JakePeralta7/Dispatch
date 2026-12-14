@@ -15,6 +15,7 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # PostgreSQL 18 is the only database, in CI too. A service container gives
     # the tests a real server without Docker-in-Docker; the digest matches
     # compose.yaml so CI and deployment cannot silently diverge.
@@ -44,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
       - name: Lockfile is current
         run: uv lock --check
@@ -58,9 +59,17 @@ jobs:
         run: uv run mypy app tests
       - name: Test
         run: uv run pytest -q
+      # `uv.lock` is the source of truth: export the locked production set
+      # (hashes included) and audit it with an exact-pinned pip-audit, so
+      # the audit tool itself cannot drift.
+      - name: Audit dependencies
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock
+          uvx pip-audit==2.10.1 --require-hashes --disable-pip -r requirements.lock
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # Pins copied from mcp-gateway's frontend workflow (pnpm 12.21.0 is
       # the `packageManager` pin in web/package.json). Submodules must be
@@ -76,7 +85,7 @@ jobs:
           run_install: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Web install (locked)
@@ -86,7 +95,7 @@ jobs:
       # step, so the frontend job needs uv too (same pin as the backend job).
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
       - name: Generated API types are current
         run: |
