@@ -18,13 +18,8 @@ from app.activity import record_activity
 from app.api.authz import has_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import forbidden, not_found, validation_error
-from app.api.schemas import (
-    CommentCreate,
-    CommentPatch,
-    CommentRead,
-    Items,
-    comment_read,
-)
+from app.api.schemas.comments import CommentCreate, CommentPatch, CommentRead, comment_read
+from app.api.schemas.common import Items
 from app.api.tasks import _publish, _resolve_task
 from app.editor_text import derive_text
 from app.models import Comment, Project, Task, User, utcnow

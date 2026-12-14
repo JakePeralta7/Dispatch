@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbSession
-from app.api.schemas import BootstrapCreate, SetupStatusRead, UserRead, user_read
+from app.api.schemas.setup import BootstrapCreate, SetupStatusRead
+from app.api.schemas.users import UserRead, user_read
 from app.auth.csrf import fresh_csrf_token_for_session, set_csrf_cookie
 from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import create_session, set_session_cookie

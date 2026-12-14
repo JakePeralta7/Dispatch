@@ -20,13 +20,9 @@ from sqlalchemy.orm import aliased
 
 from app.api.authz import visible_project_id_select
 from app.api.deps import Caller, DbSession
-from app.api.schemas import (
-    InboxEntryRead,
-    InboxMarkRead,
-    InboxMarkResult,
-    Items,
-    user_ref,
-)
+from app.api.schemas.common import Items
+from app.api.schemas.inbox import InboxEntryRead, InboxMarkRead, InboxMarkResult
+from app.api.schemas.users import user_ref
 from app.models import ActivityEvent, InboxRead, Project, Task, TaskStatus, TaskWatcher, User
 
 router = APIRouter(tags=["inbox"])

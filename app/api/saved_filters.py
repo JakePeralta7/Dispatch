@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.authz import get_accessible_project
 from app.api.deps import Caller, DbSession
 from app.api.errors import not_found, validation_error
-from app.api.schemas import (
-    Items,
+from app.api.schemas.common import Items
+from app.api.schemas.saved_filters import (
     SavedFilterCreate,
     SavedFilterPatch,
     SavedFilterRead,

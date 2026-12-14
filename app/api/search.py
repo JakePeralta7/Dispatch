@@ -18,7 +18,9 @@ from sqlalchemy import String, case, func, or_, select
 
 from app.api.authz import visible_project_id_select
 from app.api.deps import Caller, DbSession
-from app.api.schemas import Items, SearchResultRead, status_summary
+from app.api.schemas.common import Items
+from app.api.schemas.search import SearchResultRead
+from app.api.schemas.statuses import status_summary
 from app.api.tasks import _not_orphan_condition
 from app.models import Comment, Project, Task, TaskStatus
 

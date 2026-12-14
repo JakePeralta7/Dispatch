@@ -25,20 +25,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.authz import require_project_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import validation_error
-from app.api.schemas import (
+from app.api.schemas.boards import board_read
+from app.api.schemas.export import (
     ExportAttachmentRead,
     ExportCommentRead,
     ExportTaskRead,
     ProjectExportRead,
-    ProjectRead,
-    RelationRead,
-    TaskPriority,
-    board_read,
-    project_read,
-    status_read,
-    status_summary,
-    tag_read,
 )
+from app.api.schemas.projects import ProjectRead, project_read
+from app.api.schemas.statuses import status_read, status_summary
+from app.api.schemas.tasks import RelationRead, TaskPriority, tag_read
 from app.api.tasks import _not_orphan_condition, _resolved_relation
 from app.models import (
     Attachment,

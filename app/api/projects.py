@@ -28,8 +28,8 @@ from app.api.authz import (
 )
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
-from app.api.schemas import (
-    Items,
+from app.api.schemas.common import Items
+from app.api.schemas.projects import (
     ProjectCreate,
     ProjectMemberCreate,
     ProjectMemberPatch,

@@ -1,0 +1,237 @@
+"""Task, tag, relation, board-column, and activity models."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Annotated, Literal, cast
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.api.schemas.common import Name50, Title500
+from app.api.schemas.statuses import StatusSummary, status_summary
+from app.api.schemas.users import UserRef, user_ref
+from app.models import ActivityEvent, Tag, Task, TaskStatus, User
+
+# Response shapes are frozen for the board/list UI: every task payload
+# carries its rendered ``key`` (``PREFIX-number``), an embedded ``status``
+# summary, an ``assignee`` summary (or null), live subtask rollup counts and
+# the optimistic-concurrency ``version``. ``watching`` tells the board whether
+# the caller watches the task. Detail adds subtasks, watchers, tags, relations.
+
+TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
+
+
+RelationDirection = Literal["blocks", "blocked_by", "related"]
+
+
+class TaskRead(BaseModel):
+    id: int
+    key: str
+    task_number: int
+    project_id: int
+    workspace_id: int
+    board_id: int | None
+    parent_task_id: int | None
+    title: str
+    description_json: dict[str, object] | None
+    description_text: str
+    priority: TaskPriority
+    status: StatusSummary
+    status_id: int
+    assignee: UserRef | None
+    assignee_id: int | None
+    creator_id: int
+    due_date: date | None
+    start_date: date | None
+    estimate: int | None
+    completed_at: datetime | None
+    position_key: str
+    version: int
+    custom_fields: dict[str, object] | None
+    subtask_total: int
+    subtask_done: int
+    attachment_count: int
+    tag_ids: list[int]
+    watching: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class TagRead(BaseModel):
+    id: int
+    workspace_id: int
+    name: str
+    color: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TaskKeyRead(BaseModel):
+    """Lite task summary for by-key lookup (relations add-by-key)."""
+
+    id: int
+    key: str
+    title: str
+    status_id: int
+
+
+class RelationRead(BaseModel):
+    """One relation resolved from the requested task's perspective."""
+
+    id: int
+    direction: RelationDirection
+    other_task_id: int
+    other_key: str
+    other_title: str
+
+
+class TaskDetailRead(TaskRead):
+    subtasks: list[TaskRead]
+    watcher_ids: list[int]
+    watchers: list[UserRef]
+    tags: list[TagRead]
+    relations: list[RelationRead]
+
+
+class BoardColumnRead(BaseModel):
+    status: StatusSummary
+    wip_limit: int | None
+    task_count: int
+    tasks: list[TaskRead]
+
+
+class BoardColumnsRead(BaseModel):
+    board_id: int
+    project_id: int
+    columns: list[BoardColumnRead]
+
+
+class ActivityRead(BaseModel):
+    id: int
+    workspace_id: int | None
+    project_id: int | None
+    task_id: int | None
+    actor_id: int | None
+    actor: UserRef | None
+    verb: str
+    changes: dict[str, object] | None
+    created_at: datetime
+
+
+class TaskCreate(BaseModel):
+    title: Title500
+    description_json: dict[str, object] | None = None
+    status_id: int | None = None
+    board_id: int | None = None
+    parent_task_id: int | None = None
+    priority: TaskPriority = "none"
+    assignee_id: int | None = None
+    due_date: date | None = None
+    start_date: date | None = None
+    estimate: Annotated[int, Field(ge=0)] | None = None
+    custom_fields: dict[str, object] | None = None
+    after_task_id: int | None = None
+    before_task_id: int | None = None
+
+
+class TaskPatch(BaseModel):
+    title: Title500 | None = None
+    description_json: dict[str, object] | None = None
+    priority: TaskPriority | None = None
+    assignee_id: int | None = None
+    due_date: date | None = None
+    start_date: date | None = None
+    estimate: Annotated[int, Field(ge=0)] | None = None
+    custom_fields: dict[str, object] | None = None
+    status_id: int | None = None
+    after_task_id: int | None = None
+    before_task_id: int | None = None
+    version: int | None = None
+
+
+class TaskMove(BaseModel):
+    status_id: int
+    before_task_id: int | None = None
+    after_task_id: int | None = None
+    version: int | None = None
+
+
+class TagCreate(BaseModel):
+    name: Name50
+    color: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)] | None = None
+
+
+class RelationCreate(BaseModel):
+    related_task_id: int
+    relation: Literal["blocks", "related"]
+
+
+def task_read(
+    task: Task,
+    *,
+    status: TaskStatus,
+    assignee: User | None,
+    key_prefix: str,
+    subtask_total: int = 0,
+    subtask_done: int = 0,
+    attachment_count: int = 0,
+    tag_ids: list[int] | None = None,
+    watching: bool = False,
+) -> TaskRead:
+    return TaskRead(
+        id=task.id,
+        key=f"{key_prefix}-{task.task_number}",
+        task_number=task.task_number,
+        project_id=task.project_id,
+        workspace_id=task.workspace_id,
+        board_id=task.board_id,
+        parent_task_id=task.parent_task_id,
+        title=task.title,
+        description_json=task.description_json,
+        description_text=task.description_text or "",
+        priority=cast(TaskPriority, task.priority),
+        status=status_summary(status),
+        status_id=task.status_id,
+        assignee=user_ref(assignee) if assignee is not None else None,
+        assignee_id=task.assignee_id,
+        creator_id=task.creator_id,
+        due_date=task.due_date,
+        start_date=task.start_date,
+        estimate=task.estimate,
+        completed_at=task.completed_at,
+        position_key=task.position_key,
+        version=task.version,
+        custom_fields=task.custom_fields,
+        subtask_total=subtask_total,
+        subtask_done=subtask_done,
+        attachment_count=attachment_count,
+        tag_ids=list(tag_ids) if tag_ids is not None else [],
+        watching=watching,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+    )
+
+
+def tag_read(tag: Tag) -> TagRead:
+    return TagRead(
+        id=tag.id,
+        workspace_id=tag.workspace_id,
+        name=tag.name,
+        color=tag.color,
+        created_at=tag.created_at,
+        updated_at=tag.updated_at,
+    )
+
+
+def activity_read(event: ActivityEvent, actor: User | None) -> ActivityRead:
+    return ActivityRead(
+        id=event.id,
+        workspace_id=event.workspace_id,
+        project_id=event.project_id,
+        task_id=event.task_id,
+        actor_id=event.actor_id,
+        actor=user_ref(actor) if actor is not None else None,
+        verb=event.verb,
+        changes=event.changes,
+        created_at=event.created_at,
+    )

@@ -8,14 +8,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbSession, InstanceAdminCaller
 from app.api.errors import conflict, not_found
-from app.api.schemas import (
-    AdminResetPasswordCreate,
-    AdminUserCreate,
-    AdminUserPatch,
-    Items,
-    UserRead,
-    user_read,
-)
+from app.api.schemas.admin_users import AdminResetPasswordCreate, AdminUserCreate, AdminUserPatch
+from app.api.schemas.common import Items
+from app.api.schemas.users import UserRead, user_read
 from app.auth.deps import load_user_locked
 from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import revoke_user_sessions

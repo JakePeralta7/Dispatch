@@ -48,11 +48,12 @@ from app.api.authz import (
 )
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
-from app.api.schemas import (
+from app.api.schemas.common import Items
+from app.api.schemas.statuses import status_summary
+from app.api.schemas.tasks import (
     ActivityRead,
     BoardColumnRead,
     BoardColumnsRead,
-    Items,
     RelationCreate,
     RelationDirection,
     RelationRead,
@@ -65,11 +66,10 @@ from app.api.schemas import (
     TaskPatch,
     TaskRead,
     activity_read,
-    status_summary,
     tag_read,
     task_read,
-    user_ref,
 )
+from app.api.schemas.users import user_ref
 from app.editor_text import derive_text
 from app.errors import AppError
 from app.events import ActivityEvent, get_event_bus

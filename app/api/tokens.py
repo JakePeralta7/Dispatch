@@ -14,13 +14,8 @@ from sqlalchemy import select
 
 from app.api.deps import Caller, DbSession
 from app.api.errors import not_found, validation_error
-from app.api.schemas import (
-    ApiTokenCreate,
-    ApiTokenCreatedRead,
-    ApiTokenRead,
-    Items,
-    api_token_read,
-)
+from app.api.schemas.common import Items
+from app.api.schemas.tokens import ApiTokenCreate, ApiTokenCreatedRead, ApiTokenRead, api_token_read
 from app.auth.tokens import generate_token, hash_token, normalize_scopes
 from app.models import ApiToken, utcnow
 

@@ -5,13 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request, Response
 
 from app.api.deps import Caller, DbSession
-from app.api.schemas import (
-    ChangePasswordCreate,
-    CsrfRead,
-    LoginCreate,
-    UserRead,
-    user_read,
-)
+from app.api.schemas.auth import ChangePasswordCreate, CsrfRead, LoginCreate
+from app.api.schemas.users import UserRead, user_read
 from app.auth.csrf import (
     clear_csrf_cookie,
     fresh_csrf_token,

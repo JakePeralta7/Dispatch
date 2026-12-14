@@ -25,7 +25,8 @@ from app.activity import record_activity
 from app.api.authz import has_role
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
-from app.api.schemas import AttachmentRead, Items, attachment_read
+from app.api.schemas.attachments import AttachmentRead, attachment_read
+from app.api.schemas.common import Items
 from app.api.tasks import _publish, _resolve_task
 from app.errors import AppError
 from app.models import Attachment, Comment, Project, Task, User, utcnow
