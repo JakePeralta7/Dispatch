@@ -46,6 +46,7 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Lint", "uv run ruff check app tests tools"),
     ("Format check", "uv run ruff format --check app tests tools"),
     ("Type check", "uv run mypy app tests"),
+    ("Import layers", "uv run lint-imports"),
     ("Test", "uv run pytest -q"),
     (
         "Audit dependencies",

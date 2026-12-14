@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -9,9 +10,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
@@ -122,6 +127,36 @@ def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
         return await http_error_handler(request, exc)
 
 
+class ReadinessChecks(BaseModel):
+    """Per-dependency readiness state (closed literals, no detail leaks)."""
+
+    database: Literal["ok", "unavailable"] = "unavailable"
+
+
+class ReadinessOut(BaseModel):
+    """Typed readiness body: ready only when every check the app needs to
+    serve traffic passes. Distinct from liveness (`/healthz`), which
+    deliberately has no dependency checks so a database outage cannot
+    make a running process look dead to the supervisor."""
+
+    status: Literal["ready", "not_ready"]
+    checks: ReadinessChecks
+    version: str = __version__
+
+
+async def _check_database(engine: AsyncEngine | None) -> bool:
+    """Probe the database the app serves from. Never raises."""
+    if engine is None:
+        return False
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001 - readiness reports, it never raises
+        logger.warning("readiness: database check failed", exc_info=True)
+        return False
+    return True
+
+
 def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = None) -> FastAPI:
     """Build the Dispatch app. `settings` defaults to a fresh `Settings()`.
 
@@ -145,7 +180,18 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         finally:
             await engine.dispose()
 
-    app = FastAPI(title="Dispatch", version=__version__, lifespan=lifespan)
+    # The schema is exported at build time for the UI's types
+    # (`python -m app export-openapi` -> web/openapi.json); runtime docs
+    # are served only when explicitly enabled (DISPATCH_ENABLE_DOCS=true).
+    docs_enabled = resolved.enable_docs
+    app = FastAPI(
+        title="Dispatch",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
     app.state.settings = resolved
     # Fresh bus per app instance, installed as the process-global
     # get_event_bus() that the task engine publishes through after commit.
@@ -198,6 +244,34 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         # Liveness only: deliberately no database dependency, so a database
         # outage cannot make a running process look dead to the supervisor.
         return {"status": "ok", "version": __version__}
+
+    @app.get(
+        f"{API_PREFIX}/readyz",
+        response_model=ReadinessOut,
+        responses={
+            503: {
+                "model": ReadinessOut,
+                "description": "A dependency the app needs to serve traffic is unavailable.",
+            }
+        },
+    )
+    async def readyz(request: Request) -> JSONResponse:
+        # Readiness, unlike liveness: the process must reach the database
+        # it serves from. No engine on app.state (lifespan not run) reads
+        # as not-ready rather than raising.
+        engine = getattr(app.state, "engine", None)
+        try:
+            database_ok = await asyncio.wait_for(_check_database(engine), timeout=2.0)
+        except Exception:  # noqa: BLE001 - readiness reports, it never raises
+            database_ok = False
+        payload = ReadinessOut(
+            status="ready" if database_ok else "not_ready",
+            checks=ReadinessChecks(database="ok" if database_ok else "unavailable"),
+        )
+        return JSONResponse(
+            status_code=200 if database_ok else 503,
+            content=payload.model_dump(),
+        )
 
     app.include_router(api_router, prefix=API_PREFIX)
     app.include_router(realtime_router, prefix=API_PREFIX)

@@ -41,6 +41,7 @@ logger = logging.getLogger("dispatch.auth.middleware")
 
 API_PREFIX = "/api/v1"
 HEALTH_PATH = f"{API_PREFIX}/healthz"
+READY_PATH = f"{API_PREFIX}/readyz"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # (method, path) pairs reachable while setup is incomplete. Everything
@@ -48,6 +49,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", HEALTH_PATH),
+        ("GET", READY_PATH),
         ("GET", f"{API_PREFIX}/setup/status"),
         ("POST", f"{API_PREFIX}/setup/bootstrap"),
         ("GET", f"{API_PREFIX}/auth/csrf"),

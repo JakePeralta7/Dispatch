@@ -24,6 +24,7 @@ def test_defaults() -> None:
     assert settings.trusted_proxies == []
     assert settings.cookie_secure is False
     assert settings.log_level == "info"
+    assert settings.enable_docs is False
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -34,6 +35,7 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPATCH_ATTACHMENT_MAX_BYTES", "1234")
     monkeypatch.setenv("DISPATCH_COOKIE_SECURE", "true")
     monkeypatch.setenv("DISPATCH_LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("DISPATCH_ENABLE_DOCS", "true")
 
     settings = _settings()
     assert settings.bind_host == "0.0.0.0"
@@ -43,6 +45,7 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.attachment_max_bytes == 1234
     assert settings.cookie_secure is True
     assert settings.log_level == "debug"
+    assert settings.enable_docs is True
 
 
 def test_trusted_proxies_parsing(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -23,7 +23,7 @@ environment variables only. Built on the official MCP SDK
 | `DISPATCH_URL`        | yes      | —       | Dispatch instance base URL, e.g. `http://127.0.0.1:8080` |
 | `DISPATCH_API_TOKEN`  | yes      | —       | API token, sent as a Bearer header                       |
 | `DISPATCH_TIMEOUT`    | no       | `30`    | HTTP request timeout, seconds                            |
-| `DISPATCH_READ_ONLY`  | no       | `false` | `true` does not register any write tool                  |
+| `DISPATCH_READ_ONLY`  | no       | `true`  | `true` (the default) does not register any write tool; set `false` to enable writes |
 | `DISPATCH_MAX_ROWS`   | no       | `100`   | Hard cap on rows returned by a paginated list tool       |
 
 Missing `DISPATCH_URL`/`DISPATCH_API_TOKEN` or an invalid value aborts
@@ -100,7 +100,9 @@ in the config file:
 
 The image is published to GHCR by the Dispatch repo's release workflow
 (`.github/workflows/release.yml`, on pushes touching `mcp/dispatch-mcp/**`):
-`ghcr.io/jakeperalta7/dispatch-mcp` (`latest` + `sha-<commit>` tags). The
+`ghcr.io/jakeperalta7/dispatch-mcp` (`latest` + `<version>` +
+`sha-<commit>` tags; the version tag is pinned to `pyproject.toml` by a
+test in the Dispatch repo). The
 mcp-gateway catalog pins that image by digest (`dispatch.yaml` in the
 mcp-gateway repo; refresh the digest after every publish — the gateway
 launches by that ref). Locally, `docker build -t dispatch-mcp:local .`
@@ -109,8 +111,8 @@ The gateway launches the stdio server per client session; there is no HTTP
 transport and no compose service inside this subproject (the target Dispatch
 instance is the Dispatch repo's own compose stack). The catalog entry opts
 into the `mcp-gateway-net` network and defaults `DISPATCH_READ_ONLY=true`
-(read tools only) — a deliberate safety deviation from this server's own
-`false` default. Point `DISPATCH_URL` at a URL reachable from that network:
+(read tools only), matching this server's own secure-by-default `true`
+default. Point `DISPATCH_URL` at a URL reachable from that network:
 `http://host.docker.internal:<published-port>` reaches the host-published
 Dispatch port (verified against `/api/v1/healthz` from `mcp-gateway-net`);
 container DNS names such as `dispatch-app-1` do not resolve there unless

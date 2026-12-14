@@ -30,6 +30,7 @@ dev = [
   "pytest-asyncio>=1.5.0,<2",
   "ruff>=0.17.6,<1",
   "mypy>=2.4,<3",
+  "import-linter>=2.17,<3",
   # httpx backs the async test client used by the API tests.
   "httpx>=0.28.1,<1",
 ]

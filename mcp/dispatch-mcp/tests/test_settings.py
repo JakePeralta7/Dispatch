@@ -21,7 +21,7 @@ class TestLoadSettings:
             url="https://dispatch.invalid",
             api_token="secret",
             timeout=30.0,
-            read_only=False,
+            read_only=True,
             max_rows=100,
         )
 
@@ -86,7 +86,7 @@ class TestLoadSettings:
             load_settings(base_env(DISPATCH_TIMEOUT=value))
 
     def test_read_only_defaults_and_parses(self):
-        assert load_settings(base_env()).read_only is False
+        assert load_settings(base_env()).read_only is True
         assert load_settings(base_env(DISPATCH_READ_ONLY="true")).read_only is True
         assert load_settings(base_env(DISPATCH_READ_ONLY="0")).read_only is False
 

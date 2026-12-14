@@ -1502,6 +1502,49 @@
         "title": "ProjectRead",
         "type": "object"
       },
+      "ReadinessChecks": {
+        "description": "Per-dependency readiness state (closed literals, no detail leaks).",
+        "properties": {
+          "database": {
+            "default": "unavailable",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Database",
+            "type": "string"
+          }
+        },
+        "title": "ReadinessChecks",
+        "type": "object"
+      },
+      "ReadinessOut": {
+        "description": "Typed readiness body: ready only when every check the app needs to\nserve traffic passes. Distinct from liveness (`/healthz`), which\ndeliberately has no dependency checks so a database outage cannot\nmake a running process look dead to the supervisor.",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadinessChecks"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "not_ready"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "default": "0.1.0",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "ReadinessOut",
+        "type": "object"
+      },
       "RelationCreate": {
         "properties": {
           "related_task_id": {
@@ -5361,6 +5404,34 @@
         "tags": [
           "tasks"
         ]
+      }
+    },
+    "/api/v1/readyz": {
+      "get": {
+        "operationId": "readyz_api_v1_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessOut"
+                }
+              }
+            },
+            "description": "A dependency the app needs to serve traffic is unavailable."
+          }
+        },
+        "summary": "Readyz"
       }
     },
     "/api/v1/saved-filters": {

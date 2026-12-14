@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import subprocess
 import sys
@@ -135,23 +136,32 @@ def test_read_tools_are_exactly_the_pre_write_set() -> None:
 
 
 def test_read_only_import_registers_only_read_tools() -> None:
-    # Fresh process, helpers imported but register_writes never called:
-    # only the read tools may be present (the DISPATCH_READ_ONLY=true gate).
+    # Fresh process with DISPATCH_READ_ONLY unset (D20 secure-by-default):
+    # load_settings() must default to read-only and register_helpers must
+    # therefore register only the read tools.
     code = (
         "import asyncio\n"
-        "from dispatch_mcp import runtime\n"
+        "from dispatch_mcp import runtime, server\n"
+        "settings = server.load_settings()\n"
+        "print(f'READ_ONLY={settings.read_only}')\n"
+        "server.register_helpers(settings.read_only)\n"
         "tools = asyncio.run(runtime.mcp.list_tools())\n"
         "print(chr(10).join(sorted(t.name for t in tools)))\n"
     )
+    env = {k: v for k, v in os.environ.items() if k != "DISPATCH_READ_ONLY"}
+    env["DISPATCH_URL"] = "https://dispatch.invalid"
+    env["DISPATCH_API_TOKEN"] = "secret"
     result = subprocess.run(
         [sys.executable, "-B", "-c", code],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=True,
+        env=env,
     )
-    names = {line for line in result.stdout.splitlines() if line.strip()}
-    assert names == READ_TOOLS
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    assert lines[0] == "READ_ONLY=True"
+    assert set(lines[1:]) == READ_TOOLS
 
 
 def test_registered_tool_names_match_the_full_set() -> None:

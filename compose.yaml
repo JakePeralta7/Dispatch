@@ -71,6 +71,9 @@ services:
       DISPATCH_TRUSTED_PROXIES: ${DISPATCH_TRUSTED_PROXIES:-}
       DISPATCH_COOKIE_SECURE: ${DISPATCH_COOKIE_SECURE:-false}
       DISPATCH_LOG_LEVEL: ${DISPATCH_LOG_LEVEL:-info}
+      # Runtime docs off in production (spec exported at build time);
+      # set DISPATCH_ENABLE_DOCS=true on the host only for trusted debugging.
+      DISPATCH_ENABLE_DOCS: ${DISPATCH_ENABLE_DOCS:-false}
     ports:
       - "${DISPATCH_BIND_HOST:-127.0.0.1}:${DISPATCH_PORT:-8080}:8000"
     volumes:

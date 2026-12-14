@@ -29,7 +29,9 @@ task by task — check what exists at HEAD before assuming a feature works.
 - Environment variables are deployment plumbing only (`app/config.py`):
   `DISPATCH_BIND_HOST`/`DISPATCH_BIND_PORT`, `DATABASE_URL`,
   `DISPATCH_ATTACHMENT_DIR`, `DISPATCH_TRUSTED_PROXIES`,
-  `DISPATCH_COOKIE_SECURE`, `DISPATCH_LOG_LEVEL`. Operator/application config
+  `DISPATCH_COOKIE_SECURE`, `DISPATCH_LOG_LEVEL`, `DISPATCH_ENABLE_DOCS`
+  (runtime OpenAPI docs; default off, spec exported at build time to
+  `web/openapi.json`). Operator/application config
   lives in the database and is edited in the UI — never add product settings
   to env. `uv.lock` is the dependency source of truth (next-major caps on
   direct deps); regenerate it when `pyproject.toml` changes.
@@ -62,7 +64,10 @@ task by task — check what exists at HEAD before assuming a feature works.
   `"fields": {field: [messages]}` on validation failures (`app/errors.py`);
   raise `AppError(code, message, status)` instead of inventing new shapes.
   Health is `GET /api/v1/healthz` -> `{"status": "ok", "version": ...}` and has
-  no database dependency.
+  no database dependency. Readiness is `GET /api/v1/readyz` ->
+  `{"status": "ready"|"not_ready", "checks": {"database": "ok"|"unavailable"},
+  "version": ...}` (200/503), probing the database with `SELECT 1`; both
+  are allowlisted pre-setup in `app/auth/middleware.py`.
 
 ## Verification
 - `python tools/verify.py` runs the full CI command list (backend, then the
@@ -83,7 +88,9 @@ task by task — check what exists at HEAD before assuming a feature works.
   `TRUNCATE ... RESTART IDENTITY CASCADE`.
 - `uv sync --frozen`, then `uv run ruff check app tests tools`,
   `uv run ruff format --check app tests tools`, `uv run mypy app tests`,
-  `uv run pytest -q`. Ruff targets `py314` at line-length 100; mypy runs with
+  `uv run lint-imports` (`.importlinter` ratchet: baselined violations
+  only, new ones fail), `uv run pytest -q`. Ruff targets `py314` at
+  line-length 100; mypy runs with
   `check_untyped_defs`.
 - Frontend (in `web/`, pnpm version pinned by `packageManager`):
   `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),

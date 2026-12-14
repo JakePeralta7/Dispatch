@@ -1,0 +1,88 @@
+# Import-linter ratchet (pattern-unification Wave 1, B5/B6 step 1).
+#
+# Each contract passes today ONLY via the enumerated `ignore_imports`
+# baselines below: any NEW violating import fails CI. When a Wave 2
+# layering extraction removes a violation, delete its baseline entry in
+# the same change. Do not add baseline entries casually - that is the
+# whole point of the ratchet.
+#
+# Baseline counts (2026-12-14, commit base 8a24062):
+#   layers:                  2 ignored imports
+#   no-api-imports-below-api: 4 ignored imports
+#   no-http-imports-below-api: 9 ignored imports
+#
+# `app.api`, `app.realtime`, `app.main` and `app.errors` are the HTTP /
+# composition layer, so they are never source modules below: they may
+# import the framework. Everything under them is constrained.
+
+[importlinter]
+root_package = app
+include_external_packages = true
+
+[importlinter:contract:layers]
+name = API over auth over models over db
+type = layers
+layers =
+    app.api
+    app.auth
+    app.models
+    app.db
+# Baseline (2):
+# - app.auth.deps -> app.api.errors: auth dependency helpers import the
+#   API error constructors (Wave 2 authz/service extraction removes it).
+# - app.db -> app.models: function-level import in _existing_app_tables
+#   registering every table on Base.metadata for the startup stamp check.
+ignore_imports =
+    app.auth.deps -> app.api.errors
+    app.db -> app.models
+
+[importlinter:contract:no-api-imports-below-api]
+name = Packages below the API layer do not import app.api
+type = forbidden
+source_modules =
+    app.auth
+    app.realtime
+    app.models
+    app.db
+forbidden_modules =
+    app.api
+# Baseline (4): the same auth.deps edge as the layers contract, plus the
+# realtime transport reaching into API authz/deps helpers. Wave 2 moves
+# those helpers below the API layer, then prunes these entries.
+ignore_imports =
+    app.auth.deps -> app.api.errors
+    app.realtime.manager -> app.api.authz
+    app.realtime.router -> app.api.authz
+    app.realtime.router -> app.api.deps
+
+[importlinter:contract:no-http-imports-below-api]
+name = No HTTP imports below the API layer
+type = forbidden
+source_modules =
+    app.auth
+    app.models
+    app.db
+    app.activity
+    app.storage
+    app.events
+    app.ordering
+    app.editor_text
+    app.config
+forbidden_modules =
+    fastapi
+    starlette
+# Baseline (9): six app.auth modules import fastapi directly (the auth
+# package owns HTTP middleware/dependency types in the flat layout),
+# app.db imports fastapi.Request for get_session, and the app.errors
+# edges are baselined because app.auth.deps imports AppError from the
+# HTTP error registrar (indirect chains through those edges only).
+ignore_imports =
+    app.auth.csrf -> fastapi
+    app.auth.deps -> fastapi
+    app.auth.middleware -> fastapi
+    app.auth.net -> fastapi
+    app.auth.sessions -> fastapi
+    app.auth.tokens -> fastapi
+    app.db -> fastapi
+    app.errors -> fastapi
+    app.errors -> starlette

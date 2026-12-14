@@ -68,6 +68,8 @@ _SETTINGS_ENV_KEYS = [
     "COOKIE_SECURE",
     "DISPATCH_LOG_LEVEL",
     "LOG_LEVEL",
+    "DISPATCH_ENABLE_DOCS",
+    "ENABLE_DOCS",
 ]
 
 # One statement covers every foreign-key cycle: RESTART IDENTITY resets the

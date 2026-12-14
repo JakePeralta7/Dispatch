@@ -116,7 +116,8 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   so tests do not monkeypatch `os.environ`.
 - Required: `DISPATCH_URL` + `DISPATCH_API_TOKEN`. Optional:
   `DISPATCH_TIMEOUT` (default `30`), `DISPATCH_READ_ONLY` (default
-  `false`), `DISPATCH_MAX_ROWS` (default `100`).
+  `true`; writes require an explicit `false`), `DISPATCH_MAX_ROWS`
+  (default `100`).
 - Booleans accept `true/false/1/0/yes/no/on/off` (case-insensitive); invalid
   values abort startup naming the variable.
 

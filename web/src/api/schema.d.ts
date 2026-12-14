@@ -665,6 +665,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readyz */
+        get: operations["readyz_api_v1_readyz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/saved-filters": {
         parameters: {
             query?: never;
@@ -1714,6 +1731,38 @@ export interface components {
             updated_at: string;
             /** Workspace Id */
             workspace_id: number;
+        };
+        /**
+         * ReadinessChecks
+         * @description Per-dependency readiness state (closed literals, no detail leaks).
+         */
+        ReadinessChecks: {
+            /**
+             * Database
+             * @default unavailable
+             * @enum {string}
+             */
+            database: "ok" | "unavailable";
+        };
+        /**
+         * ReadinessOut
+         * @description Typed readiness body: ready only when every check the app needs to
+         *     serve traffic passes. Distinct from liveness (`/healthz`), which
+         *     deliberately has no dependency checks so a database outage cannot
+         *     make a running process look dead to the supervisor.
+         */
+        ReadinessOut: {
+            checks: components["schemas"]["ReadinessChecks"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "not_ready";
+            /**
+             * Version
+             * @default 0.1.0
+             */
+            version: string;
         };
         /** RelationCreate */
         RelationCreate: {
@@ -3637,6 +3686,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readyz_api_v1_readyz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessOut"];
+                };
+            };
+            /** @description A dependency the app needs to serve traffic is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessOut"];
                 };
             };
         };

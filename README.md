@@ -113,6 +113,7 @@ in the UI, while status and membership editing is currently API-only.
 | `DISPATCH_COOKIE_SECURE` | no | Mark session/CSRF cookies `Secure` (set behind HTTPS). |
 | `DISPATCH_TRUSTED_PROXIES` | no | Comma-separated proxy addresses/CIDRs whose `X-Forwarded-*` headers are believed. Empty trusts nobody. |
 | `DISPATCH_LOG_LEVEL` | no | `debug` / `info` / `warning` / `error` / `critical`. |
+| `DISPATCH_ENABLE_DOCS` | no | Serve runtime OpenAPI docs (`/docs`, `/redoc`, `/openapi.json`). Default `false`; the spec is exported at build time to `web/openapi.json`. Set `true` only for local/trusted debugging. |
 
 ## MCP server
 
@@ -167,7 +168,9 @@ curl http://127.0.0.1:8080/api/v1/healthz
 ```
 
 The health check answers `{"status": "ok", ...}` without touching the
-database. Then confirm the restored instance is intact: sign in with a
+database. Its readiness counterpart `GET /api/v1/readyz` answers 200
+`ready` only when the database is reachable (503 `not_ready` otherwise).
+Then confirm the restored instance is intact: sign in with a
 restored account and check that setup still shows as completed
 (`GET /api/v1/setup/status` reports `setup_completed: true` — the setup page
 also reflects this). Finally, tidy up any objects a restore may have orphaned (files whose

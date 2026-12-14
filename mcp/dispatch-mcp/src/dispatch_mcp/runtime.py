@@ -73,8 +73,9 @@ WRITE_DESTRUCTIVE = ToolAnnotations(
 correlation_id: ContextVar[str | None] = ContextVar("correlation_id", default=None)
 
 # Set in server.main from settings; also consulted by client.request as
-# defense in depth if a write helper is reached directly.
-READ_ONLY_MODE = False
+# defense in depth if a write helper is reached directly. Defaults to
+# read-only (secure-by-default, D20) until settings say otherwise.
+READ_ONLY_MODE = True
 MAX_ROWS = DEFAULT_MAX_ROWS
 
 _client: DispatchClient | None = None
@@ -146,7 +147,7 @@ def ensure_writes_allowed() -> None:
     if READ_ONLY_MODE:
         raise DispatchMcpError(
             "READ_ONLY",
-            "write operations are disabled; unset DISPATCH_READ_ONLY to enable them",
+            "write operations are disabled; set DISPATCH_READ_ONLY=false to enable them",
         )
 
 

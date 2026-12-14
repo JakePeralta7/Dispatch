@@ -34,7 +34,7 @@ class Settings:
     url: str
     api_token: str = field(repr=False)
     timeout: float = _DEFAULT_TIMEOUT
-    read_only: bool = False
+    read_only: bool = True
     max_rows: int = _DEFAULT_MAX_ROWS
 
 
@@ -93,7 +93,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         url=url.rstrip("/"),
         api_token=api_token,
         timeout=timeout,
-        read_only=env_bool("DISPATCH_READ_ONLY", env, False),
+        # Secure-by-default (D20): unset DISPATCH_READ_ONLY means read-only;
+        # writes require an explicit DISPATCH_READ_ONLY=false.
+        read_only=env_bool("DISPATCH_READ_ONLY", env, True),
         max_rows=max_rows,
     )
 
