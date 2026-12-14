@@ -28,16 +28,8 @@ from app.api.schemas.tasks import (
     TaskRead,
 )
 from app.services import tasks as task_service
-from app.services.tasks import not_orphan_condition as _not_orphan_condition
-from app.services.tasks import publish_activity_row as _publish
-from app.services.tasks import resolve_task as _resolve_task
 
-__all__ = [
-    "router",
-    "_not_orphan_condition",
-    "_publish",
-    "_resolve_task",
-]
+__all__ = ["router"]
 
 router = APIRouter(tags=["tasks"])
 

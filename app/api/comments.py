@@ -20,9 +20,9 @@ from app.api.deps import Caller, DbSession
 from app.api.errors import forbidden, not_found, validation_error
 from app.api.schemas.comments import CommentCreate, CommentPatch, CommentRead, comment_read
 from app.api.schemas.common import Items
-from app.api.tasks import _publish, _resolve_task
 from app.editor_text import derive_text
 from app.models import Comment, Project, Task, User, utcnow
+from app.services.tasks import publish_activity_row, resolve_task
 
 router = APIRouter(tags=["comments"])
 
@@ -54,7 +54,7 @@ async def _resolve_comment(
     comment = await db.get(Comment, comment_id)
     if comment is None or comment.deleted_at is not None:
         raise not_found("Comment")
-    task, project, role = await _resolve_task(db, user, comment.task_id)
+    task, project, role = await resolve_task(db, user, comment.task_id)
     return comment, task, project, role
 
 
@@ -67,7 +67,7 @@ def _require_author(comment: Comment, user: User, role: str) -> None:
 @router.get("/tasks/{task_id}/comments", response_model=Items[CommentRead])
 async def list_comments(task_id: int, db: DbSession, current: Caller) -> Items[CommentRead]:
     """Comment thread for one task (viewer+), oldest first, deleted excluded."""
-    task, _project, _role = await _resolve_task(db, current.user, task_id)
+    task, _project, _role = await resolve_task(db, current.user, task_id)
     comments = list(
         (
             await db.scalars(
@@ -88,7 +88,7 @@ async def create_comment(
     task_id: int, payload: CommentCreate, db: DbSession, current: Caller
 ) -> CommentRead:
     """Post a comment (member+); body_text is derived server-side."""
-    task, _project, _role = await _resolve_task(db, current.user, task_id, minimum="member")
+    task, _project, _role = await resolve_task(db, current.user, task_id, minimum="member")
     comment = Comment(
         task_id=task.id,
         author_id=current.user.id,
@@ -107,7 +107,7 @@ async def create_comment(
         changes={"comment_id": comment.id},
     )
     await db.commit()
-    await _publish(row)
+    await publish_activity_row(row)
     return comment_read(comment, current.user)
 
 
@@ -141,7 +141,7 @@ async def update_comment(
         changes={"comment_id": comment.id},
     )
     await db.commit()
-    await _publish(row)
+    await publish_activity_row(row)
     await db.refresh(comment)
     return comment_read(comment, current.user)
 
@@ -170,5 +170,5 @@ async def delete_comment(comment_id: int, db: DbSession, current: Caller) -> Res
         changes={"comment_id": comment.id},
     )
     await db.commit()
-    await _publish(row)
+    await publish_activity_row(row)
     return Response(status_code=204)

@@ -27,9 +27,9 @@ from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
 from app.api.schemas.attachments import AttachmentRead, attachment_read
 from app.api.schemas.common import Items
-from app.api.tasks import _publish, _resolve_task
 from app.errors import AppError
 from app.models import Attachment, Comment, Project, Task, User, utcnow
+from app.services.tasks import publish_activity_row, resolve_task
 from app.storage import (
     FileTooLargeError,
     LocalStorageBackend,
@@ -69,7 +69,7 @@ async def _resolve_attachment(
     attachment = await db.get(Attachment, attachment_id)
     if attachment is None or attachment.deleted_at is not None:
         raise not_found("Attachment")
-    task, project, role = await _resolve_task(db, user, attachment.task_id)
+    task, project, role = await resolve_task(db, user, attachment.task_id)
     return attachment, task, project, role
 
 
@@ -104,7 +104,7 @@ async def upload_attachment(
     comment_id: Annotated[int | None, Form()] = None,
 ) -> AttachmentRead:
     """Upload one file (member+), streamed to storage under the size cap."""
-    task, _project, _role = await _resolve_task(db, current.user, task_id, minimum="member")
+    task, _project, _role = await resolve_task(db, current.user, task_id, minimum="member")
 
     if comment_id is not None:
         comment = await db.get(Comment, comment_id)
@@ -178,7 +178,7 @@ async def upload_attachment(
         except Exception:  # noqa: BLE001 - orphan sweep is Task 13
             logger.exception("failed to clean up storage object after a failed upload")
         raise
-    await _publish(row)
+    await publish_activity_row(row)
     await db.refresh(attachment)
     return attachment_read(attachment, current.user)
 
@@ -186,7 +186,7 @@ async def upload_attachment(
 @router.get("/tasks/{task_id}/attachments", response_model=Items[AttachmentRead])
 async def list_attachments(task_id: int, db: DbSession, current: Caller) -> Items[AttachmentRead]:
     """Attachment metadata for one task (viewer+), oldest first."""
-    task, _project, _role = await _resolve_task(db, current.user, task_id)
+    task, _project, _role = await resolve_task(db, current.user, task_id)
     attachments = list(
         (
             await db.scalars(
@@ -262,7 +262,7 @@ async def delete_attachment(
         changes={"filename": filename},
     )
     await db.commit()
-    await _publish(row)
+    await publish_activity_row(row)
     if storage_key:
         try:
             await asyncio.to_thread(_backend(request).delete, storage_key)
