@@ -1509,7 +1509,8 @@
             "default": "unavailable",
             "enum": [
               "ok",
-              "unavailable"
+              "unavailable",
+              "not_configured"
             ],
             "title": "Database",
             "type": "string"

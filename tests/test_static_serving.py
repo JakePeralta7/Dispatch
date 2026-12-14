@@ -108,6 +108,49 @@ async def test_unknown_api_path_stays_json_404(
         assert "<html" not in response.text.lower()
 
 
+async def test_root_probes_are_real_routes_not_spa_html(tmp_path: Path) -> None:
+    # Regression (SPA trap): with a dist present, the conventional root
+    # probe paths answer the real JSON bodies, never index.html. The
+    # readyz here has no engine (ASGITransport skips lifespan), so its
+    # real answer is the 503 not_configured body.
+    app = create_app(
+        Settings(database_url=_test_database_url()), web_dist_dir=_build_dist(tmp_path)
+    )
+    async with _spa_client(app) as client:
+        healthz = await client.get("/healthz")
+        assert healthz.status_code == 200
+        assert healthz.headers["content-type"].startswith("application/json")
+        assert healthz.headers["cache-control"] == "no-store"
+        assert healthz.json()["status"] == "ok"
+        assert "<html" not in healthz.text.lower()
+
+        readyz = await client.get("/readyz")
+        assert readyz.status_code == 503
+        assert readyz.headers["content-type"].startswith("application/json")
+        assert readyz.headers["cache-control"] == "no-store"
+        body = readyz.json()
+        assert body["status"] == "not_ready"
+        assert body["checks"] == {"database": "not_configured"}
+        assert "<html" not in readyz.text.lower()
+
+
+async def test_probe_shaped_and_unknown_api_paths_are_json_404_not_spa(
+    tmp_path: Path,
+) -> None:
+    # Defence in depth behind the real root aliases: other probe-shaped
+    # misses and unknown /api paths are honest JSON 404s, not SPA HTML.
+    app = create_app(
+        Settings(database_url=_test_database_url()), web_dist_dir=_build_dist(tmp_path)
+    )
+    async with _spa_client(app) as client:
+        for path in ("/health", "/ready", "/livez", "/healthz/extra", "/api/unknown"):
+            response = await client.get(path)
+            assert response.status_code == 404, path
+            assert response.headers["content-type"].startswith("application/json"), path
+            assert response.json()["code"] == "not_found", path
+            assert "<html" not in response.text.lower(), path
+
+
 async def test_missing_dist_registers_no_fallback(tmp_path: Path) -> None:
     app = create_app(Settings(database_url=_test_database_url()), web_dist_dir=tmp_path / "absent")
     async with _spa_client(app) as client:

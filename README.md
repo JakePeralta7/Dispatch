@@ -169,7 +169,9 @@ curl http://127.0.0.1:8080/api/v1/healthz
 
 The health check answers `{"status": "ok", ...}` without touching the
 database. Its readiness counterpart `GET /api/v1/readyz` answers 200
-`ready` only when the database is reachable (503 `not_ready` otherwise).
+`ready` only when the database is reachable (503 `not_ready` otherwise,
+with `checks.database` reporting `ok`/`unavailable`/`not_configured`).
+`GET /healthz` and `GET /readyz` at the root serve the same handlers.
 Then confirm the restored instance is intact: sign in with a
 restored account and check that setup still shows as completed
 (`GET /api/v1/setup/status` reports `setup_completed: true` — the setup page

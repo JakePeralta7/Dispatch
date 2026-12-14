@@ -1742,7 +1742,7 @@ export interface components {
              * @default unavailable
              * @enum {string}
              */
-            database: "ok" | "unavailable";
+            database: "ok" | "unavailable" | "not_configured";
         };
         /**
          * ReadinessOut

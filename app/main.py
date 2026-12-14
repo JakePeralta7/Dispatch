@@ -38,6 +38,15 @@ logger = logging.getLogger("dispatch.api")
 
 API_PREFIX = "/api/v1"
 
+# First path segments that name a machine probe, never a browser page.
+# The canonical ``/healthz``/``/readyz`` are real routes (registered in
+# ``create_app`` ahead of the SPA fallback); this set is defence in depth
+# so any other probe-shaped miss (``/health``, ``/livez``, ...) is a JSON
+# 404 instead of false-healthy SPA HTML (gateway pattern, Task 3).
+_PROBE_FIRST_SEGMENTS = frozenset({"health", "healthz", "ready", "readyz", "livez", "healthcheck"})
+
+_READY_TIMEOUT_SECONDS = 2.0
+
 # The current request's id, bound for the duration of one request so log
 # records emitted while handling it can carry the same value.
 request_id_var: ContextVar[str] = ContextVar("dispatch_request_id", default="-")
@@ -87,8 +96,9 @@ def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
     runs). Unmatched non-API GETs serve the matching file under *dist_dir*
     when one exists, else ``index.html`` so client routes deep-link.
     Everything else delegates to the standard JSON error handler: unknown
-    ``/api`` paths stay JSON 404s and the API surface never returns HTML.
-    The fail-closed middleware already passes non-API paths, and the
+    ``/api`` paths and probe-shaped paths (see ``_PROBE_FIRST_SEGMENTS``)
+    stay JSON 404s and the machine surface never returns HTML. The
+    fail-closed middleware already passes non-API paths, and the
     ``/api/v1`` gate is untouched.
     """
     index = dist_dir / "index.html"
@@ -99,11 +109,13 @@ def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def spa_or_http_error(request: Request, exc: StarletteHTTPException) -> Response:
         path = request.url.path
+        first_segment = path.lstrip("/").split("/", 1)[0]
         if (
             exc.status_code == 404
             and request.method in {"GET", "HEAD"}
             and path != "/api"
             and not path.startswith("/api/")
+            and first_segment not in _PROBE_FIRST_SEGMENTS
         ):
             relative = path.lstrip("/")
             candidate = (resolved_dist / relative).resolve() if relative else resolved_dist
@@ -130,7 +142,7 @@ def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
 class ReadinessChecks(BaseModel):
     """Per-dependency readiness state (closed literals, no detail leaks)."""
 
-    database: Literal["ok", "unavailable"] = "unavailable"
+    database: Literal["ok", "unavailable", "not_configured"] = "unavailable"
 
 
 class ReadinessOut(BaseModel):
@@ -152,6 +164,11 @@ async def _check_database(engine: AsyncEngine | None) -> bool:
         async with engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
     except Exception:  # noqa: BLE001 - readiness reports, it never raises
+        # ``asyncio.CancelledError`` is a ``BaseException`` on py3.14, so
+        # this handler deliberately does not swallow cancellation or the
+        # ``wait_for`` timeout that cancels this probe; those propagate to
+        # the readiness handler's own ``except Exception`` (timeout) or to
+        # the caller (cancellation). Only genuine probe failures log here.
         logger.warning("readiness: database check failed", exc_info=True)
         return False
     return True
@@ -239,10 +256,21 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         finally:
             request_id_var.reset(token)
 
+    # The canonical probe paths are the ``/api/v1`` pair; the root
+    # ``/healthz``/``/readyz`` aliases delegate to the same handlers so a
+    # checker pointed at the conventional root paths gets the real JSON
+    # bodies, never SPA HTML from the fallback below. Root aliases are
+    # excluded from the OpenAPI schema (the canonical pair is documented
+    # there) and pass the setup gate untouched: the gate only applies to
+    # ``/api/v1`` paths, while the canonical pair stay allowlisted there.
     @app.get(f"{API_PREFIX}/healthz")
-    def healthz() -> dict[str, str]:
+    @app.get("/healthz", include_in_schema=False)
+    def healthz(response: Response) -> dict[str, str]:
         # Liveness only: deliberately no database dependency, so a database
         # outage cannot make a running process look dead to the supervisor.
+        # ``Response`` injection sets the header without touching the
+        # documented schema (gateway pattern, Task 3).
+        response.headers["Cache-Control"] = "no-store"
         return {"status": "ok", "version": __version__}
 
     @app.get(
@@ -255,22 +283,46 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
             }
         },
     )
+    @app.get(
+        "/readyz",
+        response_model=ReadinessOut,
+        responses={
+            503: {
+                "model": ReadinessOut,
+                "description": "A dependency the app needs to serve traffic is unavailable.",
+            }
+        },
+        include_in_schema=False,
+    )
     async def readyz(request: Request) -> JSONResponse:
         # Readiness, unlike liveness: the process must reach the database
         # it serves from. No engine on app.state (lifespan not run) reads
-        # as not-ready rather than raising.
+        # as ``not_configured`` rather than raising; a failed or timed-out
+        # probe reads as ``unavailable``. Either way the handler reports
+        # 503 with the typed body and never raises (a timeout surfaces as
+        # ``TimeoutError`` from ``wait_for``; cancellation is a
+        # ``BaseException`` on py3.14 and correctly propagates).
         engine = getattr(app.state, "engine", None)
         try:
-            database_ok = await asyncio.wait_for(_check_database(engine), timeout=2.0)
+            database_ok = await asyncio.wait_for(
+                _check_database(engine), timeout=_READY_TIMEOUT_SECONDS
+            )
         except Exception:  # noqa: BLE001 - readiness reports, it never raises
             database_ok = False
+        if database_ok:
+            database_state: Literal["ok", "unavailable", "not_configured"] = "ok"
+        elif engine is None:
+            database_state = "not_configured"
+        else:
+            database_state = "unavailable"
         payload = ReadinessOut(
             status="ready" if database_ok else "not_ready",
-            checks=ReadinessChecks(database="ok" if database_ok else "unavailable"),
+            checks=ReadinessChecks(database=database_state),
         )
         return JSONResponse(
             status_code=200 if database_ok else 503,
             content=payload.model_dump(),
+            headers={"Cache-Control": "no-store"},
         )
 
     app.include_router(api_router, prefix=API_PREFIX)

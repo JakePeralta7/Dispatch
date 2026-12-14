@@ -65,9 +65,14 @@ task by task — check what exists at HEAD before assuming a feature works.
   raise `AppError(code, message, status)` instead of inventing new shapes.
   Health is `GET /api/v1/healthz` -> `{"status": "ok", "version": ...}` and has
   no database dependency. Readiness is `GET /api/v1/readyz` ->
-  `{"status": "ready"|"not_ready", "checks": {"database": "ok"|"unavailable"},
-  "version": ...}` (200/503), probing the database with `SELECT 1`; both
-  are allowlisted pre-setup in `app/auth/middleware.py`.
+  `{"status": "ready"|"not_ready", "checks": {"database": "ok"|"unavailable"|"not_configured"},
+  "version": ...}` (200/503), probing the database with `SELECT 1` under a 2s
+  bound and never raising; both probes carry `Cache-Control: no-store`. Root
+  `GET /healthz` and `GET /readyz` are aliases delegating to the same handlers
+  (schema-excluded; the `/api/v1` pair is canonical and allowlisted pre-setup
+  in `app/auth/middleware.py`, while root paths pass that gate untouched),
+  so conventional root probes never receive SPA HTML; unknown `/api` and
+  probe-shaped paths are JSON 404s.
 
 ## Verification
 - `python tools/verify.py` runs the full CI command list (backend, then the
