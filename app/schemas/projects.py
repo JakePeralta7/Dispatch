@@ -7,8 +7,8 @@ from typing import Annotated, cast
 
 from pydantic import BaseModel, StringConstraints
 
-from app.api.schemas.common import Name150, Role, SlugValue
 from app.models import Project, ProjectMember, User
+from app.schemas.common import Name150, Role, SlugValue
 
 
 class ProjectCreate(BaseModel):

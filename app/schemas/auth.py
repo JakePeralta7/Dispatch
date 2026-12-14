@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, StringConstraints
 
-from app.api.schemas.common import PasswordValue
+from app.schemas.common import PasswordValue
 
 
 class CsrfRead(BaseModel):

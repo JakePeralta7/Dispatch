@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.api.schemas.statuses import StatusSummary
+from app.schemas.statuses import StatusSummary
 
 
 class SearchResultRead(BaseModel):

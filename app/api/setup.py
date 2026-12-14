@@ -7,8 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbSession
-from app.api.schemas.setup import BootstrapCreate, SetupStatusRead
-from app.api.schemas.users import UserRead, user_read
 from app.auth.csrf import fresh_csrf_token_for_session, set_csrf_cookie
 from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import create_session, set_session_cookie
@@ -26,6 +24,8 @@ from app.auth.setup import (
 from app.auth.setup import needs_admin as needs_admin_query
 from app.errors import AppError
 from app.models import SetupState, User, utcnow
+from app.schemas.setup import BootstrapCreate, SetupStatusRead
+from app.schemas.users import UserRead, user_read
 
 router = APIRouter(tags=["setup"])
 

@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.common import Name100
 from app.models import ApiToken
+from app.schemas.common import Name100
 
 
 class ApiTokenCreate(BaseModel):

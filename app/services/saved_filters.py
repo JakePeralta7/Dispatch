@@ -17,15 +17,15 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas.common import Items
-from app.api.schemas.saved_filters import (
+from app.errors import not_found, validation_error
+from app.models import SavedFilter, User
+from app.schemas.common import Items
+from app.schemas.saved_filters import (
     SavedFilterCreate,
     SavedFilterPatch,
     SavedFilterRead,
     saved_filter_read,
 )
-from app.errors import not_found, validation_error
-from app.models import SavedFilter, User
 from app.services.authz import get_accessible_project
 
 _DUE_VALUES = ("overdue", "today", "week", "none")

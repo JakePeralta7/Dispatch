@@ -71,9 +71,9 @@ def test_password_policy_reasons() -> None:
 def test_password_max_length_policy_and_schemas() -> None:
     from pydantic import ValidationError
 
-    from app.api.schemas.admin_users import AdminResetPasswordCreate, AdminUserCreate
-    from app.api.schemas.auth import ChangePasswordCreate, LoginCreate
-    from app.api.schemas.setup import BootstrapCreate
+    from app.schemas.admin_users import AdminResetPasswordCreate, AdminUserCreate
+    from app.schemas.auth import ChangePasswordCreate, LoginCreate
+    from app.schemas.setup import BootstrapCreate
 
     long_password = "x" * 1025
     assert any("at most 1024" in r for r in password_policy_reasons(long_password))

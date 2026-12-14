@@ -17,10 +17,10 @@ from fastapi import APIRouter, Query
 from sqlalchemy import String, case, func, or_, select
 
 from app.api.deps import Caller, DbSession
-from app.api.schemas.common import Items
-from app.api.schemas.search import SearchResultRead
-from app.api.schemas.statuses import status_summary
 from app.models import Comment, Project, Task, TaskStatus
+from app.schemas.common import Items
+from app.schemas.search import SearchResultRead
+from app.schemas.statuses import status_summary
 from app.services.authz import visible_project_id_select
 from app.services.tasks import not_orphan_condition
 

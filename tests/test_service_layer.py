@@ -15,12 +15,12 @@ import pytest
 from sqlalchemy import select
 
 from app.api import search as search_router
-from app.api.schemas.tasks import TaskCreate, TaskPatch
 from app.config import Settings
 from app.errors import AppError
 from app.events import EVENT_BUSES, InProcessEventBus, build_event_bus, get_event_bus, set_event_bus
 from app.main import create_app
 from app.models import ActivityEvent
+from app.schemas.tasks import TaskCreate, TaskPatch
 from app.services import saved_filters as saved_filter_service
 from app.services import tasks as task_service
 from app.services.tasks import not_orphan_condition

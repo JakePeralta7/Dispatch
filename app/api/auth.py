@@ -5,8 +5,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Request, Response
 
 from app.api.deps import Caller, DbSession
-from app.api.schemas.auth import ChangePasswordCreate, CsrfRead, LoginCreate
-from app.api.schemas.users import UserRead, user_read
 from app.auth.csrf import (
     clear_csrf_cookie,
     fresh_csrf_token,
@@ -32,6 +30,8 @@ from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.errors import AppError
 from app.models import utcnow
+from app.schemas.auth import ChangePasswordCreate, CsrfRead, LoginCreate
+from app.schemas.users import UserRead, user_read
 
 router = APIRouter(tags=["auth"])
 

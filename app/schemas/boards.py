@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.common import Name150
 from app.models import Board
+from app.schemas.common import Name150
 
 
 class BoardCreate(BaseModel):

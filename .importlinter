@@ -7,25 +7,29 @@
 # whole point of the ratchet.
 #
 # Baseline counts (2026-12-14, commit base 8a24062; pruned in
-# retrofit/task-12):
+# retrofit/task-12, services layer contracted in its fix round):
 #   layers:                  1 ignored import
 #   no-api-imports-below-api: 0 ignored imports
 #   no-http-imports-below-api: 9 ignored imports
 #
 # `app.api`, `app.realtime`, `app.main` and `app.errors` are the HTTP /
 # composition layer, so they are never source modules below: they may
-# import the framework. Everything under them is constrained.
+# import the framework. Everything under them is constrained --
+# including app.services and app.schemas (DTOs relocated below the API
+# layer in the task-12 fix round so services need no app.api import).
 
 [importlinter]
 root_package = app
 include_external_packages = true
 
 [importlinter:contract:layers]
-name = API over auth over models over db
+name = API over services over auth over schemas over models over db
 type = layers
 layers =
     app.api
+    app.services
     app.auth
+    app.schemas
     app.models
     app.db
 # Baseline (1):
@@ -40,22 +44,30 @@ ignore_imports =
 name = Packages below the API layer do not import app.api
 type = forbidden
 source_modules =
+    app.services
+    app.schemas
     app.auth
     app.realtime
     app.models
     app.db
 forbidden_modules =
     app.api
-# Baseline (0): pruned in retrofit/task-12. The realtime transport now
-# imports its authz helpers from app.services.authz and its caller
-# dependency shape from app.auth.deps; app.auth.deps imports the error
-# constructors from app.errors. Nothing below the API layer imports
-# app.api any more, so this contract carries no ignores.
+# Baseline (0): pruned in retrofit/task-12. app.services and app.schemas
+# are sources here, so the service layer cannot regress to importing
+# app.api (DTO schemas were relocated to app.schemas in the fix round
+# to make that possible without a baseline). The realtime transport
+# imports its authz helpers from app.services.authz -- the sanctioned
+# below-API path; realtime stays a source module so it cannot regress
+# to app.api either. app.auth.deps imports the error constructors
+# from app.errors. Nothing below the API layer imports app.api,
+# app.services included, so this contract carries no ignores.
 
 [importlinter:contract:no-http-imports-below-api]
 name = No HTTP imports below the API layer
 type = forbidden
 source_modules =
+    app.services
+    app.schemas
     app.auth
     app.models
     app.db
@@ -71,8 +83,10 @@ forbidden_modules =
 # Baseline (9): six app.auth modules import fastapi directly (the auth
 # package owns HTTP middleware/dependency types in the flat layout),
 # app.db imports fastapi.Request for get_session, and the app.errors
-# edges are baselined because app.auth.deps imports AppError from the
-# HTTP error registrar (indirect chains through those edges only).
+# edges are baselined because app.auth.deps and app.services import
+# AppError/error constructors from the HTTP error registrar (indirect
+# chains through those edges only). app.services and app.schemas are
+# sources here: neither may import fastapi/starlette directly.
 ignore_imports =
     app.auth.csrf -> fastapi
     app.auth.deps -> fastapi

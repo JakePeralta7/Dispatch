@@ -10,8 +10,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Response
 
 from app.api.deps import Caller, DbSession
-from app.api.schemas.common import Items
-from app.api.schemas.saved_filters import (
+from app.schemas.common import Items
+from app.schemas.saved_filters import (
     SavedFilterCreate,
     SavedFilterPatch,
     SavedFilterRead,

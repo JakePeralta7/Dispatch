@@ -44,28 +44,6 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.activity import record_activity
-from app.api.schemas.common import Items
-from app.api.schemas.statuses import status_summary
-from app.api.schemas.tasks import (
-    ActivityRead,
-    BoardColumnRead,
-    BoardColumnsRead,
-    RelationCreate,
-    RelationDirection,
-    RelationRead,
-    TagCreate,
-    TagRead,
-    TaskCreate,
-    TaskDetailRead,
-    TaskKeyRead,
-    TaskMove,
-    TaskPatch,
-    TaskRead,
-    activity_read,
-    tag_read,
-    task_read,
-)
-from app.api.schemas.users import user_ref
 from app.editor_text import derive_text
 from app.errors import AppError, conflict, forbidden, not_found, validation_error
 from app.events import ActivityEvent, get_event_bus
@@ -85,6 +63,28 @@ from app.models import (
     utcnow,
 )
 from app.ordering import key_between
+from app.schemas.common import Items
+from app.schemas.statuses import status_summary
+from app.schemas.tasks import (
+    ActivityRead,
+    BoardColumnRead,
+    BoardColumnsRead,
+    RelationCreate,
+    RelationDirection,
+    RelationRead,
+    TagCreate,
+    TagRead,
+    TaskCreate,
+    TaskDetailRead,
+    TaskKeyRead,
+    TaskMove,
+    TaskPatch,
+    TaskRead,
+    activity_read,
+    tag_read,
+    task_read,
+)
+from app.schemas.users import user_ref
 from app.services.authz import (
     effective_project_role,
     get_accessible_project,

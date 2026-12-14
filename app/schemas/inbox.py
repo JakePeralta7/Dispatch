@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.users import UserRef
+from app.schemas.users import UserRef
 
 
 class InboxEntryRead(BaseModel):

@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.users import UserRef, user_ref
 from app.models import Attachment, User
+from app.schemas.users import UserRef, user_ref
 
 
 class AttachmentRead(BaseModel):

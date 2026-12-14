@@ -17,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, not_found, validation_error
-from app.api.schemas.common import Items
-from app.api.schemas.statuses import StatusCreate, StatusPatch, StatusRead, status_read
 from app.models import Task, TaskStatus, utcnow
 from app.ordering import initial_key, key_between
+from app.schemas.common import Items
+from app.schemas.statuses import StatusCreate, StatusPatch, StatusRead, status_read
 from app.services.authz import require_project_role
 
 router = APIRouter(tags=["statuses"])

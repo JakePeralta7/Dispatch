@@ -7,8 +7,8 @@ from typing import cast
 
 from pydantic import BaseModel
 
-from app.api.schemas.common import Name150, Role, SlugValue
 from app.models import User, Workspace, WorkspaceMember
+from app.schemas.common import Name150, Role, SlugValue
 
 
 class WorkspaceCreate(BaseModel):

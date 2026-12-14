@@ -19,17 +19,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import Caller, DbSession
 from app.api.errors import conflict, forbidden, not_found, validation_error
-from app.api.schemas.common import Items
-from app.api.schemas.projects import (
-    ProjectCreate,
-    ProjectMemberCreate,
-    ProjectMemberPatch,
-    ProjectMemberRead,
-    ProjectPatch,
-    ProjectRead,
-    project_member_read,
-    project_read,
-)
 from app.api.slugs import (
     project_slug_taken,
     slugify,
@@ -48,6 +37,17 @@ from app.models import (
 )
 from app.models.workspace import KEY_PREFIX_PATTERN
 from app.ordering import initial_key, key_between
+from app.schemas.common import Items
+from app.schemas.projects import (
+    ProjectCreate,
+    ProjectMemberCreate,
+    ProjectMemberPatch,
+    ProjectMemberRead,
+    ProjectPatch,
+    ProjectRead,
+    project_member_read,
+    project_read,
+)
 from app.services.authz import (
     can_manage_role,
     may_delete_project,

@@ -7,8 +7,8 @@ from typing import Annotated, cast
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.api.schemas.common import Name100, StatusCategory
 from app.models import TaskStatus
+from app.schemas.common import Name100, StatusCategory
 
 
 class StatusCreate(BaseModel):

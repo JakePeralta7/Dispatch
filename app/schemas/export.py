@@ -6,10 +6,10 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.boards import BoardRead
-from app.api.schemas.projects import ProjectRead
-from app.api.schemas.statuses import StatusRead, StatusSummary
-from app.api.schemas.tasks import RelationRead, TagRead, TaskPriority
+from app.schemas.boards import BoardRead
+from app.schemas.projects import ProjectRead
+from app.schemas.statuses import StatusRead, StatusSummary
+from app.schemas.tasks import RelationRead, TagRead, TaskPriority
 
 
 class ExportAttachmentRead(BaseModel):

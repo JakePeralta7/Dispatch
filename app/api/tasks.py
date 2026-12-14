@@ -12,8 +12,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Caller, DbSession
-from app.api.schemas.common import Items
-from app.api.schemas.tasks import (
+from app.schemas.common import Items
+from app.schemas.tasks import (
     ActivityRead,
     BoardColumnsRead,
     RelationCreate,

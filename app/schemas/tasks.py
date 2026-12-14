@@ -7,10 +7,10 @@ from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.api.schemas.common import Name50, Title500
-from app.api.schemas.statuses import StatusSummary, status_summary
-from app.api.schemas.users import UserRef, user_ref
 from app.models import ActivityEvent, Tag, Task, TaskStatus, User
+from app.schemas.common import Name50, Title500
+from app.schemas.statuses import StatusSummary, status_summary
+from app.schemas.users import UserRef, user_ref
 
 # Response shapes are frozen for the board/list UI: every task payload
 # carries its rendered ``key`` (``PREFIX-number``), an embedded ``status``

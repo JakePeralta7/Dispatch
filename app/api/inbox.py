@@ -19,10 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.deps import Caller, DbSession
-from app.api.schemas.common import Items
-from app.api.schemas.inbox import InboxEntryRead, InboxMarkRead, InboxMarkResult
-from app.api.schemas.users import user_ref
 from app.models import ActivityEvent, InboxRead, Project, Task, TaskStatus, TaskWatcher, User
+from app.schemas.common import Items
+from app.schemas.inbox import InboxEntryRead, InboxMarkRead, InboxMarkResult
+from app.schemas.users import user_ref
 from app.services.authz import visible_project_id_select
 
 router = APIRouter(tags=["inbox"])

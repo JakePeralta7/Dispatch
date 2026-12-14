@@ -1,43 +1,45 @@
 """Pydantic v2 request/response models, one module per domain.
 
 Placement split (Wave 1, B4 step 1) of the former single-file
-app/api/schemas.py; field definitions are unchanged. New code
-should import from the domain module (app.api.schemas.tasks and
-so on); this package re-exports every name so the old
-app.api.schemas import path keeps working. Read models serialize
+app/api/schemas.py; field definitions are unchanged. The package
+now lives below the API layer (app.schemas, moved in
+retrofit/task-12 fix round) so app.services can use these DTOs
+without importing app.api. New code should import from the domain
+module (app.schemas.tasks and so on); this package re-exports
+every name. Read models serialize
 datetime as ISO-8601 (UTC offsets come from the timestamptz
 columns).
 """
 
 from __future__ import annotations
 
-from app.api.schemas.admin_users import (
+from app.schemas.admin_users import (
     AdminResetPasswordCreate,
     AdminUserCreate,
     AdminUserPatch,
 )
-from app.api.schemas.attachments import (
+from app.schemas.attachments import (
     AttachmentRead,
     attachment_read,
 )
-from app.api.schemas.auth import (
+from app.schemas.auth import (
     ChangePasswordCreate,
     CsrfRead,
     LoginCreate,
 )
-from app.api.schemas.boards import (
+from app.schemas.boards import (
     BoardCreate,
     BoardPatch,
     BoardRead,
     board_read,
 )
-from app.api.schemas.comments import (
+from app.schemas.comments import (
     CommentCreate,
     CommentPatch,
     CommentRead,
     comment_read,
 )
-from app.api.schemas.common import (
+from app.schemas.common import (
     Items,
     Name50,
     Name100,
@@ -48,18 +50,18 @@ from app.api.schemas.common import (
     StatusCategory,
     Title500,
 )
-from app.api.schemas.export import (
+from app.schemas.export import (
     ExportAttachmentRead,
     ExportCommentRead,
     ExportTaskRead,
     ProjectExportRead,
 )
-from app.api.schemas.inbox import (
+from app.schemas.inbox import (
     InboxEntryRead,
     InboxMarkRead,
     InboxMarkResult,
 )
-from app.api.schemas.projects import (
+from app.schemas.projects import (
     ProjectCreate,
     ProjectMemberCreate,
     ProjectMemberPatch,
@@ -69,20 +71,20 @@ from app.api.schemas.projects import (
     project_member_read,
     project_read,
 )
-from app.api.schemas.saved_filters import (
+from app.schemas.saved_filters import (
     SavedFilterCreate,
     SavedFilterPatch,
     SavedFilterRead,
     saved_filter_read,
 )
-from app.api.schemas.search import (
+from app.schemas.search import (
     SearchResultRead,
 )
-from app.api.schemas.setup import (
+from app.schemas.setup import (
     BootstrapCreate,
     SetupStatusRead,
 )
-from app.api.schemas.statuses import (
+from app.schemas.statuses import (
     StatusCreate,
     StatusPatch,
     StatusRead,
@@ -90,7 +92,7 @@ from app.api.schemas.statuses import (
     status_read,
     status_summary,
 )
-from app.api.schemas.tasks import (
+from app.schemas.tasks import (
     ActivityRead,
     BoardColumnRead,
     BoardColumnsRead,
@@ -110,19 +112,19 @@ from app.api.schemas.tasks import (
     tag_read,
     task_read,
 )
-from app.api.schemas.tokens import (
+from app.schemas.tokens import (
     ApiTokenCreate,
     ApiTokenCreatedRead,
     ApiTokenRead,
     api_token_read,
 )
-from app.api.schemas.users import (
+from app.schemas.users import (
     UserRead,
     UserRef,
     user_read,
     user_ref,
 )
-from app.api.schemas.workspaces import (
+from app.schemas.workspaces import (
     WorkspaceCreate,
     WorkspaceMemberCreate,
     WorkspaceMemberPatch,

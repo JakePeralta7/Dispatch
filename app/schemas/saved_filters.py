@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.common import Name100
 from app.models import SavedFilter
+from app.schemas.common import Name100
 
 # Criteria shape (validated server-side in app/api/saved_filters.py):
 # {status_ids[], status_category, assignee_id|"me", project_ids[], tag_ids[],

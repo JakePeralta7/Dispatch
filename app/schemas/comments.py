@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.api.schemas.users import UserRef, user_ref
 from app.models import Comment, User
+from app.schemas.users import UserRef, user_ref
 
 # Editor JSON is the source of truth; the server derives body_text from it
 # and never trusts client-sent text. body_json=None (an empty editor)
