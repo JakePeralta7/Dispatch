@@ -17,8 +17,9 @@ tests against it, and always removes the container afterwards. No Docker and
 no URL is a hard failure with instructions, never a silent test skip.
 
 Entries are `(name, command)` or `(name, cwd, command)` where `cwd` is a
-path relative to the repo root (the frontend steps run in `web/`, matching
-the CI job's `working-directory`). The command string is always the last
+path relative to the repo root (the frontend steps run in `web/` and the
+dispatch-mcp steps in `mcp/dispatch-mcp/`, matching each CI job's
+`working-directory`). The command string is always the last
 element of the tuple, which is what the parity test extracts.
 """
 
@@ -68,6 +69,12 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Web icon check (canonical)", "web", "pnpm check:icons:canonical"),
     ("Web token check", "web", "pnpm check:tokens"),
     ("Web contrast check", "web", "pnpm check:contrast"),
+    ("dispatch-mcp lockfile is current", "mcp/dispatch-mcp", "uv lock --check"),
+    ("dispatch-mcp install (locked)", "mcp/dispatch-mcp", "uv sync --frozen --group dev"),
+    ("dispatch-mcp lint", "mcp/dispatch-mcp", "uv run ruff check ."),
+    ("dispatch-mcp format check", "mcp/dispatch-mcp", "uv run ruff format --check ."),
+    ("dispatch-mcp type check", "mcp/dispatch-mcp", "uv run mypy src"),
+    ("dispatch-mcp test", "mcp/dispatch-mcp", "uv run pytest -q"),
 ]
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"

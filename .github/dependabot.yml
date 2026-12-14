@@ -9,10 +9,30 @@ updates:
     schedule:
       interval: weekly
 
+  # dispatch-mcp is a standalone subproject with its own uv.lock; the
+  # root entry above does not cover it.
+  - package-ecosystem: uv
+    directory: "/mcp/dispatch-mcp"
+    groups:
+      dispatch-mcp-python:
+        patterns: ["*"]
+    schedule:
+      interval: weekly
+
   - package-ecosystem: docker
     directory: "/"
     groups:
       docker:
+        patterns: ["*"]
+    schedule:
+      interval: weekly
+
+  # The dispatch-mcp image Dockerfile lives in the subproject; the root
+  # entry above only covers the root Dockerfile.
+  - package-ecosystem: docker
+    directory: "/mcp/dispatch-mcp"
+    groups:
+      dispatch-mcp-docker:
         patterns: ["*"]
     schedule:
       interval: weekly

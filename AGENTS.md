@@ -76,11 +76,13 @@ task by task — check what exists at HEAD before assuming a feature works.
 
 ## Verification
 - `python tools/verify.py` runs the full CI command list (backend, then the
-  frontend steps in `web/`) locally, in order, stopping at the first failure;
+  frontend steps in `web/`, then the dispatch-mcp steps in
+  `mcp/dispatch-mcp/`) locally, in order, stopping at the first failure;
   `tests/test_ci_parity.py` fails when `tools/verify.py` and
   `.github/workflows/ci.yml` drift in either direction. It uses stdlib
   `subprocess` argv lists (no shell), so it runs unchanged on Windows and
-  Linux. Frontend entries carry a `web` cwd element in the `COMMANDS` table.
+  Linux. Frontend entries carry a `web` cwd element in the `COMMANDS` table;
+  dispatch-mcp entries carry an `mcp/dispatch-mcp` cwd element.
 - Tests use real PostgreSQL 18 only -- no SQLite, no `create_all` fallback,
   no skipped database tests. The test step reads
   `DISPATCH_TEST_DATABASE_URL`; `tools/verify.py` provisions a throwaway

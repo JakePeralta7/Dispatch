@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -8,8 +9,20 @@ on:
 permissions:
   contents: read
 
+# Three distinct groups must never collide (Ampy3 lesson):
+#   standalone CI       -> "CI-<ref>" (this file; github.workflow is "CI")
+#   release gate (call) -> "Publish dispatch-mcp image-<ref>" (this file,
+#                          github.workflow resolves to the caller)
+#   release top level   -> "publish-dispatch-mcp-<ref>" (release.yml,
+#                          literal prefix)
+# If release.yml used ${{ github.workflow }}, the gate called from it
+# would evaluate to the same group the release run already holds while
+# waiting for it -- a deadlock. A literal prefix here would instead make
+# the gate share the standalone CI group, and the two runs would cancel
+# each other (github.event_name is "push" in both contexts, so it cannot
+# separate them; github.workflow can, because it resolves to the caller).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -126,3 +139,37 @@ jobs:
       - name: Web contrast check
         run: pnpm check:contrast
         working-directory: web
+
+  # dispatch-mcp is a standalone subproject (own pyproject/uv.lock); its
+  # locked tooling mirrors mcp/dispatch-mcp/AGENTS.md. Every run step is
+  # mirrored in tools/verify.py with an mcp/dispatch-mcp cwd element
+  # (enforced by tests/test_ci_parity.py, same as the jobs above).
+  dispatch-mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - name: dispatch-mcp lockfile is current
+        working-directory: mcp/dispatch-mcp
+        run: uv lock --check
+      - name: dispatch-mcp install (locked)
+        working-directory: mcp/dispatch-mcp
+        run: uv sync --frozen --group dev
+      - name: dispatch-mcp lint
+        working-directory: mcp/dispatch-mcp
+        run: uv run ruff check .
+      - name: dispatch-mcp format check
+        working-directory: mcp/dispatch-mcp
+        run: uv run ruff format --check .
+      - name: dispatch-mcp type check
+        working-directory: mcp/dispatch-mcp
+        run: uv run mypy src
+      - name: dispatch-mcp test
+        working-directory: mcp/dispatch-mcp
+        run: uv run pytest -q

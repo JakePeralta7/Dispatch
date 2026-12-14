@@ -8,18 +8,35 @@ on:
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
+# Literal prefix, never ${{ github.workflow }}: ci.yml (called below as
+# the "Gate on CI" job) must never evaluate to this same group, or the
+# release run deadlocks against its own gate job. See the concurrency
+# comment in ci.yml.
 concurrency:
   group: publish-dispatch-mcp-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: the gate job (reusable ci.yml) only reads the repo;
+# packages:write is granted to the publishing job alone below.
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  # Gate: publish only after the full CI workflow (including the
+  # dispatch-mcp job) passes on this ref. ci.yml declares workflow_call
+  # for this; its concurrency group resolves to this workflow's name, so
+  # it cannot collide with the group above (see ci.yml).
+  ci:
+    name: Gate on CI
+    uses: ./.github/workflows/ci.yml
+
   docker:
     name: Publish dispatch-mcp image
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
