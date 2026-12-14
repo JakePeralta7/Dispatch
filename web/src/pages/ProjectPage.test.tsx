@@ -389,9 +389,11 @@ describe('ProjectPage', () => {
     expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'List' }));
-    const firstKeyButton = await screen.findByRole('button', { name: 'DSP-1' });
-    fireEvent.click(firstKeyButton);
-    const firstRow = firstKeyButton.closest('tr');
+    // Key cell is presentation text — the DataTable row itself is the
+    // click/keyboard target (row click selects and opens the task).
+    const firstKey = await screen.findByText('DSP-1');
+    fireEvent.click(firstKey);
+    const firstRow = firstKey.closest('tr');
     await waitFor(() => expect(firstRow?.className).toContain('bg-accent-50'));
     // Task 10: the row click also opens the detail slideover.
     expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
@@ -399,10 +401,10 @@ describe('ProjectPage', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    const secondKeyButton = await screen.findByRole('button', { name: 'DSP-2' });
-    fireEvent.click(secondKeyButton);
+    const secondKey = await screen.findByText('DSP-2');
+    fireEvent.click(secondKey);
     await waitFor(() => expect(firstRow?.className).not.toContain('bg-accent-50'));
-    expect(secondKeyButton.closest('tr')?.className).toContain('bg-accent-50');
+    expect(secondKey.closest('tr')?.className).toContain('bg-accent-50');
   });
 
   it('narrow-width board notice offers the list view fallback', async () => {
@@ -412,7 +414,7 @@ describe('ProjectPage', () => {
     expect(screen.getByText(/Board drag is easiest on a wider screen/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
-    expect(await screen.findByRole('button', { name: 'DSP-1' })).toBeInTheDocument();
+    expect(await screen.findByText('DSP-1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Switch to list view' })).not.toBeInTheDocument();
   });
 
@@ -421,7 +423,7 @@ describe('ProjectPage', () => {
     const { container } = renderAt('/projects/1');
     expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
-    expect(await screen.findByRole('button', { name: 'DSP-1' })).toBeInTheDocument();
+    expect(await screen.findByText('DSP-1')).toBeInTheDocument();
     await expectNoSeriousAxeViolations(container);
   });
 
