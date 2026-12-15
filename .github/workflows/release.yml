@@ -11,13 +11,16 @@ on:
 # Literal prefix, never ${{ github.workflow }}: ci.yml (called below as
 # the "Gate on CI" job) must never evaluate to this same group, or the
 # release run deadlocks against its own gate job. See the concurrency
-# comment in ci.yml.
+# comment in ci.yml. cancel-in-progress is false: this workflow is the
+# publish path (CI gate then docker), so a run in flight is never
+# cancelled mid-publish; a newer push queues behind it instead.
 concurrency:
   group: publish-dispatch-mcp-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # Least privilege: the gate job (reusable ci.yml) only reads the repo;
-# packages:write is granted to the publishing job alone below.
+# packages:write and id-token:write are granted to the publishing job
+# alone below (job permissions replace, not extend, this floor).
 permissions:
   contents: read
 
@@ -34,9 +37,11 @@ jobs:
     name: Publish dispatch-mcp image
     needs: ci
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -49,15 +54,41 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Refuse to overwrite an immutable version tag
+        run: |
+          image="ghcr.io/jakeperalta7/dispatch-mcp:0.1.0"
+          # Fail closed: only a recognised not-found from the registry
+          # (buildx "not found", registry MANIFEST_UNKNOWN, or HTTP 404)
+          # proves the version tag is absent; any other inspect failure
+          # (auth, network, registry 5xx) aborts instead of risking overwrite.
+          # The version in $image is the same literal the build-push step
+          # below publishes; tests/test_release_workflow.py pins both to
+          # mcp/dispatch-mcp/pyproject.toml.
+          err_file=$(mktemp)
+          if docker buildx imagetools inspect "$image" >/dev/null 2>"$err_file"; then
+            echo "::error::GHCR tag $image already exists; version tags are immutable - bump the version in mcp/dispatch-mcp/pyproject.toml and re-run"
+            exit 1
+          elif grep -Eiq 'not found|manifest unknown|404' "$err_file"; then
+            echo "GHCR tag $image not found; proceeding"
+          else
+            echo "::error::could not verify tag absence for $image; docker buildx imagetools inspect failed:"
+            cat "$err_file"
+            exit 1
+          fi
+
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: mcp/dispatch-mcp
           file: mcp/dispatch-mcp/Dockerfile
           push: true
+          sbom: true
+          provenance: true
           # Tags: latest + <version> + sha-<commit> (D14b). The version
           # tag is a literal kept in sync with mcp/dispatch-mcp/pyproject.toml
-          # by tests/test_release_workflow.py - this workflow deliberately
-          # has no run steps and adds no new actions to extract it.
+          # by tests/test_release_workflow.py (which also pins the immutable
+          # gate above to the same literal); no action extracts it. The
+          # :latest and sha- tags float as before; only the version tag is
+          # gated as immutable.
           tags: |
             ghcr.io/jakeperalta7/dispatch-mcp:latest
             ghcr.io/jakeperalta7/dispatch-mcp:0.1.0
