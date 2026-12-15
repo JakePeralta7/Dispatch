@@ -1,0 +1,21 @@
+# Exemption registry for scripts/migration_lint.py (expand/contract lint).
+#
+# Shipped Alembic revisions cannot be edited, so each accepted lint hit in an
+# already-shipped revision is recorded here instead of a waiver pragma inside
+# the revision file. One [[exemptions]] entry per (file, rule): it suppresses
+# every violation of that rule in that file. The lint fails (EXEMPTION) on
+# malformed TOML, unknown keys or rule ids, blank/placeholder reasons,
+# duplicate entries, and stale entries that match no violation -- so an entry
+# must be removed as soon as its revision is superseded or fixed.
+#
+# Entries are for already-shipped revisions only, each with its own stated
+# technical reason. New revisions must instead use the expand/contract
+# patterns (postgresql_concurrently=True inside autocommit_block for indexes
+# on pre-existing tables, contract-stage timing for drops) or a line-scoped
+# "# migration-lint: waive MIG00X -- reason" pragma. See the Schema migrations
+# section of README.md.
+
+[[exemptions]]
+file = "0003_search_saved_filters.py"
+rule = "MIG009"
+reason = "Shipped 2026-12-13 in v1.0.0 (commit 7199559), before this lint existed: ix_task_search_vector on task and ix_comment_search_vector on comment are plain in-transaction GIN indexes on the pre-existing tables. 0003 landed the same day as 0001/0002 (v1.0.0 tagged 2026-12-13), so any database applying it then ran 0001-0003 in one startup upgrade over empty or hours-old tables; the search_vector columns were also entirely NULL at index-build time (added two statements earlier, with the backfill UPDATEs and triggers following in the same transaction), and Dispatch deploys as a single app process whose startup applies migrations before serving, so no fleet of old replicas was writing through the build. Editing a shipped revision is forbidden. Accepted for this revision only -- future indexes on pre-existing tables must use postgresql_concurrently=True inside autocommit_block."

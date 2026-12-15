@@ -96,8 +96,8 @@ task by task — check what exists at HEAD before assuming a feature works.
   lacks `_test` unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set. The session
   fixture runs `alembic upgrade head` once and each test starts from a
   `TRUNCATE ... RESTART IDENTITY CASCADE`.
-- `uv sync --frozen`, then `uv run ruff check app tests tools`,
-  `uv run ruff format --check app tests tools`, `uv run mypy app tests`,
+- `uv sync --frozen`, then `uv run ruff check app tests tools scripts`,
+  `uv run ruff format --check app tests tools scripts`, `uv run mypy app tests`,
   `uv run lint-imports` (`.importlinter` ratchet: baselined violations
   only, new ones fail), `uv run pytest -q`. Ruff targets `py314` at
   line-length 100; mypy runs with

@@ -317,6 +317,38 @@ Key 1 `0` is reserved for non-row locks: setup uses `(0, 0)` and task column
 moves key on `(project_id, status_id)` with serial project ids >= 1, so the
 three lock families cannot collide.
 
+New revisions must also pass the static expand/contract migration lint
+(`scripts/migration_lint.py`, exercised service-free by
+`tests/test_migration_expand_contract.py` under `pytest` and runnable as
+`uv run python scripts/migration_lint.py`). It checks every `upgrade()`
+(and helpers it calls; `downgrade()` and raw `op.execute(...)` SQL are not
+parsed) for operations that are unsafe while old code is still serving:
+
+- `MIG001`-`MIG003`: `drop_column` / `drop_table` / `drop_constraint` are
+  contract-stage only -- remove the code path, ship a release, then drop.
+- `MIG004`-`MIG006`: in-place type changes and renames (`alter_column`
+  `type_`/`new_column_name`, `rename_table`) are forbidden; rename/retype
+  by add + backfill + switch + drop in a later release.
+- `MIG007`: tightening a column to NOT NULL is contract-stage only.
+- `MIG008`: `add_column` with `nullable=False` needs a `server_default`.
+- `MIG009`: `create_index` on a pre-existing table must pass
+  `postgresql_concurrently=True` inside
+  `with op.get_context().autocommit_block():`, or it blocks writes while
+  building. Tables created in the same revision are exempt (this is how the
+  whole-schema baseline passes by rule).
+- Aliased `op` bindings and `batch_alter_table` receivers are checked
+  under the same rules. A `get_columns`-derived existence-guarded
+  `drop_column` (MIG001 only) is exempt; guards never exempt MIG009.
+
+A future revision that truly needs a flagged operation carries a
+line-scoped waiver directly above or trailing the statement:
+`# migration-lint: waive MIG001 -- <specific reason>` (blank, placeholder,
+unknown-rule, malformed, and stale waivers all fail). Shipped revisions are
+never edited; their accepted hits live in
+`alembic/migration_lint_exemptions.toml` instead -- one entry per
+`(file, rule)` with a stated technical reason, and stale entries fail the
+lint, so an entry must be removed once its revision is superseded.
+
 Ruff (line-length 100, py314), mypy (`check_untyped_defs`), and pytest with
 pytest-asyncio in auto mode are configured in `pyproject.toml`. The frontend
 lives in `web/` (pnpm; see `web/package.json` for its scripts) and is served

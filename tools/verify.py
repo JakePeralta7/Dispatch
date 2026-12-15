@@ -44,8 +44,8 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMANDS: list[tuple[str, ...]] = [
     ("Lockfile is current", "uv lock --check"),
     ("Install (locked)", "uv sync --frozen"),
-    ("Lint", "uv run ruff check app tests tools"),
-    ("Format check", "uv run ruff format --check app tests tools"),
+    ("Lint", "uv run ruff check app tests tools scripts"),
+    ("Format check", "uv run ruff format --check app tests tools scripts"),
     ("Type check", "uv run mypy app tests"),
     ("Import layers", "uv run lint-imports"),
     ("Test", "uv run pytest -q"),
