@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models import ApiToken, utcnow
 from app.schemas.common import Name100
@@ -19,6 +19,21 @@ class ApiTokenCreate(BaseModel):
     # accepting it at creation makes the expiring_soon reminder reachable
     # through the public API. Existing request shapes stay valid.
     expires_at: datetime | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def _validate_expires_at(cls, value: datetime | None) -> datetime | None:
+        # Boundary semantics are explicit (fix round 1): an expiry must be
+        # timezone-aware (its instant is never guessed from DB session
+        # timezone) and strictly in the future (no born-expired tokens).
+        # None stays valid: the token never expires.
+        if value is None:
+            return value
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expires_at must include a timezone offset")
+        if value <= utcnow():
+            raise ValueError("expires_at must be in the future")
+        return value
 
 
 class ApiTokenRead(BaseModel):

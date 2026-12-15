@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select
@@ -603,6 +603,70 @@ async def test_create_with_expires_at_round_trips_and_reminds(
         assert plain_body["days_until_expiry"] is None
         assert plain_body["rotation_due"] is False
         assert plain_body["age_days"] == 0
+
+
+async def test_create_expires_at_validation(
+    authed_client, override_get_session, db_session
+) -> None:
+    """Fix round 1: expires_at must be timezone-aware and in the future.
+
+    Past/exactly-now/naive values are 422 (no born-expired tokens, no
+    guessed instants); a valid future aware expiry round-trips by
+    instant; omitted/None keeps the never-expires behavior.
+    """
+    env = await _env(db_session, name="ExpiryValidation")
+    async with authed_client(env["owner"]) as session_client:
+        past = await session_client.post(
+            "/api/v1/auth/tokens",
+            json={"name": "past", "expires_at": (utcnow() - timedelta(hours=1)).isoformat()},
+        )
+        assert past.status_code == 422, past.text
+        assert past.json()["code"] == "validation_error"
+        assert "expires_at" in past.json()["fields"]
+
+        at_now = await session_client.post(
+            "/api/v1/auth/tokens",
+            json={"name": "now", "expires_at": utcnow().isoformat()},
+        )
+        assert at_now.status_code == 422, at_now.text
+        assert "expires_at" in at_now.json()["fields"]
+
+        naive = await session_client.post(
+            "/api/v1/auth/tokens",
+            json={
+                "name": "naive",
+                "expires_at": (utcnow() + timedelta(days=10)).replace(tzinfo=None).isoformat(),
+            },
+        )
+        assert naive.status_code == 422, naive.text
+        assert "expires_at" in naive.json()["fields"]
+
+        # Valid future aware expiry (non-UTC offset): stored instant
+        # equals the submitted instant.
+        submitted = (utcnow() + timedelta(days=10, hours=1)).astimezone(
+            timezone(timedelta(hours=2))
+        )
+        created = await session_client.post(
+            "/api/v1/auth/tokens",
+            json={"name": "future", "expires_at": submitted.isoformat()},
+        )
+        assert created.status_code == 201, created.text
+        body = created.json()
+        assert datetime.fromisoformat(body["expires_at"]) == submitted
+        stored = await db_session.get(ApiToken, body["id"])
+        assert stored is not None and stored.expires_at == submitted
+
+        # Nothing invalid was persisted: only the valid token exists.
+        listed = await session_client.get("/api/v1/auth/tokens")
+        assert [item["name"] for item in listed.json()["items"]] == ["future"]
+
+        explicit_none = await session_client.post(
+            "/api/v1/auth/tokens", json={"name": "forever", "expires_at": None}
+        )
+        assert explicit_none.status_code == 201, explicit_none.text
+        assert explicit_none.json()["expires_at"] is None
+        assert explicit_none.json()["days_until_expiry"] is None
+        assert explicit_none.json()["rotation_due"] is False
 
 
 async def test_rotation_by_recreate_resets_reminder_basis(
