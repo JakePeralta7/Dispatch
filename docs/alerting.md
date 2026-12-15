@@ -126,6 +126,10 @@ Placeholders, defined once; the runbooks just refer to these:
 - `<app-host>:8080` — the scrape target in the scrape shape above.
 - `${DATABASE_USERNAME:-dispatch}` / `${DATABASE_NAME:-dispatch}` — the
   Compose defaults for the Postgres role and database (`compose.yaml`).
+- `${DISPATCH_BACKUP_DIR:-data/backups}` — where backup sets are written:
+  `--output-dir` wins, then `DISPATCH_BACKUP_DIR`, then `<cwd>/data/backups`
+  (`resolve_output_dir` in `app/backup.py`). The manual backup-age check
+  below relies on this default matching the producer's.
 
 ```bash
 # Base URL of your deployment, no trailing slash. In PowerShell, set
@@ -360,7 +364,7 @@ of papered over with invented rules:
   backup directory:
 
   ```bash
-  ls -1t "${DISPATCH_BACKUP_DIR:-backups}"/*-manifest.json 2>/dev/null | head -1
+  ls -1t "${DISPATCH_BACKUP_DIR:-data/backups}"/*-manifest.json 2>/dev/null | head -1
   ```
 
   A set without a manifest is incomplete — do not restore from it.
