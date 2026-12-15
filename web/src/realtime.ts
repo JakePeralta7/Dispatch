@@ -1,7 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { apiGet, apiPost, CSRF_COOKIE } from './api/client';
-import { fetchProjectActivity, projectQueryKey } from './api/hooks';
+import {
+  boardColumnsQueryKey,
+  fetchProjectActivity,
+  myTasksQueryKey,
+  projectQueryKey,
+  projectTasksQueryKey,
+} from './api/hooks';
 import type { TicketRead } from './api/types';
 import { POLLING_CONFIG } from './lib/pollingConfig';
 
@@ -368,9 +374,9 @@ export function useProjectRealtime(projectId: number | null): void {
       // have completed (invalidateQueries resolves once matching active
       // queries have refetched), never merely initiated.
       invalidateProject: async (pid) => {
-        await queryClient.invalidateQueries({ queryKey: ['board-columns', pid] });
-        await queryClient.invalidateQueries({ queryKey: ['project-tasks', pid] });
-        await queryClient.invalidateQueries({ queryKey: ['my-tasks', pid] });
+        await queryClient.invalidateQueries({ queryKey: boardColumnsQueryKey(pid) });
+        await queryClient.invalidateQueries({ queryKey: projectTasksQueryKey(pid) });
+        await queryClient.invalidateQueries({ queryKey: myTasksQueryKey(pid) });
         await queryClient.invalidateQueries({ queryKey: projectQueryKey(pid) });
       },
       fetchActivityAfter: async (pid, afterId, limit) =>

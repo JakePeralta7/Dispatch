@@ -41,6 +41,7 @@ import {
   type TaskKeyRead,
   type TaskPatchPayload,
   type TaskRead,
+  taskDetailPrefixQueryKey,
   useAttachTaskTag,
   useCreateComment,
   useCreateTag,
@@ -410,7 +411,7 @@ export function TaskDetail({
       {
         onSuccess: () => {
           setNewSubtaskTitle('');
-          void queryClient.invalidateQueries({ queryKey: ['task-detail'] });
+          void queryClient.invalidateQueries({ queryKey: taskDetailPrefixQueryKey });
         },
         onError: (error) =>
           toast.error(error instanceof Error ? error.message : 'Could not add the subtask.'),

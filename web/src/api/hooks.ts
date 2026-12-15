@@ -126,10 +126,12 @@ export function createQueryClient(): QueryClient {
   });
 }
 
+export const healthzQueryKey = ['healthz'] as const;
+
 /** Liveness probe (GET /api/v1/healthz); has no database dependency. */
 export function useHealthQuery() {
   return useQuery({
-    queryKey: ['healthz'],
+    queryKey: healthzQueryKey,
     queryFn: ({ signal }) => apiGet<HealthStatus>('/healthz', { signal }),
   });
 }
@@ -165,13 +167,15 @@ export function useSetupStatus() {
   });
 }
 
+export const csrfQueryKey = ['csrf'] as const;
+
 /**
  * Issue/refresh the CSRF cookie (GET /auth/csrf). Disabled by default: it is
  * a priming action, not mounted state; mutation hooks prime on demand.
  */
 export function useCsrf() {
   return useQuery({
-    queryKey: ['csrf'],
+    queryKey: csrfQueryKey,
     queryFn: ({ signal }) => apiGet<CsrfRead>('/auth/csrf', { signal }),
     enabled: false,
     staleTime: 0,
@@ -317,9 +321,9 @@ export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as
  * by the realtime flush.
  */
 export function invalidateProjectTaskQueries(queryClient: QueryClient, projectId: number): void {
-  void queryClient.invalidateQueries({ queryKey: ['board-columns', projectId] });
-  void queryClient.invalidateQueries({ queryKey: ['project-tasks', projectId] });
-  void queryClient.invalidateQueries({ queryKey: ['my-tasks', projectId] });
+  void queryClient.invalidateQueries({ queryKey: boardColumnsQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: projectTasksQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: myTasksQueryKey(projectId) });
 }
 
 /** Every project the caller can see, across workspaces (GET /projects). */
@@ -509,7 +513,7 @@ export function useMoveTask(projectId: number, boardId: number | null) {
     onMutate: async ({ taskId, payload }: MoveTaskVariables) => {
       if (boardId === null) return { key: null, previous: undefined as BoardColumns | undefined };
       const key = boardColumnsQueryKey(projectId, boardId);
-      await queryClient.cancelQueries({ queryKey: key });
+      await queryClient.cancelQueries({ queryKey: boardColumnsQueryKey(projectId, boardId) });
       const previous = queryClient.getQueryData<BoardColumns>(key);
       if (previous) {
         queryClient.setQueryData(key, applyMovePayloadToColumns(previous, taskId, payload));
@@ -528,6 +532,8 @@ export function useMoveTask(projectId: number, boardId: number | null) {
 // --- task detail / comments ------------------------------------------------
 
 export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
+/** Prefix matching every task detail (parent rollups included); invalidation only. */
+export const taskDetailPrefixQueryKey = ['task-detail'] as const;
 export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
 export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
 export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
@@ -536,7 +542,7 @@ export const workspaceTagsQueryKey = (workspaceId: number) =>
 
 /** Prefix-invalidating every open task detail (parent rollups included). */
 function invalidateTaskDetails(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: ['task-detail'] });
+  void queryClient.invalidateQueries({ queryKey: taskDetailPrefixQueryKey });
 }
 
 /** One task with subtasks, watchers, tags and relations (detail slideover). */
