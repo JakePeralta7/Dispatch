@@ -142,6 +142,10 @@ in the UI, while status and membership editing is currently API-only.
 | `DISPATCH_TRUSTED_PROXIES` | no | Comma-separated proxy addresses/CIDRs whose `X-Forwarded-*` headers are believed. Empty trusts nobody. |
 | `DISPATCH_LOG_LEVEL` | no | `debug` / `info` / `warning` / `error` / `critical`. |
 | `DISPATCH_ENABLE_DOCS` | no | Serve runtime OpenAPI docs (`/docs`, `/redoc`, `/openapi.json`). Default `false`; the spec is exported at build time to `web/openapi.json`. Set `true` only for local/trusted debugging. |
+| `DISPATCH_DB_POOL_SIZE` / `DISPATCH_DB_MAX_OVERFLOW` | no | App connection pool: steady size / overflow burst (defaults `10` / `5`, so at most 15 connections per app process). See the connection budget below. |
+| `DISPATCH_DB_POOL_TIMEOUT_SECONDS` | no | Seconds a borrower waits for a free pooled connection before failing (default `30`). |
+| `DISPATCH_DB_POOL_RECYCLE_SECONDS` | no | Seconds a pooled connection may live before it is recycled (default `3600`). |
+| `DISPATCH_DB_STATEMENT_TIMEOUT_MS` | no | Per-connection server-side statement timeout in milliseconds for web/CLI queries (default `60000`; `0` disables). Migrations always run without one. |
 
 ## MCP server
 
@@ -223,6 +227,63 @@ referenced by a non-deleted attachment row are never listed, in-progress
 less than the grace period old (1 hour by default; `--grace-hours`
 adjusts it, `0` sweeps everything else) are skipped as possibly
 in-flight uploads.
+
+## Database connection budget
+
+Postgres is provisioned with `max_connections=200` (`POSTGRES_INITDB_ARGS`
+in `compose.yaml`). Every production engine is built by
+`app.db.create_engine` with explicit pool settings (from `Settings`'s
+`DISPATCH_DB_*` variables, defaults below) — never SQLAlchemy's implicit
+defaults:
+
+| Setting | Default |
+|---|---|
+| `pool_size` | 10 |
+| `max_overflow` | 5 |
+| `pool_timeout` | 30s |
+| `pool_recycle` | 3600s |
+| `pool_pre_ping` | true |
+| `statement_timeout` (web/CLI connections) | 60000ms (`0` disables) |
+
+Worst case per app process is `pool_size + max_overflow` = **15**
+connections. The startup migration lock's pinned connection is drawn from
+the migration engine's pool, so it is inside that 15, not additive; the
+table still reserves headroom beyond the raw sum for admin/`psql` sessions
+and a concurrently running operator CLI (`create-admin` / `storage-sweep`,
+each its own short-lived process with the same pool settings):
+
+| Topology | Worst case | Share of 200 |
+|---|---|---|
+| Default Compose: 1 app process | 15 | 7.5% |
+| + 1 concurrent CLI process | 30 | 15% |
+| 2 app processes (not supported today — see below) | 30 | 15% |
+| 4 app processes | 60 | 30% |
+| 8 app processes | 120 | 60% |
+
+Even 8 processes stay under the ~70% ceiling (140 of 200). Scaling beyond
+that, or raising the `DISPATCH_DB_*` pool sizes, requires re-running this
+arithmetic and raising `max_connections` to match. Multiple app processes
+are not supported today regardless: realtime events travel over an
+in-process bus, so Compose pins exactly one app replica (see
+`AGENTS.md`); the multi-process rows are budget headroom only.
+
+> **Existing volumes:** `POSTGRES_INITDB_ARGS` is applied only when
+> Postgres first initialises an empty data directory. An existing
+> `pgdata` volume keeps its current `max_connections` (the image default
+> when unset) until an operator runs
+> `ALTER SYSTEM SET max_connections = 200;` and restarts the `db`
+> service — or recreates the volume from a backup. This change does not
+> touch a live database.
+
+Per-role `statement_timeout`: web and CLI engines set it per connection
+(asyncpg `server_settings` at connect time, the Ampy3 pattern). Migration
+engines — `init_db`'s temporary engine, the lifespan's migration engine,
+and the bare `alembic` CLI (`NullPool`, one connection) — run with it
+disabled, because DDL and the session advisory-lock wait can legitimately
+exceed any query timeout. There is no `LISTEN`/`NOTIFY` connection today
+(realtime is an in-process bus, single replica by design); if one is ever
+added it must use a dedicated connection with `statement_timeout`
+disabled so an idle listener is never cancelled.
 
 ## Development
 

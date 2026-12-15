@@ -35,7 +35,7 @@ from app.activity import record_activity
 from app.auth.passwords import hash_password, password_policy_reasons
 from app.auth.setup import SETUP_STATE_ID, acquire_setup_lock, get_setup_state, mark_setup_complete
 from app.config import Settings
-from app.db import create_engine, create_session_factory, init_db
+from app.db import create_engine, create_engine_from_settings, create_session_factory, init_db
 from app.models import Attachment, SetupState, User
 
 
@@ -52,15 +52,15 @@ def _read_password() -> str | None:
 
 
 async def _create_admin(
-    database_url: str,
+    settings: Settings,
     *,
     username: str,
     display_name: str,
     email: str | None,
     password: str,
 ) -> int:
-    await init_db(database_url)
-    engine = create_engine(database_url)
+    await init_db(settings.database_url)
+    engine = create_engine_from_settings(settings)
     try:
         factory = create_session_factory(engine)
         async with factory() as db:
@@ -173,9 +173,13 @@ def _prune_empty_dirs(root: Path) -> None:
             pass  # not empty (or already gone): keep it
 
 
-async def _referenced_storage_keys(database_url: str) -> set[str]:
+async def _referenced_storage_keys(database_url: str, settings: Settings | None = None) -> set[str]:
     """Storage keys of every non-deleted attachment row (never null)."""
-    engine = create_engine(database_url)
+    engine = (
+        create_engine_from_settings(settings)
+        if settings is not None
+        else create_engine(database_url)
+    )
     try:
         factory = create_session_factory(engine)
         async with factory() as db:
@@ -212,8 +216,15 @@ def _resolve_inside_root(root: Path, key: str) -> Path:
     return candidate
 
 
-def _storage_sweep(database_url: str, root: Path, *, delete: bool, grace_hours: float = 1.0) -> int:
-    referenced = asyncio.run(_referenced_storage_keys(database_url))
+def _storage_sweep(
+    database_url: str,
+    root: Path,
+    *,
+    delete: bool,
+    grace_hours: float = 1.0,
+    settings: Settings | None = None,
+) -> int:
+    referenced = asyncio.run(_referenced_storage_keys(database_url, settings=settings))
     if not root.is_dir():
         print(f"Attachment directory {root} does not exist; nothing to sweep.")
     candidates, recent, part = _collect_objects(
@@ -285,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
             settings.attachment_dir,
             delete=args.delete,
             grace_hours=args.grace_hours,
+            settings=settings,
         )
     if args.command != "create-admin":  # pragma: no cover - argparse enforces
         return 2
@@ -301,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     return asyncio.run(
         _create_admin(
-            Settings().database_url,
+            Settings(),
             username=args.username,
             display_name=args.display_name,
             email=args.email,

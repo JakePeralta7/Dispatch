@@ -26,7 +26,7 @@ from app.auth.middleware import register_guards
 from app.auth.setup import run_startup_setup_hook
 from app.auth.throttle import LoginThrottle
 from app.config import Settings
-from app.db import create_engine, create_session_factory, init_db
+from app.db import create_engine_from_settings, create_session_factory, init_db
 from app.errors import http_error_handler, register_exception_handlers
 from app.events import build_event_bus, set_event_bus
 from app.realtime.manager import WsManager, resolve_session_factory
@@ -185,12 +185,22 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        # The engine lives for the process, built from the explicit URL (never
-        # the settings singleton); init_db migrates the Postgres database.
-        engine = create_engine(resolved.database_url)
+        # Migrations run first, on a dedicated migration-role engine built
+        # from the same settings but with statement_timeout disabled (0):
+        # DDL and the T58 advisory-lock wait can legitimately exceed the web
+        # query timeout, and the lock stays pinned on that engine's dedicated
+        # connection exactly as before. It is disposed before the web engine
+        # serves, so the two pools never overlap in the connection budget.
+        migration_engine = create_engine_from_settings(resolved, statement_timeout_ms=0)
+        try:
+            await init_db(resolved.database_url, engine=migration_engine)
+        finally:
+            await migration_engine.dispose()
+        # The web engine lives for the process, built from the explicit
+        # settings (never the settings singleton).
+        engine = create_engine_from_settings(resolved)
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
-        await init_db(resolved.database_url, engine=engine)
         await run_startup_setup_hook(app.state.session_factory)
         try:
             yield

@@ -28,6 +28,9 @@ task by task — check what exists at HEAD before assuming a feature works.
 ## Configuration rules
 - Environment variables are deployment plumbing only (`app/config.py`):
   `DISPATCH_BIND_HOST`/`DISPATCH_BIND_PORT`, `DATABASE_URL`,
+  `DISPATCH_DB_POOL_SIZE`/`DISPATCH_DB_MAX_OVERFLOW`/`DISPATCH_DB_POOL_TIMEOUT_SECONDS`/`DISPATCH_DB_POOL_RECYCLE_SECONDS`/`DISPATCH_DB_STATEMENT_TIMEOUT_MS`
+  (connection-pool budget; see README "Database connection budget"; the
+  spellings without the `DISPATCH_` prefix are also accepted),
   `DISPATCH_ATTACHMENT_DIR`, `DISPATCH_TRUSTED_PROXIES`,
   `DISPATCH_COOKIE_SECURE`, `DISPATCH_LOG_LEVEL`, `DISPATCH_ENABLE_DOCS`
   (runtime OpenAPI docs; default off, spec exported at build time to

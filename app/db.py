@@ -63,9 +63,85 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-def create_engine(database_url: str) -> AsyncEngine:
-    """Create the async engine for *database_url* (no global state)."""
-    return create_async_engine(database_url)
+# Explicit pool budget for every production engine (Ampy3 template; see
+# README "Database connection budget" for the arithmetic against Postgres
+# ``max_connections=200`` in compose.yaml). This module stays settings-free:
+# callers pass numbers from ``app.config.Settings`` (see
+# :func:`create_engine_from_settings`), and these defaults pin the same
+# values for URL-only callers (tests, fallbacks). Per-process worst case is
+# pool_size + max_overflow connections.
+DEFAULT_POOL_SIZE = 10
+DEFAULT_MAX_OVERFLOW = 5
+DEFAULT_POOL_TIMEOUT_SECONDS = 30
+DEFAULT_POOL_RECYCLE_SECONDS = 3600
+DEFAULT_STATEMENT_TIMEOUT_MS = 60_000
+
+
+def create_engine(
+    database_url: str,
+    *,
+    pool_size: int = DEFAULT_POOL_SIZE,
+    max_overflow: int = DEFAULT_MAX_OVERFLOW,
+    pool_timeout: int = DEFAULT_POOL_TIMEOUT_SECONDS,
+    pool_recycle: int = DEFAULT_POOL_RECYCLE_SECONDS,
+    statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
+) -> AsyncEngine:
+    """Create the async engine for *database_url* (no global state).
+
+    Every pool knob is explicit (no SQLAlchemy defaults): a bounded pool with
+    ``pool_pre_ping`` so dead connections are detected at checkout, finite
+    ``pool_recycle`` so connections age out across a Postgres restart, and
+    ``pool_timeout`` so borrowers fail fast instead of queueing unboundedly
+    when Postgres is saturated.
+
+    ``statement_timeout_ms`` is applied per connection as an asyncpg
+    ``server_settings`` startup parameter (the Ampy3 pattern), bounding any
+    single query server-side; ``0`` disables it. Long-lived or long-running
+    roles must pass ``0``: the migration role (``init_db``'s temporary engine
+    and the lifespan's migration engine) because DDL and the advisory-lock
+    wait can legitimately exceed any query timeout, and any future
+    LISTEN/NOTIFY connection, which must never be cancelled while idle.
+    """
+    connect_args: dict[str, Any] = {}
+    if statement_timeout_ms > 0:
+        connect_args = {"server_settings": {"statement_timeout": str(statement_timeout_ms)}}
+    return create_async_engine(
+        database_url,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
+        pool_pre_ping=True,
+        connect_args=connect_args,
+    )
+
+
+def create_engine_from_settings(
+    settings: Any,
+    *,
+    statement_timeout_ms: int | None = None,
+) -> AsyncEngine:
+    """Create the production engine from a ``Settings``-shaped object.
+
+    Duck-typed (``getattr`` with the ``DEFAULT_*`` fallbacks) so this module
+    never imports ``app.config``: the settings singleton stays with the
+    composition layer, and test doubles lacking a pool field get the defaults.
+    ``statement_timeout_ms`` overrides the settings value when given (the
+    migration role passes ``0``); ``None`` keeps the settings value.
+    """
+    timeout_ms = (
+        getattr(settings, "db_statement_timeout_ms", DEFAULT_STATEMENT_TIMEOUT_MS)
+        if statement_timeout_ms is None
+        else statement_timeout_ms
+    )
+    return create_engine(
+        settings.database_url,
+        pool_size=getattr(settings, "db_pool_size", DEFAULT_POOL_SIZE),
+        max_overflow=getattr(settings, "db_max_overflow", DEFAULT_MAX_OVERFLOW),
+        pool_timeout=getattr(settings, "db_pool_timeout_seconds", DEFAULT_POOL_TIMEOUT_SECONDS),
+        pool_recycle=getattr(settings, "db_pool_recycle_seconds", DEFAULT_POOL_RECYCLE_SECONDS),
+        statement_timeout_ms=timeout_ms,
+    )
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -239,10 +315,16 @@ async def init_db(
 
     Alembic runs to head with baseline-stamp recovery. *engine* lets a caller
     (the FastAPI lifespan) share its pool; otherwise a temporary engine is
-    created and disposed here.
+    created and disposed here. The temporary engine is the migration role:
+    ``statement_timeout_ms=0``, so DDL and the advisory-lock wait are never
+    cancelled mid-upgrade. When a caller shares its engine, that engine's
+    settings apply as-is (the lifespan shares a dedicated migration engine
+    for exactly this reason).
     """
     own_engine = engine is None
-    active_engine = engine if engine is not None else create_engine(database_url)
+    active_engine = (
+        engine if engine is not None else create_engine(database_url, statement_timeout_ms=0)
+    )
     try:
         await _upgrade_with_recovery(active_engine, alembic_config(database_url, alembic_ini))
     finally:

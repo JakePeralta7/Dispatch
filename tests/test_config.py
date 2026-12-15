@@ -6,6 +6,13 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import Settings
+from app.db import (
+    DEFAULT_MAX_OVERFLOW,
+    DEFAULT_POOL_RECYCLE_SECONDS,
+    DEFAULT_POOL_SIZE,
+    DEFAULT_POOL_TIMEOUT_SECONDS,
+    DEFAULT_STATEMENT_TIMEOUT_MS,
+)
 
 
 def _settings() -> Settings:
@@ -25,6 +32,22 @@ def test_defaults() -> None:
     assert settings.cookie_secure is False
     assert settings.log_level == "info"
     assert settings.enable_docs is False
+    assert settings.db_pool_size == DEFAULT_POOL_SIZE
+    assert settings.db_max_overflow == DEFAULT_MAX_OVERFLOW
+    assert settings.db_pool_timeout_seconds == DEFAULT_POOL_TIMEOUT_SECONDS
+    assert settings.db_pool_recycle_seconds == DEFAULT_POOL_RECYCLE_SECONDS
+    assert settings.db_statement_timeout_ms == DEFAULT_STATEMENT_TIMEOUT_MS
+
+
+def test_pool_defaults_match_app_db_constants() -> None:
+    # app/db.py's URL-only defaults must pin the Settings defaults exactly:
+    # CLI/test fallbacks build engines from bare URLs and rely on it.
+    settings = _settings()
+    assert DEFAULT_POOL_SIZE == settings.db_pool_size
+    assert DEFAULT_MAX_OVERFLOW == settings.db_max_overflow
+    assert DEFAULT_POOL_TIMEOUT_SECONDS == settings.db_pool_timeout_seconds
+    assert DEFAULT_POOL_RECYCLE_SECONDS == settings.db_pool_recycle_seconds
+    assert DEFAULT_STATEMENT_TIMEOUT_MS == settings.db_statement_timeout_ms
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,6 +59,11 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPATCH_COOKIE_SECURE", "true")
     monkeypatch.setenv("DISPATCH_LOG_LEVEL", "DEBUG")
     monkeypatch.setenv("DISPATCH_ENABLE_DOCS", "true")
+    monkeypatch.setenv("DISPATCH_DB_POOL_SIZE", "7")
+    monkeypatch.setenv("DISPATCH_DB_MAX_OVERFLOW", "3")
+    monkeypatch.setenv("DISPATCH_DB_POOL_TIMEOUT_SECONDS", "9")
+    monkeypatch.setenv("DISPATCH_DB_POOL_RECYCLE_SECONDS", "111")
+    monkeypatch.setenv("DISPATCH_DB_STATEMENT_TIMEOUT_MS", "2222")
 
     settings = _settings()
     assert settings.bind_host == "0.0.0.0"
@@ -46,6 +74,11 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.cookie_secure is True
     assert settings.log_level == "debug"
     assert settings.enable_docs is True
+    assert settings.db_pool_size == 7
+    assert settings.db_max_overflow == 3
+    assert settings.db_pool_timeout_seconds == 9
+    assert settings.db_pool_recycle_seconds == 111
+    assert settings.db_statement_timeout_ms == 2222
 
 
 def test_trusted_proxies_parsing(monkeypatch: pytest.MonkeyPatch) -> None:

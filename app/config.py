@@ -49,6 +49,43 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch",
         validation_alias=AliasChoices("DATABASE_URL", "DISPATCH_DATABASE_URL"),
     )
+    # Connection-pool budget (deployment plumbing; see README "Database
+    # connection budget" for the arithmetic against Postgres
+    # ``max_connections``). ``app.db.create_engine`` defaults pin these same
+    # values for URL-only callers. ``db_statement_timeout_ms`` is a per-
+    # connection server-side query bound (0 disables); the migration role
+    # always runs with 0 regardless of this setting.
+    db_pool_size: int = Field(
+        default=10,
+        ge=1,
+        validation_alias=AliasChoices("DISPATCH_DB_POOL_SIZE", "DB_POOL_SIZE"),
+    )
+    db_max_overflow: int = Field(
+        default=5,
+        ge=0,
+        validation_alias=AliasChoices("DISPATCH_DB_MAX_OVERFLOW", "DB_MAX_OVERFLOW"),
+    )
+    db_pool_timeout_seconds: int = Field(
+        default=30,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_DB_POOL_TIMEOUT_SECONDS", "DB_POOL_TIMEOUT_SECONDS"
+        ),
+    )
+    db_pool_recycle_seconds: int = Field(
+        default=3600,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_DB_POOL_RECYCLE_SECONDS", "DB_POOL_RECYCLE_SECONDS"
+        ),
+    )
+    db_statement_timeout_ms: int = Field(
+        default=60_000,
+        ge=0,
+        validation_alias=AliasChoices(
+            "DISPATCH_DB_STATEMENT_TIMEOUT_MS", "DB_STATEMENT_TIMEOUT_MS"
+        ),
+    )
     attachment_dir: Path = Field(
         default=Path("data/attachments"),
         validation_alias=AliasChoices("DISPATCH_ATTACHMENT_DIR", "ATTACHMENT_DIR"),

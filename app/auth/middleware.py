@@ -35,7 +35,12 @@ from app.auth.tokens import (
     is_token_forbidden_path,
     validate_token,
 )
-from app.db import create_engine, create_session_factory, get_session
+from app.db import (
+    create_engine,
+    create_engine_from_settings,
+    create_session_factory,
+    get_session,
+)
 
 logger = logging.getLogger("dispatch.auth.middleware")
 
@@ -63,7 +68,11 @@ def _lazy_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     database_url = getattr(settings, "database_url", None) or (
         "postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch"
     )
-    engine = create_engine(database_url)
+    engine = (
+        create_engine_from_settings(settings)
+        if settings is not None and database_url == getattr(settings, "database_url", None)
+        else create_engine(database_url)
+    )
     request.app.state.engine = engine
     factory = create_session_factory(engine)
     request.app.state.session_factory = factory
