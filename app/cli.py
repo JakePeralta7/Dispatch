@@ -36,6 +36,7 @@ from app.auth.passwords import hash_password, password_policy_reasons
 from app.auth.setup import SETUP_STATE_ID, acquire_setup_lock, get_setup_state, mark_setup_complete
 from app.config import Settings
 from app.db import create_engine, create_engine_from_settings, create_session_factory, init_db
+from app.logging_config import configure_logging
 from app.models import Attachment, SetupState, User
 
 
@@ -289,8 +290,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    # Library log records during a CLI run join the same JSON vocabulary
+    # as the server's; the CLI's own operator output stays plain prints.
+    settings = Settings()
+    configure_logging(settings.log_level)
     if args.command == "storage-sweep":
-        settings = Settings()
         return _storage_sweep(
             settings.database_url,
             settings.attachment_dir,
@@ -313,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     return asyncio.run(
         _create_admin(
-            Settings(),
+            settings,
             username=args.username,
             display_name=args.display_name,
             email=args.email,

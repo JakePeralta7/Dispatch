@@ -8,7 +8,6 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from contextvars import ContextVar
 from pathlib import Path
 from typing import Literal
 
@@ -29,6 +28,7 @@ from app.config import Settings
 from app.db import create_engine_from_settings, create_session_factory, init_db
 from app.errors import http_error_handler, register_exception_handlers
 from app.events import build_event_bus, set_event_bus
+from app.logging_config import configure_logging, request_id_var
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
@@ -47,39 +47,11 @@ _PROBE_FIRST_SEGMENTS = frozenset({"health", "healthz", "ready", "readyz", "live
 
 _READY_TIMEOUT_SECONDS = 2.0
 
-# The current request's id, bound for the duration of one request so log
-# records emitted while handling it can carry the same value.
-request_id_var: ContextVar[str] = ContextVar("dispatch_request_id", default="-")
-
-
-class _RequestIdFilter(logging.Filter):
-    def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = request_id_var.get()
-        return True
-
-
-# The single handler this module has installed, if any. Re-creating the app
-# (every test does) must never clear root handlers again: doing so removed
-# pytest's caplog handler and silently swallowed log records in tests.
-_installed_logging_handler: logging.Handler | None = None
-
-
-def _configure_logging(level: str) -> None:
-    global _installed_logging_handler
-    root = logging.getLogger()
-    if _installed_logging_handler is not None and _installed_logging_handler in root.handlers:
-        root.setLevel(level.upper())
-        return
-    handler = logging.StreamHandler()
-    handler.setFormatter(
-        logging.Formatter(
-            "%(asctime)s %(levelname)s %(name)s request_id=%(request_id)s %(message)s"
-        )
-    )
-    handler.addFilter(_RequestIdFilter())
-    root.addHandler(handler)
-    _installed_logging_handler = handler
-    root.setLevel(level.upper())
+# Logging itself (JSON formatter, request-id carrier, redaction) lives
+# in app/logging_config.py; ``request_id_var`` is imported above and bound
+# per request by the middleware below. configure_logging() is idempotent
+# and never clears root handlers, so pytest's caplog handler survives
+# app re-creation (every test builds a fresh app).
 
 
 # The built frontend, served by the backend when present (Task 8). Derived
@@ -181,7 +153,7 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     fallback (default: ``web/dist`` beside this package, when built).
     """
     resolved = settings if settings is not None else Settings()
-    _configure_logging(resolved.log_level)
+    configure_logging(resolved.log_level)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
