@@ -4,7 +4,10 @@
  * cannot silently regress. Run `pnpm build` first, then `pnpm check:bundle`.
  * The budget is the measured post-split main chunk (685.95 kB, 2026-12-15)
  * plus ~15% headroom (685.95 * 1.15 = 788.84, rounded up to the nearest
- * 5 kB per the Gateway convention = 790 kB); override with
+ * 5 kB per the Gateway convention = 790 kB), deliberately re-baselined
+ * 2026-12-15 for the T54 RHF pilot (react-hook-form + zod in the entry
+ * chunk via the TaskDetail subtask form; measured 815.80 kB * 1.15 =
+ * 938.17, rounded up to the nearest 5 kB = 940 kB); override with
  * MAIN_CHUNK_BUDGET_KB when deliberately re-baselining.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -15,7 +18,7 @@ const webRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const distDir = join(webRoot, 'dist');
 const indexHtml = join(distDir, 'index.html');
 const budgetRaw = process.env.MAIN_CHUNK_BUDGET_KB;
-const budgetKb = budgetRaw ? Number(budgetRaw) : 790;
+const budgetKb = budgetRaw ? Number(budgetRaw) : 940;
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(
     `Bundle check failed: MAIN_CHUNK_BUDGET_KB must be a positive number, got ${JSON.stringify(budgetRaw)}.`,

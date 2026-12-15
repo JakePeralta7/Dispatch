@@ -200,13 +200,16 @@ interface StubState {
     patch43?: Record<string, unknown>;
     commentPost?: Record<string, unknown>;
     relationPost?: Record<string, unknown>;
+    subtaskPost?: Record<string, unknown>;
     detailGets: number;
   };
   serverDetail: Record<string, unknown>;
   comments: Record<string, unknown>[];
 }
 
-function stubDetailApi(options: { conflictOnPatch?: boolean } = {}) {
+function stubDetailApi(
+  options: { conflictOnPatch?: boolean; subtaskFieldErrorOnce?: boolean } = {},
+) {
   const subtaskOpen = makeTask({
     id: 43,
     key: 'DSP-43',
@@ -288,6 +291,7 @@ function stubDetailApi(options: { conflictOnPatch?: boolean } = {}) {
     },
   ];
   const captured: StubState['captured'] = { detailGets: 0 };
+  let subtaskAttempts = 0;
   const statusById = new Map(STATUSES.map((s) => [s.id, s]));
 
   const applyPatchTo = (target: Record<string, unknown>, body: Record<string, unknown>) => {
@@ -390,6 +394,29 @@ function stubDetailApi(options: { conflictOnPatch?: boolean } = {}) {
     '/key/': () => ({
       body: { id: 43, key: 'DSP-43', title: 'Draft outline', status_id: 10 },
     }),
+    // After '/key/': the by-key URL also contains '/projects/1/tasks'.
+    '/projects/1/tasks': (init) => {
+      const body = parseBody(init);
+      captured.subtaskPost = body;
+      subtaskAttempts += 1;
+      if (options.subtaskFieldErrorOnce === true && subtaskAttempts === 1) {
+        return {
+          status: 422,
+          body: errorBody('validation_error', 'Request validation failed.', {
+            title: ['Subtask title is not allowed.'],
+          }),
+        };
+      }
+      return {
+        status: 201,
+        body: makeTask({
+          id: 100,
+          key: 'DSP-100',
+          title: body.title,
+          parent_task_id: 42,
+        }),
+      };
+    },
     '/attachments': () => ({ body: { items: [] } }),
     '/tasks/42': (init) => {
       const method = init.method ?? 'GET';
@@ -620,6 +647,92 @@ describe('TaskDetail', () => {
     expect(captured.relationPost).toEqual({ related_task_id: 43, relation: 'blocks' });
     await waitFor(() => {
       expect(screen.getAllByText(/DSP-43 - Draft outline/)).toHaveLength(2);
+    });
+  });
+
+  it('adds a subtask through the RHF form (trimmed) and clears the input on success', async () => {
+    const { captured } = stubDetailApi();
+    renderDetail();
+    const input = await screen.findByLabelText('New subtask title');
+    const addButton = screen.getByRole('button', { name: 'Add subtask' });
+    // Submit-disabled semantics preserved: empty title cannot submit.
+    expect(addButton).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: '  Outline chapter 2  ' } });
+    expect(addButton).toBeEnabled();
+    fireEvent.click(addButton);
+
+    await waitFor(() => expect(captured.subtaskPost).toBeDefined());
+    expect(captured.subtaskPost).toEqual({ title: 'Outline chapter 2', parent_task_id: 42 });
+    await waitFor(() => {
+      expect(screen.getByLabelText('New subtask title')).toHaveValue('');
+    });
+    expect(screen.getByRole('button', { name: 'Add subtask' })).toBeDisabled();
+  });
+
+  it('shows the zod min-length error with ARIA wiring for a whitespace-only title', async () => {
+    const { captured } = stubDetailApi();
+    renderDetail();
+    const input = await screen.findByLabelText('New subtask title');
+
+    fireEvent.change(input, { target: { value: '   ' } });
+
+    expect(await screen.findByText('Enter a subtask title.')).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', 'task-detail-new-subtask-title-error');
+    // Disabled semantics are unchanged (whitespace-only still cannot submit),
+    // so the zod error explains the state instead of a silent no-op.
+    expect(screen.getByRole('button', { name: 'Add subtask' })).toBeDisabled();
+    expect(captured.subtaskPost).toBeUndefined();
+
+    fireEvent.change(input, { target: { value: 'Real title' } });
+    await waitFor(() => {
+      expect(screen.queryByText('Enter a subtask title.')).not.toBeInTheDocument();
+    });
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows the zod max-length error past the server Title500 limit', async () => {
+    const { captured } = stubDetailApi();
+    renderDetail();
+    const input = await screen.findByLabelText('New subtask title');
+
+    fireEvent.change(input, { target: { value: 'x'.repeat(501) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add subtask' }));
+
+    expect(
+      await screen.findByText('Subtask title must be 500 characters or fewer.'),
+    ).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(captured.subtaskPost).toBeUndefined();
+  });
+
+  it('maps a 422 fields.title error onto the field with focus; a successful retry clears it', async () => {
+    const { captured } = stubDetailApi({ subtaskFieldErrorOnce: true });
+    renderDetail();
+    const input = await screen.findByLabelText('New subtask title');
+
+    fireEvent.change(input, { target: { value: 'Blocked title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add subtask' }));
+
+    expect(await screen.findByText('Subtask title is not allowed.')).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', 'task-detail-new-subtask-title-error');
+    await waitFor(() => {
+      expect(screen.getByLabelText('New subtask title')).toHaveFocus();
+    });
+    // Prior behaviour kept the typed title on failure.
+    expect(input).toHaveValue('Blocked title');
+
+    fireEvent.change(input, { target: { value: 'Allowed title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add subtask' }));
+
+    await waitFor(() =>
+      expect(captured.subtaskPost).toEqual({ title: 'Allowed title', parent_task_id: 42 }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('Subtask title is not allowed.')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('New subtask title')).toHaveValue('');
     });
   });
 });
