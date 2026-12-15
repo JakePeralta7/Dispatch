@@ -23,6 +23,10 @@ function makeToken(overrides: Partial<ApiTokenRead> = {}): ApiTokenRead {
     last_used_at: '2026-01-02T00:00:00Z',
     expires_at: null,
     revoked_at: null,
+    age_days: 0,
+    days_until_expiry: null,
+    rotation_due: false,
+    rotation_reasons: [],
     ...overrides,
   };
 }
@@ -100,5 +104,43 @@ describe('TokensPage', () => {
       ([url, init]) => String(url).includes('/auth/tokens/4') && init?.method === 'DELETE',
     );
     expect(deleteCall).toBeDefined();
+  });
+
+  it('shows a rotation-due warning badge for an aged token (D9)', async () => {
+    renderTokens([
+      makeToken({ rotation_due: true, rotation_reasons: ['age_exceeded'], age_days: 120 }),
+    ]);
+    expect(await screen.findByText('Rotation due — 120 days old')).toBeInTheDocument();
+  });
+
+  it('shows the expiring-soon reason in the rotation badge (D9)', async () => {
+    renderTokens([
+      makeToken({
+        rotation_due: true,
+        rotation_reasons: ['expiring_soon'],
+        age_days: 10,
+        days_until_expiry: 6,
+      }),
+    ]);
+    expect(await screen.findByText('Rotation due — expires in 6 days')).toBeInTheDocument();
+  });
+
+  it('shows no rotation badge for a young token or a revoked due token (D9)', async () => {
+    renderTokens();
+    expect(await screen.findByText('CI pipeline')).toBeInTheDocument();
+    expect(screen.queryByText(/Rotation due/)).not.toBeInTheDocument();
+  });
+
+  it('does not badge a revoked token as rotation-due (D9)', async () => {
+    renderTokens([
+      makeToken({
+        revoked_at: '2026-01-03T00:00:00Z',
+        rotation_due: true,
+        rotation_reasons: ['age_exceeded'],
+        age_days: 120,
+      }),
+    ]);
+    expect(await screen.findByText('Revoked')).toBeInTheDocument();
+    expect(screen.queryByText(/Rotation due/)).not.toBeInTheDocument();
   });
 });

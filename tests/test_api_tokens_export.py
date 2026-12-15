@@ -501,3 +501,139 @@ async def test_export_csv_neutralises_formula_injection(authed_client, db_sessio
             assert rows[key]["status"] == "'=status-formula", key
             assert rows[key]["assignee"] == "'\t@SUM(A1:A9)", key
         assert rows["TOK-66"]["priority"] == "none"
+
+
+# --- D9 rotation reminders (Task 22b): reminder-only, auth unchanged ---------
+
+
+async def test_aged_due_token_still_authenticates_and_lists_due(
+    authed_client, client, override_get_session, db_session
+) -> None:
+    env = await _env(db_session, name="Aged")
+    plaintext = "dsp-aged-due-token-000000000000000000"
+    row = await _token_row(
+        db_session,
+        env["owner"],
+        plaintext,
+        ("read",),
+        created_at=utcnow() - timedelta(days=365),
+    )
+    me = await client.get("/api/v1/auth/me", headers=_bearer(plaintext))
+    assert me.status_code == 200, me.text  # due for rotation, still valid
+    async with authed_client(env["owner"]) as session_client:
+        listed = await session_client.get("/api/v1/auth/tokens")
+        assert listed.status_code == 200, listed.text
+        by_id = {item["id"]: item for item in listed.json()["items"]}
+        assert by_id[row.id]["rotation_due"] is True
+        assert by_id[row.id]["rotation_reasons"] == ["age_exceeded"]
+        assert by_id[row.id]["age_days"] >= 365
+        assert by_id[row.id]["days_until_expiry"] is None
+
+
+async def test_expiring_soon_token_still_authenticates_and_lists_due(
+    authed_client, client, override_get_session, db_session
+) -> None:
+    env = await _env(db_session, name="Expiring")
+    plaintext = "dsp-expiring-soon-token-00000000000"
+    row = await _token_row(
+        db_session,
+        env["owner"],
+        plaintext,
+        ("read",),
+        expires_at=utcnow() + timedelta(days=10, hours=1),
+    )
+    me = await client.get("/api/v1/auth/me", headers=_bearer(plaintext))
+    assert me.status_code == 200, me.text  # inside 30d window, still valid
+    async with authed_client(env["owner"]) as session_client:
+        listed = await session_client.get("/api/v1/auth/tokens")
+        by_id = {item["id"]: item for item in listed.json()["items"]}
+        assert by_id[row.id]["rotation_due"] is True
+        assert by_id[row.id]["rotation_reasons"] == ["expiring_soon"]
+        assert by_id[row.id]["days_until_expiry"] == 10
+
+
+async def test_expired_token_rejected_while_reminder_flags_expired(
+    authed_client, client, override_get_session, db_session
+) -> None:
+    env = await _env(db_session, name="ExpiredFlag")
+    plaintext = "dsp-expired-flag-token-00000000000"
+    row = await _token_row(
+        db_session,
+        env["owner"],
+        plaintext,
+        ("read",),
+        created_at=utcnow() - timedelta(days=10),
+        expires_at=utcnow() - timedelta(hours=5),
+    )
+    # The reminder is informational only: validity is unchanged (401).
+    me = await client.get("/api/v1/auth/me", headers=_bearer(plaintext))
+    assert me.status_code == 401, me.text
+    assert me.json()["code"] == "unauthorized"
+    async with authed_client(env["owner"]) as session_client:
+        listed = await session_client.get("/api/v1/auth/tokens")
+        by_id = {item["id"]: item for item in listed.json()["items"]}
+        assert by_id[row.id]["rotation_due"] is True
+        assert by_id[row.id]["rotation_reasons"] == ["expired"]
+        assert by_id[row.id]["days_until_expiry"] == -1
+
+
+async def test_create_with_expires_at_round_trips_and_reminds(
+    authed_client, override_get_session, db_session
+) -> None:
+    env = await _env(db_session, name="CreateExpiry")
+    expires_at = utcnow() + timedelta(days=10, hours=1)
+    async with authed_client(env["owner"]) as session_client:
+        created = await session_client.post(
+            "/api/v1/auth/tokens",
+            json={"name": "expiring", "expires_at": expires_at.isoformat()},
+        )
+        assert created.status_code == 201, created.text
+        body = created.json()
+        assert body["expires_at"] is not None
+        assert body["days_until_expiry"] == 10
+        assert body["rotation_due"] is True
+        assert body["rotation_reasons"] == ["expiring_soon"]
+        stored = await db_session.get(ApiToken, body["id"])
+        assert stored is not None and stored.expires_at is not None
+        # Omitting expiry keeps the pre-D9 shape valid: never expires.
+        plain = await session_client.post("/api/v1/auth/tokens", json={"name": "forever"})
+        assert plain.status_code == 201, plain.text
+        plain_body = plain.json()
+        assert plain_body["expires_at"] is None
+        assert plain_body["days_until_expiry"] is None
+        assert plain_body["rotation_due"] is False
+        assert plain_body["age_days"] == 0
+
+
+async def test_rotation_by_recreate_resets_reminder_basis(
+    authed_client, override_get_session, db_session
+) -> None:
+    """Dispatch rotation is create-new + revoke-old (no in-place rotate):
+    the new row's created_at resets the reminder clock to zero."""
+    env = await _env(db_session, name="RotateRecreate")
+    old = await _token_row(
+        db_session,
+        env["owner"],
+        "dsp-rotate-old-token-0000000000000",
+        ("read",),
+        created_at=utcnow() - timedelta(days=120),
+    )
+    async with authed_client(env["owner"]) as session_client:
+        listed = await session_client.get("/api/v1/auth/tokens")
+        by_id = {item["id"]: item for item in listed.json()["items"]}
+        assert by_id[old.id]["rotation_due"] is True
+        assert by_id[old.id]["age_days"] >= 120
+        # Rotate the Dispatch way: mint a fresh token, revoke the old one.
+        created = await session_client.post("/api/v1/auth/tokens", json={"name": "rotated"})
+        assert created.status_code == 201, created.text
+        new_body = created.json()
+        assert new_body["age_days"] == 0
+        assert new_body["rotation_due"] is False
+        assert new_body["rotation_reasons"] == []
+        assert new_body["id"] != old.id
+        revoked = await session_client.delete(f"/api/v1/auth/tokens/{old.id}")
+        assert revoked.status_code == 204, revoked.text
+        listed = await session_client.get("/api/v1/auth/tokens")
+        by_id = {item["id"]: item for item in listed.json()["items"]}
+        assert by_id[new_body["id"]]["rotation_due"] is False
+        assert by_id[new_body["id"]]["age_days"] == 0

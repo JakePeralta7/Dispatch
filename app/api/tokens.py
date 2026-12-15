@@ -46,6 +46,7 @@ async def create_token(
         name=payload.name,
         token_hash=hash_token(plaintext),
         scopes=scopes,
+        expires_at=payload.expires_at,
     )
     db.add(row)
     await db.commit()

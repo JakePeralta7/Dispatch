@@ -97,6 +97,23 @@ their owner (`Authorization: Bearer dsp_...`), are limited to read- or
 write-scoped calls, and can never call instance-admin, setup, or
 token-management endpoints.
 
+### API token rotation reminders (D9)
+
+API tokens carry rotation reminders (reminder-only: a flagged token still
+authenticates exactly as before; nothing is force-expired).
+`GET /api/v1/auth/tokens` adds `age_days`, `days_until_expiry` (null when
+the token never expires), `rotation_due`, and `rotation_reasons` to each
+token: `age_exceeded` at 90+ days old, `expiring_soon` when a token
+expires within 30 days, and `expired` when its expiry has passed
+(informational — expired tokens were already rejected by validity and
+still are). Expiry is optional: creation accepts an `expires_at`
+(optional, default never-expires) alongside name and scopes. The age
+basis is the token row's `created_at`; Dispatch has no in-place rotation,
+so rotating means creating a new token and revoking the old one — the new
+token's clock starts at zero and its badge clears. The API tokens
+settings page shows a warning "Rotation due" badge naming the reason(s)
+for live tokens flagged due.
+
 ## Configuration
 
 Environment variables are deployment plumbing only (`app/config.py`); all

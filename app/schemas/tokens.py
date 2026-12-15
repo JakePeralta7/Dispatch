@@ -4,15 +4,21 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.models import ApiToken
+from app.models import ApiToken, utcnow
 from app.schemas.common import Name100
+from app.schemas.token_reminders import rotation_reminder
 
 
 class ApiTokenCreate(BaseModel):
     name: Name100
     scopes: list[str] | None = None
+    # Optional expiry (D9): omitted/None means the token never expires.
+    # The expires_at column and its validity rule predate this field;
+    # accepting it at creation makes the expiring_soon reminder reachable
+    # through the public API. Existing request shapes stay valid.
+    expires_at: datetime | None = None
 
 
 class ApiTokenRead(BaseModel):
@@ -24,6 +30,12 @@ class ApiTokenRead(BaseModel):
     last_used_at: datetime | None
     expires_at: datetime | None
     revoked_at: datetime | None
+    # D9 rotation reminders (additive, reminder-only): computed on every
+    # read from created_at/expires_at; they never affect validity.
+    age_days: int = 0
+    days_until_expiry: int | None = None
+    rotation_due: bool = False
+    rotation_reasons: list[str] = Field(default_factory=list)
 
 
 class ApiTokenCreatedRead(ApiTokenRead):
@@ -33,6 +45,7 @@ class ApiTokenCreatedRead(ApiTokenRead):
 
 
 def api_token_read(row: ApiToken) -> ApiTokenRead:
+    reminder = rotation_reminder(row.created_at, row.expires_at, utcnow())
     return ApiTokenRead(
         id=row.id,
         name=row.name,
@@ -42,4 +55,8 @@ def api_token_read(row: ApiToken) -> ApiTokenRead:
         last_used_at=row.last_used_at,
         expires_at=row.expires_at,
         revoked_at=row.revoked_at,
+        age_days=reminder.age_days,
+        days_until_expiry=reminder.days_until_expiry,
+        rotation_due=reminder.rotation_due,
+        rotation_reasons=list(reminder.reasons),
     )

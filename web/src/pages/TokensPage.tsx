@@ -31,6 +31,37 @@ function formatDay(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
 }
 
+function dayCount(days: number): string {
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+/**
+ * D9 reminder-only label: names why a token is due for rotation, or null
+ * when it is not. Revoked tokens already carry their own badge and are
+ * never rotated. A due token still authenticates; this never blocks.
+ */
+function tokenRotationLabel(token: ApiTokenRead): string | null {
+  if (token.revoked_at !== null || !token.rotation_due) return null;
+  const reasons = token.rotation_reasons ?? [];
+  const parts: string[] = [];
+  if (reasons.includes('age_exceeded')) {
+    parts.push(`${dayCount(token.age_days)} old`);
+  }
+  if (reasons.includes('expiring_soon')) {
+    parts.push(`expires in ${dayCount(token.days_until_expiry ?? 0)}`);
+  }
+  if (reasons.includes('expired')) {
+    parts.push('expired');
+  }
+  return parts.length > 0 ? `Rotation due — ${parts.join(', ')}` : 'Rotation due';
+}
+
+function RotationBadge({ token }: { token: ApiTokenRead }) {
+  const label = tokenRotationLabel(token);
+  if (label === null) return null;
+  return <Badge variant="warning">{label}</Badge>;
+}
+
 /**
  * API token settings (Task 12): create (name + scope; the plaintext is
  * shown exactly once with a copy affordance and discarded on dismiss),
@@ -155,6 +186,7 @@ export function TokensPage() {
                     {scopeName}
                   </Badge>
                 ))}
+                <RotationBadge token={token} />
                 <span className="text-small text-fg-muted">
                   Created {formatDay(token.created_at)}
                 </span>

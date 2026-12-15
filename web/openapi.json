@@ -211,6 +211,18 @@
       },
       "ApiTokenCreate": {
         "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -241,10 +253,26 @@
       "ApiTokenCreatedRead": {
         "description": "Creation response: the plaintext ``token`` appears here exactly once.",
         "properties": {
+          "age_days": {
+            "default": 0,
+            "title": "Age Days",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "days_until_expiry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Until Expiry"
           },
           "expires_at": {
             "anyOf": [
@@ -289,6 +317,18 @@
               }
             ],
             "title": "Revoked At"
+          },
+          "rotation_due": {
+            "default": false,
+            "title": "Rotation Due",
+            "type": "boolean"
+          },
+          "rotation_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rotation Reasons",
+            "type": "array"
           },
           "scopes": {
             "items": {
@@ -323,10 +363,26 @@
       },
       "ApiTokenRead": {
         "properties": {
+          "age_days": {
+            "default": 0,
+            "title": "Age Days",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "days_until_expiry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Until Expiry"
           },
           "expires_at": {
             "anyOf": [
@@ -371,6 +427,18 @@
               }
             ],
             "title": "Revoked At"
+          },
+          "rotation_due": {
+            "default": false,
+            "title": "Rotation Due",
+            "type": "boolean"
+          },
+          "rotation_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rotation Reasons",
+            "type": "array"
           },
           "scopes": {
             "items": {

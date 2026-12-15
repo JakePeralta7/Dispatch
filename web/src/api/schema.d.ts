@@ -1282,6 +1282,8 @@ export interface components {
         };
         /** ApiTokenCreate */
         ApiTokenCreate: {
+            /** Expires At */
+            expires_at?: string | null;
             /** Name */
             name: string;
             /** Scopes */
@@ -1293,10 +1295,17 @@ export interface components {
          */
         ApiTokenCreatedRead: {
             /**
+             * Age Days
+             * @default 0
+             */
+            age_days: number;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Days Until Expiry */
+            days_until_expiry?: number | null;
             /** Expires At */
             expires_at: string | null;
             /** Id */
@@ -1307,6 +1316,13 @@ export interface components {
             name: string;
             /** Revoked At */
             revoked_at: string | null;
+            /**
+             * Rotation Due
+             * @default false
+             */
+            rotation_due: boolean;
+            /** Rotation Reasons */
+            rotation_reasons?: string[];
             /** Scopes */
             scopes: string[];
             /** Token */
@@ -1320,10 +1336,17 @@ export interface components {
         /** ApiTokenRead */
         ApiTokenRead: {
             /**
+             * Age Days
+             * @default 0
+             */
+            age_days: number;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Days Until Expiry */
+            days_until_expiry?: number | null;
             /** Expires At */
             expires_at: string | null;
             /** Id */
@@ -1334,6 +1357,13 @@ export interface components {
             name: string;
             /** Revoked At */
             revoked_at: string | null;
+            /**
+             * Rotation Due
+             * @default false
+             */
+            rotation_due: boolean;
+            /** Rotation Reasons */
+            rotation_reasons?: string[];
             /** Scopes */
             scopes: string[];
             /**

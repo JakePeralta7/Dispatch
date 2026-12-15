@@ -112,6 +112,7 @@ from app.schemas.tasks import (
     tag_read,
     task_read,
 )
+from app.schemas.token_reminders import RotationReminder, rotation_reminder
 from app.schemas.tokens import (
     ApiTokenCreate,
     ApiTokenCreatedRead,
@@ -178,6 +179,7 @@ __all__ = [
     "RelationDirection",
     "RelationRead",
     "Role",
+    "RotationReminder",
     "SavedFilterCreate",
     "SavedFilterPatch",
     "SavedFilterRead",
@@ -214,6 +216,7 @@ __all__ = [
     "comment_read",
     "project_member_read",
     "project_read",
+    "rotation_reminder",
     "saved_filter_read",
     "status_read",
     "status_summary",
