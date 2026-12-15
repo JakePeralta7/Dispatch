@@ -38,6 +38,7 @@ from app.metrics import (
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
+from app.retention import start_retention_task
 from app.storage import build_storage_backend
 
 logger = logging.getLogger("dispatch.api")
@@ -208,9 +209,20 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         await run_startup_setup_hook(app.state.session_factory)
+        # Finite-retention loop (DP8): an in-process lifespan task, like
+        # the realtime sender tasks -- Dispatch has no cron/worker and
+        # compose pins one replica. Disabled settings start nothing.
+        retention_task = start_retention_task(app.state.session_factory, resolved)
+        app.state.retention_task = retention_task
         try:
             yield
         finally:
+            if retention_task is not None:
+                retention_task.cancel()
+                try:
+                    await retention_task
+                except asyncio.CancelledError:
+                    pass
             await engine.dispose()
 
     # The schema is exported at build time for the UI's types

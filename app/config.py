@@ -131,6 +131,43 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=AliasChoices("DISPATCH_ENABLE_DOCS", "ENABLE_DOCS"),
     )
+    # Finite retention sweeps (DP8; see app/retention.py and the README
+    # "Retention sweeps" section). Default ON in code: activity/inbox
+    # rows older than retention_activity_days are deleted in bounded,
+    # metered batches by the lifespan loop, and expired sessions are
+    # purged on their own expires_at. Live-host enablement is the
+    # operator's deploy decision via these variables. Set
+    # retention_enabled=false to disable every sweep, or
+    # retention_activity_days=0 to retain activity forever (the
+    # Gateway-style opt-out; sessions still purge when enabled).
+    retention_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("DISPATCH_RETENTION_ENABLED", "RETENTION_ENABLED"),
+    )
+    retention_activity_days: int = Field(
+        default=90,
+        ge=0,
+        validation_alias=AliasChoices(
+            "DISPATCH_RETENTION_ACTIVITY_DAYS", "RETENTION_ACTIVITY_DAYS"
+        ),
+    )
+    retention_interval_seconds: int = Field(
+        default=900,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_RETENTION_INTERVAL_SECONDS", "RETENTION_INTERVAL_SECONDS"
+        ),
+    )
+    retention_batch_size: int = Field(
+        default=500,
+        ge=1,
+        validation_alias=AliasChoices("DISPATCH_RETENTION_BATCH_SIZE", "RETENTION_BATCH_SIZE"),
+    )
+    retention_max_per_run: int = Field(
+        default=5000,
+        ge=1,
+        validation_alias=AliasChoices("DISPATCH_RETENTION_MAX_PER_RUN", "RETENTION_MAX_PER_RUN"),
+    )
 
     @field_validator("log_level", mode="before")
     @classmethod

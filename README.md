@@ -146,6 +146,10 @@ in the UI, while status and membership editing is currently API-only.
 | `DISPATCH_DB_POOL_TIMEOUT_SECONDS` | no | Seconds a borrower waits for a free pooled connection before failing (default `30`). |
 | `DISPATCH_DB_POOL_RECYCLE_SECONDS` | no | Seconds a pooled connection may live before it is recycled (default `3600`). |
 | `DISPATCH_DB_STATEMENT_TIMEOUT_MS` | no | Per-connection server-side statement timeout in milliseconds for web/CLI queries (default `60000`; `0` disables). Migrations always run without one. |
+| `DISPATCH_RETENTION_ENABLED` | no | Finite-retention sweeps (see "Retention sweeps" below). Default `true`; `false` disables every sweep. |
+| `DISPATCH_RETENTION_ACTIVITY_DAYS` | no | Age in days after which activity/inbox rows are swept (default `90`; `0` retains activity forever). |
+| `DISPATCH_RETENTION_INTERVAL_SECONDS` | no | Seconds between retention ticks (default `900`). |
+| `DISPATCH_RETENTION_BATCH_SIZE` / `DISPATCH_RETENTION_MAX_PER_RUN` | no | Rows per delete transaction / primary rows per table per tick (defaults `500` / `5000`). |
 
 ## MCP server
 
@@ -227,6 +231,43 @@ referenced by a non-deleted attachment row are never listed, in-progress
 less than the grace period old (1 hour by default; `--grace-hours`
 adjusts it, `0` sweeps everything else) are skipped as possibly
 in-flight uploads.
+
+## Retention sweeps
+
+Dispatch keeps its otherwise unbounded tables finite by default
+(decision DP8). A background loop inside the app process sweeps, on a
+bounded and metered basis:
+
+| Table | Horizon | Notes |
+| --- | --- | --- |
+| `activity_event` (and its `inbox_read` receipts) | 90 days from `created_at` | Receipts are deleted with their activity, in the same batch. The inbox is derived from activity rows, so entries older than the horizon age out of the inbox whether read or unread. |
+| `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
+
+Each tick deletes in batches of `DISPATCH_RETENTION_BATCH_SIZE` rows
+per transaction (default 500), oldest first, up to
+`DISPATCH_RETENTION_MAX_PER_RUN` primary rows per table (default
+5000), then waits `DISPATCH_RETENTION_INTERVAL_SECONDS` (default
+900). Enabling this on a live install with a large backlog therefore
+removes old rows gradually over successive ticks; there is no
+big-bang delete, and re-runs are harmless once caught up.
+
+The 90-day horizon is far longer than any realtime resync needs:
+`activity_event.id` is the monotonic cursor clients replay after a
+disconnect (`id > after_id`, oldest first), and deletes only ever
+remove a prefix of that order. A client offline longer than the
+horizon resumes with the surviving rows after its cursor; the
+expired range is simply history that has aged out.
+
+Everything else is kept: tasks, comments, and attachments are
+product data (soft-deleted rows stay restorable), and orphaned
+attachment files remain the manual stop-the-app `storage-sweep` CLI
+described under Backup and restore.
+
+To adjust or disable, set the deployment variables in the
+configuration table above: `DISPATCH_RETENTION_ENABLED=false`
+stops every sweep, and `DISPATCH_RETENTION_ACTIVITY_DAYS=0` retains
+activity forever (sessions still purge while retention is enabled).
+Changes take effect on the next app start.
 
 ## Database connection budget
 

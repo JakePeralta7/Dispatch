@@ -71,9 +71,11 @@ class Attachment(TimestampMixin, SoftDeleteMixin, Base):
 class ActivityEvent(TimestampMixin, Base):
     """Append-only activity log; ``id`` is the monotonic realtime resync cursor.
 
-    Rows are never updated or deleted by the application (``updated_at`` comes
-    from the shared timestamp mixin but stays equal to ``created_at``). Actor
-    NULL means a system/CLI action. ``changes`` never carries editor content.
+    Rows are never updated by the application (``updated_at`` comes
+    from the shared timestamp mixin but stays equal to ``created_at``)
+    and are deleted only by the finite-retention sweep after the horizon
+    (``app.retention``, default 90 days). Actor NULL means a
+    system/CLI action. ``changes`` never carries editor content.
     """
 
     __tablename__ = "activity_event"

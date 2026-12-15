@@ -1,0 +1,258 @@
+"""Scheduled finite-retention sweeps for the unbounded growth tables (DP8).
+
+Two tables otherwise grow forever: activity_event (the append-only
+activity log, which doubles as the derived inbox source) with its
+inbox_read receipts, and session rows, which expire by check in
+app.auth.sessions but were never purged. This module deletes, in
+bounded batches:
+
+* activity_event rows older than the retention horizon (default 90
+  days), preceded in the same transaction by their inbox_read
+  receipts (FK-safe order; the CASCADE would also remove them, but the
+  explicit delete keeps the counts honest and the order obvious). The
+  inbox is derived from activity rows, so an aged-out activity removes
+  its read and unread inbox entries with it -- that is the finite
+  inbox DP8 asks for. Receipts are never swept on their own: deleting
+  a receipt while keeping its activity would resurrect the entry as
+  unread.
+* session rows whose expires_at has passed (their own expiry logic:
+  7-day absolute expiry in app.auth.sessions). Revoked and idle-expired
+  rows are deleted on the same predicate once the absolute expiry
+  passes; a still-unexpired row is never touched.
+
+Resync-cursor rationale. activity_event.id is the monotonic cursor
+clients replay: the HTTP activity endpoints page by id greater-than
+after_id in ascending id order (app.services.tasks._activity_page)
+and the WebSocket bus publishes that id as activity_id; on queue
+overflow the server sends resync_required and the client resyncs
+through the HTTP endpoint. Deletes are a strict prefix of the id
+order (oldest first, created_at before the cutoff), so a cursor
+inside the retained window is unaffected; a client offline longer
+than the horizon resumes with only the surviving rows after its
+cursor -- the expired range is history loss DP8 accepts, and 90 days
+dwarfs any legitimate disconnect/resync window (tickets live 60s,
+activity hints are dropped for resync_required immediately).
+
+Metering. Each sweep selects at most batch_size primary rows per
+transaction, commits per batch, and stops after max_per_run primary
+rows per table, so a huge backlog drains over successive ticks
+instead of one unbounded DELETE. Re-runs are idempotent: the
+predicates simply match nothing once caught up.
+
+Wiring. Dispatch has no cron/worker: the single-replica lifespan in
+app.main starts retention_loop as an asyncio task (the fleet Gateway
+lifespan-loop pattern) and cancels it on shutdown. Sweep failures are
+logged loudly and the loop retries next tick; they never crash the
+host. No index is added for the created_at/expires_at predicates in
+this change (no migration); both tables have only their pre-existing
+indexes, so batch selection may scan -- batching and the per-run
+bound keep each transaction small, and a (created_at, id) /
+(expires_at) index is the recorded follow-up.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.config import Settings
+from app.models import ActivityEvent, InboxRead, Session, utcnow
+
+logger = logging.getLogger("dispatch.retention")
+
+__all__ = [
+    "RetentionResult",
+    "purge_expired_sessions",
+    "purge_old_activity",
+    "retention_loop",
+    "run_retention_sweep",
+    "start_retention_task",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class RetentionResult:
+    """Counts deleted by one sweep run (primary rows per table)."""
+
+    activity_deleted: int = 0
+    inbox_read_deleted: int = 0
+    sessions_deleted: int = 0
+
+
+def _check_bounds(batch_size: int, max_per_run: int) -> None:
+    if batch_size < 1:
+        raise ValueError("retention batch_size must be >= 1")
+    if max_per_run < 1:
+        raise ValueError("retention max_per_run must be >= 1")
+
+
+async def purge_old_activity(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    batch_size: int,
+    max_per_run: int,
+) -> tuple[int, int]:
+    """Delete activity rows (and their inbox receipts) past the horizon.
+
+    Oldest ids first, batch_size primary rows per transaction, at most
+    max_per_run activity rows in this call. retention_days <= 0 retains
+    forever (the Gateway opt-out). Returns
+    (activity_deleted, inbox_read_deleted).
+    """
+    if retention_days <= 0:
+        return 0, 0
+    _check_bounds(batch_size, max_per_run)
+    cutoff = now - timedelta(days=retention_days)
+    activity_deleted = 0
+    receipts_deleted = 0
+    while activity_deleted < max_per_run:
+        take = min(batch_size, max_per_run - activity_deleted)
+        result = await db.scalars(
+            select(ActivityEvent.id)
+            .where(ActivityEvent.created_at < cutoff)
+            .order_by(ActivityEvent.id)
+            .limit(take)
+        )
+        ids = list(result.all())
+        if not ids:
+            break
+        receipts = await db.execute(delete(InboxRead).where(InboxRead.activity_id.in_(ids)))
+        deleted = await db.execute(
+            delete(ActivityEvent).where(
+                ActivityEvent.id.in_(ids),
+                ActivityEvent.created_at < cutoff,
+            )
+        )
+        await db.commit()
+        receipts_deleted += int(getattr(receipts, "rowcount", 0) or 0)
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        activity_deleted += batch_deleted
+        if batch_deleted < take:
+            break
+    return activity_deleted, receipts_deleted
+
+
+async def purge_expired_sessions(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete session rows whose absolute expires_at has passed.
+
+    Same batching/bound as the activity sweep. Returns the count.
+    """
+    _check_bounds(batch_size, max_per_run)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        result = await db.scalars(
+            select(Session.id).where(Session.expires_at <= now).order_by(Session.id).limit(take)
+        )
+        ids = list(result.all())
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(Session).where(Session.id.in_(ids), Session.expires_at <= now)
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total
+
+
+async def run_retention_sweep(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    retention_days: int = 90,
+    batch_size: int = 500,
+    max_per_run: int = 5000,
+    now: datetime | None = None,
+) -> RetentionResult:
+    """Run one bounded sweep of every eligible table."""
+    moment = now if now is not None else utcnow()
+    async with session_factory() as db:
+        activity_deleted, receipts_deleted = await purge_old_activity(
+            db,
+            now=moment,
+            retention_days=retention_days,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
+        sessions_deleted = await purge_expired_sessions(
+            db,
+            now=moment,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
+    result = RetentionResult(
+        activity_deleted=activity_deleted,
+        inbox_read_deleted=receipts_deleted,
+        sessions_deleted=sessions_deleted,
+    )
+    if activity_deleted or receipts_deleted or sessions_deleted:
+        logger.info(
+            "retention sweep deleted activity=%s inbox_read=%s sessions=%s",
+            result.activity_deleted,
+            result.inbox_read_deleted,
+            result.sessions_deleted,
+        )
+    return result
+
+
+async def retention_loop(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    interval_seconds: int,
+    retention_days: int,
+    batch_size: int,
+    max_per_run: int,
+) -> None:
+    """Sweep immediately, then every interval_seconds, forever.
+
+    A failed sweep logs loudly and the loop waits for the next tick;
+    only cancellation (lifespan shutdown) ends the loop.
+    """
+    while True:
+        try:
+            await run_retention_sweep(
+                session_factory,
+                retention_days=retention_days,
+                batch_size=batch_size,
+                max_per_run=max_per_run,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - a sweep failure must not kill the host
+            logger.exception("retention sweep failed; retrying next tick")
+        await asyncio.sleep(interval_seconds)
+
+
+def start_retention_task(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> asyncio.Task[None] | None:
+    """Start the retention loop unless retention is disabled (default: on)."""
+    if not settings.retention_enabled:
+        logger.info("retention sweeps disabled by settings; loop not started")
+        return None
+    return asyncio.create_task(
+        retention_loop(
+            session_factory,
+            interval_seconds=settings.retention_interval_seconds,
+            retention_days=settings.retention_activity_days,
+            batch_size=settings.retention_batch_size,
+            max_per_run=settings.retention_max_per_run,
+        ),
+        name="retention-sweep",
+    )
