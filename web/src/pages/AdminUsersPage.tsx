@@ -39,10 +39,16 @@ function DialogActions({
 }) {
   return (
     <div className="flex justify-end gap-2 pt-2">
-      <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
+      <Button
+        type="button"
+        variant="secondary"
+        className="touch-target"
+        onClick={onCancel}
+        disabled={submitting}
+      >
         {cancelLabel}
       </Button>
-      <Button type="submit" disabled={submitDisabled} loading={submitting}>
+      <Button type="submit" className="touch-target" disabled={submitDisabled} loading={submitting}>
         {submitLabel}
       </Button>
     </div>
@@ -349,6 +355,31 @@ export function AdminUsersPage() {
     return <Navigate to="/" replace />;
   }
 
+  const userActions = (user: User) => (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="touch-target"
+        aria-label={`Edit ${user.username}`}
+        onClick={() => setEditingUser(user)}
+      >
+        Edit
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="touch-target"
+        aria-label={`Reset password for ${user.username}`}
+        onClick={() => setResettingUser(user)}
+      >
+        Reset password
+      </Button>
+    </div>
+  );
+
   const columns: Column<User>[] = [
     {
       id: 'display_name',
@@ -385,28 +416,7 @@ export function AdminUsersPage() {
     {
       id: 'actions',
       header: 'Actions',
-      cell: (user) => (
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label={`Edit ${user.username}`}
-            onClick={() => setEditingUser(user)}
-          >
-            Edit
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label={`Reset password for ${user.username}`}
-            onClick={() => setResettingUser(user)}
-          >
-            Reset password
-          </Button>
-        </div>
-      ),
+      cell: (user) => userActions(user),
     },
   ];
 
@@ -414,7 +424,7 @@ export function AdminUsersPage() {
     <PageLayout
       title="Users"
       actions={
-        <Button type="button" onClick={() => setCreateOpen(true)}>
+        <Button type="button" className="touch-target" onClick={() => setCreateOpen(true)}>
           Add user
         </Button>
       }
@@ -428,6 +438,26 @@ export function AdminUsersPage() {
         onRetry={() => void users.refetch()}
         caption="Instance users"
         emptyMessage="No users yet"
+        renderCard={(user) => (
+          <div className="space-y-2 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-fg">{user.display_name}</span>
+              <span className="text-fg-muted">{user.username}</span>
+              {user.is_instance_admin ? (
+                <Badge variant="info">Instance admin</Badge>
+              ) : (
+                <Badge variant="neutral">Member</Badge>
+              )}
+              {user.is_disabled ? (
+                <Badge variant="danger">Disabled</Badge>
+              ) : (
+                <Badge variant="success">Active</Badge>
+              )}
+            </div>
+            <p className="text-small text-fg-muted">{user.email ?? '—'}</p>
+            {userActions(user)}
+          </div>
+        )}
       />
       {createOpen ? <CreateUserDialog onClose={() => setCreateOpen(false)} /> : null}
       {editingUser ? (

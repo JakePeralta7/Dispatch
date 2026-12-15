@@ -257,7 +257,12 @@ export function ProjectPage() {
         </span>
       }
       actions={
-        <div className="flex flex-wrap items-center gap-3">
+        <div
+          className="flex max-w-[calc(100vw-3rem)] flex-wrap items-center gap-3 md:max-w-[calc(100vw-18rem)] lg:max-w-[calc(100vw-19rem)]" // ui-token-allow: arbitrary-layout
+        >
+          {/* PageLayout's actions wrapper is shrink-0, so cap this row to
+              the content-box width per breakpoint or it overflows narrow
+              viewports instead of wrapping (320px evidence in T74-D). */}
           <Tabs
             tabs={[
               { id: 'board', label: 'Board' },

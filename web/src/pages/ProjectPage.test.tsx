@@ -446,7 +446,10 @@ describe('ProjectPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'List' }));
     // Key cell is presentation text — the DataTable row itself is the
     // click/keyboard target (row click selects and opens the task).
-    const firstKey = await screen.findByText('DSP-1');
+    // Table + mobile card both render the key; pick the table-row occurrence.
+    const firstKey =
+      (await screen.findAllByText('DSP-1')).find((el) => el.closest('tr')) ??
+      ((await screen.findAllByText('DSP-1'))[0] as HTMLElement);
     fireEvent.click(firstKey);
     const firstRow = firstKey.closest('tr');
     await waitFor(() => expect(firstRow?.className).toContain('bg-accent-50'));
@@ -456,7 +459,9 @@ describe('ProjectPage', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    const secondKey = await screen.findByText('DSP-2');
+    const secondKey =
+      (await screen.findAllByText('DSP-2')).find((el) => el.closest('tr')) ??
+      ((await screen.findAllByText('DSP-2'))[0] as HTMLElement);
     fireEvent.click(secondKey);
     await waitFor(() => expect(firstRow?.className).not.toContain('bg-accent-50'));
     expect(secondKey.closest('tr')?.className).toContain('bg-accent-50');
@@ -469,7 +474,7 @@ describe('ProjectPage', () => {
     expect(screen.getByText(/Board drag is easiest on a wider screen/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
-    expect(await screen.findByText('DSP-1')).toBeInTheDocument();
+    expect((await screen.findAllByText('DSP-1')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Switch to list view' })).not.toBeInTheDocument();
   });
 
@@ -478,7 +483,7 @@ describe('ProjectPage', () => {
     const { container } = renderAt('/projects/1');
     expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
-    expect(await screen.findByText('DSP-1')).toBeInTheDocument();
+    expect((await screen.findAllByText('DSP-1')).length).toBeGreaterThan(0);
     await expectNoSeriousAxeViolations(container);
   });
 
@@ -601,7 +606,7 @@ describe('ProjectPage', () => {
     expect(await screen.findByText('Doing one')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'List' }));
-    expect(await screen.findByText('DSP-3')).toBeInTheDocument();
+    expect((await screen.findAllByText('DSP-3')).length).toBeGreaterThan(0);
     expect(screen.queryByText('DSP-1')).not.toBeInTheDocument();
     await waitFor(() => {
       const params = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '');
@@ -625,7 +630,7 @@ describe('ProjectPage', () => {
     stubProjectPage();
     renderAtWithProbe('/projects/1?view=list');
 
-    expect(await screen.findByText('DSP-1')).toBeInTheDocument();
+    expect((await screen.findAllByText('DSP-1')).length).toBeGreaterThan(0);
     // List view, not board: no board column regions are rendered.
     expect(screen.queryByRole('region', { name: 'Todo' })).not.toBeInTheDocument();
     expect(screen.getByTestId('route-search')).toHaveTextContent('?view=list');

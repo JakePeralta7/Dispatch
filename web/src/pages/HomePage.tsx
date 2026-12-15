@@ -17,7 +17,7 @@ export function HomePage() {
   const hasProjects = projectItems.length > 0;
 
   const newProjectButton = (
-    <Button type="button" onClick={() => setNewProjectOpen(true)}>
+    <Button type="button" className="touch-target" onClick={() => setNewProjectOpen(true)}>
       New project
     </Button>
   );

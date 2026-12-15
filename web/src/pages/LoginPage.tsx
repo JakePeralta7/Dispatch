@@ -74,14 +74,19 @@ export function LoginPage() {
           onChange={setPassword}
           required
         />
-        <Button type="submit" className="w-full" disabled={incomplete} loading={login.isPending}>
+        <Button
+          type="submit"
+          className="touch-target w-full"
+          disabled={incomplete}
+          loading={login.isPending}
+        >
           Log in
         </Button>
       </form>
       {oidcConfig.data?.enabled ? (
         <div className="mt-4 space-y-2">
           <p className="text-center text-small text-fg-muted">or</p>
-          <Button asChild variant="secondary" className="w-full">
+          <Button asChild variant="secondary" className="touch-target w-full">
             <a href={ssoHref}>Continue with single sign-on</a>
           </Button>
         </div>

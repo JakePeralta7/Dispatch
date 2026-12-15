@@ -138,7 +138,12 @@ export function TokensPage() {
               { value: 'write', label: 'Read and write' },
             ]}
           />
-          <Button type="submit" disabled={name.trim() === ''} loading={createToken.isPending}>
+          <Button
+            type="submit"
+            className="touch-target"
+            disabled={name.trim() === ''}
+            loading={createToken.isPending}
+          >
             Create token
           </Button>
         </form>
@@ -155,6 +160,7 @@ export function TokensPage() {
                 type="button"
                 size="sm"
                 variant="secondary"
+                className="touch-target"
                 onClick={() => setPlaintext(null)}
               >
                 I&rsquo;ve saved it
@@ -200,6 +206,7 @@ export function TokensPage() {
                       type="button"
                       size="sm"
                       variant="danger-outline"
+                      className="touch-target"
                       aria-label={`Revoke ${token.name}`}
                       onClick={() => setRevoking(token)}
                     >

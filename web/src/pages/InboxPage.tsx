@@ -45,6 +45,7 @@ export function InboxPage() {
         <Button
           type="button"
           variant="secondary"
+          className="touch-target"
           disabled={unreadCount === 0 || markAll.isPending}
           loading={markAll.isPending}
           onClick={() =>
@@ -80,7 +81,7 @@ export function InboxPage() {
                 <button
                   type="button"
                   onClick={() => openEntry(entry)}
-                  className={`flex w-full flex-wrap items-center gap-3 px-4 py-3 text-start hover:bg-bg-muted focus-ring ${
+                  className={`flex w-full flex-wrap items-center gap-3 px-4 py-3 text-start touch-target hover:bg-bg-muted focus-ring ${
                     entry.is_read ? '' : 'bg-accent-50 font-semibold'
                   }`}
                 >
@@ -111,6 +112,7 @@ export function InboxPage() {
             <Button
               type="button"
               variant="secondary"
+              className="touch-target"
               disabled={inbox.isFetchingNextPage}
               loading={inbox.isFetchingNextPage}
               onClick={() => void inbox.fetchNextPage()}

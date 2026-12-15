@@ -70,8 +70,9 @@ describe('AdminUsersPage', () => {
     renderAtUsers();
 
     expect(await screen.findByRole('heading', { name: 'Users' })).toBeInTheDocument();
-    expect(await screen.findByText('Bob Member')).toBeInTheDocument();
-    expect(screen.getByText('Instance admin')).toBeInTheDocument();
+    // Table + mobile card both render the user (CSS switches between them).
+    expect((await screen.findAllByText('Bob Member')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Instance admin').length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
   });
 
@@ -119,7 +120,7 @@ describe('AdminUsersPage', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
 
-    expect(await screen.findByText('Carol New')).toBeInTheDocument();
+    expect((await screen.findAllByText('Carol New')).length).toBeGreaterThan(0);
     expect(payload).toMatchObject({ username: 'carol', display_name: 'Carol New' });
     expect(payload?.password).toBe('carol-new-password-99');
     expect(payload?.is_instance_admin).toBe(false);
@@ -135,7 +136,9 @@ describe('AdminUsersPage', () => {
     });
     renderAtUsers();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit alice' }));
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Edit alice' }))[0] as HTMLElement,
+    );
     fireEvent.click(await screen.findByRole('switch', { name: 'Instance admin' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
@@ -154,7 +157,9 @@ describe('AdminUsersPage', () => {
     });
     renderAtUsers();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset password for bob' }));
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Reset password for bob' }))[0] as HTMLElement,
+    );
     expect(await screen.findByText(/revokes all of Bob Member/)).toBeInTheDocument();
     expect(screen.getByText(/existing sessions/)).toBeInTheDocument();
 
@@ -181,7 +186,9 @@ describe('AdminUsersPage', () => {
     });
     renderAtUsers();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset password for bob' }));
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Reset password for bob' }))[0] as HTMLElement,
+    );
     fireEvent.change(await screen.findByLabelText('New password'), {
       target: { value: 'bob-brand-new-password' },
     });

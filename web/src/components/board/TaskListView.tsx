@@ -94,6 +94,31 @@ export function TaskListView({
       onRetry={onRetry}
       caption="Project tasks"
       emptyMessage="No tasks match"
+      renderCard={(task) => (
+        <button
+          type="button"
+          onClick={() => onSelectTask(task)}
+          className={`flex w-full flex-col gap-1.5 px-4 py-3 text-start touch-target focus-ring hover:bg-bg-muted ${task.id === selectedTaskId ? 'bg-accent-50' : ''}`}
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-fg">{task.key}</span>
+            <Badge variant="neutral">{task.status.name}</Badge>
+            <PriorityBadge priority={task.priority} />
+          </span>
+          <span className="text-fg">{task.title}</span>
+          <span className="flex flex-wrap items-center gap-2 text-small text-fg-muted">
+            {task.assignee ? (
+              <>
+                <AssigneeChip task={task} />
+                <span>{task.assignee.display_name}</span>
+              </>
+            ) : (
+              <span>Unassigned</span>
+            )}
+            <DueDateLabel dueDate={task.due_date} />
+          </span>
+        </button>
+      )}
     />
   );
 }

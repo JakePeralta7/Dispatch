@@ -30,6 +30,7 @@ function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
+      className="touch-target"
       onClick={toggleTheme}
       aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
       title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -89,6 +90,7 @@ export function AppShell() {
             type="button"
             variant="ghost"
             size="sm"
+            className="touch-target"
             aria-label="Search tasks"
             title="Search tasks (Ctrl+K)"
             onClick={() => setPaletteOpen(true)}

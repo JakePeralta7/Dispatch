@@ -13,6 +13,8 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:320": "playwright test --project=chromium-mobile-320",
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:icons": "node scripts/check-icons.mjs",
     "check:icons:canonical": "node ui-components/scripts/check-icons.mjs . --no-favicon",
@@ -48,6 +50,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

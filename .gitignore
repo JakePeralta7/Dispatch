@@ -187,5 +187,7 @@ cython_debug/
 data/
 web/dist/
 web/coverage/
+web/test-results/
+web/playwright-report/
 web/*.tsbuildinfo
 node_modules/
