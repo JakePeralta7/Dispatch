@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, type StatusSummary } from '../api/hooks';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
 import * as RichTextEditorModule from './RichTextEditor';
-import { humanizeVerb, TaskDetail } from './TaskDetail';
+import { humanizeVerb, TaskDetail, TaskDetailSubtaskFormShell } from './TaskDetail';
 
 const editorMountLog = (RichTextEditorModule as unknown as { editorMountLog: string[] })
   .editorMountLog;
@@ -490,6 +490,19 @@ function renderDetail() {
   );
 }
 
+/**
+ * The subtask form is lazy-loaded behind a disabled shell fallback
+ * (same aria-label), so wait until the real form has replaced the shell:
+ * the shell's input is disabled, the real one is not.
+ */
+async function findRealSubtaskInput() {
+  await screen.findByLabelText('New subtask title');
+  await waitFor(() => {
+    expect(screen.getByLabelText('New subtask title')).not.toBeDisabled();
+  });
+  return screen.getByLabelText('New subtask title');
+}
+
 describe('TaskDetail', () => {
   beforeEach(() => {
     setCsrfCookie(null);
@@ -650,10 +663,18 @@ describe('TaskDetail', () => {
     });
   });
 
+  it('renders the subtask-form shell fallback disabled with preserved copy', () => {
+    render(<TaskDetailSubtaskFormShell />);
+    const input = screen.getByLabelText('New subtask title');
+    expect(input).toBeDisabled();
+    expect(input).toHaveAttribute('placeholder', 'New subtask title');
+    expect(screen.getByRole('button', { name: 'Add subtask' })).toBeDisabled();
+  });
+
   it('adds a subtask through the RHF form (trimmed) and clears the input on success', async () => {
     const { captured } = stubDetailApi();
     renderDetail();
-    const input = await screen.findByLabelText('New subtask title');
+    const input = await findRealSubtaskInput();
     const addButton = screen.getByRole('button', { name: 'Add subtask' });
     // Submit-disabled semantics preserved: empty title cannot submit.
     expect(addButton).toBeDisabled();
@@ -673,7 +694,7 @@ describe('TaskDetail', () => {
   it('shows the zod min-length error with ARIA wiring for a whitespace-only title', async () => {
     const { captured } = stubDetailApi();
     renderDetail();
-    const input = await screen.findByLabelText('New subtask title');
+    const input = await findRealSubtaskInput();
 
     fireEvent.change(input, { target: { value: '   ' } });
 
@@ -695,7 +716,7 @@ describe('TaskDetail', () => {
   it('shows the zod max-length error past the server Title500 limit', async () => {
     const { captured } = stubDetailApi();
     renderDetail();
-    const input = await screen.findByLabelText('New subtask title');
+    const input = await findRealSubtaskInput();
 
     fireEvent.change(input, { target: { value: 'x'.repeat(501) } });
     fireEvent.click(screen.getByRole('button', { name: 'Add subtask' }));
@@ -710,7 +731,7 @@ describe('TaskDetail', () => {
   it('maps a 422 fields.title error onto the field with focus; a successful retry clears it', async () => {
     const { captured } = stubDetailApi({ subtaskFieldErrorOnce: true });
     renderDetail();
-    const input = await screen.findByLabelText('New subtask title');
+    const input = await findRealSubtaskInput();
 
     fireEvent.change(input, { target: { value: 'Blocked title' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add subtask' }));

@@ -11,7 +11,6 @@
  * read-only except for watching/unwatching themselves.
  */
 
-import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Badge,
@@ -28,12 +27,9 @@ import {
   Skeleton,
   Slideover,
 } from '@ui';
-import { applyServerFieldErrors, RhfField, zodResolver } from '@ui/forms';
 import { Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { type FormEvent, lazy, type ReactNode, Suspense, useState } from 'react';
 import { toast } from 'sonner';
-import { z } from 'zod';
 import { ApiError } from '../api/client';
 import {
   type CommentRead,
@@ -44,11 +40,9 @@ import {
   type TaskKeyRead,
   type TaskPatchPayload,
   type TaskRead,
-  taskDetailPrefixQueryKey,
   useAttachTaskTag,
   useCreateComment,
   useCreateTag,
-  useCreateTask,
   useCreateTaskRelation,
   useDeleteComment,
   useDeleteTaskRelation,
@@ -157,20 +151,29 @@ export function defaultStatus(statuses: readonly StatusSummary[]): StatusSummary
 
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const;
 
-/**
- * New-subtask form schema (Wave 4 RHF pilot, T54): mirrors the server's
- * Title500 (strip_whitespace, min 1, max 500 — app/schemas/common.py).
- * The min message is new validation copy: the manual form silently kept
- * submit disabled on an empty title and never explained why.
- */
-const newSubtaskSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, 'Enter a subtask title.')
-    .max(500, 'Subtask title must be 500 characters or fewer.'),
-});
-type NewSubtaskValues = z.infer<typeof newSubtaskSchema>;
+// The new-subtask form is the app's only React Hook Form + Zod consumer
+// (Wave 4 pilot, T54). It is lazy-loaded behind the static shell below —
+// the same seam pattern as the T43 RichTextEditor — so RHF/Zod stay out
+// of the entry chunk. While the chunk loads, the shell preserves the
+// form's layout and its empty-title semantics exactly (same flex row,
+// same aria-label/placeholder, submit disabled) — only load timing
+// differs, already precedented in this drawer by the editor seam.
+const TaskDetailSubtaskForm = lazy(() => import('./TaskDetailSubtaskForm'));
+
+/** Static shell shown while the subtask-form chunk loads. */
+export function TaskDetailSubtaskFormShell() {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <Input aria-label="New subtask title" placeholder="New subtask title" disabled />
+      </div>
+      <Button type="button" size="sm" disabled>
+        <Plus size={16} aria-hidden="true" />
+        Add subtask
+      </Button>
+    </div>
+  );
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -205,7 +208,6 @@ export function TaskDetail({
   onOpenTask,
   attachmentUploader,
 }: TaskDetailProps) {
-  const queryClient = useQueryClient();
   const me = useMe();
   const meId = me.data?.id ?? null;
   const detailQuery = useTaskDetail(taskId);
@@ -216,7 +218,6 @@ export function TaskDetail({
 
   const patchTask = usePatchTask(projectId);
   const setWatcher = useSetTaskWatcher(projectId);
-  const createTask = useCreateTask(projectId);
   const createTag = useCreateTag(detail?.workspace_id ?? -1);
   const attachTag = useAttachTaskTag(projectId);
   const detachTag = useDetachTaskTag(projectId);
@@ -241,12 +242,6 @@ export function TaskDetail({
   const [editorNonce, setEditorNonce] = useState(0);
   const [descriptionSaving, setDescriptionSaving] = useState(false);
 
-  const newSubtaskForm = useForm<NewSubtaskValues>({
-    resolver: zodResolver(newSubtaskSchema),
-    defaultValues: { title: '' },
-    mode: 'onChange',
-  });
-  const newSubtaskTitle = newSubtaskForm.watch('title');
   const [relationKey, setRelationKey] = useState('');
   const [relationKind, setRelationKind] = useState<'blocks' | 'related'>('blocks');
   const [relationError, setRelationError] = useState<string | null>(null);
@@ -423,32 +418,6 @@ export function TaskDetail({
       },
     );
   };
-
-  const handleAddSubtask = newSubtaskForm.handleSubmit((values) => {
-    if (detail === undefined) return;
-    createTask.mutate(
-      { title: values.title, parent_task_id: detail.id },
-      {
-        onSuccess: () => {
-          newSubtaskForm.reset();
-          void queryClient.invalidateQueries({ queryKey: taskDetailPrefixQueryKey });
-        },
-        onError: (error) => {
-          // 422 field errors land on the field (first-error focus via the
-          // bridge mapper); errors without usable fields keep the prior
-          // toast behaviour byte-for-byte.
-          if (error instanceof ApiError && error.fields !== undefined) {
-            if (
-              applyServerFieldErrors(newSubtaskForm, error.fields, { order: ['title'] }) !== null
-            ) {
-              return;
-            }
-          }
-          toast.error(error instanceof Error ? error.message : 'Could not add the subtask.');
-        },
-      },
-    );
-  });
 
   const handleTagsChange = (next: string[]) => {
     if (detail === undefined) return;
@@ -876,38 +845,9 @@ export function TaskDetail({
                 </ul>
               )}
               {readOnly ? null : (
-                <form onSubmit={handleAddSubtask} className="flex items-center gap-2">
-                  <RhfField
-                    name="title"
-                    control={newSubtaskForm.control}
-                    id="task-detail-new-subtask-title"
-                    className="min-w-0 flex-1"
-                  >
-                    {(field) => (
-                      <Input
-                        ref={field.ref}
-                        id={field.id}
-                        name={field.name}
-                        aria-label="New subtask title"
-                        placeholder="New subtask title"
-                        value={field.value}
-                        onChange={field.onChange}
-                        onBlur={field.onBlur}
-                        aria-invalid={field.invalid || undefined}
-                        aria-describedby={field.describedBy}
-                      />
-                    )}
-                  </RhfField>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!newSubtaskTitle.trim()}
-                    loading={createTask.isPending}
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                    Add subtask
-                  </Button>
-                </form>
+                <Suspense fallback={<TaskDetailSubtaskFormShell />}>
+                  <TaskDetailSubtaskForm projectId={projectId} parentTaskId={detail.id} />
+                </Suspense>
               )}
             </Section>
 
