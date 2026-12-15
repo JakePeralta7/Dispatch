@@ -29,11 +29,12 @@ function renderLogin(entry: string) {
   );
 }
 
-function stubLogin(user: User | null, loginStatus = 200, loginBody?: unknown) {
+function stubLogin(user: User | null, loginStatus = 200, loginBody?: unknown, oidcEnabled = false) {
   return installFetchStub({
     ...authRoutes(() =>
       user ? { body: user } : { status: 401, body: errorBody('unauthorized', 'Not signed in.') },
     ),
+    '/auth/oidc/config': () => ({ body: { enabled: oidcEnabled } }),
     '/auth/login': () =>
       loginStatus === 200 ? { body: user ?? makeUser() } : { status: loginStatus, body: loginBody },
   });
@@ -100,6 +101,20 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText('Invalid username or password.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''));
+  });
+
+  it('hides the single sign-on button while SSO is disabled', async () => {
+    stubLogin(null);
+    renderLogin('/login');
+    await screen.findByLabelText('Username');
+    expect(screen.queryByRole('link', { name: 'Continue with single sign-on' })).toBeNull();
+  });
+
+  it('shows the single sign-on button with the validated next target when enabled', async () => {
+    stubLogin(null, 200, undefined, true);
+    renderLogin('/login?next=%2Finbox');
+    const link = await screen.findByRole('link', { name: 'Continue with single sign-on' });
+    expect(link).toHaveAttribute('href', '/api/v1/auth/oidc/login?next=%2Finbox');
   });
 
   it('redirects an already signed-in user away from /login', async () => {

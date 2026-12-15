@@ -35,6 +35,7 @@ import type {
   InboxMarkResult,
   Items,
   LoginPayload,
+  OidcConfig,
   ProjectCreatePayload,
   ProjectMemberRead,
   ProjectRead,
@@ -78,6 +79,7 @@ export type {
   InboxEntryRead,
   Items,
   LoginPayload,
+  OidcConfig,
   ProjectCreatePayload,
   ProjectMemberRead,
   ProjectRead,
@@ -164,6 +166,16 @@ export function useSetupStatus() {
   return useQuery({
     queryKey: setupStatusQueryKey,
     queryFn: ({ signal }) => apiGet<SetupStatus>('/setup/status', { signal }),
+  });
+}
+
+export const oidcConfigQueryKey = ['oidc-config'] as const;
+
+/** Public single-sign-on probe (GET /auth/oidc/config); drives the login-page SSO button. */
+export function useOidcConfig() {
+  return useQuery({
+    queryKey: oidcConfigQueryKey,
+    queryFn: ({ signal }) => apiGet<OidcConfig>('/auth/oidc/config', { signal }),
   });
 }
 

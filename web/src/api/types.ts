@@ -43,6 +43,7 @@ export interface HealthStatus {
 export type User = Schemas['UserRead'];
 export type SetupStatus = Schemas['SetupStatusRead'];
 export type LoginPayload = Schemas['LoginCreate'];
+export type OidcConfig = Schemas['OidcConfigRead'];
 export type BootstrapPayload = Schemas['BootstrapCreate'];
 export type AdminUserCreatePayload = Schemas['AdminUserCreate'];
 export type AdminUserPatchPayload = Schemas['AdminUserPatch'];

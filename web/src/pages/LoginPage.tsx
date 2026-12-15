@@ -2,7 +2,7 @@ import { Button, ErrorSummary, type ErrorSummaryItem, FirstRunShell, FormField }
 import { type FormEvent, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { toErrorSummaryItems } from '../api/errors';
-import { useLogin, useMe, useSetupStatus } from '../api/hooks';
+import { useLogin, useMe, useOidcConfig, useSetupStatus } from '../api/hooks';
 import { validateNextPath } from '../lib/nextPath';
 
 const USERNAME_FIELD_ID = 'login-username';
@@ -21,6 +21,7 @@ export function LoginPage() {
   const status = useSetupStatus();
   const me = useMe();
   const login = useLogin();
+  const oidcConfig = useOidcConfig();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -34,6 +35,9 @@ export function LoginPage() {
   }
 
   const incomplete = !username.trim() || !password;
+  // SSO button only when the operator enabled it (public probe); the
+  // validated next target rides along so the callback can return here.
+  const ssoHref = `/api/v1/auth/oidc/login?next=${encodeURIComponent(next)}`;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -74,6 +78,14 @@ export function LoginPage() {
           Log in
         </Button>
       </form>
+      {oidcConfig.data?.enabled ? (
+        <div className="mt-4 space-y-2">
+          <p className="text-center text-small text-fg-muted">or</p>
+          <Button asChild variant="secondary" className="w-full">
+            <a href={ssoHref}>Continue with single sign-on</a>
+          </Button>
+        </div>
+      ) : null}
     </FirstRunShell>
   );
 }

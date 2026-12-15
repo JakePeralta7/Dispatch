@@ -63,6 +63,7 @@ export function makeUser(overrides: Partial<User> = {}): User {
     display_name: 'Alice Admin',
     is_instance_admin: true,
     is_disabled: false,
+    has_password: true,
     last_login_at: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -79,5 +80,6 @@ export function authRoutes(meHandler: StubHandler): Record<string, StubHandler> 
       return { body: { csrf_token: 'test-csrf' } };
     },
     '/auth/me': meHandler,
+    '/auth/oidc/config': () => ({ body: { enabled: false } }),
   };
 }
