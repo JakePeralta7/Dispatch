@@ -127,6 +127,9 @@ jobs:
       - name: Web build
         run: pnpm build
         working-directory: web
+      - name: Web bundle check
+        run: pnpm check:bundle
+        working-directory: web
       - name: Web icon check
         run: pnpm check:icons
         working-directory: web

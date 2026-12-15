@@ -13,6 +13,7 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "check:icons": "node scripts/check-icons.mjs",
     "check:icons:canonical": "node ui-components/scripts/check-icons.mjs . --no-favicon",
     "check:tokens": "node ui-components/scripts/check-tokens.mjs src",
