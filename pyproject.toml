@@ -12,10 +12,10 @@ requires-python = ">=3.14"
 # (For 0.x packages the cap is <1, the next major boundary.)
 dependencies = [
   "fastapi>=0.165.0,<1",
-  "uvicorn[standard]>=0.54.0,<1",
+  "uvicorn[standard]>=0.56.0,<1",
   "pydantic>=2.14.4,<3",
   "pydantic-settings>=2.16.3,<3",
-  "sqlalchemy[asyncio]>=2.1.9,<3",
+  "sqlalchemy[asyncio]>=2.1.10,<3",
   "alembic>=1.20.1,<2",
   "asyncpg>=0.32.0,<1",
   "argon2-cffi>=25.1.0,<26",
