@@ -97,11 +97,31 @@ REALTIME_CONNECTIONS = Gauge(
 )
 
 
+# The method label is whitelisted at this single recording seam, which both
+# RED series share: the middleware is outermost/pre-auth, so a
+# sender-supplied scope method must never mint a series of its own. Known
+# methods pass through after uppercasing (ASGI methods are conventionally
+# uppercase; normalizing keeps the set closed regardless of sender casing);
+# anything else, including empty, collapses to OTHER.
+KNOWN_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+OTHER_METHOD = "OTHER"
+
+
+def _bounded_method(method: str) -> str:
+    normalized = (method or "").upper()
+    return normalized if normalized in KNOWN_METHODS else OTHER_METHOD
+
+
 def record_http_request(method: str, route: str, status: int, duration: float) -> None:
-    """Record one RED observation. Fail-open: never raises to the caller."""
+    """Record one RED observation. Fail-open: never raises to the caller.
+
+    ``method`` is whitelisted via :func:`_bounded_method` (uppercased;
+    unknown/empty -> ``OTHER``) so the label set stays finite.
+    """
+    bounded_method = _bounded_method(method)
     try:
-        HTTP_REQUESTS_TOTAL.labels(method=method, route=route, status=str(status)).inc()
-        HTTP_REQUEST_DURATION_SECONDS.labels(method=method, route=route).observe(duration)
+        HTTP_REQUESTS_TOTAL.labels(method=bounded_method, route=route, status=str(status)).inc()
+        HTTP_REQUEST_DURATION_SECONDS.labels(method=bounded_method, route=route).observe(duration)
     except Exception:  # noqa: BLE001 - metrics degrade, requests still serve
         logger.debug("http metrics recording failed", exc_info=True)
 

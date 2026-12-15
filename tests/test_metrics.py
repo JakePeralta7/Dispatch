@@ -63,6 +63,21 @@ def _gauge_value(text: str) -> float:
     return float(match.group(1))
 
 
+_HISTOGRAM_COUNT_LINE = re.compile(
+    r"^dispatch_http_request_duration_seconds_count"
+    r'\{((?:\w+="[^"]*"(?:,\w+="[^"]*")*))\}\s+([0-9.eE+-]+)$',
+    re.MULTILINE,
+)
+
+
+def _histogram_count_value(text: str, *, method: str, route: str) -> float:
+    for match in _HISTOGRAM_COUNT_LINE.finditer(text):
+        labels = dict(_LABELS.findall(match.group(1)))
+        if labels == {"method": method, "route": route}:
+            return float(match.group(2))
+    return 0.0
+
+
 async def _scrape(client: httpx.AsyncClient) -> str:
     # No login required: Prometheus scrapers do not authenticate.
     response = await client.get("/metrics")
@@ -239,6 +254,56 @@ async def test_websocket_scopes_pass_through_unrecorded() -> None:
     middleware = metrics.MetricsMiddleware(app)
     await middleware({"type": "websocket", "path": "/api/v1/ws"}, receive, send)
     assert seen == ["websocket"]
+
+
+async def test_unknown_methods_collapse_to_single_other_series() -> None:
+    # Sender-supplied method tokens are unbounded input to an
+    # outermost/pre-auth middleware: two distinct custom methods (each a
+    # 405 from the fake inner app) must collapse into ONE OTHER series on
+    # both the counter and the histogram, never minting per-token series.
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 405, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(message: Message) -> None:
+        pass
+
+    app: ASGIApp = inner
+    middleware = metrics.MetricsMiddleware(app, templates=("/healthz",))
+
+    def rendered() -> str:
+        return generate_latest(metrics.REGISTRY).decode()
+
+    before_other = _counter_value(rendered(), method="OTHER", route="/healthz", status="405")
+    before_hist = _histogram_count_value(rendered(), method="OTHER", route="/healthz")
+    for custom_method in ("FOOONE123", "FOOTWO456"):
+        await middleware(
+            {"type": "http", "method": custom_method, "path": "/healthz"}, receive, send
+        )
+    text = rendered()
+    assert _counter_value(text, method="OTHER", route="/healthz", status="405") - before_other == 2
+    assert _histogram_count_value(text, method="OTHER", route="/healthz") - before_hist == 2
+    other_lines = [
+        line
+        for line in text.splitlines()
+        if line.startswith("dispatch_http_requests_total{")
+        and 'method="OTHER"' in line
+        and 'route="/healthz"' in line
+        and 'status="405"' in line
+    ]
+    assert len(other_lines) == 1
+    assert 'method="FOOONE123"' not in text
+    assert 'method="FOOTWO456"' not in text
+
+    # Known methods pass through unchanged (sender casing is normalized).
+    before_get = _counter_value(text, method="GET", route="/healthz", status="405")
+    await middleware({"type": "http", "method": "get", "path": "/healthz"}, receive, send)
+    assert (
+        _counter_value(rendered(), method="GET", route="/healthz", status="405") - before_get == 1
+    )
 
 
 def test_metric_label_names_remain_bounded() -> None:
