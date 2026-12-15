@@ -58,6 +58,10 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("GET", f"{API_PREFIX}/setup/status"),
         ("POST", f"{API_PREFIX}/setup/bootstrap"),
         ("GET", f"{API_PREFIX}/auth/csrf"),
+        # Public SSO probe ({enabled} only): the login page needs it
+        # before/without setup state, like the CSRF issuer above. The
+        # login/callback pair stays setup-gated like every other path.
+        ("GET", f"{API_PREFIX}/auth/oidc/config"),
     }
 )
 

@@ -1,0 +1,232 @@
+"""Single sign-on routes: config probe, authorization redirect, callback.
+
+The login redirect and callback are plain GETs: the signed state cookie
+is the CSRF/PKCE binding for the callback hop, and on success the
+callback establishes the exact same session + CSRF cookies as password
+login (app.auth.sessions / app.auth.csrf), redirecting to the validated
+post-login target. Logout stays local-only: the existing
+POST /auth/logout revokes the Dispatch session; the issuer session is
+untouched in phase 1 (no front/back-channel logout), so a later SSO
+sign-in may complete without re-authenticating at the issuer.
+"""
+
+from __future__ import annotations
+
+import hmac
+import logging
+import secrets
+import time
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Request, Response
+
+from app.api.deps import DbSession
+from app.auth import oidc
+from app.auth.csrf import csrf_secret, fresh_csrf_token_for_session, set_csrf_cookie
+from app.auth.net import cookie_secure_for
+from app.auth.sessions import create_session, set_session_cookie
+from app.config import Settings
+from app.errors import AppError
+from app.models import utcnow
+from app.schemas.auth import OidcConfigRead
+
+logger = logging.getLogger("dispatch.auth.oidc")
+
+router = APIRouter(tags=["oidc-auth"])
+
+
+def _settings(request: Request) -> Settings:
+    settings: Settings | None = getattr(request.app.state, "settings", None)
+    return settings if settings is not None else Settings()
+
+
+def _not_configured() -> AppError:
+    return AppError("oidc_not_configured", "Single sign-on is not configured.", 404)
+
+
+def _validated_next(raw: str | None) -> str:
+    """Mirror the web validateNextPath rules server-side ('/' fallback)."""
+    if not raw or not raw.startswith("/") or raw.startswith("//") or raw.startswith("/\\"):
+        return "/"
+    parts = urlsplit(raw)
+    if parts.scheme or parts.netloc:
+        return "/"
+    if parts.path in {"/login", "/setup"} or parts.path.startswith("/api/v1/auth/oidc"):
+        return "/"
+    target = parts.path or "/"
+    if parts.query:
+        target += f"?{parts.query}"
+    if parts.fragment:
+        target += f"#{parts.fragment}"
+    return target
+
+
+@router.get("/auth/oidc/config", response_model=OidcConfigRead)
+async def oidc_config(request: Request) -> OidcConfigRead:
+    """Public probe: whether SSO is enabled (feeds the login-page button)."""
+    return OidcConfigRead(enabled=_settings(request).oidc_configured)
+
+
+@router.get("/auth/oidc/login")
+async def oidc_login(request: Request, next: str | None = None) -> Response:
+    """Start the authorization-code flow: discovery, PKCE, state cookie."""
+    settings = _settings(request)
+    if not settings.oidc_configured:
+        raise _not_configured()
+    try:
+        doc = await oidc.fetch_discovery(settings.oidc_issuer_url)
+    except oidc.OidcDiscoveryError as exc:
+        logger.warning("OIDC discovery failed: %s", exc)
+        raise AppError("oidc_discovery_failed", "Single sign-on is unavailable.", 502) from exc
+    verifier, challenge = oidc.new_pkce_pair()
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    payload = {
+        "state": state,
+        "verifier": verifier,
+        "nonce": nonce,
+        "next": _validated_next(next),
+    }
+    cookie_value = oidc.encode_state_cookie(payload, csrf_secret(request), now=time.time())
+    url = oidc.build_authorize_url(
+        doc,
+        client_id=settings.oidc_client_id,
+        redirect_uri=settings.oidc_redirect_uri,
+        state=state,
+        nonce=nonce,
+        challenge=challenge,
+    )
+    response = Response(status_code=302)
+    response.headers["Location"] = url
+    response.set_cookie(
+        oidc.OIDC_STATE_COOKIE,
+        cookie_value,
+        path="/",
+        max_age=oidc.STATE_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=cookie_secure_for(request, settings),
+        samesite="lax",
+    )
+    return response
+
+
+@router.get("/auth/oidc/callback")
+async def oidc_callback(
+    request: Request,
+    db: DbSession,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> Response:
+    """Validate the provider response and establish the normal session."""
+    settings = _settings(request)
+    if not settings.oidc_configured:
+        raise _not_configured()
+    if error:
+        logger.warning("OIDC callback returned error: %s", error[:100])
+        raise AppError("oidc_error", "Single sign-on failed.", 400)
+    if not code:
+        raise AppError("oidc_error", "Single sign-on failed.", 400)
+
+    cookie_value = request.cookies.get(oidc.OIDC_STATE_COOKIE, "")
+    state_data = (
+        oidc.decode_state_cookie(cookie_value, csrf_secret(request), now=time.time())
+        if cookie_value
+        else None
+    )
+    stored_state = state_data.get("state") if state_data else None
+    if (
+        state_data is None
+        or not state
+        or not isinstance(stored_state, str)
+        or not hmac.compare_digest(state, stored_state)
+    ):
+        raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)
+    verifier = state_data.get("verifier")
+    nonce = state_data.get("nonce")
+    if not isinstance(verifier, str) or not verifier or not isinstance(nonce, str) or not nonce:
+        raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)
+
+    try:
+        doc = await oidc.fetch_discovery(settings.oidc_issuer_url)
+    except oidc.OidcDiscoveryError as exc:
+        logger.warning("OIDC discovery failed: %s", exc)
+        raise AppError("oidc_discovery_failed", "Single sign-on is unavailable.", 502) from exc
+    try:
+        token_data = await oidc.exchange_code(
+            doc,
+            code=code,
+            code_verifier=verifier,
+            redirect_uri=settings.oidc_redirect_uri,
+            client_id=settings.oidc_client_id,
+            client_secret=settings.oidc_client_secret.get_secret_value(),
+        )
+    except oidc.OidcTokenError as exc:
+        logger.warning("OIDC token exchange failed: %s", exc)
+        raise AppError("oidc_exchange_failed", "Single sign-on failed.", 502) from exc
+    id_token = token_data.get("id_token")
+    if not isinstance(id_token, str) or not id_token:
+        raise AppError("oidc_token_invalid", "Single sign-on failed.", 502)
+
+    try:
+        jwks = await oidc.fetch_jwks(doc)
+        claims = oidc.validate_id_token(
+            id_token,
+            jwks=jwks,
+            issuer_url=settings.oidc_issuer_url,
+            audience=settings.oidc_client_id,
+            expected_nonce=nonce,
+            now=time.time(),
+        )
+    except oidc.OidcTokenError as exc:
+        logger.warning("OIDC JWKS fetch failed: %s", exc)
+        raise AppError("oidc_token_invalid", "Single sign-on failed.", 502) from exc
+    except oidc.InvalidIdTokenError as exc:
+        logger.warning("OIDC id_token validation failed: %s", exc)
+        raise AppError("oidc_token_invalid", "Single sign-on failed.", 502) from exc
+
+    merged: dict[str, object] = dict(claims)
+    access_token = token_data.get("access_token")
+    if doc.userinfo_endpoint is not None and isinstance(access_token, str) and access_token:
+        try:
+            userinfo = await oidc.fetch_userinfo(doc, access_token)
+        except oidc.OidcTokenError as exc:
+            logger.warning("OIDC userinfo fetch failed: %s", exc)
+            raise AppError("oidc_userinfo_failed", "Single sign-on failed.", 502) from exc
+        userinfo_sub = userinfo.get("sub")
+        if userinfo_sub is not None and userinfo_sub != claims.get("sub"):
+            logger.warning("OIDC userinfo subject does not match id_token subject")
+            raise AppError("oidc_token_invalid", "Single sign-on failed.", 502)
+        for key, value in userinfo.items():
+            merged.setdefault(key, value)
+
+    try:
+        user = await oidc.find_or_create_oidc_user(db, merged)
+    except oidc.OidcError as exc:
+        await db.rollback()
+        logger.warning("OIDC provisioning failed: %s", exc)
+        raise AppError("oidc_provisioning_failed", "Single sign-on failed.", 502) from exc
+    if user.is_disabled:
+        await db.rollback()
+        raise AppError("account_disabled", "This account is disabled.", 403)
+
+    user.last_login_at = utcnow()
+    _session_row, raw_token = await create_session(db, user)
+    await db.commit()
+
+    response = Response(status_code=302)
+    response.headers["Location"] = _validated_next(
+        state_data.get("next") if isinstance(state_data.get("next"), str) else None
+    )
+    set_session_cookie(response, request, raw_token)
+    set_csrf_cookie(response, request, fresh_csrf_token_for_session(request, raw_token))
+    response.set_cookie(
+        oidc.OIDC_STATE_COOKIE,
+        "",
+        path="/",
+        max_age=0,
+        httponly=True,
+        secure=cookie_secure_for(request, settings),
+        samesite="lax",
+    )
+    return response

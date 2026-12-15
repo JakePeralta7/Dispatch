@@ -12,6 +12,7 @@ from app.api import (
     comments,
     export,
     inbox,
+    oidc,
     projects,
     saved_filters,
     search,
@@ -36,5 +37,6 @@ api_router.include_router(inbox.router)
 api_router.include_router(export.router)
 api_router.include_router(tokens.router)
 api_router.include_router(auth.router)
+api_router.include_router(oidc.router)
 api_router.include_router(setup.router)
 api_router.include_router(admin_users.router)

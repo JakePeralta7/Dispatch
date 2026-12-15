@@ -25,6 +25,7 @@ dependencies = [
   # Same 0.26 line locked by Gateway/Plogger; serves process/platform/GC
   # collectors on a custom registry at /metrics (see app/metrics.py).
   "prometheus-client>=0.26.0,<1",
+  "joserfc>=1.8.0,<2",
 ]
 
 [dependency-groups]

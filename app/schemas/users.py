@@ -22,6 +22,9 @@ class UserRead(BaseModel):
     display_name: str
     is_instance_admin: bool
     is_disabled: bool
+    #: False for single-sign-on-only accounts (no local password to
+    #: change); clients hide password affordances for those users.
+    has_password: bool
     last_login_at: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -39,6 +42,7 @@ def user_read(user: User) -> UserRead:
         display_name=user.display_name,
         is_instance_admin=user.is_instance_admin,
         is_disabled=user.is_disabled,
+        has_password=user.password_hash is not None,
         last_login_at=user.last_login_at,
         created_at=user.created_at,
         updated_at=user.updated_at,

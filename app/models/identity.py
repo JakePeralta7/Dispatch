@@ -29,6 +29,12 @@ class User(TimestampMixin, Base):
 
     ``is_instance_admin`` is the instance-wide grant; workspace/project roles
     live on the membership tables. Users are disabled, never deleted.
+
+    Password users carry an Argon2id ``password_hash``; single-sign-on users
+    (provisioned by ``sub``, see app/auth/oidc.py) have ``password_hash``
+    NULL and ``oidc_subject`` set. ``oidc_subject`` is unique where present
+    (partial index below) so each issuer subject maps to exactly one user;
+    password users leave it NULL and never collide.
     """
 
     __tablename__ = "user"
@@ -37,7 +43,8 @@ class User(TimestampMixin, Base):
     username: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320))
     display_name: Mapped[str] = mapped_column(String(150), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    oidc_subject: Mapped[str | None] = mapped_column(String(255))
     is_instance_admin: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
@@ -49,6 +56,12 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("username", name="uq_user_username"),
         UniqueConstraint("email", name="uq_user_email"),
+        Index(
+            "uq_user_oidc_subject",
+            "oidc_subject",
+            unique=True,
+            postgresql_where=text("oidc_subject IS NOT NULL"),
+        ),
     )
 
 

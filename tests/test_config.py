@@ -102,3 +102,39 @@ def test_bind_port_range_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPATCH_BIND_PORT", "70000")
     with pytest.raises(ValidationError):
         _settings()
+
+
+def test_oidc_defaults_off_and_unconfigured() -> None:
+    settings = _settings()
+    assert settings.oidc_enabled is False
+    assert settings.oidc_issuer_url == ""
+    assert settings.oidc_client_id == ""
+    assert settings.oidc_client_secret.get_secret_value() == ""
+    assert settings.oidc_redirect_uri == ""
+    assert settings.oidc_configured is False
+
+
+def test_oidc_env_wiring_and_configured_matrix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DISPATCH_OIDC_ENABLED", "true")
+    monkeypatch.setenv("DISPATCH_OIDC_ISSUER_URL", "https://issuer.example.com/ ")
+    monkeypatch.setenv("DISPATCH_OIDC_CLIENT_ID", "dispatch-web")
+    monkeypatch.setenv("DISPATCH_OIDC_CLIENT_SECRET", "shh-secret")
+    monkeypatch.setenv("DISPATCH_OIDC_REDIRECT_URI", "https://app.example.com/cb")
+    settings = _settings()
+    assert settings.oidc_enabled is True
+    assert settings.oidc_issuer_url == "https://issuer.example.com"
+    assert settings.oidc_client_secret.get_secret_value() == "shh-secret"
+    assert "shh-secret" not in repr(settings.oidc_client_secret)
+    assert settings.oidc_configured is True
+
+    # Enabled flag alone is not configured: each missing wire drops it.
+    for key in (
+        "DISPATCH_OIDC_ISSUER_URL",
+        "DISPATCH_OIDC_CLIENT_ID",
+        "DISPATCH_OIDC_REDIRECT_URI",
+    ):
+        monkeypatch.delenv(key, raising=False)
+        assert _settings().oidc_configured is False, key
+        monkeypatch.setenv(key, "https://issuer.example.com")
+    monkeypatch.setenv("DISPATCH_OIDC_ENABLED", "false")
+    assert _settings().oidc_configured is False

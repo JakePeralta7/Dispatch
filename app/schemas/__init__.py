@@ -26,6 +26,7 @@ from app.schemas.auth import (
     ChangePasswordCreate,
     CsrfRead,
     LoginCreate,
+    OidcConfigRead,
 )
 from app.schemas.boards import (
     BoardCreate,
@@ -164,6 +165,7 @@ __all__ = [
     "InboxMarkResult",
     "Items",
     "LoginCreate",
+    "OidcConfigRead",
     "Name100",
     "Name150",
     "Name50",

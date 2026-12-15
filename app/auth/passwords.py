@@ -84,8 +84,15 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
-def verify_password(password_hash: str, password: str) -> bool:
-    """Verification; any malformed stored hash is a mismatch."""
+def verify_password(password_hash: str | None, password: str) -> bool:
+    """Verification; any malformed stored hash is a mismatch.
+
+    ``None`` (a single-sign-on-only account with no password) is a
+    mismatch, never an error: password sign-in for such users fails
+    closed through the same generic path as a wrong password.
+    """
+    if not password_hash:
+        return False
     try:
         return _hasher.verify(password_hash, password)
     except VerificationError, InvalidHashError, ValueError:

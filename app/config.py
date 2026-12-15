@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
@@ -120,6 +120,36 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=AliasChoices("DISPATCH_COOKIE_SECURE", "COOKIE_SECURE"),
     )
+    # Optional single sign-on (OIDC authorization-code flow; see
+    # app/auth/oidc.py and the README "Single sign-on" section). Default OFF:
+    # password login posture is unchanged until an operator enables it.
+    # All values are generic deployment plumbing supplied by the operator;
+    # nothing issuer-specific is baked in. The client secret follows the
+    # repo's other secrets (env/.env only, never committed) and is a
+    # SecretStr so it cannot leak through reprs or logs.
+    oidc_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("DISPATCH_OIDC_ENABLED", "OIDC_ENABLED"),
+    )
+    oidc_issuer_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("DISPATCH_OIDC_ISSUER_URL", "OIDC_ISSUER_URL"),
+    )
+    oidc_client_id: str = Field(
+        default="",
+        validation_alias=AliasChoices("DISPATCH_OIDC_CLIENT_ID", "OIDC_CLIENT_ID"),
+    )
+    oidc_client_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("DISPATCH_OIDC_CLIENT_SECRET", "OIDC_CLIENT_SECRET"),
+    )
+    # The exact callback URL registered with the operator's issuer, e.g.
+    # the /api/v1/auth/oidc/callback path on the host the operator serves.
+    # It is never derived from request headers.
+    oidc_redirect_uri: str = Field(
+        default="",
+        validation_alias=AliasChoices("DISPATCH_OIDC_REDIRECT_URI", "OIDC_REDIRECT_URI"),
+    )
     log_level: LogLevel = Field(
         default="info",
         validation_alias=AliasChoices("DISPATCH_LOG_LEVEL", "LOG_LEVEL"),
@@ -168,6 +198,36 @@ class Settings(BaseSettings):
         ge=1,
         validation_alias=AliasChoices("DISPATCH_RETENTION_MAX_PER_RUN", "RETENTION_MAX_PER_RUN"),
     )
+
+    @property
+    def oidc_configured(self) -> bool:
+        """True only when SSO is switched on and fully wired.
+
+        The secret is deliberately not required here: a public client
+        (PKCE-only) has none, and a confidential issuer rejects exchanges
+        without one at token time. The pilot registers a confidential
+        client, so operators set it; the code sends it when present.
+        """
+        return bool(
+            self.oidc_enabled
+            and self.oidc_issuer_url.strip()
+            and self.oidc_client_id.strip()
+            and self.oidc_redirect_uri.strip()
+        )
+
+    @field_validator("oidc_issuer_url", mode="before")
+    @classmethod
+    def _strip_oidc_issuer(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().rstrip("/")
+        return value
+
+    @field_validator("oidc_client_id", "oidc_redirect_uri", mode="before")
+    @classmethod
+    def _strip_oidc_strings(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

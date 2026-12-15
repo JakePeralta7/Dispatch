@@ -76,6 +76,14 @@ services:
       DISPATCH_ATTACHMENT_DIR: /data/attachments
       DISPATCH_TRUSTED_PROXIES: ${DISPATCH_TRUSTED_PROXIES:-}
       DISPATCH_COOKIE_SECURE: ${DISPATCH_COOKIE_SECURE:-false}
+      # Optional single sign-on (default off; generic operator values,
+      # see README "Single sign-on"). The secret comes from the host
+      # .env like DATABASE_PASSWORD and is never committed.
+      DISPATCH_OIDC_ENABLED: ${DISPATCH_OIDC_ENABLED:-false}
+      DISPATCH_OIDC_ISSUER_URL: ${DISPATCH_OIDC_ISSUER_URL:-}
+      DISPATCH_OIDC_CLIENT_ID: ${DISPATCH_OIDC_CLIENT_ID:-}
+      DISPATCH_OIDC_CLIENT_SECRET: ${DISPATCH_OIDC_CLIENT_SECRET:-}
+      DISPATCH_OIDC_REDIRECT_URI: ${DISPATCH_OIDC_REDIRECT_URI:-}
       DISPATCH_LOG_LEVEL: ${DISPATCH_LOG_LEVEL:-info}
       # Runtime docs off in production (spec exported at build time);
       # set DISPATCH_ENABLE_DOCS=true on the host only for trusted debugging.

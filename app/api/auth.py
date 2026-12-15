@@ -86,7 +86,14 @@ async def login(
     # session against the stale hash. Serialising verify under the row
     # lock closes that window; commit/rollback releases the lock.
     user = await load_user_locked(db, username=payload.username)
-    candidate_hash = user.password_hash if user is not None else dummy_password_hash()
+    # Single-sign-on-only accounts have no password_hash: they verify
+    # against the dummy like unknown users, so password sign-in fails
+    # with the same generic 401 (no enumeration difference).
+    candidate_hash = (
+        user.password_hash
+        if user is not None and user.password_hash is not None
+        else dummy_password_hash()
+    )
     password_ok = verify_password(candidate_hash, payload.password)
     if user is None or not password_ok:
         throttle.record_failure(source)
@@ -133,6 +140,16 @@ async def change_password(
     user = await load_user_locked(db, user_id=current.user.id)
     if user is None:
         raise _invalid_credentials()
+    if user.password_hash is None:
+        # SSO-only accounts have no current password to prove; issuing one
+        # here would create a password path around the issuer. Fail
+        # closed (an admin reset remains the break-glass provisioning
+        # path). The caller is authenticated, so naming this is safe.
+        raise AppError(
+            "no_password_set",
+            "This account signs in with single sign-on and has no password.",
+            400,
+        )
     if not verify_password(user.password_hash, payload.current_password):
         raise _invalid_credentials()
     validate_password_policy(payload.new_password, username=user.username, email=user.email)
