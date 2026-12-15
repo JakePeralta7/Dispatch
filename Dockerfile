@@ -55,6 +55,23 @@ RUN groupadd --system dispatch \
     && mkdir -p /data/attachments \
     && chown -R dispatch:dispatch /data
 
+# PostgreSQL 18 client tools (pg_dump/pg_restore) for the live backup
+# producer (`python -m app.cli backup`), installed from the PostgreSQL
+# apt repository at major 18 to match the server major pinned in
+# compose.yaml -- Debian's own postgresql-client lags the server major,
+# and pg_dump refuses to dump a newer server. The series name (trixie)
+# must match this base image's Debian release.
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY --from=builder /build/.venv /app/.venv

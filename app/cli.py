@@ -6,6 +6,11 @@ setup complete, and writes a system activity row. The password comes
 from DISPATCH_CLI_PASSWORD or an interactive getpass prompt, and is
 never printed.
 
+backup writes a live backup set (pg_dump custom-format dump + attachments
+tarball + JSON manifest) via app.backup, while the app keeps running;
+scheduling, encryption and shipping of the finished set are operator
+tooling (see README "Backup and restore").
+
 storage-sweep lists objects in the attachment directory that no
 non-deleted attachment row references (true orphans, plus objects whose
 row was soft-deleted). It is a dry run by default; --delete removes the
@@ -34,6 +39,7 @@ from sqlalchemy import select
 from app.activity import record_activity
 from app.auth.passwords import hash_password, password_policy_reasons
 from app.auth.setup import SETUP_STATE_ID, acquire_setup_lock, get_setup_state, mark_setup_complete
+from app.backup import run_backup
 from app.config import Settings
 from app.db import create_engine, create_engine_from_settings, create_session_factory, init_db
 from app.logging_config import configure_logging
@@ -285,6 +291,30 @@ def _build_parser() -> argparse.ArgumentParser:
             "in-flight uploads; 0 sweeps every non-.part- candidate"
         ),
     )
+    backup = subparsers.add_parser(
+        "backup",
+        help="Write a live backup set (pg_dump + attachments tarball + manifest)",
+    )
+    backup.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="backup output directory (default: DISPATCH_BACKUP_DIR, else <cwd>/data/backups)",
+    )
+    backup.add_argument(
+        "--pg-dump-bin",
+        default=None,
+        help=(
+            "pg_dump binary to run (default: DISPATCH_PG_DUMP_BIN, else pg_dump "
+            "on PATH; major must be >= the server major)"
+        ),
+    )
+    backup.add_argument(
+        "--attachments-dir",
+        type=Path,
+        default=None,
+        help="attachments directory to archive (default: DISPATCH_ATTACHMENT_DIR)",
+    )
     return parser
 
 
@@ -300,6 +330,13 @@ def main(argv: list[str] | None = None) -> int:
             settings.attachment_dir,
             delete=args.delete,
             grace_hours=args.grace_hours,
+            settings=settings,
+        )
+    if args.command == "backup":
+        return run_backup(
+            args.output_dir,
+            args.pg_dump_bin,
+            attachments_dir=args.attachments_dir,
             settings=settings,
         )
     if args.command != "create-admin":  # pragma: no cover - argparse enforces
