@@ -266,14 +266,56 @@ def test_redact_text_quoted_and_url_patterns() -> None:
     assert redact_text("short 'identifier' stays") == "short 'identifier' stays"
 
 
-def test_setup_token_bootstrap_line_survives_redaction() -> None:
-    # Deliberate exception: the first-run setup token is retrieved by the
-    # operator grepping the logs (README) and destroyed once setup
-    # completes. The \b in the sensitive-value pattern leaves
-    # ``setup_token=`` (underscore before ``token``) unmatched.
+def test_setup_token_exemption_is_scoped_to_the_bootstrap_emission() -> None:
+    # Scoped exemption: ONLY the real bootstrap emission (logger
+    # dispatch.auth.setup + exact template "setup_token=%s", the single
+    # call site in app/auth/setup.py) survives redaction, because the
+    # operator retrieves the first-run token by grepping the logs
+    # (README) and the token rotates per boot / dies at setup completion.
+    with _captured("dispatch.auth.setup") as stream:
+        logging.getLogger("dispatch.auth.setup").info("setup_token=%s", "tok-bootstrap-1")
+    assert "setup_token=tok-bootstrap-1" in stream.getvalue()
+
+    # Same template from any other logger: redacts (no *_token= gap).
     with _captured("dispatch.test") as stream:
         logging.getLogger("dispatch.test").info("setup_token=%s", "tok-bootstrap-1")
-    assert "setup_token=tok-bootstrap-1" in stream.getvalue()
+    assert "tok-bootstrap-1" not in stream.getvalue()
+    assert "setup_token=[REDACTED]" in stream.getvalue()
+
+    # Bootstrap logger but a different template riding other_token=: both go.
+    with _captured("dispatch.auth.setup") as stream:
+        logging.getLogger("dispatch.auth.setup").info(
+            "setup_token=%s other_token=%s", "tok1", "tok2"
+        )
+    output = stream.getvalue()
+    assert "tok1" not in output
+    assert "tok2" not in output
+    assert "other_token=[REDACTED]" in output
+
+
+def test_redact_text_broadened_sensitive_keys() -> None:
+    # Word-char-prefixed keys and session/cookie/csrf shapes redact;
+    # ordinary non-secret key=value text and URLs are untouched.
+    for text, secret in [
+        ("my_token=supersecretvalue", "supersecretvalue"),
+        ("session_token=abc123secret", "abc123secret"),
+        ("dispatch_session=xyzsecret", "xyzsecret"),
+        ("Cookie: dispatch_session=xyzsecret", "xyzsecret"),
+        ("csrf=csrfsecret1", "csrfsecret1"),
+        ("setup_token=tok1 other_token=tok2", "tok1"),
+        ("setup_token=tok1 other_token=tok2", "tok2"),
+    ]:
+        assert secret not in redact_text(text), text
+    assert redact_text("setup_token=tok1 other_token=tok2") == (
+        "setup_token=[REDACTED] other_token=[REDACTED]"
+    )
+    assert redact_text("user=alice region=eu-west") == "user=alice region=eu-west"
+    assert redact_text("GET /api/v1/healthz -> 200 (1.2ms)") == (
+        "GET /api/v1/healthz -> 200 (1.2ms)"
+    )
+    assert redact_text("connect postgres://user:hunter2@db/app") == (
+        "connect postgres://user:[REDACTED]@db/app"
+    )
 
 
 def test_configure_logging_is_idempotent_and_keeps_other_handlers() -> None:

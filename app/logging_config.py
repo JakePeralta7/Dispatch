@@ -10,12 +10,14 @@ vocabulary keys.
 Redaction runs at the source (handler filter plus formatter, adapted
 from the dispatch-mcp ``runtime.safe_message`` patterns) so credential-
 shaped values in messages, extras, and exception text never reach an
-emitted line. The one deliberate exception is the first-run bootstrap
-line ``setup_token=%s`` (``app/auth/setup.py``): the operator retrieves
-the setup token by grepping the logs (README), and the token is
-destroyed once setup completes. The word-boundary anchor in the
-sensitive-value pattern is what leaves ``setup_token=`` (underscore
-before ``token``) unmatched; a test pins that behaviour.
+emitted line. The one scoped exemption is the first-run bootstrap
+emission itself (``setup_token=%s`` on logger ``dispatch.auth.setup``,
+``app/auth/setup.py``): the operator retrieves the setup token by
+grepping the logs (README), and the token rotates per boot and is
+destroyed once setup completes. The exemption matches that exact
+logger+template pair only (see ``_is_bootstrap_emission``); every
+other ``*_token=``/session/cookie shape is redacted. Tests pin both
+directions.
 """
 
 from __future__ import annotations
@@ -84,8 +86,8 @@ _SENSITIVE_KEY = re.compile(
     re.IGNORECASE,
 )
 _SENSITIVE_VALUE = re.compile(
-    r"(?i)\b(password|passwd|pwd|token|secret|credential|api_key|access_token|"
-    r"authorization)\s*[:=]\s*([^\s,;&]+)"
+    r"(?i)([A-Za-z0-9_-]*?(?:token|secret|password|passwd|pwd|credential|"
+    r"api_key|access_token|authorization|cookie|session|csrf))\s*[:=]\s*\S+"
 )
 _URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
@@ -128,6 +130,18 @@ def redact_value(value: Any, key: str | None = None) -> Any:
     return value
 
 
+# The ONE scoped redaction exemption: the first-run bootstrap emission in
+# app/auth/setup.py ("setup_token=%s" on the dispatch.auth.setup logger).
+# Matching is exact on logger name AND message template, so no other
+# ``*_token=`` shape rides through.
+_BOOTSTRAP_LOGGER = "dispatch.auth.setup"
+_BOOTSTRAP_TEMPLATE = "setup_token=%s"
+
+
+def _is_bootstrap_emission(record: logging.LogRecord) -> bool:
+    return record.name == _BOOTSTRAP_LOGGER and record.msg == _BOOTSTRAP_TEMPLATE
+
+
 class RequestIdFilter(logging.Filter):
     """Stamp the bound request id onto each record it sees.
 
@@ -144,14 +158,16 @@ class RequestIdFilter(logging.Filter):
 class RedactionFilter(logging.Filter):
     """Redact secret-shaped content from the record at the source.
 
-    Covers the message template and its args plus every caller extra.
-    Exception/stack text is formatted later, so the formatter redacts
-    those renderings too.
+    Covers the record's args plus every caller extra. The message itself
+    is redacted by the formatter on the rendered text: redacting the
+    template here could consume ``%s`` placeholders and break rendering
+    for records that carry args. Exception/stack text is likewise
+    redacted at format time.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str):
-            record.msg = redact_text(record.msg)
+        if _is_bootstrap_emission(record):
+            return True
         if isinstance(record.args, tuple):
             record.args = tuple(redact_value(arg) for arg in record.args)
         elif isinstance(record.args, dict):
@@ -178,7 +194,11 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "service": SERVICE,
             "version": __version__,
-            "message": redact_text(record.getMessage()),
+            "message": (
+                record.getMessage()
+                if _is_bootstrap_emission(record)
+                else redact_text(record.getMessage())
+            ),
         }
         for key, value in record.__dict__.items():
             if key == "request_id" or key in CORE_KEYS:
