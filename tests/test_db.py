@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from alembic.script import ScriptDirectory
 from fastapi import Request
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 import app.db as db_module
 from alembic import command
@@ -305,6 +306,62 @@ async def test_migration_lock_is_released_when_upgrade_fails(
     finally:
         await engine.dispose()
         await observer.dispose()
+
+
+async def test_migration_unlock_failure_does_not_mask_upgrade_failure(
+    empty_database: AsyncEngine,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Double fault: when the unlock also raises, the ORIGINAL upgrade
+    failure must still surface; the unlock error is logged, not raised."""
+    original_run = db_module._run_alembic
+
+    async def failing_run_alembic(
+        engine: AsyncEngine,
+        cfg: Config,
+        action: Callable[[Config, str], Any],
+        revision: str,
+    ) -> None:
+        if action is command.upgrade and revision == "head":
+            raise RuntimeError("simulated migration failure")
+        await original_run(engine, cfg, action, revision)
+
+    real_execute = AsyncConnection.execute
+
+    async def flaky_execute(
+        self: AsyncConnection, statement: Any, parameters: Any = None, *args: Any, **kwargs: Any
+    ) -> Any:
+        if "pg_advisory_unlock" in str(statement):
+            raise RuntimeError("simulated unlock failure")
+        return await real_execute(self, statement, parameters, *args, **kwargs)
+
+    monkeypatch.setattr(db_module, "_run_alembic", failing_run_alembic)
+    engine = create_engine(database_url)
+    try:
+        monkeypatch.setattr(AsyncConnection, "execute", flaky_execute)
+        try:
+            with caplog.at_level(logging.ERROR, logger="dispatch.db"):
+                with pytest.raises(RuntimeError, match="simulated migration failure"):
+                    await init_db(database_url, engine=engine)
+        finally:
+            monkeypatch.setattr(AsyncConnection, "execute", real_execute)
+        assert any(
+            "failed to release the startup migration advisory lock" in record.getMessage()
+            for record in caplog.records
+        )
+        # Restore head so later tests see a migrated schema (sibling
+        # pattern). Dispose first: the failed unlock leaked the session
+        # lock on a pooled connection, and a fresh pool must not block
+        # on it; closing the connections releases it.
+        await engine.dispose()
+        engine = create_engine(database_url)
+        monkeypatch.setattr(db_module, "_run_alembic", original_run)
+        await init_db(database_url, engine=engine)
+        assert await _stamped_revisions(engine) == [_head_revision(database_url)]
+    finally:
+        await engine.dispose()
 
 
 async def test_foreign_keys_are_enforced(db_session: AsyncSession) -> None:

@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.api.oidc import _validated_next
 from app.auth import oidc
 from app.auth.passwords import verify_password
 from app.config import Settings
@@ -459,6 +460,10 @@ async def test_oidc_state_mismatch_and_missing_cookie_rejected(
         rejected = await client.get(tampered)
         assert rejected.status_code == 400, rejected.text
         assert rejected.json()["code"] == "oidc_state_invalid"
+        # Non-ASCII state input: coded 400, never compare_digest TypeError/500.
+        non_ascii = await client.get(callback_url.replace("state=", "state=%C3%A9tat-"))
+        assert non_ascii.status_code == 400, non_ascii.text
+        assert non_ascii.json()["code"] == "oidc_state_invalid"
     async with oidc_client(app) as client:
         forged = await client.get(f"{REDIRECT_URI}?code=whatever&state=whatever")
         assert forged.status_code == 400
@@ -713,7 +718,10 @@ def _unit_claims(fake: FakeIssuer, **overrides: Any) -> dict[str, Any]:
 
 
 def test_validate_id_token_accepts_rs384_and_aud_list(fake_issuer: FakeIssuer) -> None:
-    token = fake_issuer.sign(_unit_claims(fake_issuer, aud=["other", CLIENT_ID]), alg="RS384")
+    # Multi-audience tokens need a matching azp (OIDC Core 3.1.3.7).
+    token = fake_issuer.sign(
+        _unit_claims(fake_issuer, aud=["other", CLIENT_ID], azp=CLIENT_ID), alg="RS384"
+    )
     claims = oidc.validate_id_token(
         token,
         jwks=fake_issuer.jwks,
@@ -754,6 +762,59 @@ def test_validate_id_token_rejects_hs256_and_unknown_kid(fake_issuer: FakeIssuer
         )
 
 
+def test_validate_id_token_azp_rules(fake_issuer: FakeIssuer) -> None:
+    def validate(claims: dict[str, Any]) -> dict[str, Any]:
+        return oidc.validate_id_token(
+            fake_issuer.sign(claims),
+            jwks=fake_issuer.jwks,
+            issuer_url=ISSUER,
+            audience=CLIENT_ID,
+            expected_nonce="nonce-unit",
+            now=float(time.time()),
+        )
+
+    # Multiple audiences without azp: rejected (OIDC Core 3.1.3.7).
+    with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
+        validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"]))
+    # Multiple audiences, wrong azp: rejected.
+    with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
+        validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"], azp="other"))
+    # Multiple audiences, correct azp: passes.
+    passed = validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"], azp=CLIENT_ID))
+    assert passed["sub"] == "sub-unit"
+    # Single audience with mismatched azp: rejected whenever azp is present.
+    with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
+        validate(_unit_claims(fake_issuer, azp="other"))
+    # Single audience without azp: passes (unchanged pin).
+    assert validate(_unit_claims(fake_issuer))["sub"] == "sub-unit"
+
+
+def test_validate_id_token_rejects_non_ascii_nonce(fake_issuer: FakeIssuer) -> None:
+    # A non-ASCII nonce claim must fail closed as InvalidIdTokenError
+    # (the caller's 502 path), never compare_digest's TypeError.
+    token = fake_issuer.sign(_unit_claims(fake_issuer, nonce="nonce-\u00e9"))
+    with pytest.raises(oidc.InvalidIdTokenError):
+        oidc.validate_id_token(
+            token,
+            jwks=fake_issuer.jwks,
+            issuer_url=ISSUER,
+            audience=CLIENT_ID,
+            expected_nonce="nonce-unit",
+            now=float(time.time()),
+        )
+
+
+def test_validated_next_rejects_control_chars() -> None:
+    assert _validated_next("/foo\x00bar") == "/"
+    assert _validated_next("/foo\x7fbar") == "/"
+    assert _validated_next("/foo\x01bar") == "/"
+    assert _validated_next("/foo\x1fbar") == "/"
+    assert _validated_next("/inbox?x=\x02") == "/"
+    # Existing urlsplit behavior retained: tab/CR/LF are stripped.
+    assert _validated_next("/inbox\r\n") == "/inbox"
+    assert _validated_next("/inbox") == "/inbox"
+
+
 def test_state_cookie_roundtrip_tamper_and_expiry() -> None:
     secret = b"s" * 32
     value = oidc.encode_state_cookie(
@@ -764,6 +825,8 @@ def test_state_cookie_roundtrip_tamper_and_expiry() -> None:
     decoded = oidc.decode_state_cookie(value, secret, now=1_100.0)
     assert decoded is not None and decoded["state"] == "st"
     assert oidc.decode_state_cookie(value[:-2] + "xx", secret, now=1_100.0) is None
+    # Non-ASCII signature: coded rejection (None), not TypeError.
+    assert oidc.decode_state_cookie(value[:-2] + "\u00e9\u00e9", secret, now=1_100.0) is None
     assert oidc.decode_state_cookie(value, secret, now=1_000.0 + 301) is None
     assert oidc.decode_state_cookie("garbage", secret, now=1_100.0) is None
 

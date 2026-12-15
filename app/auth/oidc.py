@@ -115,7 +115,10 @@ def decode_state_cookie(value: str, secret: bytes, *, now: float) -> dict[str, A
     except ValueError:
         return None
     expected = hmac.new(secret, raw, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(signature, expected):
+    # Non-ASCII signature: coded rejection (None -> caller's 400), not the
+    # TypeError compare_digest raises on non-ASCII str. Expected hex is
+    # always ASCII, so the constant-time compare runs for legitimate input.
+    if not signature.isascii() or not hmac.compare_digest(signature, expected):
         return None
     try:
         body: Any = json.loads(raw)
@@ -304,6 +307,11 @@ def validate_id_token(
         raise InvalidIdTokenError("id_token has no usable aud claim")
     if audience not in audiences:
         raise InvalidIdTokenError("id_token audience mismatch")
+    # OIDC Core 3.1.3.7: with multiple audiences, or whenever an azp
+    # claim is present, the authorized presenter must be this client.
+    if len(audiences) > 1 or "azp" in claims:
+        if claims.get("azp") != audience:
+            raise InvalidIdTokenError("id_token azp mismatch")
     exp = _numeric_claim(claims, "exp")
     if exp is None or now > exp + _CLAIM_LEEWAY_SECONDS:
         raise InvalidIdTokenError("id_token is expired or has no exp")
@@ -317,9 +325,15 @@ def validate_id_token(
     if not isinstance(sub, str) or not sub:
         raise InvalidIdTokenError("id_token has no subject")
     nonce = claims.get("nonce")
+    # isascii() guards: a non-ASCII nonce claim (attacker/issuer-shaped
+    # input) must fail closed as InvalidIdTokenError (caller's 502),
+    # never raise compare_digest's TypeError into a 500. Our own nonce
+    # is token_urlsafe ASCII, so the constant-time path is unchanged.
     if (
         not expected_nonce
         or not isinstance(nonce, str)
+        or not nonce.isascii()
+        or not expected_nonce.isascii()
         or not hmac.compare_digest(nonce, expected_nonce)
     ):
         raise InvalidIdTokenError("id_token nonce mismatch")

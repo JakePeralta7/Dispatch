@@ -58,6 +58,11 @@ def _validated_next(raw: str | None) -> str:
         target += f"?{parts.query}"
     if parts.fragment:
         target += f"#{parts.fragment}"
+    # Anything urlsplit left behind (it already strips tab/CR/LF, the
+    # existing behavior): NUL/DEL/other C0 controls must never reach
+    # the 302 Location header.
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in target):
+        return "/"
     return target
 
 
@@ -135,10 +140,16 @@ async def oidc_callback(
         else None
     )
     stored_state = state_data.get("state") if state_data else None
+    # isascii() guards precede compare_digest: it raises TypeError on
+    # non-ASCII str, and attacker-supplied state must land on this coded
+    # 400, never an unhandled 500. Legitimate states are token_urlsafe
+    # ASCII, so the constant-time compare still runs for every real flow.
     if (
         state_data is None
         or not state
         or not isinstance(stored_state, str)
+        or not state.isascii()
+        or not stored_state.isascii()
         or not hmac.compare_digest(state, stored_state)
     ):
         raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)

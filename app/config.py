@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
@@ -250,6 +250,23 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _pool_fits_startup_migration_lock(self) -> Settings:
+        """Pool must hold the lock connection plus the migration connection.
+
+        Startup serialises migrations on a session advisory lock held on
+        its own pooled connection while Alembic runs on another
+        (app.db._upgrade_with_recovery); a 1-connection pool would
+        deadlock against itself waiting for the lock connection.
+        """
+        if self.db_pool_size + self.db_max_overflow < 2:
+            raise ValueError(
+                "db_pool_size + db_max_overflow must be at least 2: the startup "
+                "migration lock needs one connection for the lock and one for "
+                "the migration itself"
+            )
+        return self
 
 
 # Process-wide settings for the `python -m app` entrypoint. Tests and the

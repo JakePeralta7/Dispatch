@@ -10,6 +10,7 @@ explicit URL, the FastAPI lifespan owns the process-wide instances on
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -265,11 +266,21 @@ async def _upgrade_with_recovery(engine: AsyncEngine, cfg: Config) -> None:
         try:
             await _upgrade_with_recovery_locked(engine, cfg)
         finally:
-            await lock_conn.execute(
-                text("SELECT pg_advisory_unlock(:key1, :key2)"),
-                {"key1": MIGRATION_LOCK_KEY_1, "key2": MIGRATION_LOCK_KEY_2},
-            )
-            await lock_conn.commit()
+            # Unlock failures must never mask the upgrade outcome: log and
+            # fall through so the original exception (if any) propagates
+            # unchanged. Cancellation is never swallowed. A failed unlock
+            # only leaks the session lock on this pooled connection until
+            # it is recycled/closed, which the log line makes visible.
+            try:
+                await lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(:key1, :key2)"),
+                    {"key1": MIGRATION_LOCK_KEY_1, "key2": MIGRATION_LOCK_KEY_2},
+                )
+                await lock_conn.commit()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("failed to release the startup migration advisory lock")
 
 
 async def _upgrade_with_recovery_locked(engine: AsyncEngine, cfg: Config) -> None:

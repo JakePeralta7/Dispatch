@@ -138,3 +138,14 @@ def test_oidc_env_wiring_and_configured_matrix(monkeypatch: pytest.MonkeyPatch) 
         monkeypatch.setenv(key, "https://issuer.example.com")
     monkeypatch.setenv("DISPATCH_OIDC_ENABLED", "false")
     assert _settings().oidc_configured is False
+
+
+def test_pool_must_fit_startup_migration_lock_connections() -> None:
+    # 1+0 cannot hold the lock connection plus the migration connection.
+    with pytest.raises(ValidationError, match="startup migration lock"):
+        Settings(db_pool_size=1, db_max_overflow=0)
+    # Boundary and defaults fit.
+    assert Settings(db_pool_size=2, db_max_overflow=0).db_pool_size == 2
+    assert Settings(db_pool_size=1, db_max_overflow=1).db_pool_size == 1
+    defaults = _settings()
+    assert defaults.db_pool_size == 10 and defaults.db_max_overflow == 5
