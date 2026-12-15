@@ -533,6 +533,16 @@ the proxy. No Prometheus or Alertmanager is shipped with Dispatch:
 instrumentation is fail-open (a metrics failure never breaks a request;
 only a broken scrape itself may error).
 
+## Alerting
+
+For operators running their own Prometheus/Alertmanager, symptom alert
+rules (scrape failure, readiness via an operator prober, HTTP 5xx burn)
+with a runbook per alert live in [docs/alerting.md](docs/alerting.md).
+No Prometheus or Alertmanager is shipped (DP9): those rules are
+docs-only, grounded in the series above, and the same page records the
+known signal gaps (realtime gauge, retention, backup age) instead of
+inventing rules for them.
+
 ## Development
 
 ```sh
