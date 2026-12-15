@@ -12,8 +12,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import QueuePool
@@ -89,6 +90,52 @@ async def test_engine_from_settings_falls_back_to_defaults() -> None:
         )
     finally:
         await engine.dispose()
+
+
+async def test_statement_timeout_zero_is_transmitted_explicitly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ms=0 must still send server_settings statement_timeout="0".
+
+    Omitting the startup parameter would inherit any server-global
+    statement_timeout (postgresql.conf / ALTER SYSTEM) and could cancel
+    migration DDL or the advisory-lock wait despite the caller passing 0.
+    The live ``current_setting`` check below cannot detect that omission
+    when the server defaults to 0, so capture the creation kwargs instead.
+    """
+    import app.db as db_module
+
+    captured: dict[str, Any] = {}
+    real_create = db_module.create_async_engine
+
+    def recording_create_async_engine(*args: Any, **kwargs: Any) -> AsyncEngine:
+        captured.update(kwargs)
+        return real_create(*args, **kwargs)
+
+    monkeypatch.setattr(db_module, "create_async_engine", recording_create_async_engine)
+
+    migration = db_module.create_engine(UNUSED_URL, statement_timeout_ms=0)
+    try:
+        assert captured["connect_args"] == {"server_settings": {"statement_timeout": "0"}}
+    finally:
+        await migration.dispose()
+
+    captured.clear()
+    via_settings = create_engine_from_settings(
+        Settings(database_url=UNUSED_URL, db_statement_timeout_ms=1234),
+        statement_timeout_ms=0,
+    )
+    try:
+        assert captured["connect_args"] == {"server_settings": {"statement_timeout": "0"}}
+    finally:
+        await via_settings.dispose()
+
+    captured.clear()
+    default = db_module.create_engine(UNUSED_URL)
+    try:
+        assert captured["connect_args"] == {"server_settings": {"statement_timeout": "60000"}}
+    finally:
+        await default.dispose()
 
 
 async def _statement_timeout_of(engine: AsyncEngine) -> str:

@@ -75,13 +75,15 @@ def do_run_migrations(connection) -> None:
 
 async def run_migrations_online() -> None:
     # Migration role (bare ``alembic`` CLI): NullPool (one connection, no
-    # pooling) and no statement_timeout server setting, because DDL may
-    # legitimately run long. The app-injected path above instead runs on
-    # the caller's migration-role engine (see ``app.db.init_db``).
+    # pooling) and statement_timeout explicitly "0" (always transmitted, so
+    # a server-global default cannot cancel long-running DDL). The
+    # app-injected path above instead runs on the caller's migration-role
+    # engine (see ``app.db.init_db``).
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args={"server_settings": {"statement_timeout": "0"}},
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)

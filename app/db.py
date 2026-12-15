@@ -96,15 +96,21 @@ def create_engine(
 
     ``statement_timeout_ms`` is applied per connection as an asyncpg
     ``server_settings`` startup parameter (the Ampy3 pattern), bounding any
-    single query server-side; ``0`` disables it. Long-lived or long-running
+    single query server-side; ``0`` explicitly disables it (the parameter is
+    always sent, so a server-global default cannot re-enable it).
+    Long-lived or long-running
     roles must pass ``0``: the migration role (``init_db``'s temporary engine
     and the lifespan's migration engine) because DDL and the advisory-lock
     wait can legitimately exceed any query timeout, and any future
     LISTEN/NOTIFY connection, which must never be cancelled while idle.
     """
-    connect_args: dict[str, Any] = {}
-    if statement_timeout_ms > 0:
-        connect_args = {"server_settings": {"statement_timeout": str(statement_timeout_ms)}}
+    # Always transmit the value, including "0": omitting it would inherit any
+    # server-global statement_timeout (postgresql.conf / ALTER SYSTEM), which
+    # could cancel long migration DDL or the advisory-lock wait despite the
+    # caller passing 0.
+    connect_args: dict[str, Any] = {
+        "server_settings": {"statement_timeout": str(statement_timeout_ms)}
+    }
     return create_async_engine(
         database_url,
         pool_size=pool_size,
