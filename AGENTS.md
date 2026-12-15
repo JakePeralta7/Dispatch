@@ -32,7 +32,9 @@ task by task — check what exists at HEAD before assuming a feature works.
   (connection-pool budget; see README "Database connection budget"; the
   spellings without the `DISPATCH_` prefix are also accepted),
   `DISPATCH_ATTACHMENT_DIR`, `DISPATCH_TRUSTED_PROXIES`,
-  `DISPATCH_COOKIE_SECURE`, `DISPATCH_LOG_LEVEL`, `DISPATCH_ENABLE_DOCS`,
+  `DISPATCH_COOKIE_SECURE`, `DISPATCH_OIDC_*` (optional single sign-on,
+  default off; see README "Single sign-on"),
+  `DISPATCH_LOG_LEVEL`, `DISPATCH_ENABLE_DOCS`,
   `DISPATCH_RETENTION_*` (finite-retention sweeps, default on; see
   README "Retention sweeps")
   (runtime OpenAPI docs; default off, spec exported at build time to

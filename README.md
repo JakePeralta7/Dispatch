@@ -97,6 +97,64 @@ their owner (`Authorization: Bearer dsp_...`), are limited to read- or
 write-scoped calls, and can never call instance-admin, setup, or
 token-management endpoints.
 
+### Single sign-on (OIDC, optional)
+
+Dispatch can delegate human sign-in to an OpenID Connect issuer using the
+authorization-code flow with PKCE (S256), a signed state cookie, and
+`id_token` validation against the issuer's JWKS (RS256-family only,
+issuer/audience/expiry/nonce checked). It is off by default and fully
+issuer-agnostic: endpoints come from the operator's discovery document,
+and no issuer URL is baked into the code or configuration defaults.
+
+Enablement is environment-only (see the Configuration table):
+`DISPATCH_OIDC_ENABLED=true` plus the issuer URL, client id, client
+secret, and the exact redirect URI. The login page then shows a
+"Continue with single sign-on" button (via the public
+`GET /api/v1/auth/oidc/config` probe, which returns only
+`{"enabled": true|false}`); with SSO disabled the login/callback
+endpoints answer 404 and nothing is fetched from any issuer. Session
+and state cookies follow the existing cookie posture
+(`DISPATCH_COOKIE_SECURE`, or auto-`Secure` on HTTPS/trusted-proxy
+requests) — set `DISPATCH_COOKIE_SECURE=true` behind HTTPS. Successful
+SSO sign-in sets the same session + CSRF cookies as password sign-in.
+
+Provisioning model (phase 1):
+
+- Identity is the issuer's immutable `sub` claim only. A first SSO
+  sign-in creates a plain Dispatch user with **no local password**;
+  returning subjects always land on that same account.
+- New SSO users are never instance admins and carry no workspace or
+  project roles: `is_instance_admin` and memberships stay
+  database-managed, and group/role claims are ignored entirely.
+- SSO accounts are **never auto-linked** to password accounts by email
+  (a matching email on a different `sub` produces a distinct account,
+  and the email is only stored when unused). Username collisions are
+  suffixed deterministically. SSO access is additive to a user's
+  project/workspace memberships exactly like any other account — grant
+  memberships in the usual places after first sign-in.
+- Disabled accounts fail closed at the callback (403, no session).
+- Password sign-in and the change/reset flows are unchanged for
+  password accounts, and password login stays as the **break-glass**
+  path. An SSO-only account has no password to change (`POST
+  /auth/change-password` answers `no_password_set`); an instance admin
+  can set one via the usual reset-password action, which is the
+  deliberate break-glass provisioning path (it revokes sessions).
+- Logout is local-only: `POST /auth/logout` destroys the Dispatch
+  session; the issuer session is not terminated in phase 1, so a later
+  SSO sign-in may complete without re-authenticating at the issuer.
+
+Operator checklist:
+
+1. Register a confidential client with your issuer (authorization-code
+   grant, scopes `openid profile email`) and allow exactly one redirect
+   URI: the full `DISPATCH_OIDC_REDIRECT_URI` value. Redirect URIs must
+   match byte-for-byte, so register the HTTPS endpoint exactly as you
+   deploy it (scheme, host, and path), never a wildcard.
+2. Set the five `DISPATCH_OIDC_*` variables (secret only in the
+   gitignored `.env`) and restart the app.
+3. Sign in once with SSO, confirm the provisioned account, then grant
+   workspace/project memberships (and nothing else) in-app.
+
 ### API token rotation reminders (D9)
 
 API tokens carry rotation reminders (reminder-only: a flagged token still
@@ -141,6 +199,11 @@ in the UI, while status and membership editing is currently API-only.
 | `DISPATCH_PG_DUMP_BIN` | no | `pg_dump` binary for the backup producer (major must be >= the server major); `--pg-dump-bin` overrides it. Defaults to `pg_dump` on `PATH`. |
 | `DATABASE_URL` | no | Full DSN for local (non-Compose) runs; Compose assembles it from the discrete `DATABASE_*` variables. |
 | `DISPATCH_COOKIE_SECURE` | no | Mark session/CSRF cookies `Secure` (set behind HTTPS). |
+| `DISPATCH_OIDC_ENABLED` | no | Enable single sign-on (OIDC authorization-code flow). Default `false`; password login is unchanged while disabled. See "Single sign-on" below. |
+| `DISPATCH_OIDC_ISSUER_URL` | when SSO on | Issuer base URL (discovery is fetched from `<issuer>/.well-known/openid-configuration` and its `issuer` must match). Operator-supplied, e.g. `https://issuer.example.com`. |
+| `DISPATCH_OIDC_CLIENT_ID` | when SSO on | Pre-registered OIDC client id for Dispatch at your issuer. |
+| `DISPATCH_OIDC_CLIENT_SECRET` | when SSO on | Confidential-client secret, server-side only. Supply it via the gitignored `.env` like `DATABASE_PASSWORD`; never commit it. |
+| `DISPATCH_OIDC_REDIRECT_URI` | when SSO on | The exact callback URL registered with your issuer (never derived from request headers), e.g. `https://dispatch.example.com/api/v1/auth/oidc/callback`. |
 | `DISPATCH_TRUSTED_PROXIES` | no | Comma-separated proxy addresses/CIDRs whose `X-Forwarded-*` headers are believed. Empty trusts nobody. |
 | `DISPATCH_LOG_LEVEL` | no | `debug` / `info` / `warning` / `error` / `critical`. |
 | `DISPATCH_ENABLE_DOCS` | no | Serve runtime OpenAPI docs (`/docs`, `/redoc`, `/openapi.json`). Default `false`; the spec is exported at build time to `web/openapi.json`. Set `true` only for local/trusted debugging. |
