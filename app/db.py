@@ -50,6 +50,14 @@ NAMING_CONVENTION = {
 # ``alembic/versions/`` or that was never stamped at all.
 BASELINE_REVISION = "0001"
 
+# Session advisory-lock key pair serialising the startup migration sequence.
+# Dispatch's other advisory locks use the two-integer namespace: setup claims
+# (0, 0) and task column moves key on (project_id, status_id) with serial
+# project ids >= 1. Key 1 == 0 is reserved for non-row locks, so
+# (0, "MIGR") cannot collide with either lock.
+MIGRATION_LOCK_KEY_1 = 0
+MIGRATION_LOCK_KEY_2 = 0x4D494752  # "MIGR"
+
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
@@ -160,6 +168,30 @@ async def _run_alembic(
 
 async def _upgrade_with_recovery(engine: AsyncEngine, cfg: Config) -> None:
     """Upgrade to head, recovering unmanaged or stale-stamped databases.
+
+    The entire check/restamp/upgrade sequence is serialised by a PostgreSQL
+    session advisory lock so two concurrent starters cannot race the recovery
+    or the migration itself. The lock lives on its own connection and is
+    released on both success and failure.
+    """
+    async with engine.connect() as lock_conn:
+        await lock_conn.execute(
+            text("SELECT pg_advisory_lock(:key1, :key2)"),
+            {"key1": MIGRATION_LOCK_KEY_1, "key2": MIGRATION_LOCK_KEY_2},
+        )
+        await lock_conn.commit()  # end the startup txn; the session lock persists
+        try:
+            await _upgrade_with_recovery_locked(engine, cfg)
+        finally:
+            await lock_conn.execute(
+                text("SELECT pg_advisory_unlock(:key1, :key2)"),
+                {"key1": MIGRATION_LOCK_KEY_1, "key2": MIGRATION_LOCK_KEY_2},
+            )
+            await lock_conn.commit()
+
+
+async def _upgrade_with_recovery_locked(engine: AsyncEngine, cfg: Config) -> None:
+    """Run the baseline-stamp recovery and upgrade while holding the lock.
 
     Two drifted states are recovered loudly instead of failing obscurely:
 

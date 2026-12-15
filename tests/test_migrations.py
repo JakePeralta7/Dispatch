@@ -11,15 +11,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 import app.models  # noqa: F401  (register every table)
 from alembic import command
-from app.db import Base, alembic_config
+from app.db import BASELINE_REVISION, Base, alembic_config, init_db
 
 # Indexes the brief names explicitly; they must survive the migration.
 _REQUIRED_INDEXES = {
@@ -79,6 +81,53 @@ _REQUIRED_JSONB_COLUMNS = {
     ("comment", "body_json"),
     ("activity_event", "changes"),
     ("saved_filter", "criteria"),
+}
+
+# Every table present at baseline revision 0001, in count-check order.
+_BASELINE_TABLES = (
+    "user",
+    "session",
+    "setup_state",
+    "api_token",
+    "workspace",
+    "workspace_member",
+    "project",
+    "project_member",
+    "board",
+    "task_status",
+    "project_task_sequence",
+    "task",
+    "tag",
+    "task_tag",
+    "task_watcher",
+    "task_relation",
+    "comment",
+    "attachment",
+    "activity_event",
+    "inbox_read",
+)
+
+_BASELINE_COUNTS = {
+    "user": 2,
+    "session": 1,
+    "setup_state": 1,
+    "api_token": 1,
+    "workspace": 1,
+    "workspace_member": 2,
+    "project": 1,
+    "project_member": 2,
+    "board": 1,
+    "task_status": 2,
+    "project_task_sequence": 1,
+    "task": 2,
+    "tag": 1,
+    "task_tag": 1,
+    "task_watcher": 1,
+    "task_relation": 1,
+    "comment": 1,
+    "attachment": 1,
+    "activity_event": 2,
+    "inbox_read": 1,
 }
 
 
@@ -207,3 +256,402 @@ async def test_upgrade_downgrade_and_upgrade_round_trip(
     finally:
         # Leave the shared database at head for the rest of the suite.
         await _run_alembic(engine, cfg, command.upgrade, "head")
+
+
+async def _seed_populated_baseline(engine: AsyncEngine) -> None:
+    """Insert representative pre-upgrade rows into every baseline table."""
+    statements: list[tuple[str, dict[str, str]]] = [
+        (
+            """
+            INSERT INTO "user"
+                (id, username, email, display_name, password_hash, is_instance_admin)
+            VALUES
+                (1, 'alice', 'alice@example.com', 'Alice', 'hash-alice', true),
+                (2, 'bob', NULL, 'Bob', 'hash-bob', false)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO session (id, user_id, token_hash, expires_at)
+            VALUES (1, 1, :session_hash, now() + interval '1 day')
+            """,
+            {"session_hash": "a" * 64},
+        ),
+        (
+            """
+            INSERT INTO setup_state (id, token_hash, attempts)
+            VALUES (1, :setup_hash, 3)
+            """,
+            {"setup_hash": "b" * 64},
+        ),
+        (
+            """
+            INSERT INTO api_token (id, user_id, name, token_hash, scopes)
+            VALUES (1, 1, 'CLI', :api_hash, '["tasks:read","tasks:write"]'::jsonb)
+            """,
+            {"api_hash": "c" * 64},
+        ),
+        (
+            """
+            INSERT INTO workspace (id, name, slug, description)
+            VALUES (1, 'Acme', 'acme', 'Preserve me')
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO workspace_member (workspace_id, user_id, role)
+            VALUES (1, 1, 'owner'), (1, 2, 'viewer')
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO project
+                (id, workspace_id, name, slug, key_prefix, description, is_archived)
+            VALUES (1, 1, 'Website', 'website', 'WEB', 'Main project', true)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO project_member (project_id, user_id, role)
+            VALUES (1, 1, 'admin'), (1, 2, 'member')
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO board (id, project_id, name, is_default)
+            VALUES (1, 1, 'Default', true)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO task_status
+                (id, project_id, name, color, position_key, category, wip_limit, is_default)
+            VALUES
+                (1, 1, 'Todo', '#112233', 'a0', 'todo', 3, true),
+                (2, 1, 'Done', NULL, 'a1', 'done', NULL, false)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO project_task_sequence (project_id, next_number)
+            VALUES (1, 7)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO task
+                (id, project_id, workspace_id, board_id, status_id, parent_task_id,
+                 task_number, title, description_json, description_text, priority,
+                 assignee_id, creator_id, due_date, start_date, estimate, position_key,
+                 version, custom_fields)
+            VALUES
+                (1, 1, 1, 1, 1, NULL, 1, 'Preserve task',
+                 '{"type":"doc","text":"one"}'::jsonb,
+                 'Preserve task body searchable', 'high', 2, 1, DATE '2026-12-31',
+                 DATE '2026-12-01', 5, 'a0', 4, '{"sprint": 3}'::jsonb),
+                (2, 1, 1, 1, 2, 1, 2, 'Child task', NULL, 'child words', 'low',
+                 NULL, 1, NULL, NULL, NULL, 'a1', 2, NULL)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO tag (id, workspace_id, name, color)
+            VALUES (1, 1, 'urgent', '#ff0000')
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO task_tag (task_id, tag_id)
+            VALUES (1, 1)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO task_watcher (task_id, user_id)
+            VALUES (1, 2)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO task_relation (id, task_id, related_task_id, relation)
+            VALUES (1, 1, 2, 'blocks')
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO comment (id, task_id, author_id, body_json, body_text)
+            VALUES (1, 1, 2, '{"type":"doc"}'::jsonb, 'Comment body searchable')
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO attachment
+                (id, task_id, comment_id, uploaded_by, filename, content_type,
+                 size_bytes, sha256, storage_key)
+            VALUES
+                (1, 1, 1, 1, 'spec.pdf', 'application/pdf', 12345, :sha256,
+                 'attachments/abc123')
+            """,
+            {"sha256": "d" * 64},
+        ),
+        (
+            """
+            INSERT INTO activity_event
+                (id, workspace_id, project_id, task_id, actor_id, verb, changes)
+            VALUES
+                (1, 1, 1, 1, 1, 'task.created',
+                 '{"title":["","Preserve task"]}'::jsonb),
+                (2, 1, 1, 2, 2, 'task.updated', '{}'::jsonb)
+            """,
+            {},
+        ),
+        (
+            """
+            INSERT INTO inbox_read (user_id, activity_id)
+            VALUES (2, 1)
+            """,
+            {},
+        ),
+    ]
+    async with engine.begin() as conn:
+        for statement, params in statements:
+            await conn.execute(text(statement), params)
+
+
+async def _baseline_counts(engine: AsyncEngine) -> dict[str, int]:
+    async with engine.connect() as conn:
+        return {
+            table: int((await conn.execute(text(f'SELECT count(*) FROM "{table}"'))).scalar_one())
+            for table in _BASELINE_TABLES
+        }
+
+
+async def test_upgrade_preserves_populated_baseline_data(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    """Seeded 0001 rows, keys and constraints survive the upgrade to head."""
+    engine = empty_database
+    cfg = alembic_config(database_url)
+    await _run_alembic(engine, cfg, command.upgrade, BASELINE_REVISION)
+    try:
+        await _seed_populated_baseline(engine)
+        assert await _baseline_counts(engine) == _BASELINE_COUNTS
+    except BaseException:
+        # Leave the shared database at head if setup fails partway.
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        raise
+
+    await init_db(database_url, engine=engine)
+
+    assert await _baseline_counts(engine) == _BASELINE_COUNTS
+    async with engine.connect() as conn:
+        assert await conn.scalar(text('SELECT count(*) FROM "saved_filter"')) == 0
+
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT username, email, display_name, password_hash, "
+                    'is_instance_admin FROM "user" WHERE id = 1'
+                )
+            )
+        ).one() == ("alice", "alice@example.com", "Alice", "hash-alice", True)
+
+        setup = (
+            await conn.execute(
+                text("SELECT token_hash, attempts, completed_at FROM setup_state WHERE id = 1")
+            )
+        ).one()
+        assert setup[0] == "b" * 64
+        assert setup[1] == 3
+        assert setup[2] is None
+
+        assert (
+            await conn.execute(
+                text(
+                    'SELECT name, scopes = \'["tasks:read","tasks:write"]\'::jsonb '
+                    "FROM api_token WHERE id = 1"
+                )
+            )
+        ).one() == ("CLI", True)
+
+        assert (
+            await conn.execute(text("SELECT name, slug, description FROM workspace WHERE id = 1"))
+        ).one() == ("Acme", "acme", "Preserve me")
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT name, slug, key_prefix, description, is_archived "
+                    "FROM project WHERE id = 1"
+                )
+            )
+        ).one() == ("Website", "website", "WEB", "Main project", True)
+        assert (
+            await conn.execute(
+                text("SELECT role FROM workspace_member WHERE workspace_id = 1 ORDER BY user_id")
+            )
+        ).scalars().all() == ["owner", "viewer"]
+        assert (
+            await conn.execute(
+                text("SELECT role FROM project_member WHERE project_id = 1 ORDER BY user_id")
+            )
+        ).scalars().all() == ["admin", "member"]
+        assert (
+            await conn.execute(text("SELECT name, is_default FROM board WHERE id = 1"))
+        ).one() == ("Default", True)
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT name, color, position_key, category, wip_limit, is_default "
+                    "FROM task_status WHERE id = 1"
+                )
+            )
+        ).one() == ("Todo", "#112233", "a0", "todo", 3, True)
+        assert (
+            await conn.execute(
+                text("SELECT next_number FROM project_task_sequence WHERE project_id = 1")
+            )
+        ).scalar_one() == 7
+
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT project_id, workspace_id, board_id, status_id, parent_task_id, "
+                    "task_number, title, description_text, priority, assignee_id, "
+                    "creator_id, position_key, version, "
+                    'description_json = \'{"type":"doc","text":"one"}\'::jsonb, '
+                    "custom_fields = '{\"sprint\": 3}'::jsonb, "
+                    "due_date = DATE '2026-12-31', "
+                    "start_date = DATE '2026-12-01', estimate "
+                    "FROM task WHERE id = 1"
+                )
+            )
+        ).one() == (
+            1,
+            1,
+            1,
+            1,
+            None,
+            1,
+            "Preserve task",
+            "Preserve task body searchable",
+            "high",
+            2,
+            1,
+            "a0",
+            4,
+            True,
+            True,
+            True,
+            True,
+            5,
+        )
+        assert (
+            await conn.execute(
+                text("SELECT task_number, title, parent_task_id, version FROM task WHERE id = 2")
+            )
+        ).one() == (2, "Child task", 1, 2)
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT parent.project_id FROM task child "
+                    "JOIN task parent ON parent.id = child.parent_task_id WHERE child.id = 2"
+                )
+            )
+        ).scalar_one() == 1
+        assert (await conn.execute(text("SELECT name, color FROM tag WHERE id = 1"))).one() == (
+            "urgent",
+            "#ff0000",
+        )
+        assert (await conn.execute(text("SELECT task_id, tag_id FROM task_tag"))).one() == (1, 1)
+        assert (await conn.execute(text("SELECT task_id, user_id FROM task_watcher"))).one() == (
+            1,
+            2,
+        )
+        assert (
+            await conn.execute(
+                text("SELECT task_id, related_task_id, relation FROM task_relation WHERE id = 1")
+            )
+        ).one() == (1, 2, "blocks")
+        assert (
+            await conn.execute(
+                text('SELECT body_text, body_json = \'{"type":"doc"}\'::jsonb FROM comment')
+            )
+        ).one() == ("Comment body searchable", True)
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT filename, content_type, size_bytes, sha256, storage_key "
+                    "FROM attachment WHERE id = 1"
+                )
+            )
+        ).one() == ("spec.pdf", "application/pdf", 12345, "d" * 64, "attachments/abc123")
+        assert (
+            await conn.execute(
+                text(
+                    "SELECT verb, "
+                    'changes = \'{"title":["","Preserve task"]}\'::jsonb '
+                    "FROM activity_event WHERE id = 1"
+                )
+            )
+        ).one() == ("task.created", True)
+        assert (await conn.execute(text("SELECT user_id, activity_id FROM inbox_read"))).one() == (
+            2,
+            1,
+        )
+
+        # 0003 backfilled search vectors from the preserved text columns.
+        assert await conn.scalar(
+            text(
+                "SELECT search_vector = "
+                "setweight(to_tsvector('english', title), 'A') || "
+                "setweight(to_tsvector('english', coalesce(description_text, '')), 'B') "
+                "FROM task WHERE id = 1"
+            )
+        )
+        assert await conn.scalar(
+            text(
+                "SELECT search_vector = "
+                "setweight(to_tsvector('english', coalesce(body_text, '')), 'A') "
+                "FROM comment WHERE id = 1"
+            )
+        )
+        assert await conn.scalar(
+            text(
+                "SELECT search_vector @@ plainto_tsquery('english', 'searchable') "
+                "FROM task WHERE id = 1"
+            )
+        )
+
+    # Unique and foreign-key constraints still reject bad rows after upgrade.
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    'INSERT INTO "user" (username, display_name, password_hash) '
+                    "VALUES ('alice', 'Duplicate', 'hash')"
+                )
+            )
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO task "
+                    "(project_id, workspace_id, status_id, task_number, title, "
+                    "creator_id, position_key) "
+                    "VALUES (999, 1, 1, 99, 'Orphan', 1, 'a9')"
+                )
+            )

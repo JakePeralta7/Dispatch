@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+import asyncio
+import time
+from collections.abc import AsyncGenerator, Callable
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from alembic.config import Config
@@ -12,8 +14,18 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+import app.db as db_module
 from alembic import command
-from app.db import BASELINE_REVISION, Base, alembic_config, get_session, init_db
+from app.db import (
+    BASELINE_REVISION,
+    MIGRATION_LOCK_KEY_1,
+    MIGRATION_LOCK_KEY_2,
+    Base,
+    alembic_config,
+    create_engine,
+    get_session,
+    init_db,
+)
 from app.models import Session, User, utcnow
 
 
@@ -145,6 +157,154 @@ async def test_get_session_dependency_yields_a_session(
         assert isinstance(session, AsyncSession)
     finally:
         await generator.aclose()
+
+
+async def _wait_for_advisory_waiter(engine: AsyncEngine) -> None:
+    """Poll pg_locks (up to 5s) until a backend waits on an advisory lock."""
+    deadline = time.monotonic() + 5.0
+    async with engine.connect() as conn:
+        while True:
+            waiting = (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+                    )
+                )
+            ).scalar_one()
+            if waiting:
+                return
+            if time.monotonic() >= deadline:
+                raise AssertionError("timed out waiting for an advisory-lock waiter")
+            await asyncio.sleep(0.01)
+
+
+async def test_concurrent_startup_migrations_serialise_on_advisory_lock(
+    empty_database: AsyncEngine,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = db_module._run_alembic
+    first_entered = asyncio.Event()
+    release_first = asyncio.Event()
+    events: list[str] = []
+
+    async def recording_run_alembic(
+        engine: AsyncEngine,
+        cfg: Config,
+        action: Callable[[Config, str], Any],
+        revision: str,
+    ) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        label = task.get_name()
+        if not (action is command.upgrade and revision == "head"):
+            await original(engine, cfg, action, revision)
+            return
+        events.append(f"{label}:start")
+        if label == "startup-first":
+            first_entered.set()
+            await release_first.wait()
+        try:
+            await original(engine, cfg, action, revision)
+        finally:
+            events.append(f"{label}:end")
+
+    monkeypatch.setattr(db_module, "_run_alembic", recording_run_alembic)
+    engine_a = create_engine(database_url)
+    engine_b = create_engine(database_url)
+    observer = create_engine(database_url)
+    first: asyncio.Task[None] | None = None
+    second: asyncio.Task[None] | None = None
+    try:
+        first = asyncio.create_task(init_db(database_url, engine=engine_a), name="startup-first")
+        await asyncio.wait_for(first_entered.wait(), timeout=5)
+        assert events == ["startup-first:start"]
+
+        second = asyncio.create_task(init_db(database_url, engine=engine_b), name="startup-second")
+        # Deterministically wait until the second starter is blocked on the
+        # migration lock; it must not have entered the upgrade yet.
+        await _wait_for_advisory_waiter(observer)
+        assert events == ["startup-first:start"]
+        assert not second.done()
+
+        release_first.set()
+        await asyncio.wait_for(asyncio.gather(first, second), timeout=10)
+        assert events == [
+            "startup-first:start",
+            "startup-first:end",
+            "startup-second:start",
+            "startup-second:end",
+        ]
+        assert await _stamped_revisions(engine_a) == [_head_revision(database_url)]
+        assert await _table_names(engine_a) == set(Base.metadata.tables) | {"alembic_version"}
+        async with observer.connect() as conn:
+            remaining = (
+                await conn.execute(
+                    text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'")
+                )
+            ).scalar_one()
+        assert remaining == 0
+    finally:
+        release_first.set()
+        for task in (first, second):
+            if task is not None and not task.done():
+                task.cancel()
+        await asyncio.gather(
+            *(task for task in (first, second) if task is not None),
+            return_exceptions=True,
+        )
+        await engine_a.dispose()
+        await engine_b.dispose()
+        await observer.dispose()
+
+
+async def test_migration_lock_is_released_when_upgrade_fails(
+    empty_database: AsyncEngine,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = db_module._run_alembic
+
+    async def failing_run_alembic(
+        engine: AsyncEngine,
+        cfg: Config,
+        action: Callable[[Config, str], Any],
+        revision: str,
+    ) -> None:
+        if action is command.upgrade and revision == "head":
+            raise RuntimeError("simulated migration failure")
+        await original(engine, cfg, action, revision)
+
+    monkeypatch.setattr(db_module, "_run_alembic", failing_run_alembic)
+    engine = create_engine(database_url)
+    observer = create_engine(database_url)
+    try:
+        with pytest.raises(RuntimeError, match="simulated migration failure"):
+            await init_db(database_url, engine=engine)
+
+        # A separate session can take the exact migration lock immediately:
+        # the failed startup released it instead of leaking it in the pool.
+        async with observer.connect() as conn:
+            acquired = await conn.scalar(
+                text("SELECT pg_try_advisory_lock(:key1, :key2)"),
+                {"key1": MIGRATION_LOCK_KEY_1, "key2": MIGRATION_LOCK_KEY_2},
+            )
+            assert acquired is True
+            released = await conn.scalar(
+                text("SELECT pg_advisory_unlock(:key1, :key2)"),
+                {"key1": MIGRATION_LOCK_KEY_1, "key2": MIGRATION_LOCK_KEY_2},
+            )
+            assert released is True
+            await conn.commit()
+
+        # The next startup proceeds cleanly to head.
+        monkeypatch.setattr(db_module, "_run_alembic", original)
+        await init_db(database_url, engine=engine)
+        assert await _stamped_revisions(engine) == [_head_revision(database_url)]
+        assert await _table_names(engine) == set(Base.metadata.tables) | {"alembic_version"}
+    finally:
+        await engine.dispose()
+        await observer.dispose()
 
 
 async def test_foreign_keys_are_enforced(db_session: AsyncSession) -> None:

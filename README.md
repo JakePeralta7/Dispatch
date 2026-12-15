@@ -235,6 +235,16 @@ without that marker unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set to
 acknowledge the data loss. The role must own the database and be able to
 create/drop scratch databases (the guard's own tests do this).
 
+### Schema migrations
+
+Startup runs `alembic upgrade head` with the baseline-stamp recovery in
+`app/db.py`. The whole check/restamp/upgrade sequence is serialised by a
+PostgreSQL session advisory lock keyed `(0, 0x4D494752)` (`"MIGR"`), released
+on both success and failure, so concurrent starters wait instead of racing.
+Key 1 `0` is reserved for non-row locks: setup uses `(0, 0)` and task column
+moves key on `(project_id, status_id)` with serial project ids >= 1, so the
+three lock families cannot collide.
+
 Ruff (line-length 100, py314), mypy (`check_untyped_defs`), and pytest with
 pytest-asyncio in auto mode are configured in `pyproject.toml`. The frontend
 lives in `web/` (pnpm; see `web/package.json` for its scripts) and is served
