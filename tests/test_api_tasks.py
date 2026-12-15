@@ -473,7 +473,8 @@ async def test_board_columns_payload(authed_client, db_session) -> None:
         await _create_ok(client, env, "Other board", board_id=second_board.id)
         # Complete the subtask: rollups must show on the parent's card.
         completed = await client.patch(
-            f"/api/v1/tasks/{child['id']}", json={"status_id": env["done"].id}
+            f"/api/v1/tasks/{child['id']}",
+            json={"status_id": env["done"].id, "version": child["version"]},
         )
         assert completed.status_code == 200, completed.text
 
@@ -519,7 +520,10 @@ async def test_detail_payload_watchers_tags_relations(authed_client, db_session)
         parent = await _create_ok(client, env, "Parent")
         done_child = await _create_ok(client, env, "Done child", parent_task_id=parent["id"])
         open_child = await _create_ok(client, env, "Open child", parent_task_id=parent["id"])
-        await client.patch(f"/api/v1/tasks/{done_child['id']}", json={"status_id": env["done"].id})
+        await client.patch(
+            f"/api/v1/tasks/{done_child['id']}",
+            json={"status_id": env["done"].id, "version": done_child["version"]},
+        )
         other = await _create_ok(client, env, "Other")
 
         tags = await client.get(f"/api/v1/workspaces/{env['workspace'].id}/tags")
@@ -583,6 +587,7 @@ async def test_patch_fields_activity_and_version_conflict(authed_client, db_sess
                 "due_date": "2026-12-20",
                 "estimate": 5,
                 "custom_fields": {"size": "M"},
+                "version": task["version"],
             },
         )
         assert patched.status_code == 200, patched.text
@@ -603,7 +608,7 @@ async def test_patch_fields_activity_and_version_conflict(authed_client, db_sess
 
         described = await client.patch(
             f"/api/v1/tasks/{task['id']}",
-            json={"description_json": _doc("SECRET-BODY-TEXT")},
+            json={"description_json": _doc("SECRET-BODY-TEXT"), "version": body["version"]},
         )
         assert described.status_code == 200
         assert described.json()["description_text"] == "SECRET-BODY-TEXT"
@@ -614,7 +619,10 @@ async def test_patch_fields_activity_and_version_conflict(authed_client, db_sess
 
         # No-op patch: no version bump, no activity row.
         before = len(activity)
-        noop = await client.patch(f"/api/v1/tasks/{task['id']}", json={"title": "Renamed"})
+        noop = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"title": "Renamed", "version": described.json()["version"]},
+        )
         assert noop.status_code == 200 and noop.json()["version"] == 3
         after_activity = (await client.get(f"/api/v1/tasks/{task['id']}/activity")).json()["items"]
         assert len(after_activity) == before
@@ -632,40 +640,107 @@ async def test_patch_fields_activity_and_version_conflict(authed_client, db_sess
         )
         assert fresh.status_code == 200 and fresh.json()["version"] == 4
 
-        null_title = await client.patch(f"/api/v1/tasks/{task['id']}", json={"title": None})
+        null_title = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"title": None, "version": fresh.json()["version"]},
+        )
         assert null_title.status_code == 422
 
         bad_assignee = await client.patch(
-            f"/api/v1/tasks/{task['id']}", json={"assignee_id": env["outsider"].id}
+            f"/api/v1/tasks/{task['id']}",
+            json={"assignee_id": env["outsider"].id, "version": fresh.json()["version"]},
         )
         assert bad_assignee.status_code == 422
         assert bad_assignee.json()["code"] == "not_project_member"
 
         assigned = await client.patch(
-            f"/api/v1/tasks/{task['id']}", json={"assignee_id": env["external"].id}
+            f"/api/v1/tasks/{task['id']}",
+            json={"assignee_id": env["external"].id, "version": fresh.json()["version"]},
         )
         assert assigned.status_code == 200
         assert assigned.json()["assignee"]["username"] == env["external"].username
-        cleared = await client.patch(f"/api/v1/tasks/{task['id']}", json={"assignee_id": None})
+        cleared = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"assignee_id": None, "version": assigned.json()["version"]},
+        )
         assert cleared.status_code == 200 and cleared.json()["assignee"] is None
 
         other_project, _b, other_todo, _d, _d2 = await create_seeded_project(
             db_session, env["workspace"], name="Patch Other", key_prefix="PO"
         )
         bad_status = await client.patch(
-            f"/api/v1/tasks/{task['id']}", json={"status_id": other_todo.id}
+            f"/api/v1/tasks/{task['id']}",
+            json={"status_id": other_todo.id, "version": cleared.json()["version"]},
         )
         assert bad_status.status_code == 422
         assert bad_status.json()["code"] == "invalid_status"
 
     async with authed_client(env["viewer"]) as client:
         assert (
-            await client.patch(f"/api/v1/tasks/{task['id']}", json={"title": "X"})
+            await client.patch(
+                f"/api/v1/tasks/{task['id']}",
+                json={"title": "X", "version": cleared.json()["version"]},
+            )
         ).status_code == 403
     async with authed_client(env["outsider"]) as client:
         assert (
-            await client.patch(f"/api/v1/tasks/{task['id']}", json={"title": "X"})
+            await client.patch(
+                f"/api/v1/tasks/{task['id']}",
+                json={"title": "X", "version": cleared.json()["version"]},
+            )
         ).status_code == 404
+
+
+async def test_patch_and_move_require_current_version(authed_client, db_session) -> None:
+    env = await _project_with_roles(db_session, name="RequiredVersion", prefix="REQ")
+    async with authed_client(env["owner"]) as client:
+        task = await _create_ok(client, env, "Guarded")
+        assert task["version"] == 1
+
+        # Version-less and null-version patches fail closed (409), unchanged.
+        for payload in ({"title": "Nope"}, {"title": "Nope", "version": None}):
+            rejected = await client.patch(f"/api/v1/tasks/{task['id']}", json=payload)
+            assert rejected.status_code == 409, rejected.text
+            assert rejected.json()["code"] == "version_conflict"
+            assert rejected.json()["fields"]["version"]
+
+        # Correct current version succeeds and bumps.
+        patched = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"title": "Guarded v2", "version": task["version"]},
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["version"] == 2
+
+        # Stale version still conflicts.
+        stale = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"title": "Stale", "version": task["version"]},
+        )
+        assert stale.status_code == 409
+        assert stale.json()["code"] == "version_conflict"
+
+        # Version-less and null-version moves fail closed (409), unchanged.
+        for payload in (
+            {"status_id": env["doing"].id},
+            {"status_id": env["doing"].id, "version": None},
+        ):
+            rejected = await client.post(f"/api/v1/tasks/{task['id']}/move", json=payload)
+            assert rejected.status_code == 409, rejected.text
+            assert rejected.json()["code"] == "version_conflict"
+            assert rejected.json()["fields"]["version"]
+
+        current = (await client.get(f"/api/v1/tasks/{task['id']}")).json()
+        assert current["title"] == "Guarded v2" and current["version"] == 2
+        assert current["status_id"] == env["todo"].id
+
+        # Correct current version moves and bumps.
+        moved = await client.post(
+            f"/api/v1/tasks/{task['id']}/move",
+            json={"status_id": env["doing"].id, "version": current["version"]},
+        )
+        assert moved.status_code == 200, moved.text
+        assert moved.json()["version"] == 3
 
 
 async def test_patch_status_completed_at_transitions(authed_client, db_session) -> None:
@@ -675,20 +750,25 @@ async def test_patch_status_completed_at_transitions(authed_client, db_session) 
         task = await _create_ok(client, env, "Finish me")
         assert task["completed_at"] is None
 
-        done = await client.patch(f"/api/v1/tasks/{task['id']}", json={"status_id": env["done"].id})
+        done = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"status_id": env["done"].id, "version": task["version"]},
+        )
         assert done.status_code == 200
         completed_at = done.json()["completed_at"]
         assert completed_at is not None
 
         # Moving between done statuses keeps the original completion time.
         done_two_move = await client.patch(
-            f"/api/v1/tasks/{task['id']}", json={"status_id": done_two.id}
+            f"/api/v1/tasks/{task['id']}",
+            json={"status_id": done_two.id, "version": done.json()["version"]},
         )
         assert done_two_move.json()["completed_at"] == completed_at
 
         # Leaving done clears it.
         reopened = await client.patch(
-            f"/api/v1/tasks/{task['id']}", json={"status_id": env["todo"].id}
+            f"/api/v1/tasks/{task['id']}",
+            json={"status_id": env["todo"].id, "version": done_two_move.json()["version"]},
         )
         assert reopened.json()["completed_at"] is None
 
@@ -710,7 +790,11 @@ async def test_move_endpoint_transitions_and_validation(authed_client, db_sessio
         # Position-only move to the head of the same status.
         head = await client.post(
             f"/api/v1/tasks/{third['id']}/move",
-            json={"status_id": env["todo"].id, "before_task_id": first["id"]},
+            json={
+                "status_id": env["todo"].id,
+                "before_task_id": first["id"],
+                "version": third["version"],
+            },
         )
         assert head.status_code == 200, head.text
         assert head.json()["version"] == 2
@@ -758,21 +842,33 @@ async def test_move_endpoint_transitions_and_validation(authed_client, db_sessio
         # Neighbour validation: subtasks, wrong status, self, reversed order.
         subtask_neighbour = await client.post(
             f"/api/v1/tasks/{second['id']}/move",
-            json={"status_id": env["todo"].id, "before_task_id": child["id"]},
+            json={
+                "status_id": env["todo"].id,
+                "before_task_id": child["id"],
+                "version": second["version"],
+            },
         )
         assert subtask_neighbour.status_code == 422
         assert subtask_neighbour.json()["code"] == "invalid_position"
 
         wrong_status = await client.post(
             f"/api/v1/tasks/{second['id']}/move",
-            json={"status_id": env["done"].id, "before_task_id": third["id"]},
+            json={
+                "status_id": env["done"].id,
+                "before_task_id": third["id"],
+                "version": second["version"],
+            },
         )
         assert wrong_status.status_code == 422
         assert wrong_status.json()["code"] == "invalid_position"
 
         self_neighbour = await client.post(
             f"/api/v1/tasks/{second['id']}/move",
-            json={"status_id": env["todo"].id, "after_task_id": second["id"]},
+            json={
+                "status_id": env["todo"].id,
+                "after_task_id": second["id"],
+                "version": second["version"],
+            },
         )
         assert self_neighbour.status_code == 422
 
@@ -784,6 +880,7 @@ async def test_move_endpoint_transitions_and_validation(authed_client, db_sessio
                 "status_id": env["todo"].id,
                 "after_task_id": first["id"],
                 "before_task_id": third["id"],
+                "version": second["version"],
             },
         )
         assert reversed_order.status_code == 422
@@ -794,6 +891,7 @@ async def test_move_endpoint_transitions_and_validation(authed_client, db_sessio
             json={
                 "status_id": env["todo"].id,
                 "after_task_id": first["id"],
+                "version": second["version"],
             },
         )
         assert placed.status_code == 200, placed.text
@@ -806,12 +904,14 @@ async def test_move_endpoint_transitions_and_validation(authed_client, db_sessio
 
     async with authed_client(env["viewer"]) as client:
         denied = await client.post(
-            f"/api/v1/tasks/{second['id']}/move", json={"status_id": env["todo"].id}
+            f"/api/v1/tasks/{second['id']}/move",
+            json={"status_id": env["todo"].id, "version": placed.json()["version"]},
         )
         assert denied.status_code == 403
     async with authed_client(env["outsider"]) as client:
         denied = await client.post(
-            f"/api/v1/tasks/{second['id']}/move", json={"status_id": env["todo"].id}
+            f"/api/v1/tasks/{second['id']}/move",
+            json={"status_id": env["todo"].id, "version": placed.json()["version"]},
         )
         assert denied.status_code == 404
 
@@ -1176,8 +1276,14 @@ async def test_activity_reads_cursor_and_actor(authed_client, db_session) -> Non
         task = await _create_ok(client, env, "Tracked")
         other = await _create_ok(client, env, "Other tracked")
     async with authed_client(env["member"]) as client:
-        await client.patch(f"/api/v1/tasks/{task['id']}", json={"title": "Tracked v2"})
-        await client.post(f"/api/v1/tasks/{task['id']}/move", json={"status_id": env["doing"].id})
+        patched_tracked = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"title": "Tracked v2", "version": task["version"]},
+        )
+        await client.post(
+            f"/api/v1/tasks/{task['id']}/move",
+            json={"status_id": env["doing"].id, "version": patched_tracked.json()["version"]},
+        )
         await client.delete(f"/api/v1/tasks/{task['id']}")
         await client.post(f"/api/v1/tasks/{task['id']}/restore")
 
@@ -1408,10 +1514,15 @@ async def test_viewer_read_only_and_outsider_invisible_matrix(authed_client, db_
             await client.post(f"/api/v1/projects/{project_id}/tasks", json={"title": "X"})
         ).status_code == 403
         assert (
-            await client.patch(f"/api/v1/tasks/{task_id}", json={"title": "X"})
+            await client.patch(
+                f"/api/v1/tasks/{task_id}", json={"title": "X", "version": task["version"]}
+            )
         ).status_code == 403
         assert (
-            await client.post(f"/api/v1/tasks/{task_id}/move", json={"status_id": env["todo"].id})
+            await client.post(
+                f"/api/v1/tasks/{task_id}/move",
+                json={"status_id": env["todo"].id, "version": task["version"]},
+            )
         ).status_code == 403
         assert (await client.delete(f"/api/v1/tasks/{task_id}")).status_code == 403
         assert (await client.post(f"/api/v1/tasks/{task_id}/duplicate")).status_code == 403
@@ -1424,7 +1535,9 @@ async def test_viewer_read_only_and_outsider_invisible_matrix(authed_client, db_
         ).status_code == 404
         assert (await client.get(f"/api/v1/tasks/{task_id}/activity")).status_code == 404
         assert (
-            await client.patch(f"/api/v1/tasks/{task_id}", json={"title": "X"})
+            await client.patch(
+                f"/api/v1/tasks/{task_id}", json={"title": "X", "version": task["version"]}
+            )
         ).status_code == 404
         assert (await client.delete(f"/api/v1/tasks/{task_id}")).status_code == 404
 

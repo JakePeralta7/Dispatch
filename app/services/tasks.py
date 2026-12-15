@@ -100,7 +100,10 @@ _DUE_FILTERS = ("overdue", "today", "week", "none")
 
 
 def _check_version(task: Task, supplied: int | None) -> None:
-    if supplied is not None and supplied != task.version:
+    # Omitted/null version fails closed as a conflict: callers must send the
+    # task's current version (fetch-then-send); omitting it must not silently
+    # disable optimistic-concurrency protection.
+    if supplied is None or supplied != task.version:
         raise AppError(
             "version_conflict",
             f"Version conflict: current version is {task.version}.",

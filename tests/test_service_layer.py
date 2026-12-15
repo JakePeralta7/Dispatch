@@ -131,7 +131,7 @@ async def test_tasks_service_crud_without_http(db_session) -> None:
         db_session,
         env["owner"],
         task_id=created.id,
-        payload=TaskPatch(title="Renamed in service"),
+        payload=TaskPatch(title="Renamed in service", version=created.version),
     )
     assert patched.title == "Renamed in service"
     assert patched.version == created.version + 1

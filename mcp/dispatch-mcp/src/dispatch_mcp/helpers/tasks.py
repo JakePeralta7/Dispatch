@@ -280,6 +280,22 @@ def do_create_task(
     return write(client, "POST", f"/projects/{project_id}/tasks", json=body)
 
 
+def _task_version(client: DispatchClient, task_id: int, version: int | None) -> int:
+    """Resolve the version to send: caller's when given, else fetch current.
+
+    The API requires ``version`` on task patch/move (omitted/null fails
+    closed with 409), so the helpers always send it: an explicit version
+    passes through (a stale one surfaces the server's 409), and ``None``
+    fetches the task's current version first (fetch-then-send).
+    """
+    if version is not None:
+        return version
+    fetched = one(client, "GET", f"/tasks/{task_id}").get("version")
+    if not isinstance(fetched, int) or isinstance(fetched, bool):
+        raise ValueError("expected integer 'version' on the fetched task")
+    return fetched
+
+
 @runtime.dispatch_errors
 def do_update_task(
     client: DispatchClient,
@@ -320,8 +336,7 @@ def do_update_task(
         body["after_task_id"] = after_task_id
     if before_task_id is not None:
         body["before_task_id"] = before_task_id
-    if version is not None:
-        body["version"] = version
+    body["version"] = _task_version(client, task_id, version)
     return write(client, "PATCH", f"/tasks/{task_id}", json=body)
 
 
@@ -339,8 +354,7 @@ def do_move_task(
         body["before_task_id"] = before_task_id
     if after_task_id is not None:
         body["after_task_id"] = after_task_id
-    if version is not None:
-        body["version"] = version
+    body["version"] = _task_version(client, task_id, version)
     return write(client, "POST", f"/tasks/{task_id}/move", json=body)
 
 
@@ -472,7 +486,7 @@ def _register_update_task() -> None:
         before_task_id: TaskId | None = None,
         version: int | None = None,
     ) -> dict[str, Any]:
-        """Patch a task's fields; omitted (None) fields unchanged (returns task)."""
+        """Patch a task; ``version`` defaults to current when omitted."""
         return do_update_task(
             runtime.get_client(),
             task_id,
@@ -500,7 +514,7 @@ def _register_move_task() -> None:
         after_task_id: TaskId | None = None,
         version: int | None = None,
     ) -> dict[str, Any]:
-        """Move a task to a status/position in its project (returns task)."""
+        """Move a task; ``version`` defaults to current when omitted."""
         return do_move_task(
             runtime.get_client(),
             task_id,

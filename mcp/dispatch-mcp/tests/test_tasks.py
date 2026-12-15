@@ -218,14 +218,42 @@ class TestUpdateTask:
         assert (call.method, call.path) == ("PATCH", "/tasks/5")
         assert call.json == {"title": "New", "version": 2}
 
+    def test_fetches_current_version_when_omitted(self):
+        client = FakeClient(
+            [
+                make_response({"id": 5, "version": 7}),
+                make_response({"id": 5, "title": "New"}),
+            ]
+        )
+        do_update_task(client, 5, title="New")
+        assert [(c.method, c.path) for c in client.calls] == [
+            ("GET", "/tasks/5"),
+            ("PATCH", "/tasks/5"),
+        ]
+        assert client.calls[1].json == {"title": "New", "version": 7}
+
 
 class TestMoveTask:
     def test_posts_status_and_anchors(self):
-        client = FakeClient([make_response({"id": 5, "status_id": 32})])
+        client = FakeClient(
+            [
+                make_response({"id": 5, "version": 3}),
+                make_response({"id": 5, "status_id": 32}),
+            ]
+        )
         do_move_task(client, 5, 32, after_task_id=6)
+        assert [(c.method, c.path) for c in client.calls] == [
+            ("GET", "/tasks/5"),
+            ("POST", "/tasks/5/move"),
+        ]
+        assert client.calls[1].json == {"status_id": 32, "after_task_id": 6, "version": 3}
+
+    def test_explicit_version_skips_the_fetch(self):
+        client = FakeClient([make_response({"id": 5, "status_id": 32})])
+        do_move_task(client, 5, 32, after_task_id=6, version=4)
         call = client.calls[0]
         assert (call.method, call.path) == ("POST", "/tasks/5/move")
-        assert call.json == {"status_id": 32, "after_task_id": 6}
+        assert call.json == {"status_id": 32, "after_task_id": 6, "version": 4}
 
 
 class TestRestoreDuplicateTask:

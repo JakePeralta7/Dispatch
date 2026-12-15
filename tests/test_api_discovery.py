@@ -353,7 +353,8 @@ async def test_inbox_derivation_assignee_creator_watcher_and_own_activity(
         created = await _create_task(alice, env, "Creator branch")
     async with authed_client(member) as bob:
         patched = await bob.patch(
-            f"/api/v1/tasks/{created['id']}", json={"title": "Creator branch edited"}
+            f"/api/v1/tasks/{created['id']}",
+            json={"title": "Creator branch edited", "version": created["version"]},
         )
         assert patched.status_code == 200, patched.text
     async with authed_client(owner) as alice:

@@ -146,6 +146,8 @@ class TaskPatch(BaseModel):
     status_id: int | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
+    # Required by the service layer (services.tasks._check_version):
+    # omitted or null fails closed with 409 version_conflict.
     version: int | None = None
 
 
@@ -153,6 +155,7 @@ class TaskMove(BaseModel):
     status_id: int
     before_task_id: int | None = None
     after_task_id: int | None = None
+    # Required by the service layer (see TaskPatch.version).
     version: int | None = None
 
 

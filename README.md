@@ -114,6 +114,17 @@ token's clock starts at zero and its badge clears. The API tokens
 settings page shows a warning "Rotation due" badge naming the reason(s)
 for live tokens flagged due.
 
+### Task updates require the current version
+
+`PATCH /api/v1/tasks/{id}` and `POST /api/v1/tasks/{id}/move` require the
+task's current `version` (optimistic concurrency): read it from a task
+payload (`GET /api/v1/tasks/{id}` or a list/board response) and send it
+back unchanged. Omitting `version`, sending it as null, or sending a stale
+value fails with `409` (`version_conflict`, with the current version in
+`fields.version`) and changes nothing. Direct API clients that previously
+omitted `version` must now fetch the task first and send its current
+version with each patch/move.
+
 ## Configuration
 
 Environment variables are deployment plumbing only (`app/config.py`); all
