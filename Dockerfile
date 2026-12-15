@@ -11,6 +11,7 @@ RUN npm install -g pnpm@12.21.0
 WORKDIR /build/web
 
 COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY web/tsconfig.json web/vite.config.ts web/index.html web/biome.json ./
