@@ -29,6 +29,12 @@ from app.db import create_engine_from_settings, create_session_factory, init_db
 from app.errors import http_error_handler, register_exception_handlers
 from app.events import build_event_bus, set_event_bus
 from app.logging_config import configure_logging, request_id_var
+from app.metrics import (
+    MetricsMiddleware,
+    refresh_realtime_connections,
+    register_runtime_collectors,
+    render_metrics,
+)
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
@@ -46,6 +52,10 @@ API_PREFIX = "/api/v1"
 _PROBE_FIRST_SEGMENTS = frozenset({"health", "healthz", "ready", "readyz", "livez", "healthcheck"})
 
 _READY_TIMEOUT_SECONDS = 2.0
+
+# Process-static cache for the known full route templates used by the
+# metrics middleware (see _route_templates).
+_ROUTE_TEMPLATES_CACHE: tuple[str, ...] | None = None
 
 # Logging itself (JSON formatter, request-id carrier, redaction) lives
 # in app/logging_config.py; ``request_id_var`` is imported above and bound
@@ -146,6 +156,26 @@ async def _check_database(engine: AsyncEngine | None) -> bool:
     return True
 
 
+def _route_templates(app: FastAPI) -> tuple[str, ...]:
+    """All full route templates of *app*, computed once per process.
+
+    Included-router ``route.path`` values are relative to their sub-router
+    (``/tasks/{task_id}``), so the canonical full templates come from the
+    OpenAPI path table (``/api/v1/tasks/{task_id}``), unioned with the
+    top-level route paths (root probes, ``/metrics``, runtime docs) that
+    the schema excludes. The routing table is process-static -- it does
+    not depend on settings -- so caching it cannot go stale within a
+    process, and deriving it from the assembled app cannot drift when
+    routers are added.
+    """
+    global _ROUTE_TEMPLATES_CACHE
+    if _ROUTE_TEMPLATES_CACHE is None:
+        templates = {path for route in app.routes if (path := getattr(route, "path", None))}
+        templates.update(app.openapi()["paths"])
+        _ROUTE_TEMPLATES_CACHE = tuple(sorted(templates))
+    return _ROUTE_TEMPLATES_CACHE
+
+
 def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = None) -> FastAPI:
     """Build the Dispatch app. `settings` defaults to a fresh `Settings()`.
 
@@ -154,6 +184,10 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     """
     resolved = settings if settings is not None else Settings()
     configure_logging(resolved.log_level)
+    # Idempotent per registry: module import already registered the runtime
+    # collectors once; re-calling here keeps repeated create_app() calls
+    # (every test) from ever double-registering collector series.
+    register_runtime_collectors()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -307,8 +341,36 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
             headers={"Cache-Control": "no-store"},
         )
 
+    # Unauthenticated by design: Prometheus scrapers do not authenticate.
+    # The root path keeps pre-setup scrapes working -- the fail-closed and
+    # CSRF guards only apply under ``/api/v1`` (non-API paths pass), while
+    # an ``/api/v1`` placement would be setup-gated. Schema-excluded like
+    # the root probe aliases, so the exported OpenAPI spec is unchanged.
+    # Restrict this endpoint at the reverse proxy in real deployments
+    # (see README "Metrics").
+    @app.get("/metrics", include_in_schema=False)
+    def metrics_endpoint(request: Request) -> Response:
+        # Refresh the one domain gauge from live in-memory state (an O(1)
+        # set length); a refresh failure degrades to the last published
+        # value and must never break the scrape.
+        try:
+            ws_manager = getattr(app.state, "ws_manager", None)
+            refresh_realtime_connections(int(getattr(ws_manager, "connection_count", 0) or 0))
+        except Exception:  # noqa: BLE001 - metrics degrade, scrape still serves
+            logger.debug("realtime gauge refresh failed", exc_info=True)
+        # Rendering itself may raise: a broken scrape may 500, but normal
+        # request handling is unaffected (see app/metrics.py).
+        body, content_type = render_metrics()
+        return Response(content=body, media_type=content_type)
+
     app.include_router(api_router, prefix=API_PREFIX)
     app.include_router(realtime_router, prefix=API_PREFIX)
+
+    # RED instrumentation added LAST so it is the outermost middleware: it
+    # observes every response, including setup/CSRF guard short-circuits
+    # that never reach routing (template resolution falls back to the
+    # known-template match for those -- see app/metrics.py).
+    app.add_middleware(MetricsMiddleware, templates=_route_templates(app))
 
     _register_spa_serving(app, web_dist_dir or DEFAULT_WEB_DIST_DIR)
 

@@ -22,6 +22,9 @@ dependencies = [
   # Attachments land in a later task; declaring the parser now avoids a
   # lockfile-only churn then.
   "python-multipart>=0.0.34,<1",
+  # Same 0.26 line locked by Gateway/Plogger; serves process/platform/GC
+  # collectors on a custom registry at /metrics (see app/metrics.py).
+  "prometheus-client>=0.26.0,<1",
 ]
 
 [dependency-groups]

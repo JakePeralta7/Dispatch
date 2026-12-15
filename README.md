@@ -285,6 +285,40 @@ exceed any query timeout. There is no `LISTEN`/`NOTIFY` connection today
 added it must use a dedicated connection with `statement_timeout`
 disabled so an idle listener is never cancelled.
 
+## Metrics
+
+`GET /metrics` serves Prometheus text format for scraping:
+
+- `dispatch_http_requests_total{method, route, status}` and
+  `dispatch_http_request_duration_seconds{method, route}` (RED). The
+  `route` label is always a route **template** (e.g.
+  `/api/v1/tasks/{task_id}`) — ids and raw paths never appear in labels;
+  requests that match no route (404s, SPA fallback, guard rejections
+  before routing) collapse to the single bounded value `unmatched`.
+  Latency is measured to response start, scrapes of `/metrics` itself are
+  not counted, and WebSocket traffic is represented by the gauge below
+  rather than HTTP RED.
+- `dispatch_realtime_connections` — live realtime WebSocket connections
+  in this process (no labels).
+- Process/platform/GC collectors (`process_*`, `python_info`,
+  `python_gc_*`) from the serving process itself. Dispatch runs as a
+  single app process (compose pins one replica; realtime is in-process),
+  so the in-process collectors are used and multiprocess mode is
+  deliberately not configured. Note `process_*` series require `/proc`
+  and are absent on platforms without it (e.g. Windows dev runs); the
+  production Linux containers serve them.
+
+The endpoint is **unauthenticated by design**: Prometheus scrapers do not
+carry credentials, so anyone who can reach it can read it. It reveals the
+route inventory and process statistics, so restrict it at your reverse
+proxy (allowlist the scraper, or block the path) and keep it off any
+publicly reachable surface — with the default loopback bind this needs no
+extra work, but if you widen `DISPATCH_BIND_HOST`, gate `/metrics` at
+the proxy. No Prometheus or Alertmanager is shipped with Dispatch:
+`/metrics` is scrape-ready for operator-provided monitoring. Finally,
+instrumentation is fail-open (a metrics failure never breaks a request;
+only a broken scrape itself may error).
+
 ## Development
 
 ```sh
