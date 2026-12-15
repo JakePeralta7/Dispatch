@@ -1,0 +1,86 @@
+# Changelog
+
+All notable changes to Dispatch are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+> Note: this file was seeded with an `[Unreleased]` section summarising work
+> landed on `main` since the `v1.0.0` tag (the repository previously had no
+> root changelog). Entries are derived from the commit log for that range only.
+> The `dispatch-mcp` subpackage versions independently (currently `0.1.1`).
+
+## [Unreleased]
+
+### Added
+
+- OIDC single-sign-on pilot (T72): backend configuration and migration `0004`
+  with fake-issuer tests, a single-sign-on button on the login page when OIDC
+  is enabled, and operator documentation covering enablement, the provisioning
+  model, and the operator checklist.
+- `dispatch-mcp` MCP server: core modules plus workspace/project/board/status/
+  user read tools, task/comment/search/inbox/saved-filter/export read tools,
+  and write tools behind the read-only gate, with live integration tests, an
+  eval fixture, and gateway-catalog documentation. The image is published to
+  GHCR on `mcp/` changes.
+- `/metrics` endpoint serving RED and process collectors plus a realtime gauge.
+- Structured JSON logging using the shared log vocabulary, with source
+  redaction and a scoped bootstrap redaction exemption.
+- Generic live backup producer (`pg_dump` plus attachments) with a manifest
+  and restore documentation, and symptom-based Prometheus alert rules and
+  runbooks for operators.
+- Finite 90-day retention sweeps for activity/inbox entries and expired sessions.
+- API token rotation reminders with a 90-day age threshold.
+- Readiness endpoint, root health-probe aliases, `not_configured` readiness
+  state, and JSON 404 responses for probe misses.
+- Realtime publishing from comments and attachments, and named storage /
+  event-bus selection from settings.
+- Web: lazy-loaded Lexical editor with a `vite:preloadError` reload handler and
+  an entry-bundle budget; `DataTable` card mode with 44px touch targets and a
+  320px Playwright gate; React Hook Form + Zod bridge pilot on the task-detail
+  subtask form (lazy-split to keep the entry bundle within budget).
+- `CODEOWNERS` file and a pull-request template (Wave 6 governance).
+- Alembic expand/contract migration lint, and an import-linter ratchet with
+  pruned baselines.
+
+### Changed
+
+- Task patch/move now requires the current version and fails closed with
+  `409` when it does not match.
+- Startup migrations are serialised with an advisory lock; database connection
+  pools use explicit budgets with per-role statement timeouts (migration
+  engines transmit `statement_timeout=0` explicitly).
+- Metrics `method` label is whitelist-based; unknown methods collapse to
+  `OTHER`.
+- Backend structure: contracted `app.services` layer, schemas relocated below
+  `api` and split into a per-domain package, and saved-filters / tasks service
+  extractions.
+- Web structure and state: ProjectPage filters and view moved to URL search
+  params; single-owner query keys for healthz/csrf/task-detail with a
+  `check:api` key guard; generated OpenAPI types aliased behind a `check:api`
+  gate; ui-components tooling bases and the Vite factory adopted; realtime
+  cadence centralised with error boundaries and a standardised toaster;
+  Dispatch amber accent scale added behind a contrast gate.
+- CI: version trains aligned, pinned `pip-audit` and job timeouts added, a
+  dispatch-mcp CI job gates the release publish, and the dispatch-mcp release
+  workflow hardened with attestations and an immutable-tag gate.
+
+### Fixed
+
+- Docker frontend build stage now copies `pnpm-workspace.yaml` (rebuild D1).
+- OIDC code now lazy-imports `httpx`, so `--no-dev` images boot with OIDC
+  disabled (rebuild D2).
+- Bumped `dispatch-mcp` to `0.1.1` so the immutable GHCR tag gate passes.
+- Web and build fixes: drag overlay no longer flies back to its origin on drop;
+  project-page layout, signal theme, and filter-bar redesign; editor focus-ring
+  fixes; shared axe smoke tests for the filter bar and list view; narrow-width
+  board/filter-bar stacking with a list fallback notice; restored `web/public/`
+  for the Docker build; anchored the root `.gitignore` `lib/` entry and tracked
+  `web/src/lib/nextPath.ts`; corrected the inverted `DISPATCH_READ_ONLY` comment
+  in the MCP `.env.example`.
+
+### Security
+
+- API token creation now rejects naive or past `expires_at` values.
+- Final-review fixwave items addressing ASCII guards, the `azp` guard, unlock
+  masking, and the pool floor.
