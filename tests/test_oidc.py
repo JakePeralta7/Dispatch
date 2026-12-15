@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -829,6 +830,17 @@ def test_state_cookie_roundtrip_tamper_and_expiry() -> None:
     assert oidc.decode_state_cookie(value[:-2] + "\u00e9\u00e9", secret, now=1_100.0) is None
     assert oidc.decode_state_cookie(value, secret, now=1_000.0 + 301) is None
     assert oidc.decode_state_cookie("garbage", secret, now=1_100.0) is None
+
+
+async def test_oidc_without_httpx_fails_coded_not_import_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Production images install --no-dev (httpx is dev-only): enabled OIDC
+    # without httpx must fail closed via the coded discovery error (the
+    # route maps it to 502), never an import-time crash (rebuild defect D2).
+    monkeypatch.setitem(sys.modules, "httpx", None)
+    with pytest.raises(oidc.OidcDiscoveryError):
+        await oidc.fetch_discovery(ISSUER)
 
 
 async def test_discovery_issuer_mismatch_rejected(

@@ -30,10 +30,9 @@ import json
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
-import httpx
 from joserfc import jwt as jose_jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
@@ -42,6 +41,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
+
+if TYPE_CHECKING:
+    import httpx
 
 OIDC_STATE_COOKIE = "dispatch_oidc_state"
 STATE_MAX_AGE_SECONDS = 300
@@ -77,9 +79,26 @@ class OidcDiscoveryDoc:
     metadata: dict[str, Any]
 
 
+def _require_httpx(error: type[OidcError]) -> Any:
+    """Import httpx lazily, or raise the caller's coded OidcError.
+
+    httpx is a dev-group dependency only (it backs the test client);
+    production images install with --no-dev, so a module-top import
+    crashed every production boot even with OIDC disabled. Lazy import
+    keeps disabled-OIDC boots httpx-free; with OIDC enabled but httpx
+    absent, the caller's OidcError subclass propagates to the route's
+    coded 502 (fail-closed, never a boot crash, never silent success).
+    """
+    try:
+        import httpx
+    except ImportError as exc:
+        raise error("OIDC provider calls need httpx, absent in this deployment") from exc
+    return httpx
+
+
 def _make_http_client() -> httpx.AsyncClient:
     """Build the provider HTTP client (test seam: monkeypatched in tests)."""
-    return httpx.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS)
+    return _require_httpx(OidcError).AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS)
 
 
 def _b64url(data: bytes) -> str:
@@ -138,12 +157,13 @@ async def _get_json(
     headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """GET url as a JSON object, or raise the given OidcError subclass."""
+    http = _require_httpx(error)
     try:
         async with _make_http_client() as client:
             response = await client.get(url, headers=headers)
             response.raise_for_status()
             parsed: Any = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
+    except (http.HTTPError, ValueError) as exc:
         raise error(f"request to {url} failed: {exc}") from exc
     if not isinstance(parsed, dict):
         raise error(f"non-object JSON from {url}")
@@ -224,12 +244,13 @@ async def exchange_code(
     }
     if client_secret:
         form["client_secret"] = client_secret
+    http = _require_httpx(OidcTokenError)
     try:
         async with _make_http_client() as client:
             response = await client.post(doc.token_endpoint, data=form)
             response.raise_for_status()
             parsed: Any = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
+    except (http.HTTPError, ValueError) as exc:
         raise OidcTokenError(f"token exchange failed: {exc}") from exc
     if not isinstance(parsed, dict) or parsed.get("error"):
         raise OidcTokenError("token endpoint returned an error response")
