@@ -105,6 +105,80 @@ export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
   );
 }
 
+/**
+ * URL search-param encoding of the same filter state (Task 47): individual
+ * params named after the server replay params in buildTaskFilterQuery
+ * (repeatable status_id/tag_id, status_category, assignee_id, due, q), so a
+ * bookmarked project URL restores the exact filtered board/list. Absent
+ * params mean EMPTY_FILTERS; malformed entries drop per-param (non-positive
+ * or non-integer ids dropped and duplicates collapsed, unknown enum values
+ * and assignee values fall back to null), keeping the valid subset.
+ * Syntactically valid ids are kept even when no matching entity is loaded,
+ * matching pre-migration behaviour (a saved filter could already carry ids
+ * of since-deleted statuses/tags/members).
+ */
+function parsePositiveIntList(values: readonly string[]): number[] {
+  const seen = new Set<number>();
+  const ids: number[] = [];
+  for (const raw of values) {
+    if (raw.trim() === '') continue;
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed > 0 && !seen.has(parsed)) {
+      seen.add(parsed);
+      ids.push(parsed);
+    }
+  }
+  return ids;
+}
+
+function parseAssigneeId(raw: string | null): number | 'me' | null {
+  if (raw === 'me') return 'me';
+  if (raw === null || raw.trim() === '') return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+/** Derive bar filters from URL search params (absent = EMPTY_FILTERS). */
+export function filtersFromSearchParams(params: URLSearchParams): ProjectTaskFilters {
+  const category = params.get('status_category');
+  const due = params.get('due');
+  return {
+    statusIds: parsePositiveIntList(params.getAll('status_id')),
+    statusCategory:
+      category !== null && CATEGORIES.includes(category) ? (category as StatusCategory) : null,
+    assigneeId: parseAssigneeId(params.get('assignee_id')),
+    tagIds: parsePositiveIntList(params.getAll('tag_id')),
+    due: due !== null && DUE_VALUES.includes(due) ? (due as DueFilter) : null,
+    q: params.get('q') ?? '',
+  };
+}
+
+/**
+ * Write filters onto a copy of the current search params: every filter
+ * param is set from the filter state (defaults deleted, so stale/invalid
+ * params are scrubbed on the next user change) and unrelated params
+ * (?task=, ?view=, anything else) are preserved.
+ */
+export function applyFiltersToSearchParams(
+  params: URLSearchParams,
+  filters: ProjectTaskFilters,
+): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete('status_id');
+  for (const statusId of filters.statusIds) next.append('status_id', String(statusId));
+  if (filters.statusCategory === null) next.delete('status_category');
+  else next.set('status_category', filters.statusCategory);
+  if (filters.assigneeId === null) next.delete('assignee_id');
+  else next.set('assignee_id', String(filters.assigneeId));
+  next.delete('tag_id');
+  for (const tagId of filters.tagIds) next.append('tag_id', String(tagId));
+  if (filters.due === null) next.delete('due');
+  else next.set('due', filters.due);
+  if (filters.q === '') next.delete('q');
+  else next.set('q', filters.q);
+  return next;
+}
+
 /** Query string (leading `&` per param) for the server-side list replay. */
 export function buildTaskFilterQuery(filters: ProjectTaskFilters): string {
   const params = new URLSearchParams();

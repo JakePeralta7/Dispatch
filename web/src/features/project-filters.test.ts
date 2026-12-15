@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardColumn, StatusCategory, StatusSummary, TaskRead } from '../api/hooks';
 import {
+  applyFiltersToSearchParams,
   buildTaskFilterQuery,
   criteriaFromFilters,
   EMPTY_FILTERS,
   filterBoardColumns,
   filtersFromCriteria,
+  filtersFromSearchParams,
   isEmptyFilters,
   type ProjectTaskFilters,
   taskMatchesFilters,
@@ -95,6 +97,103 @@ describe('criteria round-trip', () => {
     expect(params.get('assignee_id')).toBe('me');
     expect(params.get('due')).toBe('week');
     expect(params.get('q')).toBe('a b');
+  });
+});
+
+describe('URL search-param encoding (Task 47)', () => {
+  it('absent params derive to EMPTY_FILTERS', () => {
+    expect(filtersFromSearchParams(new URLSearchParams())).toEqual(EMPTY_FILTERS);
+    expect(filtersFromSearchParams(new URLSearchParams('task=11&view=list'))).toEqual(
+      EMPTY_FILTERS,
+    );
+  });
+
+  it('parses every filter param (repeatable id lists, me assignee)', () => {
+    const parsed = filtersFromSearchParams(
+      new URLSearchParams(
+        'status_id=10&status_id=20&status_category=in_progress&assignee_id=me&tag_id=5&tag_id=6&due=week&q=login',
+      ),
+    );
+    expect(parsed).toEqual({
+      statusIds: [10, 20],
+      statusCategory: 'in_progress',
+      assigneeId: 'me',
+      tagIds: [5, 6],
+      due: 'week',
+      q: 'login',
+    });
+    expect(filtersFromSearchParams(new URLSearchParams('assignee_id=42')).assigneeId).toBe(42);
+  });
+
+  it('malformed values fall back per-param, keeping the valid subset', () => {
+    const parsed = filtersFromSearchParams(
+      new URLSearchParams(
+        'status_id=oops&status_id=20&status_id=-3&status_id=2.5&status_id=20&status_category=bogus&assignee_id=abc&tag_id=nope&tag_id=7&due=someday',
+      ),
+    );
+    expect(parsed).toEqual({
+      statusIds: [20],
+      statusCategory: null,
+      assigneeId: null,
+      tagIds: [7],
+      due: null,
+      q: '',
+    });
+    expect(filtersFromSearchParams(new URLSearchParams('assignee_id=0')).assigneeId).toBeNull();
+    expect(filtersFromSearchParams(new URLSearchParams('assignee_id=1.5')).assigneeId).toBeNull();
+    expect(
+      filtersFromSearchParams(new URLSearchParams('status_category=done&due=none')),
+    ).toMatchObject({ statusCategory: 'done', due: 'none' });
+  });
+
+  it('applying writes canonical params, preserves unrelated ones, and round-trips', () => {
+    const base = new URLSearchParams('task=11&view=list&unrelated=keep&status_id=999');
+    const value = filters({
+      statusIds: [10, 20],
+      statusCategory: 'todo',
+      assigneeId: 'me',
+      tagIds: [5],
+      due: 'overdue',
+      q: 'login',
+    });
+    const applied = applyFiltersToSearchParams(base, value);
+    expect(applied.get('task')).toBe('11');
+    expect(applied.get('view')).toBe('list');
+    expect(applied.get('unrelated')).toBe('keep');
+    expect(applied.getAll('status_id')).toEqual(['10', '20']);
+    expect(filtersFromSearchParams(applied)).toEqual(value);
+    // The input params object is not mutated.
+    expect(base.getAll('status_id')).toEqual(['999']);
+
+    const cleared = applyFiltersToSearchParams(applied, EMPTY_FILTERS);
+    expect(cleared.toString()).toBe('task=11&view=list&unrelated=keep');
+    expect(filtersFromSearchParams(cleared)).toEqual(EMPTY_FILTERS);
+  });
+
+  it('URL-derived filters replay byte-identically through buildTaskFilterQuery', () => {
+    const fromUrl = filtersFromSearchParams(
+      new URLSearchParams(
+        'status_id=10&status_id=20&status_category=done&assignee_id=42&tag_id=5&tag_id=6&due=today&q=a+b',
+      ),
+    );
+    const fromState = filters({
+      statusIds: [10, 20],
+      statusCategory: 'done',
+      assigneeId: 42,
+      tagIds: [5, 6],
+      due: 'today',
+      q: 'a b',
+    });
+    expect(buildTaskFilterQuery(fromUrl)).toBe(buildTaskFilterQuery(fromState));
+    expect(buildTaskFilterQuery(fromUrl)).toBe(
+      '&status_id=10&status_id=20&status_category=done&assignee_id=42&tag_id=5&tag_id=6&due=today&q=a+b',
+    );
+    // Saved criteria -> params -> filters is the same identity.
+    const savedCriteria = criteriaFromFilters(fromState);
+    const viaParams = filtersFromSearchParams(
+      applyFiltersToSearchParams(new URLSearchParams(), filtersFromCriteria(savedCriteria)),
+    );
+    expect(buildTaskFilterQuery(viaParams)).toBe(buildTaskFilterQuery(fromState));
   });
 });
 

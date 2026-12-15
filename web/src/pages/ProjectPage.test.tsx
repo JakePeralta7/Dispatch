@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createQueryClient, type StatusSummary, type TaskRead } from '../api/hooks';
@@ -128,7 +128,8 @@ function stubProjectPage(options: StubOptions = {}) {
     moveBody?: Record<string, unknown>;
     createBody?: Record<string, unknown>;
     columnsCalls: number;
-  } = { columnsCalls: 0 };
+    tasksUrls: string[];
+  } = { columnsCalls: 0, tasksUrls: [] };
 
   const column = (status: StatusSummary, tasks: TaskRead[]) => ({
     status,
@@ -197,6 +198,20 @@ function stubProjectPage(options: StubOptions = {}) {
     },
     '/comments': () => ({ body: { items: [] } }),
     '/tags': () => ({ body: { items: [] } }),
+    '/saved-filters': () => ({
+      body: {
+        items: [
+          {
+            id: 5,
+            name: 'Doing only',
+            project_id: 1,
+            criteria: { status_ids: [20] },
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      },
+    }),
     '/tasks/11': () => ({
       body: {
         ...(state.todo[0] as TaskRead),
@@ -207,7 +222,7 @@ function stubProjectPage(options: StubOptions = {}) {
         relations: [],
       },
     }),
-    '/tasks': (init) => {
+    '/tasks': (init, url) => {
       if ((init.method ?? 'GET') === 'POST') {
         captured.createBody = parseBody(init);
         const created = makeTask({
@@ -219,7 +234,16 @@ function stubProjectPage(options: StubOptions = {}) {
         state.todo = [...state.todo, created];
         return { status: 201, body: created };
       }
-      return { body: { items: allTasks } };
+      captured.tasksUrls.push(url);
+      // The harness mirrors the server status_id replay so list-view
+      // assertions see filtered rows; every other filter param reaches
+      // the server verbatim in the captured URL (asserted in tests).
+      const statusIds = new URLSearchParams(url.split('?')[1] ?? '').getAll('status_id');
+      const items =
+        statusIds.length === 0
+          ? allTasks
+          : allTasks.filter((task) => statusIds.includes(String(task.status_id)));
+      return { body: { items } };
     },
     '/projects/1': () => ({
       body: {
@@ -238,6 +262,37 @@ function stubProjectPage(options: StubOptions = {}) {
   });
   vi.stubGlobal('WebSocket', FakeWebSocket);
   return { captured, fetchMock, state };
+}
+
+/** Location/history probe for the URL-state tests (Task 47). */
+function RouteProbe() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <div>
+      <span data-testid="route-search">{location.search}</span>
+      <span data-testid="route-path">{location.pathname}</span>
+      <button type="button" onClick={() => navigate(-1)}>
+        Back
+      </button>
+      <button type="button" onClick={() => navigate(1)}>
+        Forward
+      </button>
+    </div>
+  );
+}
+
+function renderAtWithProbe(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <RouteProbe />
+      <ReactRouterUiProvider>
+        <QueryClientProvider client={createQueryClient()}>
+          <App />
+        </QueryClientProvider>
+      </ReactRouterUiProvider>
+    </MemoryRouter>,
+  );
 }
 
 function renderAt(path: string) {
@@ -445,6 +500,178 @@ describe('ProjectPage', () => {
       'Fix the thing',
     );
     expect(screen.getByLabelText('Status')).toHaveValue('10');
+  });
+
+  it('deep-link filters restore the filtered board and write nothing on mount', async () => {
+    const { captured } = stubProjectPage();
+    renderAtWithProbe('/projects/1?status_id=20');
+
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+    const todoColumn = screen.getByRole('region', { name: 'Todo' });
+    expect(within(todoColumn).queryByText('Fix the thing')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'In Progress' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // No mount-time param writes: the URL is exactly the bookmarked one.
+    expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=20');
+    // The list-view server replay carries the same filter param.
+    await waitFor(() =>
+      expect(captured.tasksUrls.some((url) => url.includes('status_id=20'))).toBe(true),
+    );
+  });
+
+  it('deep-link filters + ?task= restores filtered board and open detail identically', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1?status_id=10&task=11');
+
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(
+      'Fix the thing',
+    );
+    expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=10&task=11');
+    // The open slideover hides the board from the accessibility tree, so
+    // assert the filtered board after closing it (close removes ?task=
+    // with its pre-existing replace semantics, filters untouched).
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=10'),
+    );
+    const todoColumn = await screen.findByRole('region', { name: 'Todo' });
+    expect(within(todoColumn).getByText('Fix the thing')).toBeInTheDocument();
+    const doingColumn = screen.getByRole('region', { name: 'In Progress' });
+    expect(within(doingColumn).queryByText('Doing one')).not.toBeInTheDocument();
+  });
+
+  it('default mount writes no search params', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1');
+
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    expect(screen.getByTestId('route-search')).toHaveTextContent('');
+  });
+
+  it('discrete UI filter change pushes params; Back/Forward walk the filter history', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=20'),
+    );
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Todo' })).queryByText('Fix the thing'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen.getByTestId('route-search')).toHaveTextContent(''));
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=20'),
+    );
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+  });
+
+  it('text search writes ?q= with replace semantics (Back is a no-op after typing)', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Filter tasks by text');
+    fireEvent.change(input, { target: { value: 'Second' } });
+    await waitFor(() => expect(screen.getByTestId('route-search')).toHaveTextContent('q=Second'));
+    expect(await screen.findByText('Second todo')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Todo' })).queryByText('Fix the thing'),
+    ).not.toBeInTheDocument();
+
+    // Typing replaced the single history entry, so Back cannot leave it.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await act(async () => {});
+    expect(screen.getByTestId('route-search')).toHaveTextContent('q=Second');
+    expect(input).toHaveValue('Second');
+  });
+
+  it('board <-> list switch preserves param-driven filters and writes ?view=list', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1?status_id=20');
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'List' }));
+    expect(await screen.findByText('DSP-3')).toBeInTheDocument();
+    expect(screen.queryByText('DSP-1')).not.toBeInTheDocument();
+    await waitFor(() => {
+      const params = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '');
+      expect(params.getAll('status_id')).toEqual(['20']);
+      expect(params.get('view')).toBe('list');
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Todo' })).queryByText('Fix the thing'),
+    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      const params = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '');
+      expect(params.getAll('status_id')).toEqual(['20']);
+      expect(params.get('view')).toBeNull();
+    });
+  });
+
+  it('deep-link ?view=list restores the list view', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1?view=list');
+
+    expect(await screen.findByText('DSP-1')).toBeInTheDocument();
+    // List view, not board: no board column regions are rendered.
+    expect(screen.queryByRole('region', { name: 'Todo' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('route-search')).toHaveTextContent('?view=list');
+  });
+
+  it('invalid/stale params fall back to defaults per-param without wedging the board', async () => {
+    stubProjectPage();
+    renderAtWithProbe(
+      '/projects/1?status_category=bogus&due=someday&assignee_id=abc&status_id=oops&status_id=20&tag_id=nope&view=grid',
+    );
+
+    // Only the valid status_id=20 subset applies; everything else defaults.
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Todo' })).queryByText('Fix the thing'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Category')).toHaveValue('');
+    expect(screen.getByLabelText('Due')).toHaveValue('');
+    expect(screen.getByLabelText('Assignee')).toHaveValue('');
+    expect(screen.getByLabelText('Filter tasks by text')).toHaveValue('');
+    // Invalid view falls back to the board; mount leaves the URL untouched.
+    expect(screen.getByRole('tab', { name: 'Board' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('route-search')).toHaveTextContent('status_category=bogus');
+  });
+
+  it('saved-filter apply materialises criteria into params; editing afterwards has no stale saved marker', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Doing only' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=20'),
+    );
+    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+    // Model: no ?saved= marker exists to claim the saved filter is active.
+    expect(screen.getByTestId('route-search').textContent).not.toContain('saved=');
+
+    // Editing after applying just edits the materialised params.
+    fireEvent.click(screen.getByRole('button', { name: 'Todo' }));
+    await waitFor(() => {
+      const params = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '');
+      expect(params.getAll('status_id')).toEqual(['20', '10']);
+    });
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    expect(screen.getByTestId('route-search').textContent).not.toContain('saved=');
   });
 });
 

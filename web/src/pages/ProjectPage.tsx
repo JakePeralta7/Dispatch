@@ -21,9 +21,10 @@ import { initialsFor } from '../components/board/taskBits';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
 import {
+  applyFiltersToSearchParams,
   buildTaskFilterQuery,
-  EMPTY_FILTERS,
   filterBoardColumns,
+  filtersFromSearchParams,
   isEmptyFilters,
   type ProjectTaskFilters,
 } from '../features/project-filters';
@@ -46,8 +47,30 @@ export function ProjectPage() {
   const boards = useProjectBoards(projectId);
   const members = useProjectMembers(projectId);
   const me = useMe();
-  const [filters, setFilters] = useState<ProjectTaskFilters>(EMPTY_FILTERS);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Filters are URL-derived on every render (Task 47): absent params are
+  // EMPTY_FILTERS and nothing is written on mount. Discrete changes push a
+  // history entry; text-search (q-only) changes replace, so typing does
+  // not flood Back/Forward. Applying a saved filter materialises its
+  // criteria into these same params (ProjectFilterBar onChange), so there
+  // is no ?saved= marker to go stale when the user edits afterwards.
+  const filters = filtersFromSearchParams(searchParams);
   const filtersActive = !isEmptyFilters(filters);
+  const handleFiltersChange = (next: ProjectTaskFilters) => {
+    const otherFieldsUnchanged =
+      next.statusIds.length === filters.statusIds.length &&
+      next.statusIds.every((id, index) => id === filters.statusIds[index]) &&
+      next.statusCategory === filters.statusCategory &&
+      next.assigneeId === filters.assigneeId &&
+      next.tagIds.length === filters.tagIds.length &&
+      next.tagIds.every((id, index) => id === filters.tagIds[index]) &&
+      next.due === filters.due;
+    const onlyQChanged = otherFieldsUnchanged && next.q !== filters.q;
+    if (otherFieldsUnchanged && next.q === filters.q) return;
+    setSearchParams((prev) => applyFiltersToSearchParams(prev, next), {
+      replace: onlyQChanged,
+    });
+  };
   // The list view replays the shared filter state as server query params;
   // the board applies the same state client-side over its columns payload.
   const tasks = useProjectTasks(projectId, buildTaskFilterQuery(filters));
@@ -62,8 +85,19 @@ export function ProjectPage() {
 
   useProjectRealtime(projectId);
 
-  const [view, setView] = useState<ProjectView>('board');
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Board/list selection is URL-derived too (?view=list; absent/invalid =
+  // board), so a bookmark restores the view it was taken from and switching
+  // views pushes a discrete history entry while preserving filter params.
+  const view: ProjectView = searchParams.get('view') === 'list' ? 'list' : 'board';
+  const handleViewChange = (nextView: ProjectView) => {
+    if (nextView === view) return;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (nextView === 'list') next.set('view', 'list');
+      else next.delete('view');
+      return next;
+    });
+  };
   const taskParam = searchParams.get('task');
   const parsedTaskId = taskParam === null ? Number.NaN : Number(taskParam);
   const deepLinkTaskId = Number.isInteger(parsedTaskId) && parsedTaskId > 0 ? parsedTaskId : null;
@@ -230,7 +264,7 @@ export function ProjectPage() {
               { id: 'list', label: 'List' },
             ]}
             activeTab={view}
-            onChange={(id) => setView(id as ProjectView)}
+            onChange={(id) => handleViewChange(id as ProjectView)}
             variant="segmented"
             label="Project view"
           />
@@ -272,7 +306,7 @@ export function ProjectPage() {
           statuses={statuses}
           members={memberItems}
           value={filters}
-          onChange={setFilters}
+          onChange={handleFiltersChange}
         />
 
         {isArchived ? (
@@ -291,7 +325,12 @@ export function ProjectPage() {
                   list view is simpler at this width, and every card menu can still move a task by
                   status.
                 </span>
-                <Button type="button" size="sm" variant="secondary" onClick={() => setView('list')}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleViewChange('list')}
+                >
                   Switch to list view
                 </Button>
               </span>
