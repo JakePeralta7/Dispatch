@@ -44,6 +44,9 @@ import type {
   SavedFilterCreatePayload,
   SavedFilterRead,
   SearchResultRead,
+  SettingsRead,
+  SettingsUpdateOut,
+  SettingsUpdatePayload,
   SetupStatus,
   TagCreatePayload,
   TagRead,
@@ -88,6 +91,11 @@ export type {
   RelationRead,
   SavedFilterRead,
   SearchResultRead,
+  SettingsFieldRead,
+  SettingsRead,
+  SettingsSectionRead,
+  SettingsUpdateOut,
+  SettingsUpdatePayload,
   SetupStatus,
   StatusCategory,
   StatusSummary,
@@ -967,6 +975,31 @@ export function useRevokeApiToken() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: apiTokensQueryKey });
+    },
+  });
+}
+
+export const settingsQueryKey = ['settings'] as const;
+
+/** Instance-admin runtime settings (GET /settings; metadata + safe values). */
+export function useSettings(enabled = true) {
+  return useQuery({
+    queryKey: settingsQueryKey,
+    queryFn: ({ signal }) => apiGet<SettingsRead>('/settings', { signal }),
+    enabled,
+  });
+}
+
+/** Save runtime settings (PUT /settings); replaces the cached revision/values. */
+export function useUpdateSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: SettingsUpdatePayload) => {
+      await primeCsrf();
+      return apiPut<SettingsUpdateOut>('/settings', payload);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(settingsQueryKey, updated);
     },
   });
 }

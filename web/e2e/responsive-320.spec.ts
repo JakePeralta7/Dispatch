@@ -119,6 +119,184 @@ const inboxEntries = [
     created_at: '2026-01-01T10:00:00Z',
   },
 ];
+function makeSettingsBody() {
+  const field = (overrides: Record<string, unknown>) => ({
+    description: 'Runtime setting managed in the database.',
+    options: null,
+    min: null,
+    max: null,
+    default: '',
+    restart_required: false,
+    secret: false,
+    configured: false,
+    ...overrides,
+  });
+  return {
+    revision: 3,
+    sections: [
+      {
+        id: 'general',
+        title: 'General',
+        description: 'Runtime logging and documentation controls.',
+        fields: [
+          field({
+            key: 'log_level',
+            label: 'Log level',
+            type: 'enum',
+            options: ['debug', 'info', 'warning', 'error', 'critical'],
+            default: 'info',
+            restart_required: true,
+          }),
+          field({
+            key: 'enable_docs',
+            label: 'Serve API documentation',
+            type: 'boolean',
+            default: false,
+            restart_required: true,
+          }),
+        ],
+      },
+      {
+        id: 'oidc',
+        title: 'Single sign-on',
+        description: 'Optional OpenID Connect single sign-on.',
+        fields: [
+          field({
+            key: 'oidc_enabled',
+            label: 'Enable single sign-on',
+            type: 'boolean',
+            default: false,
+          }),
+          field({
+            key: 'oidc_issuer_url',
+            label: 'Issuer URL',
+            type: 'string',
+            default: '',
+          }),
+          field({
+            key: 'oidc_client_id',
+            label: 'Client ID',
+            type: 'string',
+            default: '',
+          }),
+          field({
+            key: 'oidc_client_secret',
+            label: 'Client secret',
+            type: 'string',
+            default: '',
+            secret: true,
+            configured: true,
+            description:
+              'Confidential-client secret. Write-only: stored encrypted and never returned.',
+          }),
+          field({
+            key: 'oidc_redirect_uri',
+            label: 'Redirect URI',
+            type: 'string',
+            default: '',
+          }),
+        ],
+      },
+      {
+        id: 'network',
+        title: 'Network and cookies',
+        description: 'Request-time proxy trust and secure-cookie posture.',
+        fields: [
+          field({
+            key: 'trusted_proxies',
+            label: 'Trusted proxies',
+            type: 'list',
+            default: [],
+            description: 'Reverse proxy addresses/CIDRs.',
+          }),
+          field({
+            key: 'cookie_secure',
+            label: 'Secure cookies',
+            type: 'boolean',
+            default: false,
+          }),
+        ],
+      },
+      {
+        id: 'attachments',
+        title: 'Attachments',
+        description: 'Attachment upload limits.',
+        fields: [
+          field({
+            key: 'attachment_max_bytes',
+            label: 'Maximum upload size (bytes)',
+            type: 'integer',
+            default: 26214400,
+            min: 1,
+          }),
+        ],
+      },
+      {
+        id: 'retention',
+        title: 'Retention',
+        description: 'Finite-retention sweep scheduling and bounds.',
+        fields: [
+          field({
+            key: 'retention_enabled',
+            label: 'Enable retention sweeps',
+            type: 'boolean',
+            default: true,
+            restart_required: true,
+          }),
+          field({
+            key: 'retention_activity_days',
+            label: 'Activity retention (days)',
+            type: 'integer',
+            default: 90,
+            min: 0,
+            restart_required: true,
+          }),
+          field({
+            key: 'retention_interval_seconds',
+            label: 'Sweep interval (seconds)',
+            type: 'integer',
+            default: 900,
+            min: 1,
+            restart_required: true,
+          }),
+          field({
+            key: 'retention_batch_size',
+            label: 'Batch size',
+            type: 'integer',
+            default: 500,
+            min: 1,
+            restart_required: true,
+          }),
+          field({
+            key: 'retention_max_per_run',
+            label: 'Maximum rows per tick',
+            type: 'integer',
+            default: 5000,
+            min: 1,
+            restart_required: true,
+          }),
+        ],
+      },
+    ],
+    values: {
+      log_level: 'info',
+      enable_docs: false,
+      oidc_enabled: false,
+      oidc_issuer_url: '',
+      oidc_client_id: '',
+      oidc_redirect_uri: '',
+      trusted_proxies: [],
+      cookie_secure: false,
+      attachment_max_bytes: 26214400,
+      retention_enabled: true,
+      retention_activity_days: 90,
+      retention_interval_seconds: 900,
+      retention_batch_size: 500,
+      retention_max_per_run: 5000,
+      oidc_client_secret_configured: true,
+    },
+  };
+}
 const apiToken = {
   id: 4,
   name: 'CI pipeline',
@@ -158,6 +336,7 @@ async function mockApi(page: Page, signedIn: boolean) {
         : json({ code: 'unauthorized', message: 'Not signed in.' }, 401);
     }
     if (path === '/api/v1/auth/oidc/config') return json({ enabled: true });
+    if (path === '/api/v1/settings') return json(makeSettingsBody());
     if (path === '/api/v1/ws/tickets') return json({ ticket: 'pw-ticket', expires_in: 60 });
     if (path === '/api/v1/projects') return json({ items: [project] });
     if (path === '/api/v1/projects/1') return json(project);
@@ -411,6 +590,35 @@ test('tokens page: primary actions meet touch target, no h-scroll', async ({ pag
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
     await shot(page, 'tokens-320');
+    await expectNoSeriousAxe(page);
+  }
+});
+
+test('settings page: grouped one-column layout, touch targets, no h-scroll', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Single sign-on' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Retention' })).toBeVisible();
+  await expect(page.getByLabel('Client secret')).toHaveValue('');
+  await expect(page.getByText('Configured')).toBeVisible();
+  await expectMinHeight44(
+    page.getByRole('button', { name: 'Save changes' }),
+    'Save changes button',
+  );
+  await expectMinHeight44(
+    page.getByRole('button', { name: 'Discard changes' }),
+    'Discard changes button',
+  );
+  await expectMinHeight44(
+    page.getByRole('button', { name: 'Clear secret' }),
+    'Clear secret button',
+  );
+  await expectNoPageHorizontalScroll(page);
+  if (testInfo.project.name === 'chromium-mobile-320') {
+    await shot(page, 'settings-320');
     await expectNoSeriousAxe(page);
   }
 });

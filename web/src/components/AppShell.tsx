@@ -8,6 +8,7 @@ import {
   Moon,
   RadioTower,
   Search,
+  Settings as SettingsIcon,
   Sun,
   Users,
 } from 'lucide-react';
@@ -60,7 +61,11 @@ export function AppShell() {
 
   const user = me.data ?? null;
   const items: NavItem[] = user?.is_instance_admin
-    ? [...baseItems, { path: '/users', label: 'Users', icon: Users }]
+    ? [
+        ...baseItems,
+        { path: '/settings', label: 'Settings', icon: SettingsIcon },
+        { path: '/users', label: 'Users', icon: Users },
+      ]
     : baseItems;
 
   const handleLogout = () => {

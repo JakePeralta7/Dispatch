@@ -104,6 +104,14 @@ export type ApiTokenRead = Schemas['ApiTokenRead'];
 export type ApiTokenCreatedRead = Schemas['ApiTokenCreatedRead'];
 export type ApiTokenCreatePayload = Schemas['ApiTokenCreate'];
 
+// --- admin runtime settings (Task 9) ----------------------------------------
+
+export type SettingsFieldRead = Schemas['SettingsFieldRead'];
+export type SettingsRead = Schemas['SettingsRead'];
+export type SettingsSectionRead = Schemas['SettingsSectionRead'];
+export type SettingsUpdatePayload = Schemas['SettingsUpdate'];
+export type SettingsUpdateOut = Schemas['SettingsUpdateOut'];
+
 // --- realtime ----------------------------------------------------------------
 
 /** WS ticket mint response (POST /ws/tickets); frames carry ids only. */
