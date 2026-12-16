@@ -67,9 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web structure and state: ProjectPage filters and view moved to URL search
   params; single-owner query keys for healthz/csrf/task-detail with a
   `check:api` key guard; generated OpenAPI types aliased behind a `check:api`
-  gate; ui-components tooling bases and the Vite factory adopted; realtime
-  cadence centralised with error boundaries and a standardised toaster;
-  Dispatch amber accent scale added behind a contrast gate.
+  gate; ui-components tooling bases and the Vite factory adopted;
+  `@jakeperalta7/ui-components@1.0.1` consumed from the public npm registry
+  (no install auth) instead of the `web/ui-components` git submodule (the
+  `web/icons` submodule stays); realtime cadence centralised with error
+  boundaries and a standardised toaster; Dispatch amber accent scale added
+  behind a contrast gate.
 - CI: version trains aligned, pinned `pip-audit` and job timeouts added, a
   dispatch-mcp CI job gates the release publish, and the dispatch-mcp release
   workflow hardened with attestations and an immutable-tag gate.

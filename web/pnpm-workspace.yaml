@@ -3,3 +3,4 @@ packages:
   - gen-api
 minimumReleaseAgeExclude:
   - "@hookform/resolvers@7.0.20"
+  - "@jakeperalta7/ui-components@1.0.1"

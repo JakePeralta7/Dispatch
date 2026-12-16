@@ -63,6 +63,7 @@ updates:
 
   - package-ecosystem: gitsubmodule
     directory: "/"
+    # Icons only: ui-components is now an npm dependency (web/pnpm-lock.yaml).
     groups:
       gitsubmodule:
         patterns: ["*"]

@@ -2,8 +2,9 @@
 
 # ---- Stage 1: build the frontend (web/dist) ----
 # Node/pnpm pins copied from mcp-gateway; the pnpm version matches
-# `packageManager` in web/package.json. The build needs the ui-components
-# and Icons submodules populated in the build context.
+# `packageManager` in web/package.json. The build needs the Icons submodule
+# populated in the build context; ui-components comes from the public npm
+# registry (no install auth).
 FROM node:26.13.0-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS frontend
 
 RUN npm install -g pnpm@12.21.0
@@ -12,12 +13,12 @@ WORKDIR /build/web
 
 COPY web/package.json web/pnpm-lock.yaml ./
 COPY web/pnpm-workspace.yaml ./
+# Public registry, frozen lockfile: the exact locked dependency set.
 RUN pnpm install --frozen-lockfile
 
 COPY web/tsconfig.json web/vite.config.ts web/index.html web/biome.json ./
 COPY web/public ./public
 COPY web/src ./src
-COPY web/ui-components ./ui-components
 COPY web/icons ./icons
 RUN pnpm build
 

@@ -88,8 +88,8 @@ jobs:
     steps:
       # Pins copied from mcp-gateway's frontend workflow (pnpm 12.21.0 is
       # the `packageManager` pin in web/package.json). Submodules must be
-      # populated: the build compiles ui-components source and emits the
-      # shared icons.
+      # populated for the Icons checkout the shared-icons plugin reads;
+      # ui-components is installed from the public npm registry.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: true

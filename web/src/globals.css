@@ -1,10 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "../ui-components/src/styles/tokens.css";
-@import "../ui-components/src/styles/theme.css";
+@import "../node_modules/@jakeperalta7/ui-components/src/styles/tokens.css";
+@import "../node_modules/@jakeperalta7/ui-components/src/styles/theme.css";
 @import "./accent.css";
 
-@source "../ui-components/src";
+@source "../node_modules/@jakeperalta7/ui-components/src";
 
 /* Dispatch identity: a control-room dispatch board. Signal amber lives in
    accent.css (app-level --accent-* overrides, gated by check:contrast).
