@@ -325,12 +325,29 @@ class Settings(BaseSettings):
             and self.oidc_redirect_uri.strip()
         )
 
-    @field_validator("settings_key", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def _validate_settings_key(cls, value: Any) -> Any:
+    def _wrap_settings_key_input(cls, data: Any) -> Any:
+        """Wrap raw settings-key input in SecretStr before field validation.
+
+        Pydantic attaches the field's original input to validation errors;
+        wrapping here ensures a rejected short/oversized key is represented
+        only as SecretStr('**********') and never leaks raw key material
+        into error strings, tracebacks, or logs.
+        """
+        if not isinstance(data, dict):
+            return data
+        for key in ("settings_key", "DISPATCH_SETTINGS_KEY", "SETTINGS_KEY"):
+            if key in data and not isinstance(data[key], SecretStr):
+                data = dict(data)
+                data[key] = SecretStr(str(data[key] or ""))
+        return data
+
+    @field_validator("settings_key", mode="after")
+    @classmethod
+    def _validate_settings_key(cls, value: SecretStr) -> SecretStr:
         """Allow unset (blank) or require a high-entropy >=32-char key."""
-        secret = value if isinstance(value, SecretStr) else SecretStr(str(value or ""))
-        raw = secret.get_secret_value().strip()
+        raw = value.get_secret_value().strip()
         if raw and len(raw) < 32:
             raise ValueError("DISPATCH_SETTINGS_KEY must be at least 32 characters when set")
         return SecretStr(raw)

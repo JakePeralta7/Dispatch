@@ -190,23 +190,23 @@ async def update_settings(
     if errors:
         raise _validation_error(errors)
 
-    secret_fields_to_change = [
-        key for key, (action, _value) in secret_actions.items() if action in {"set", "clear"}
+    secret_fields_to_set = [
+        key for key, (action, _value) in secret_actions.items() if action == "set"
     ]
     encrypted_secrets: dict[str, str] = {}
-    if secret_fields_to_change:
+    if secret_fields_to_set:
         if not _settings_key_usable(settings_key):
-            raise _key_missing_error(secret_fields_to_change)
-        for key in secret_fields_to_change:
-            action, plaintext = secret_actions[key]
-            if action != "set" or plaintext is None:
+            raise _key_missing_error(secret_fields_to_set)
+        for key in secret_fields_to_set:
+            _action, plaintext = secret_actions[key]
+            if plaintext is None:
                 continue
             try:
                 encrypted_secrets[key] = encrypt_secret(plaintext, settings_key)
             except SettingsKeyMissingError as exc:
-                raise _key_missing_error(secret_fields_to_change) from exc
+                raise _key_missing_error(secret_fields_to_set) from exc
             except SettingsCryptoError as exc:
-                raise _key_missing_error(secret_fields_to_change) from exc
+                raise _key_missing_error(secret_fields_to_set) from exc
 
     try:
         await store.ensure_settings_row(db)

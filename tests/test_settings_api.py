@@ -18,6 +18,7 @@ from app.config import Settings
 from app.db import get_session
 from app.main import create_app
 from app.models import ApiToken, User
+from app.services.settings import update_settings as service_update_settings
 from app.services.settings_crypto import decrypt_secret
 from app.services.settings_store import get_secret_row, list_secret_rows
 from tests.auth_helpers import create_real_user, seed_setup_completed
@@ -468,6 +469,47 @@ async def test_settings_work_without_key_but_secret_save_is_coded(
         after = await client.get("/api/v1/settings")
         assert after.json()["revision"] == 1
         assert after.json()["values"]["oidc_client_secret_configured"] is False
+
+
+async def test_secret_clear_without_key_is_allowed_but_set_is_coded(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    admin, _member = await _users(db_session)
+    await seed_setup_completed(db_session)
+    async with session_factory() as db:
+        await service_update_settings(
+            db,
+            expected_revision=0,
+            raw_values={"oidc_client_secret": "pre-existing-secret"},
+            actor_user_id=None,
+            settings_key=SETTINGS_KEY,
+        )
+    no_key_app = create_app(Settings(database_url=_test_database_url()))
+    async with _client_for_app(no_key_app, session_factory, admin) as client:
+        before = await client.get("/api/v1/settings")
+        assert before.status_code == 200, before.text
+        assert before.json()["revision"] == 1
+        assert before.json()["values"]["oidc_client_secret_configured"] is True
+
+        replaced = await client.put(
+            "/api/v1/settings",
+            json={
+                "expected_revision": 1,
+                "values": {"oidc_client_secret": "cannot-set-without-key"},
+            },
+        )
+        assert replaced.status_code == 503, replaced.text
+        assert replaced.json()["code"] == "settings_key_missing"
+
+        cleared = await client.put(
+            "/api/v1/settings",
+            json={"expected_revision": 1, "values": {"oidc_client_secret": None}},
+        )
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["revision"] == 2
+        assert cleared.json()["values"]["oidc_client_secret_configured"] is False
+        assert await get_secret_row(db_session, "oidc_client_secret") is None
 
 
 # --- OIDC stored config behavior / fail-closed ---------------------------------

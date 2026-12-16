@@ -313,6 +313,26 @@ async def test_secret_write_requires_settings_key_and_rejects_non_string(
     )
     assert ok.revision == 1
 
+    # Explicit null clear works even when the encryption key is unavailable:
+    # deleting ciphertext needs no decryption.
+    await update_settings(
+        db_session,
+        expected_revision=1,
+        raw_values={"oidc_client_secret": "stored-with-key"},
+        actor_user_id=None,
+        settings_key=SETTINGS_KEY,
+    )
+    cleared = await update_settings(
+        db_session,
+        expected_revision=2,
+        raw_values={"oidc_client_secret": None},
+        actor_user_id=None,
+        settings_key=SecretStr(""),
+    )
+    assert cleared.revision == 3
+    assert cleared.snapshot.secret_configured == {"oidc_client_secret": False}
+    assert await get_secret_row(db_session, "oidc_client_secret") is None
+
 
 async def test_load_effective_settings_overlay_and_fail_closed_on_missing_key(
     db_session: AsyncSession, caplog: pytest.LogCaptureFixture

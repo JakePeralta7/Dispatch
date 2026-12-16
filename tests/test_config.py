@@ -155,6 +155,49 @@ def test_settings_key_requires_high_entropy_length_when_set() -> None:
     assert "x" * 32 not in repr(valid)
 
 
+@pytest.mark.parametrize("raw_key", ["short-secret-key", "x" * 31])
+def test_settings_key_validation_error_never_contains_raw_key(
+    raw_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key_input: Any = raw_key
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(settings_key=key_input)
+    assert raw_key not in str(excinfo.value)
+    assert raw_key not in repr(excinfo.value)
+    assert raw_key not in repr(excinfo.value.errors())
+
+    monkeypatch.setenv("DISPATCH_SETTINGS_KEY", raw_key)
+    with pytest.raises(ValidationError) as env_exc:
+        Settings()
+    assert raw_key not in str(env_exc.value)
+    assert raw_key not in repr(env_exc.value)
+    assert raw_key not in repr(env_exc.value.errors())
+
+
+def test_settings_key_env_dotenv_error_and_other_field_mismatch_never_leak(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw_key = "dotenv-secret-short-key"
+    (Path.cwd() / ".env").write_text(f"DISPATCH_SETTINGS_KEY={raw_key}\n", encoding="utf-8")
+    with pytest.raises(ValidationError) as excinfo:
+        Settings()
+    assert raw_key not in str(excinfo.value)
+    assert raw_key not in repr(excinfo.value.errors())
+    (Path.cwd() / ".env").unlink()
+
+    valid_key = "valid-secret-key-" + "v" * 40
+    valid_input: Any = valid_key
+    with pytest.raises(ValidationError) as mismatch:
+        Settings(settings_key=valid_input, bind_port=0)
+    assert valid_key not in str(mismatch.value)
+    assert valid_key not in repr(mismatch.value.errors())
+
+    monkeypatch.setenv("DISPATCH_SETTINGS_KEY", raw_key)
+    with pytest.raises(ValidationError) as env_short:
+        Settings()
+    assert raw_key not in repr(env_short.value.errors())
+
+
 def test_oidc_defaults_off_and_unconfigured() -> None:
     settings = _settings()
     assert settings.oidc_enabled is False
