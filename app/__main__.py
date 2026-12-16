@@ -14,9 +14,9 @@ from app.main import create_app
 
 def main() -> int:
     settings = Settings()
-    # Loopback is the trusted-proxy default (Plogger pattern): uvicorn only
-    # honours X-Forwarded-* headers from trusted peers, so a client cannot
-    # spoof its address unless DISPATCH_TRUSTED_PROXIES names its proxy.
+    # Loopback is uvicorn's transport-level trusted-proxy default. The
+    # UI-owned trusted_proxies setting is loaded from Postgres in the app
+    # lifespan and drives request-time X-Forwarded-* / cookie decisions.
     trusted = ",".join(settings.trusted_proxies) or "127.0.0.1"
     uvicorn.run(
         create_app(settings),

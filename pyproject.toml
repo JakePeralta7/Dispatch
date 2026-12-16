@@ -29,6 +29,9 @@ dependencies = [
   # OIDC provider calls (discovery/token/JWKS/userinfo in app/auth/oidc.py)
   # require httpx in shipped --no-dev images; tests also use it.
   "httpx>=0.28.1,<1",
+  # Fernet encryption for UI-owned secrets in the settings store
+  # (DISPATCH_SETTINGS_KEY-derived key; same 50.x line as Plogger).
+  "cryptography>=50.0.2,<51",
 ]
 
 [dependency-groups]

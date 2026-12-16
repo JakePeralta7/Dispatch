@@ -22,6 +22,8 @@ from app.ordering import initial_key
 EXPECTED_TABLES = {
     "activity_event",
     "api_token",
+    "app_setting_secret",
+    "app_settings",
     "attachment",
     "board",
     "comment",
@@ -46,6 +48,7 @@ EXPECTED_TABLES = {
 _EXPECTED_JSONB_COLUMNS = {
     ("activity_event", "changes"),
     ("api_token", "scopes"),
+    ("app_settings", "values"),
     ("comment", "body_json"),
     ("task", "custom_fields"),
     ("task", "description_json"),

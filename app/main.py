@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request, Response
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -39,6 +40,7 @@ from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
 from app.retention import start_retention_task
+from app.services.settings import startup_load_settings
 from app.storage import build_storage_backend
 
 logger = logging.getLogger("dispatch.api")
@@ -120,6 +122,35 @@ def _register_spa_serving(app: FastAPI, dist_dir: Path) -> None:
             # that no longer exist after an upgrade.
             return FileResponse(index, headers={"Cache-Control": "no-cache"})
         return await http_error_handler(request, exc)
+
+
+def _register_runtime_docs(app: FastAPI) -> None:
+    """Register /docs, /redoc and /openapi.json when stored settings enable them.
+
+    Runtime docs are a startup-applied setting (restart_required): the
+    FastAPI constructor only knows the bootstrap/env flags (docs off by
+    default). After the lifespan loads the database overlay, enabling them
+    adds the same default docs responses without touching the OpenAPI
+    schema (all three routes are schema-excluded).
+    """
+    if app.openapi_url is not None:
+        return
+
+    @app.get("/openapi.json", include_in_schema=False)
+    async def runtime_openapi() -> JSONResponse:
+        return JSONResponse(app.openapi())
+
+    @app.get("/docs", include_in_schema=False)
+    async def runtime_swagger_ui() -> Response:
+        return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - Swagger UI")
+
+    @app.get("/redoc", include_in_schema=False)
+    async def runtime_redoc() -> Response:
+        return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
+
+    app.docs_url = "/docs"
+    app.redoc_url = "/redoc"
+    app.openapi_url = "/openapi.json"
 
 
 class ReadinessChecks(BaseModel):
@@ -208,11 +239,19 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         engine = create_engine_from_settings(resolved)
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
+        # Runtime settings live in Postgres: run the one-time legacy env
+        # import, then build the effective snapshot (bootstrap env + DB
+        # overlay + decrypted secrets). Startup-only fields take effect here.
+        effective = await startup_load_settings(app.state.session_factory, resolved)
+        app.state.settings = effective
+        configure_logging(effective.log_level)
+        if effective.enable_docs:
+            _register_runtime_docs(app)
         await run_startup_setup_hook(app.state.session_factory)
         # Finite-retention loop (DP8): an in-process lifespan task, like
         # the realtime sender tasks -- Dispatch has no cron/worker and
         # compose pins one replica. Disabled settings start nothing.
-        retention_task = start_retention_task(app.state.session_factory, resolved)
+        retention_task = start_retention_task(app.state.session_factory, effective)
         app.state.retention_task = retention_task
         try:
             yield
@@ -238,6 +277,9 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         openapi_url="/openapi.json" if docs_enabled else None,
     )
     app.state.settings = resolved
+    # Bootstrap env-only base settings, kept so PUT/startup reloads can
+    # rebuild the effective snapshot without confusing it with the overlay.
+    app.state.bootstrap_settings = resolved
     # Fresh bus per app instance, installed as the process-global
     # get_event_bus() that the task engine publishes through after commit.
     # Swapping the global here (instead of only subscribing in lifespan)

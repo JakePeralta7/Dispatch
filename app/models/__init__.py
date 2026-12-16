@@ -18,6 +18,7 @@ from app.models.base import (
 )
 from app.models.content import ActivityEvent, Attachment, Comment
 from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
+from app.models.settings import AppSettings, AppSettingSecret
 from app.models.task import (
     ProjectTaskSequence,
     Tag,
@@ -43,6 +44,8 @@ __all__ = [
     "WORKSPACE_ROLES",
     "ActivityEvent",
     "ApiToken",
+    "AppSettingSecret",
+    "AppSettings",
     "Attachment",
     "Board",
     "Comment",

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app.config import Settings
 from app.db import (
@@ -32,6 +33,7 @@ def test_defaults() -> None:
     assert settings.cookie_secure is False
     assert settings.log_level == "info"
     assert settings.enable_docs is False
+    assert settings.settings_key.get_secret_value() == ""
     assert settings.db_pool_size == DEFAULT_POOL_SIZE
     assert settings.db_max_overflow == DEFAULT_MAX_OVERFLOW
     assert settings.db_pool_timeout_seconds == DEFAULT_POOL_TIMEOUT_SECONDS
@@ -50,49 +52,88 @@ def test_pool_defaults_match_app_db_constants() -> None:
     assert DEFAULT_STATEMENT_TIMEOUT_MS == settings.db_statement_timeout_ms
 
 
-def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bootstrap_env_overrides_still_live(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPATCH_BIND_HOST", "0.0.0.0")
     monkeypatch.setenv("DISPATCH_BIND_PORT", "9000")
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@db:5432/dispatch")
     monkeypatch.setenv("DISPATCH_ATTACHMENT_DIR", "/data/attachments")
-    monkeypatch.setenv("DISPATCH_ATTACHMENT_MAX_BYTES", "1234")
-    monkeypatch.setenv("DISPATCH_COOKIE_SECURE", "true")
-    monkeypatch.setenv("DISPATCH_LOG_LEVEL", "DEBUG")
-    monkeypatch.setenv("DISPATCH_ENABLE_DOCS", "true")
     monkeypatch.setenv("DISPATCH_DB_POOL_SIZE", "7")
     monkeypatch.setenv("DISPATCH_DB_MAX_OVERFLOW", "3")
     monkeypatch.setenv("DISPATCH_DB_POOL_TIMEOUT_SECONDS", "9")
     monkeypatch.setenv("DISPATCH_DB_POOL_RECYCLE_SECONDS", "111")
     monkeypatch.setenv("DISPATCH_DB_STATEMENT_TIMEOUT_MS", "2222")
+    monkeypatch.setenv("DISPATCH_SETTINGS_KEY", "k" * 40)
 
     settings = _settings()
     assert settings.bind_host == "0.0.0.0"
     assert settings.bind_port == 9000
     assert settings.database_url == "postgresql+asyncpg://u:p@db:5432/dispatch"
     assert settings.attachment_dir == Path("/data/attachments")
-    assert settings.attachment_max_bytes == 1234
-    assert settings.cookie_secure is True
-    assert settings.log_level == "debug"
-    assert settings.enable_docs is True
     assert settings.db_pool_size == 7
     assert settings.db_max_overflow == 3
     assert settings.db_pool_timeout_seconds == 9
     assert settings.db_pool_recycle_seconds == 111
     assert settings.db_statement_timeout_ms == 2222
+    assert settings.settings_key.get_secret_value() == "k" * 40
+    assert "k" * 40 not in repr(settings.settings_key)
 
 
-def test_trusted_proxies_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DISPATCH_TRUSTED_PROXIES", "127.0.0.1, 10.0.0.0/8 ,")
-    assert _settings().trusted_proxies == ["127.0.0.1", "10.0.0.0/8"]
+def test_runtime_env_vars_are_ignored_by_bootstrap_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Moved runtime env vars are never live configuration."""
+    monkeypatch.setenv("DISPATCH_ATTACHMENT_MAX_BYTES", "1234")
+    monkeypatch.setenv("DISPATCH_COOKIE_SECURE", "true")
+    monkeypatch.setenv("DISPATCH_LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("DISPATCH_ENABLE_DOCS", "true")
+    monkeypatch.setenv("DISPATCH_TRUSTED_PROXIES", "127.0.0.1,10.0.0.0/8")
+    monkeypatch.setenv("DISPATCH_OIDC_ENABLED", "true")
+    monkeypatch.setenv("DISPATCH_OIDC_ISSUER_URL", "https://issuer.example.com")
+    monkeypatch.setenv("DISPATCH_OIDC_CLIENT_ID", "dispatch-web")
+    monkeypatch.setenv("DISPATCH_OIDC_CLIENT_SECRET", "shh-secret")
+    monkeypatch.setenv("DISPATCH_OIDC_REDIRECT_URI", "https://app.example.com/cb")
+    monkeypatch.setenv("DISPATCH_RETENTION_ENABLED", "false")
+    monkeypatch.setenv("DISPATCH_RETENTION_ACTIVITY_DAYS", "45")
+    monkeypatch.setenv("TRUSTED_PROXIES", "192.0.2.1")
+    monkeypatch.setenv("LOG_LEVEL", "error")
 
-    monkeypatch.setenv("DISPATCH_TRUSTED_PROXIES", "")
-    assert _settings().trusted_proxies == []
+    settings = _settings()
+    assert settings.attachment_max_bytes == 25 * 1024 * 1024
+    assert settings.cookie_secure is False
+    assert settings.log_level == "info"
+    assert settings.enable_docs is False
+    assert settings.trusted_proxies == []
+    assert settings.oidc_enabled is False
+    assert settings.oidc_issuer_url == ""
+    assert settings.oidc_client_id == ""
+    assert settings.oidc_client_secret.get_secret_value() == ""
+    assert settings.oidc_redirect_uri == ""
+    assert settings.oidc_configured is False
+    assert settings.retention_enabled is True
+    assert settings.retention_activity_days == 90
 
 
-def test_invalid_log_level_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DISPATCH_LOG_LEVEL", "shouty")
+def test_explicit_runtime_values_still_work_for_effective_snapshots() -> None:
+    csv_proxies: Any = "127.0.0.1, 10.0.0.0/8 ,"
+    debug_level: Any = "DEBUG"
+    settings = Settings(
+        trusted_proxies=csv_proxies,
+        cookie_secure=True,
+        log_level=debug_level,
+        enable_docs=True,
+    )
+    assert settings.trusted_proxies == ["127.0.0.1", "10.0.0.0/8"]
+    assert settings.cookie_secure is True
+    assert settings.log_level == "debug"
+    assert settings.enable_docs is True
+    empty_csv: Any = ""
+    assert Settings(trusted_proxies=empty_csv).trusted_proxies == []
+
+
+def test_invalid_runtime_values_rejected_when_explicit() -> None:
+    bad_level: Any = "shouty"
     with pytest.raises(ValidationError):
-        _settings()
+        Settings(log_level=bad_level)
 
 
 def test_bind_port_range_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -102,6 +143,16 @@ def test_bind_port_range_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPATCH_BIND_PORT", "70000")
     with pytest.raises(ValidationError):
         _settings()
+
+
+def test_settings_key_requires_high_entropy_length_when_set() -> None:
+    with pytest.raises(ValidationError, match="at least 32"):
+        Settings(settings_key=SecretStr("too-short"))
+    with pytest.raises(ValidationError, match="at least 32"):
+        Settings(settings_key=SecretStr("x" * 31))
+    valid = Settings(settings_key=SecretStr("x" * 32))
+    assert valid.settings_key.get_secret_value() == "x" * 32
+    assert "x" * 32 not in repr(valid)
 
 
 def test_oidc_defaults_off_and_unconfigured() -> None:
@@ -114,13 +165,14 @@ def test_oidc_defaults_off_and_unconfigured() -> None:
     assert settings.oidc_configured is False
 
 
-def test_oidc_env_wiring_and_configured_matrix(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DISPATCH_OIDC_ENABLED", "true")
-    monkeypatch.setenv("DISPATCH_OIDC_ISSUER_URL", "https://issuer.example.com/ ")
-    monkeypatch.setenv("DISPATCH_OIDC_CLIENT_ID", "dispatch-web")
-    monkeypatch.setenv("DISPATCH_OIDC_CLIENT_SECRET", "shh-secret")
-    monkeypatch.setenv("DISPATCH_OIDC_REDIRECT_URI", "https://app.example.com/cb")
-    settings = _settings()
+def test_oidc_explicit_wiring_and_configured_matrix() -> None:
+    settings = Settings(
+        oidc_enabled=True,
+        oidc_issuer_url="https://issuer.example.com/ ",
+        oidc_client_id="dispatch-web",
+        oidc_client_secret=SecretStr("shh-secret"),
+        oidc_redirect_uri="https://app.example.com/cb",
+    )
     assert settings.oidc_enabled is True
     assert settings.oidc_issuer_url == "https://issuer.example.com"
     assert settings.oidc_client_secret.get_secret_value() == "shh-secret"
@@ -128,16 +180,39 @@ def test_oidc_env_wiring_and_configured_matrix(monkeypatch: pytest.MonkeyPatch) 
     assert settings.oidc_configured is True
 
     # Enabled flag alone is not configured: each missing wire drops it.
-    for key in (
-        "DISPATCH_OIDC_ISSUER_URL",
-        "DISPATCH_OIDC_CLIENT_ID",
-        "DISPATCH_OIDC_REDIRECT_URI",
-    ):
-        monkeypatch.delenv(key, raising=False)
-        assert _settings().oidc_configured is False, key
-        monkeypatch.setenv(key, "https://issuer.example.com")
-    monkeypatch.setenv("DISPATCH_OIDC_ENABLED", "false")
-    assert _settings().oidc_configured is False
+    assert Settings(oidc_enabled=True).oidc_configured is False
+    assert (
+        Settings(
+            oidc_enabled=True,
+            oidc_issuer_url="https://issuer.example.com",
+            oidc_client_id="dispatch-web",
+        ).oidc_configured
+        is False
+    )
+    assert (
+        Settings(
+            oidc_enabled=True,
+            oidc_issuer_url="https://issuer.example.com",
+            oidc_redirect_uri="https://app.example.com/cb",
+        ).oidc_configured
+        is False
+    )
+    assert (
+        Settings(
+            oidc_enabled=True,
+            oidc_client_id="dispatch-web",
+            oidc_redirect_uri="https://app.example.com/cb",
+        ).oidc_configured
+        is False
+    )
+    assert (
+        Settings(oidc_enabled=False, oidc_issuer_url="https://issuer.example.com").oidc_configured
+        is False
+    )
+    with pytest.raises(ValidationError, match="absolute http"):
+        Settings(oidc_issuer_url="issuer.example.com")
+    with pytest.raises(ValidationError, match="absolute http"):
+        Settings(oidc_redirect_uri="/api/v1/auth/oidc/callback")
 
 
 def test_pool_must_fit_startup_migration_lock_connections() -> None:

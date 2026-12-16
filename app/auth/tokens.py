@@ -25,7 +25,12 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # ``scope_forbidden`` (enforced in the middleware and again in
 # ``get_current_user``): instance administration, first-run setup, and
 # token management itself.
-_TOKEN_FORBIDDEN_PREFIXES = ("/api/v1/admin/", "/api/v1/setup/", "/api/v1/auth/tokens")
+_TOKEN_FORBIDDEN_PREFIXES = (
+    "/api/v1/admin/",
+    "/api/v1/setup/",
+    "/api/v1/auth/tokens",
+    "/api/v1/settings",
+)
 # Paths that are never CSRF-exempt, even for a validated token.
 _TOKEN_CSRF_NEVER_EXEMPT_PATHS = frozenset(
     {

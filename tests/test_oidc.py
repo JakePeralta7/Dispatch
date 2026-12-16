@@ -35,6 +35,7 @@ from app.auth.passwords import verify_password
 from app.config import Settings
 from app.main import create_app
 from app.models import ProjectMember, User, WorkspaceMember
+from app.services.settings import load_effective_settings, update_settings
 from tests.auth_helpers import STRONG_PASSWORD, login_request, real_client, seed_setup_completed
 from tests.conftest import _test_database_url
 
@@ -200,19 +201,30 @@ def _reset_fake_issuer(fake_issuer: FakeIssuer) -> None:
     fake_issuer.reset()
 
 
+SETTINGS_KEY = SecretStr("oidc-test-settings-key-" + "k" * 32)
+
+
 @pytest.fixture
-def app() -> FastAPI:
-    """App fixture shadowed for this module: OIDC enabled against the fake."""
-    return create_app(
-        Settings(
-            database_url=_test_database_url(),
-            oidc_enabled=True,
-            oidc_issuer_url=ISSUER,
-            oidc_client_id=CLIENT_ID,
-            oidc_client_secret=SecretStr(CLIENT_SECRET),
-            oidc_redirect_uri=REDIRECT_URI,
+async def app(session_factory: async_sessionmaker[AsyncSession]) -> FastAPI:
+    """App fixture shadowed for this module: OIDC stored in the settings DB."""
+    base = Settings(database_url=_test_database_url(), settings_key=SETTINGS_KEY)
+    application = create_app(base)
+    async with session_factory() as db:
+        await update_settings(
+            db,
+            expected_revision=0,
+            raw_values={
+                "oidc_enabled": True,
+                "oidc_issuer_url": ISSUER,
+                "oidc_client_id": CLIENT_ID,
+                "oidc_client_secret": CLIENT_SECRET,
+                "oidc_redirect_uri": REDIRECT_URI,
+            },
+            actor_user_id=None,
+            settings_key=base.settings_key,
         )
-    )
+        application.state.settings = await load_effective_settings(db, base)
+    return application
 
 
 @pytest.fixture

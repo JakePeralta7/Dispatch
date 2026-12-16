@@ -16,6 +16,7 @@ from app.api import (
     projects,
     saved_filters,
     search,
+    settings,
     setup,
     statuses,
     tasks,
@@ -40,3 +41,4 @@ api_router.include_router(auth.router)
 api_router.include_router(oidc.router)
 api_router.include_router(setup.router)
 api_router.include_router(admin_users.router)
+api_router.include_router(settings.router)

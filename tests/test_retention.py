@@ -333,10 +333,20 @@ def test_retention_settings_default_on_with_dp8_horizon(
     assert settings.retention_batch_size == 500
     assert settings.retention_max_per_run == 5000
 
+    # Runtime env vars are no longer live configuration for the bootstrap
+    # Settings; stored settings overlaid by the settings service own them.
     monkeypatch.setenv("DISPATCH_RETENTION_ENABLED", "false")
     monkeypatch.setenv("DISPATCH_RETENTION_ACTIVITY_DAYS", "45")
     monkeypatch.setenv("DISPATCH_RETENTION_BATCH_SIZE", "25")
-    overridden = Settings()
+    ignored = Settings()
+    assert ignored.retention_enabled is True
+    assert ignored.retention_activity_days == 90
+    assert ignored.retention_batch_size == 500
+    overridden = Settings(
+        retention_enabled=False,
+        retention_activity_days=45,
+        retention_batch_size=25,
+    )
     assert overridden.retention_enabled is False
     assert overridden.retention_activity_days == 45
     assert overridden.retention_batch_size == 25

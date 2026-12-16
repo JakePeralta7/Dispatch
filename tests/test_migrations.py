@@ -35,6 +35,7 @@ _REQUIRED_INDEXES = {
     "ix_saved_filter_user_id",
     "ix_task_search_vector",
     "ix_comment_search_vector",
+    "ix_app_settings_updated_by_user_id",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -60,6 +61,8 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_task_relation_relation",
     "ck_task_relation_no_self_relation",
     "ck_setup_state_id_singleton",
+    "ck_app_settings_id_singleton",
+    "ck_app_setting_secret_ciphertext_nonempty",
 }
 
 # Composite/natural primary keys are part of the naming contract.
@@ -81,6 +84,7 @@ _REQUIRED_JSONB_COLUMNS = {
     ("comment", "body_json"),
     ("activity_event", "changes"),
     ("saved_filter", "criteria"),
+    ("app_settings", "values"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

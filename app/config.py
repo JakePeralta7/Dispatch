@@ -1,10 +1,24 @@
-"""Deployment-only settings, read from the environment (or a local `.env`).
+"""Process settings: bootstrap env-only values plus runtime code defaults.
 
-Environment variables are plumbing only: bind address/port, the database
-DSN, where attachment files live on disk, which reverse proxies are
-trusted, whether cookies are Secure, and the log level. Operator and
-application configuration lives in the database/UI, never here. In
-particular there is no environment-supplied setup token: first-run
+Two configuration classes are enforced here (see the repo AGENTS.md and
+the unified settings standard):
+
+* **Bootstrap env-only** -- deployment plumbing read from the environment
+  (or a local `.env`): bind host/port, database URL and pool/timeouts,
+  attachment directory, storage/event bus backend names, and the
+  settings-store encryption key (`DISPATCH_SETTINGS_KEY`). These are
+  never editable from the UI.
+* **Runtime UI-owned** -- OIDC/SSO, trusted proxies, cookie security,
+  docs flag, log level, attachment size cap, and retention controls. Their
+  values live in the database settings store and are edited by instance
+  admins through `/api/v1/settings`. The fields remain on Settings as
+  the effective request-time snapshot (code defaults overlaid with the
+  database values by `app.services.settings`), but environment variables
+  for them are filtered out at the settings source and are never live
+  configuration. A legacy env value is imported once at startup by the
+  settings service; afterwards the environment is ignored.
+
+In particular there is no environment-supplied setup token: first-run
 access uses a per-boot token minted at startup (see `AGENTS.md`).
 """
 
@@ -12,11 +26,68 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
+
+#: Runtime setting keys moved to the database/UI. Their environment
+#: variables (both spellings) are deliberately ignored by the bootstrap
+#: Settings source; the settings service imports legacy values once.
+RUNTIME_SETTING_KEYS: tuple[str, ...] = (
+    "trusted_proxies",
+    "cookie_secure",
+    "oidc_enabled",
+    "oidc_issuer_url",
+    "oidc_client_id",
+    "oidc_client_secret",
+    "oidc_redirect_uri",
+    "log_level",
+    "enable_docs",
+    "attachment_max_bytes",
+    "retention_enabled",
+    "retention_activity_days",
+    "retention_interval_seconds",
+    "retention_batch_size",
+    "retention_max_per_run",
+)
+
+#: Every legacy env variable spelling for the moved runtime keys.
+LEGACY_RUNTIME_ENV_NAMES: frozenset[str] = frozenset(
+    name for key in RUNTIME_SETTING_KEYS for name in (f"DISPATCH_{key.upper()}", key.upper())
+)
+
+
+def _drop_runtime_env(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop moved-runtime env vars from a pydantic-settings source mapping."""
+    return {
+        key: value
+        for key, value in data.items()
+        if str(key).upper() not in LEGACY_RUNTIME_ENV_NAMES
+    }
+
+
+class _RuntimeFilteredEnvSource(EnvSettingsSource):
+    """Environment source that never yields moved runtime settings."""
+
+    def __call__(self) -> dict[str, Any]:
+        return _drop_runtime_env(super().__call__())
+
+
+class _RuntimeFilteredDotEnvSource(DotEnvSettingsSource):
+    """`.env` source that never yields moved runtime settings."""
+
+    def __call__(self) -> dict[str, Any]:
+        return _drop_runtime_env(super().__call__())
 
 
 class Settings(BaseSettings):
@@ -32,6 +103,35 @@ class Settings(BaseSettings):
         populate_by_name=True,
         validate_assignment=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Filter moved runtime env vars out of env and `.env` sources.
+
+        Bootstrap settings still come from the environment (and `.env`),
+        while runtime settings are code defaults overlaid from the database
+        store only; legacy runtime env values are imported once by the
+        settings service rather than read live here.
+        """
+        env_file = cls.model_config.get("env_file")
+        env_file_encoding = cls.model_config.get("env_file_encoding", "utf-8")
+        return (
+            init_settings,
+            _RuntimeFilteredEnvSource(settings_cls),
+            _RuntimeFilteredDotEnvSource(
+                settings_cls,
+                env_file=env_file,
+                env_file_encoding=env_file_encoding,
+            ),
+            file_secret_settings,
+        )
 
     bind_host: str = Field(
         default="127.0.0.1",
@@ -107,6 +207,16 @@ class Settings(BaseSettings):
         default="inprocess",
         validation_alias=AliasChoices("DISPATCH_EVENT_BUS", "EVENT_BUS"),
     )
+    # Bootstrap-only encryption key for UI-owned secrets stored in Postgres.
+    # A high-entropy string of at least 32 characters; the Fernet key is
+    # derived as urlsafe-base64(sha256(key)). Empty/unset disables secret
+    # writes while settings GET/PUT of non-secret values still work; stored
+    # secrets then fail closed. SecretStr keeps it out of reprs/logs.
+    settings_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("DISPATCH_SETTINGS_KEY", "SETTINGS_KEY"),
+    )
+    # --- Runtime settings (UI-owned; env vars ignored by source filter) ---
     # Addresses/CIDRs of reverse proxies whose X-Forwarded-* headers are
     # believed. Empty (default) trusts nobody: the direct peer is used.
     # NoDecode: pydantic-settings would otherwise JSON-decode the env value,
@@ -215,11 +325,31 @@ class Settings(BaseSettings):
             and self.oidc_redirect_uri.strip()
         )
 
+    @field_validator("settings_key", mode="before")
+    @classmethod
+    def _validate_settings_key(cls, value: Any) -> Any:
+        """Allow unset (blank) or require a high-entropy >=32-char key."""
+        secret = value if isinstance(value, SecretStr) else SecretStr(str(value or ""))
+        raw = secret.get_secret_value().strip()
+        if raw and len(raw) < 32:
+            raise ValueError("DISPATCH_SETTINGS_KEY must be at least 32 characters when set")
+        return SecretStr(raw)
+
     @field_validator("oidc_issuer_url", mode="before")
     @classmethod
     def _strip_oidc_issuer(cls, value: Any) -> Any:
         if isinstance(value, str):
             return value.strip().rstrip("/")
+        return value
+
+    @field_validator("oidc_issuer_url", "oidc_redirect_uri")
+    @classmethod
+    def _validate_oidc_urls(cls, value: str) -> str:
+        if not value:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
+            raise ValueError("must be an absolute http(s) URL")
         return value
 
     @field_validator("oidc_client_id", "oidc_redirect_uri", mode="before")

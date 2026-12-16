@@ -817,6 +817,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Settings
+         * @description Admin view of runtime settings metadata, values, and revision.
+         */
+        get: operations["read_settings_api_v1_settings_get"];
+        /**
+         * Write Settings
+         * @description Validate and save runtime settings atomically (admin + CSRF).
+         */
+        put: operations["write_settings_api_v1_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup/bootstrap": {
         parameters: {
             query?: never;
@@ -1959,6 +1983,102 @@ export interface components {
             task_id: number;
             /** Title */
             title: string;
+        };
+        /**
+         * SettingsFieldRead
+         * @description Public metadata for one runtime setting (never a secret value).
+         */
+        SettingsFieldRead: {
+            /**
+             * Configured
+             * @default false
+             */
+            configured: boolean;
+            /** Default */
+            default?: unknown;
+            /** Description */
+            description: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Options */
+            options?: string[] | null;
+            /**
+             * Restart Required
+             * @default false
+             */
+            restart_required: boolean;
+            /**
+             * Secret
+             * @default false
+             */
+            secret: boolean;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "boolean" | "string" | "integer" | "enum" | "list";
+        };
+        /**
+         * SettingsRead
+         * @description Current revision, section/field metadata, and safe values.
+         *
+         *     `values` contains non-secret runtime values plus `<secret>_configured`
+         *     booleans; secret values and ciphertext are never present.
+         */
+        SettingsRead: {
+            /** Revision */
+            revision: number;
+            /** Sections */
+            sections: components["schemas"]["SettingsSectionRead"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** SettingsSectionRead */
+        SettingsSectionRead: {
+            /** Description */
+            description: string;
+            /** Fields */
+            fields: components["schemas"]["SettingsFieldRead"][];
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * SettingsUpdate
+         * @description Optimistic update body: expected revision plus partial runtime values.
+         */
+        SettingsUpdate: {
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * SettingsUpdateOut
+         * @description PUT result: new revision/state plus keys requiring a restart to apply.
+         */
+        SettingsUpdateOut: {
+            /** Restart Required */
+            restart_required: string[];
+            /** Revision */
+            revision: number;
+            /** Sections */
+            sections: components["schemas"]["SettingsSectionRead"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
         };
         /** SetupStatusRead */
         SetupStatusRead: {
@@ -4081,6 +4201,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Items_SearchResultRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+        };
+    };
+    write_settings_api_v1_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsUpdateOut"];
                 };
             };
             /** @description Validation Error */
