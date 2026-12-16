@@ -74,20 +74,17 @@ services:
       # cannot percent-encode special characters.
       DATABASE_URL: postgresql+asyncpg://${DATABASE_USERNAME:-dispatch}:${DATABASE_PASSWORD:?Set DATABASE_PASSWORD before starting Dispatch}@db:5432/${DATABASE_NAME:-dispatch}
       DISPATCH_ATTACHMENT_DIR: /data/attachments
-      DISPATCH_TRUSTED_PROXIES: ${DISPATCH_TRUSTED_PROXIES:-}
-      DISPATCH_COOKIE_SECURE: ${DISPATCH_COOKIE_SECURE:-false}
-      # Optional single sign-on (default off; generic operator values,
-      # see README "Single sign-on"). The secret comes from the host
-      # .env like DATABASE_PASSWORD and is never committed.
-      DISPATCH_OIDC_ENABLED: ${DISPATCH_OIDC_ENABLED:-false}
-      DISPATCH_OIDC_ISSUER_URL: ${DISPATCH_OIDC_ISSUER_URL:-}
-      DISPATCH_OIDC_CLIENT_ID: ${DISPATCH_OIDC_CLIENT_ID:-}
-      DISPATCH_OIDC_CLIENT_SECRET: ${DISPATCH_OIDC_CLIENT_SECRET:-}
-      DISPATCH_OIDC_REDIRECT_URI: ${DISPATCH_OIDC_REDIRECT_URI:-}
-      DISPATCH_LOG_LEVEL: ${DISPATCH_LOG_LEVEL:-info}
-      # Runtime docs off in production (spec exported at build time);
-      # set DISPATCH_ENABLE_DOCS=true on the host only for trusted debugging.
-      DISPATCH_ENABLE_DOCS: ${DISPATCH_ENABLE_DOCS:-false}
+      # Runtime settings (single sign-on/OIDC, trusted proxies, secure
+      # cookies, log level, runtime API docs, upload cap, retention) are
+      # stored in Postgres and edited in the instance-admin Settings UI;
+      # no runtime setting is forwarded from the host environment.
+      #
+      # Optional bootstrap key encrypting UI-owned secrets (for example the
+      # OIDC client secret) at rest. The empty default still allows
+      # non-secret settings; stored secrets need the same key to decrypt.
+      # Set a high-entropy value (>=32 characters) in .env and keep a
+      # separate backup copy.
+      DISPATCH_SETTINGS_KEY: ${DISPATCH_SETTINGS_KEY:-}
       # Connection-pool budget (forwarded from the host; defaults match
       # app.config.Settings). Raising these requires re-checking the
       # arithmetic against max_connections in README's budget section.

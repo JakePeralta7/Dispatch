@@ -29,8 +29,9 @@ Compose file on your own machine.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
 - **Instance administration** — instance admins manage user accounts
-  (create, disable, reset passwords) from the admin UI. There is no public
-  sign-up.
+  (create, disable, reset passwords) and runtime settings from the admin UI
+  (`/users`, `/settings`). Runtime settings are stored in Postgres; secrets
+  are write-only and encrypted at rest. There is no public sign-up.
 
 ## Quickstart (Compose)
 
@@ -48,6 +49,15 @@ The app is published on loopback only by default:
 Postgres state lives in the `pgdata` volume; uploaded files live in the
 `attachments` volume. Use a URL-safe `DATABASE_PASSWORD` — Compose assembles
 `DATABASE_URL` by interpolation and cannot percent-encode special characters.
+
+Runtime settings are edited after setup in the instance-admin Settings UI.
+To save write-only secrets there (such as an OIDC client secret), also add a
+bootstrap encryption key to `.env` (at least 32 characters; keep a separate
+backup copy) — see `.env.example`:
+
+```sh
+python -c "import secrets; print('DISPATCH_SETTINGS_KEY=' + secrets.token_urlsafe(32))" >> .env
+```
 
 ## First run: the setup token
 
@@ -106,17 +116,24 @@ issuer/audience/expiry/nonce checked). It is off by default and fully
 issuer-agnostic: endpoints come from the operator's discovery document,
 and no issuer URL is baked into the code or configuration defaults.
 
-Enablement is environment-only (see the Configuration table):
-`DISPATCH_OIDC_ENABLED=true` plus the issuer URL, client id, client
-secret, and the exact redirect URI. The login page then shows a
-"Continue with single sign-on" button (via the public
-`GET /api/v1/auth/oidc/config` probe, which returns only
-`{"enabled": true|false}`); with SSO disabled the login/callback
-endpoints answer 404 and nothing is fetched from any issuer. Session
-and state cookies follow the existing cookie posture
-(`DISPATCH_COOKIE_SECURE`, or auto-`Secure` on HTTPS/trusted-proxy
-requests) — set `DISPATCH_COOKIE_SECURE=true` behind HTTPS. Successful
-SSO sign-in sets the same session + CSRF cookies as password sign-in.
+Configuration is UI-owned: instance admins edit it at `/settings` →
+Single sign-on (or `GET/PUT /api/v1/settings`) and it is persisted in
+Postgres. The login page shows a "Continue with single sign-on" button
+via the public `GET /api/v1/auth/oidc/config` probe, which returns only
+`{"enabled": true|false}`; with SSO disabled or incompletely configured
+the login/callback endpoints answer 404 and nothing is fetched from any
+issuer. Invalid stored configuration and stored secrets that cannot be
+decrypted fail closed (OIDC stays disabled; no public-client downgrade).
+Session and state cookies follow the Settings → Network and cookies
+posture (`cookie_secure`, or auto-`Secure` on HTTPS/trusted-proxy
+requests). Successful SSO sign-in sets the same session + CSRF cookies as
+password sign-in.
+
+The `DISPATCH_OIDC_*` environment variables are no longer live
+configuration: a legacy value is imported once at startup from the app
+process environment only (see "Legacy runtime env import" under
+Configuration), and afterwards environment changes are ignored. Compose
+does not forward these legacy variables.
 
 Provisioning model (phase 1):
 
@@ -147,11 +164,20 @@ Operator checklist:
 
 1. Register a confidential client with your issuer (authorization-code
    grant, scopes `openid profile email`) and allow exactly one redirect
-   URI: the full `DISPATCH_OIDC_REDIRECT_URI` value. Redirect URIs must
-   match byte-for-byte, so register the HTTPS endpoint exactly as you
-   deploy it (scheme, host, and path), never a wildcard.
-2. Set the five `DISPATCH_OIDC_*` variables (secret only in the
-   gitignored `.env`) and restart the app.
+   URI: the full Redirect URI value you will enter in Settings, for
+   example `https://dispatch.example.test/api/v1/auth/oidc/callback`.
+   Redirect URIs must match byte-for-byte, so register the HTTPS endpoint
+   exactly as you deploy it (scheme, host, and path), never a wildcard.
+2. Ensure bootstrap `DISPATCH_SETTINGS_KEY` is set (at least 32
+   characters; see Configuration) so the client secret can be stored
+   encrypted. Sign in as an instance admin, open `/settings` → Single
+   sign-on, enter Enable single sign-on, Issuer URL (for example
+   `https://issuer.example.test`), Client ID, Redirect URI, and Client
+   secret (write-only; shows Configured once stored), then click Save
+   changes. OIDC settings are request-scoped and apply without a restart
+   in the single-replica app. To rotate or remove the secret later, use
+   the write-only Replace (type a new value + Save) or Clear secret
+   (sends an explicit null on Save) actions.
 3. Sign in once with SSO, confirm the provisioned account, then grant
    workspace/project memberships (and nothing else) in-app.
 
@@ -185,9 +211,24 @@ version with each patch/move.
 
 ## Configuration
 
-Environment variables are deployment plumbing only (`app/config.py`); all
-application data lives in the database. Workspaces and projects are created
-in the UI, while status and membership editing is currently API-only.
+Dispatch separates two configuration classes:
+
+- **Bootstrap environment only** (`app/config.py`): deployment plumbing such
+  as the database URL/password, bind host/port, paths, connection-pool
+  budget, storage/event-bus selectors, and the settings-encryption key.
+  These are never editable in the UI. Compose forwards only bootstrap
+  variables (plus optional `DISPATCH_SETTINGS_KEY`).
+- **Runtime settings (Settings UI)**: stored in PostgreSQL
+  (`app_settings` and encrypted `app_setting_secret`) and edited only by an
+  instance admin at `/settings` (or the session-authenticated
+  `GET/PUT /api/v1/settings` API; API tokens and non-admins are refused,
+  and cookie-session writes are CSRF-guarded). Environment variables for
+  runtime settings are never live configuration.
+
+Application data (workspaces, projects, statuses, memberships) lives in the
+database and is edited in the UI/API.
+
+### Bootstrap environment variables
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
@@ -198,23 +239,104 @@ in the UI, while status and membership editing is currently API-only.
 | `DISPATCH_BACKUP_DIR` | no | Output directory for the backup producer (`python -m app.cli backup`); `--output-dir` overrides it. Defaults to `<cwd>/data/backups`. See "Backup and restore" below. |
 | `DISPATCH_PG_DUMP_BIN` | no | `pg_dump` binary for the backup producer (major must be >= the server major); `--pg-dump-bin` overrides it. Defaults to `pg_dump` on `PATH`. |
 | `DATABASE_URL` | no | Full DSN for local (non-Compose) runs; Compose assembles it from the discrete `DATABASE_*` variables. |
-| `DISPATCH_COOKIE_SECURE` | no | Mark session/CSRF cookies `Secure` (set behind HTTPS). |
-| `DISPATCH_OIDC_ENABLED` | no | Enable single sign-on (OIDC authorization-code flow). Default `false`; password login is unchanged while disabled. See "Single sign-on" below. |
-| `DISPATCH_OIDC_ISSUER_URL` | when SSO on | Issuer base URL (discovery is fetched from `<issuer>/.well-known/openid-configuration` and its `issuer` must match). Operator-supplied, e.g. `https://issuer.example.com`. |
-| `DISPATCH_OIDC_CLIENT_ID` | when SSO on | Pre-registered OIDC client id for Dispatch at your issuer. |
-| `DISPATCH_OIDC_CLIENT_SECRET` | when SSO on | Confidential-client secret, server-side only. Supply it via the gitignored `.env` like `DATABASE_PASSWORD`; never commit it. |
-| `DISPATCH_OIDC_REDIRECT_URI` | when SSO on | The exact callback URL registered with your issuer (never derived from request headers), e.g. `https://dispatch.example.com/api/v1/auth/oidc/callback`. |
-| `DISPATCH_TRUSTED_PROXIES` | no | Comma-separated proxy addresses/CIDRs whose `X-Forwarded-*` headers are believed. Empty trusts nobody. |
-| `DISPATCH_LOG_LEVEL` | no | `debug` / `info` / `warning` / `error` / `critical`. |
-| `DISPATCH_ENABLE_DOCS` | no | Serve runtime OpenAPI docs (`/docs`, `/redoc`, `/openapi.json`). Default `false`; the spec is exported at build time to `web/openapi.json`. Set `true` only for local/trusted debugging. |
+| `DISPATCH_SETTINGS_KEY` | optional | Bootstrap-only encryption key for UI-owned secrets stored in Postgres (for example the OIDC client secret). High-entropy string of at least 32 characters; the Fernet key is derived as `urlsafe_base64(sha256(key))`. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`, store only in the gitignored `.env`/deployment secret store, and back it up separately from the database. Empty/unset still allows non-secret settings; saving/replacing a secret returns `settings_key_missing` and stored secrets fail closed (see "Secrets and the settings key"). |
+| `DISPATCH_STORAGE_BACKEND` / `DISPATCH_EVENT_BUS` | no | Bootstrap-only implementation selectors; defaults `local` / `inprocess` (the only built-in implementations). |
 | `DISPATCH_DB_POOL_SIZE` / `DISPATCH_DB_MAX_OVERFLOW` | no | App connection pool: steady size / overflow burst (defaults `10` / `5`, so at most 15 connections per app process). See the connection budget below. |
 | `DISPATCH_DB_POOL_TIMEOUT_SECONDS` | no | Seconds a borrower waits for a free pooled connection before failing (default `30`). |
 | `DISPATCH_DB_POOL_RECYCLE_SECONDS` | no | Seconds a pooled connection may live before it is recycled (default `3600`). |
 | `DISPATCH_DB_STATEMENT_TIMEOUT_MS` | no | Per-connection server-side statement timeout in milliseconds for web/CLI queries (default `60000`; `0` disables). Migrations always run without one. |
-| `DISPATCH_RETENTION_ENABLED` | no | Finite-retention sweeps (see "Retention sweeps" below). Default `true`; `false` disables every sweep. |
-| `DISPATCH_RETENTION_ACTIVITY_DAYS` | no | Age in days after which activity/inbox rows are swept (default `90`; `0` retains activity forever). |
-| `DISPATCH_RETENTION_INTERVAL_SECONDS` | no | Seconds between retention ticks (default `900`). |
-| `DISPATCH_RETENTION_BATCH_SIZE` / `DISPATCH_RETENTION_MAX_PER_RUN` | no | Rows per delete transaction / primary rows per table per tick (defaults `500` / `5000`). |
+
+### Runtime settings (Settings UI)
+
+Instance admins open `/settings`; the page (lazy-loaded, one-column and
+responsive down to 320px) renders the server-provided sections and field
+metadata. It uses an explicit **whole-form Save** (only changed fields are
+sent with the loaded `expected_revision`), **Discard changes** to reset the
+draft, per-field/section unsaved badges, server field-keyed validation in an
+accessible error summary plus inline errors, and a **409 revision conflict**
+prompt with a Reload action instead of silently overwriting newer settings.
+A successful save returns the new revision and any `restart_required` keys
+touched; the UI lists those fields in a post-save restart banner and marks
+them with "Restart required" badges.
+
+| Section | Keys | Defaults | Apply behavior |
+| --- | --- | --- | --- |
+| General | `log_level` (enum `debug`/`info`/`warning`/`error`/`critical`), `enable_docs` (bool) | `info`, `false` | **restart_required**: persisted immediately, applied after the app process restarts (startup logging/docs wiring). Runtime docs are off by default; the OpenAPI spec is always exported at build time to `web/openapi.json`. |
+| Single sign-on | `oidc_enabled`, `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret` (write-only), `oidc_redirect_uri` | `false`, empty strings | Request-scoped live in the single-replica process: a saved change applies on the next request without restart. Disabled or incomplete configuration fails closed (404/no issuer contact); URLs must be absolute http(s) URLs. |
+| Network and cookies | `trusted_proxies` (list of addresses/CIDRs), `cookie_secure` (bool) | `[]`, `false` | Request-time app checks read the saved snapshot live (proxy trust for client IP/login throttle/cookie/OIDC decisions, Secure-cookie posture). See the listener nuance below. |
+| Attachments | `attachment_max_bytes` (int >= 1) | `26214400` (25 MiB) | Request-scoped live: saved change caps the next upload. |
+| Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run` | `true`, `90`, `900`, `500`, `5000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). |
+
+**Secrets are write-only.** `GET /api/v1/settings` returns non-secret values
+plus `<field>_configured` booleans (for example
+`oidc_client_secret_configured`); secret values, ciphertext and secret paths
+are never returned, logged, audited or placed in OpenAPI examples. On
+`PUT`, omitting a secret key or sending an empty string keeps the stored
+secret, a non-empty string replaces it, and an explicit JSON `null` (the UI's
+Clear secret action) clears it. The UI never populates a secret input with a
+stored value or mask; it shows Configured/Not configured, lets you type a
+replacement, and requires an explicit Save for Replace or Clear. Secret
+values are encrypted at rest in PostgreSQL `app_setting_secret`.
+
+#### Secrets and the settings key
+
+`DISPATCH_SETTINGS_KEY` is bootstrap-only (never editable in the UI, never
+logged or returned). Generate a high-entropy value of at least 32 characters
+(for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`)
+and keep it backed up separately from the database dump:
+
+- **Without a key:** settings GET, non-secret saves, and explicit Clear of a
+  stored secret still work. Saving or replacing a secret fails with HTTP 503
+  `settings_key_missing` (field-keyed in the UI), and stored secrets cannot
+  be decrypted, so OIDC fails closed. An explicit Clear deletes the
+  unreadable ciphertext without needing the key.
+- **Rotating the key:** change `DISPATCH_SETTINGS_KEY` in the app bootstrap
+  environment and restart; existing ciphertext cannot be decrypted with the
+  new key. Re-enter each stored secret in Settings (replace) to re-encrypt it
+  under the new key. Until then OIDC stays fail-closed.
+- **Losing the key:** stored secrets become unreadable. Non-secret settings
+  are unaffected; to recover, set a working key (old or new), Clear the
+  unreadable secret, then enter the secret again.
+
+#### Legacy runtime env import (one-time)
+
+Older releases read runtime settings from `DISPATCH_*` environment variables.
+Those variables are no longer live configuration. On startup after
+migrations, if the database settings document has never recorded a legacy
+import, Dispatch imports values found in the **app process environment only**
+(names: both `DISPATCH_*` and unprefixed spellings for `trusted_proxies`,
+`cookie_secure`, the five `oidc_*` fields, `log_level`, `enable_docs`,
+`attachment_max_bytes`, and the five `retention_*` fields) into PostgreSQL
+for keys not already stored, logs a names-only warning (never values),
+records the import marker even when no variables are present, and ignores
+the variables on every later startup. It never overrides stored values.
+
+- The import reads the app process environment, **not** a local `.env` file
+  read by the app. Compose no longer forwards the moved runtime variables;
+  to migrate legacy env values, inject them into the app process for the
+  first startup only (for example via temporary `docker compose run -e ...`
+  overrides or an equivalent deployment environment), then remove them.
+- `DISPATCH_SETTINGS_KEY` must be set before that first startup to import a
+  legacy OIDC client secret. Without it, legacy non-secret values still
+  import and a names-only warning records that the secret was not imported;
+  set the key and enter the secret in Settings afterwards.
+
+#### Trusted proxies listener nuance
+
+`trusted_proxies` drives Dispatch's own request-time checks (client IP,
+login throttling, cookie and OIDC state-cookie decisions) live after Save.
+uvicorn's listener-level `forwarded_allow_ips` proxy-header handling is
+chosen at boot and remains loopback-only (`127.0.0.1`) in `python -m app`;
+saving `trusted_proxies` does not change that boot-time listener setting,
+so do not rely on uvicorn rewriting forwarded headers from non-loopback
+proxies.
+
+#### Single-replica live refresh
+
+Compose pins one app replica (realtime uses an in-process bus). A settings
+PUT updates that process's effective snapshot so request-scoped fields
+apply immediately; startup-only fields report `restart_required` and apply
+after a restart. Multi-replica deployments are not supported today.
 
 ## MCP server
 
@@ -323,6 +445,7 @@ reconciliation check detects either case.
 | Data | In the backup set? | Notes |
 | --- | --- | --- |
 | Database contents (users, workspaces, projects, tasks, comments, activity, attachment metadata) | Yes — in the dump | Password, session, API-token and setup-token **hashes** travel in the dump; plaintext secrets never do |
+| Runtime settings and encrypted secrets (`app_settings`, `app_setting_secret`) | Yes — in the dump | Non-secret settings are plain JSON in the dump; write-only secrets (for example the OIDC client secret) are ciphertext encrypted with `DISPATCH_SETTINGS_KEY` |
 | Attachment files | Yes — in the tarball | Copied as-is at backup time; `.part-` temps excluded |
 | Manifest (hashes, sizes, timestamp, database name, Alembic stamp, app version) | Yes | Written last; a set without one is incomplete |
 | `DATABASE_URL` (and the discrete `DATABASE_*` variables Compose assembles it from) | **No — separate custody** | By name only, below; the producer never copies it |
@@ -331,25 +454,34 @@ reconciliation check detects either case.
 
 ### The secrets pair rule
 
-Dispatch has **no application encryption or signing key** to pair with the
-dump: sessions, API tokens and the setup token are opaque values stored
-only as SHA-256 hashes in the database, passwords are Argon2id hashes in
-the database, and the CSRF secret is a per-process random value re-minted
-on every boot. Nothing in a restored dump is undecryptable for want of a
-separately custodied key.
+Most secrets in Dispatch are one-way hashes: sessions, API tokens and the
+setup token are opaque values stored only as SHA-256 hashes in the
+database, passwords are Argon2id hashes in the database, and the CSRF
+secret is a per-process random value re-minted on every boot. Those need no
+separate key to restore.
 
-The one separate-custody item is the deployment database credential
-itself: the restored instance needs its own `DATABASE_URL` (or, under
-Compose, `DATABASE_PASSWORD` / `DATABASE_NAME` / `DATABASE_USERNAME` in
-its `.env`, from which Compose assembles `DATABASE_URL`) set by name
-before it can connect to the restored database. Those values are never
-copied into a backup set. Without them the restored instance cannot run
-at all — that is the whole of what is lost; no backed-up data becomes
-unreadable.
+There are two separate-custody items:
+
+- **Database credentials**: the restored instance needs its own
+  `DATABASE_URL` (or, under Compose, `DATABASE_PASSWORD` /
+  `DATABASE_NAME` / `DATABASE_USERNAME` in its `.env`, from which Compose
+  assembles `DATABASE_URL`) set by name before it can connect to the
+  restored database. Those values are never copied into a backup set.
+  Without them the restored instance cannot run at all.
+- **`DISPATCH_SETTINGS_KEY`**: UI-owned write-only secrets in
+  `app_setting_secret` (currently the OIDC client secret, if configured)
+  are ciphertext in the dump encrypted with the key derived from this
+  bootstrap variable. Keep the key in separate custody outside the backup
+  set. Restoring the dump without the matching key leaves non-secret
+  settings and the rest of the app usable, but stored secrets fail closed
+  (OIDC stays disabled) until you either supply the matching key or set a
+  working key, Clear the unreadable secret in Settings, and re-enter it.
+
+Those values are never copied into a backup set.
 
 Treat every backup set as confidential regardless: it contains password
-hashes and session/API-token hashes, so anyone holding a set holds
-material worth attacking offline.
+hashes, session/API-token hashes, and encrypted secret ciphertext, so
+anyone holding a set holds material worth attacking offline.
 
 ### Restore procedure
 
@@ -391,8 +523,10 @@ material worth attacking offline.
 3. **Place the secrets by name.** Set `DATABASE_URL` — or, under Compose,
    `DATABASE_PASSWORD` / `DATABASE_NAME` / `DATABASE_USERNAME` in the
    restored instance's `.env` — to the restored database's credentials
-   before starting the app. Take the values from separate custody, never
-   from the backup set (they are not in it).
+   before starting the app, and set `DISPATCH_SETTINGS_KEY` to the key
+   that encrypted any stored UI secrets in the dump (or a new key followed
+   by Clear + re-enter in Settings). Take these values from separate
+   custody, never from the backup set (they are not in it).
 
 4. **Check the migration head.** The restored database's stamp should
    match `database.alembic_version` in the manifest:
@@ -479,12 +613,12 @@ bounded and metered basis:
 | `activity_event` (and its `inbox_read` receipts) | 90 days from `created_at` | Receipts are deleted with their activity, in the same batch. The inbox is derived from activity rows, so entries older than the horizon age out of the inbox whether read or unread. |
 | `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
 
-Each tick deletes in batches of `DISPATCH_RETENTION_BATCH_SIZE` rows
-per transaction (default 500), oldest first, up to
-`DISPATCH_RETENTION_MAX_PER_RUN` primary rows per table (default
-5000), then waits `DISPATCH_RETENTION_INTERVAL_SECONDS` (default
-900). Enabling this on a live install with a large backlog therefore
-removes old rows gradually over successive ticks; there is no
+Each tick deletes in batches of `retention_batch_size` rows
+per transaction (default 500), oldest first, up to `retention_max_per_run`
+primary rows per table (default 5000), then waits
+`retention_interval_seconds` (default 900). Enabling this on a live
+install with a large backlog therefore removes old rows gradually over
+successive ticks; there is no
 big-bang delete, and re-runs are harmless once caught up.
 
 The 90-day horizon is far longer than any realtime resync needs:
@@ -499,11 +633,15 @@ product data (soft-deleted rows stay restorable), and orphaned
 attachment files remain the manual stop-the-app `storage-sweep` CLI
 described under Backup and restore.
 
-To adjust or disable, set the deployment variables in the
-configuration table above: `DISPATCH_RETENTION_ENABLED=false`
-stops every sweep, and `DISPATCH_RETENTION_ACTIVITY_DAYS=0` retains
-activity forever (sessions still purge while retention is enabled).
-Changes take effect on the next app start.
+To adjust or disable, edit the Retention fields in the instance-admin
+Settings UI (`/settings`): `retention_enabled=false` stops every sweep,
+and `retention_activity_days=0` retains activity forever (sessions still
+purge while retention is enabled). Retention settings are persisted
+immediately but are **restart_required**: the sweep loop starts with the
+startup snapshot, so changes take effect after the app process restarts
+(the UI shows a restart banner listing the saved fields). Legacy
+`DISPATCH_RETENTION_*` env values are imported once only (see
+"Legacy runtime env import" above).
 
 ## Database connection budget
 

@@ -349,9 +349,13 @@ of papered over with invented rules:
   emitted when a tick actually deletes rows); a growing backlog of
   expired sessions or over-horizon activity with no deleted lines —
   or repeated `retention sweep failed` lines — means the sweep is not
-  completing: check `DISPATCH_RETENTION_ENABLED` and the app logs.
-  A deliberate `DISPATCH_RETENTION_ENABLED=false` opt-out shows up as
-  the disabled log line and is a policy choice, not an incident.
+  completing: check the Retention settings in the instance-admin Settings
+  UI (`/settings`, `retention_enabled`) and the app logs. Retention
+  changes are `restart_required` (applied after the app process restarts).
+  A deliberate `retention_enabled=false` opt-out shows up as the disabled
+  log line and is a policy choice, not an incident. Legacy
+  `DISPATCH_RETENTION_ENABLED` env is imported once at startup only and is
+  not live configuration.
 
 - **No backup-age metric.** The backup producer (`python -m app.cli
   backup`) writes one timestamped set at a time (dump + attachments

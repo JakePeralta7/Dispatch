@@ -42,6 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CODEOWNERS` file and a pull-request template (Wave 6 governance).
 - Alembic expand/contract migration lint, and an import-linter ratchet with
   pruned baselines.
+- Instance-admin Settings UI (`/settings`, lazy-loaded route and admin-only
+  nav entry) and runtime settings API (`GET/PUT /api/v1/settings`) on
+  PostgreSQL `app_settings` / encrypted `app_setting_secret` tables
+  (migration `0005`): grouped sections, explicit whole-form Save/Discard
+  with dirty badges, accessible error summary + field-keyed inline errors,
+  `409` revision-conflict reload prompt, write-only secrets
+  (Configured/Replace/Clear; encrypted at rest with bootstrap
+  `DISPATCH_SETTINGS_KEY`), one-time legacy runtime env import, and
+  `restart_required` post-save banner/badges.
 
 ### Changed
 
@@ -64,6 +73,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI: version trains aligned, pinned `pip-audit` and job timeouts added, a
   dispatch-mcp CI job gates the release publish, and the dispatch-mcp release
   workflow hardened with attestations and an immutable-tag gate.
+- Runtime settings moved from environment variables to the Settings UI:
+  OIDC/SSO, trusted proxies, secure cookies, log level, runtime API docs,
+  upload size cap, and retention sweeps. `DISPATCH_OIDC_*`,
+  `DISPATCH_TRUSTED_PROXIES`, `DISPATCH_COOKIE_SECURE`,
+  `DISPATCH_LOG_LEVEL`, `DISPATCH_ENABLE_DOCS`, `DISPATCH_RETENTION_*` and
+  `DISPATCH_ATTACHMENT_MAX_BYTES` are no longer live config (one-time
+  process-env legacy import only); Compose forwards bootstrap env plus
+  optional `DISPATCH_SETTINGS_KEY` only. README/AGENTS/alerting docs updated
+  and bootstrap `.env.example` added.
 
 ### Fixed
 
@@ -85,5 +103,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - API token creation now rejects naive or past `expires_at` values.
+- OIDC client secret is stored encrypted at rest in PostgreSQL and is
+  write-only in the admin API/UI (never returned, logged, audited or echoed);
+  missing/wrong `DISPATCH_SETTINGS_KEY` fails closed with coded
+  `settings_key_missing` errors and disables OIDC rather than downgrading to
+  a public client. Admin settings endpoints reject API tokens and
+  non-admins and keep CSRF protection; validation errors redact raw settings
+  key input.
 - Final-review fixwave items addressing ASCII guards, the `azp` guard, unlock
   masking, and the pool floor.

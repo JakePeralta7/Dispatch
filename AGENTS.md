@@ -14,8 +14,9 @@ task by task — check what exists at HEAD before assuming a feature works.
   backend in Task 8).
 - `compose.yaml` is the deployment entrypoint: `app` + Postgres 18 `db` only,
   named volumes `pgdata` and `attachments`. `.env` is gitignored and holds
-  deployment secrets/overrides (`DATABASE_PASSWORD` required, `DISPATCH_*`
-  optional); never commit or print it.
+  bootstrap deployment secrets/overrides (`DATABASE_PASSWORD` required,
+  optional `DISPATCH_SETTINGS_KEY`; see `.env.example`); runtime settings are
+  UI-owned, never commit or print `.env`.
 - `mcp/dispatch-mcp/` is a standalone stdio MCP server subproject wrapping
   this REST API (own `pyproject.toml`/`uv.lock`/`Dockerfile`, local-only on
   the `dispatch-mcp` branch). Its own `AGENTS.md`/`README.md` govern it;
@@ -26,22 +27,28 @@ task by task — check what exists at HEAD before assuming a feature works.
   `app/config.py`).
 
 ## Configuration rules
-- Environment variables are deployment plumbing only (`app/config.py`):
+- Two configuration classes (README "Configuration"):
+  **bootstrap env-only** deployment plumbing in `app/config.py` —
   `DISPATCH_BIND_HOST`/`DISPATCH_BIND_PORT`, `DATABASE_URL`,
   `DISPATCH_DB_POOL_SIZE`/`DISPATCH_DB_MAX_OVERFLOW`/`DISPATCH_DB_POOL_TIMEOUT_SECONDS`/`DISPATCH_DB_POOL_RECYCLE_SECONDS`/`DISPATCH_DB_STATEMENT_TIMEOUT_MS`
   (connection-pool budget; see README "Database connection budget"; the
   spellings without the `DISPATCH_` prefix are also accepted),
-  `DISPATCH_ATTACHMENT_DIR`, `DISPATCH_TRUSTED_PROXIES`,
-  `DISPATCH_COOKIE_SECURE`, `DISPATCH_OIDC_*` (optional single sign-on,
-  default off; see README "Single sign-on"),
-  `DISPATCH_LOG_LEVEL`, `DISPATCH_ENABLE_DOCS`,
-  `DISPATCH_RETENTION_*` (finite-retention sweeps, default on; see
-  README "Retention sweeps")
-  (runtime OpenAPI docs; default off, spec exported at build time to
-  `web/openapi.json`). Operator/application config
-  lives in the database and is edited in the UI — never add product settings
-  to env. `uv.lock` is the dependency source of truth (next-major caps on
-  direct deps); regenerate it when `pyproject.toml` changes.
+  `DISPATCH_ATTACHMENT_DIR`, `DISPATCH_STORAGE_BACKEND`/`DISPATCH_EVENT_BUS`,
+  and `DISPATCH_SETTINGS_KEY` (>=32 chars when set; bootstrap-only key
+  encrypting UI-owned secrets at rest; never logged/returned) — and
+  **runtime UI-owned settings** stored in PostgreSQL (`app_settings` /
+  `app_setting_secret`, migration `0005`) and edited only by instance admins
+  at `/settings` (`GET/PUT /api/v1/settings`, session-only, CSRF-guarded,
+  optimistic revision, write-only secrets with `<key>_configured` booleans,
+  `restart_required` metadata): OIDC/SSO, `trusted_proxies`,
+  `cookie_secure`, `log_level`, `enable_docs`, `attachment_max_bytes`,
+  and the retention controls. Runtime env vars are filtered out and never
+  live config; startup performs a one-time process-env legacy import into
+  absent DB keys (names-only warning, secrets encrypted with the settings
+  key), then env is ignored. **Never** add product settings to env or return/
+  log secret values. `uv.lock` is the dependency source of truth
+  (next-major caps on direct deps); regenerate it when `pyproject.toml`
+  changes.
 - **No environment setup token, anywhere.** First access uses a per-boot setup
   token minted at startup, hashed into the `setup_state` singleton, rotated on
   each boot while no admin exists, and logged once as `setup_token=`. Recovery
