@@ -82,12 +82,13 @@ class OidcDiscoveryDoc:
 def _require_httpx(error: type[OidcError]) -> Any:
     """Import httpx lazily, or raise the caller's coded OidcError.
 
-    httpx is a dev-group dependency only (it backs the test client);
-    production images install with --no-dev, so a module-top import
-    crashed every production boot even with OIDC disabled. Lazy import
-    keeps disabled-OIDC boots httpx-free; with OIDC enabled but httpx
-    absent, the caller's OidcError subclass propagates to the route's
-    coded 502 (fail-closed, never a boot crash, never silent success).
+    httpx is a declared runtime dependency (the OIDC provider calls in
+    this module need it in shipped --no-dev images), so the lazy import
+    is not about availability in a correctly installed deployment. It
+    remains as fail-closed defense for broken/partial installs: with
+    OIDC enabled but httpx absent, the caller's OidcError subclass
+    propagates to the route's coded 502 (never a boot crash, never
+    silent success).
     """
     try:
         import httpx

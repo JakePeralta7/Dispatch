@@ -57,12 +57,29 @@ def _ci_node_versions() -> set[tuple[int, ...]]:
     return versions
 
 
+def _project_dependency_names() -> set[str]:
+    pyproject = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
+    names: set[str] = set()
+    for dependency in pyproject["project"].get("dependencies", []):
+        name = re.split(r"[\[<>=!~;\s]", str(dependency), maxsplit=1)[0]
+        names.add(re.sub(r"[-_.]+", "-", name).lower())
+    return names
+
+
 def _requires_python_floor() -> tuple[int, ...]:
     pyproject = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
     requires = str(pyproject["project"]["requires-python"])
     match = re.search(r">=(\d+(?:\.\d+)*)", requires)
     assert match is not None, "requires-python has no >= floor: " + repr(requires)
     return _version_tuple(tuple(match.group(1).split(".")))
+
+
+def test_httpx_is_a_runtime_dependency() -> None:
+    names = _project_dependency_names()
+    assert "httpx" in names, (
+        "httpx must be a [project] runtime dependency (OIDC provider calls "
+        "need it in shipped --no-dev images), got: " + repr(sorted(names))
+    )
 
 
 def test_ci_python_version_matches_dockerfile_python() -> None:

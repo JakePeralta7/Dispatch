@@ -70,6 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker frontend build stage now copies `pnpm-workspace.yaml` (rebuild D1).
 - OIDC code now lazy-imports `httpx`, so `--no-dev` images boot with OIDC
   disabled (rebuild D2).
+- Shipped images now include `httpx` as a runtime dependency so OIDC
+  discovery/token calls work in `--no-dev` Docker images (previously
+  `502 oidc_discovery_failed` with OIDC enabled).
 - Bumped `dispatch-mcp` to `0.1.1` so the immutable GHCR tag gate passes.
 - Web and build fixes: drag overlay no longer flies back to its origin on drop;
   project-page layout, signal theme, and filter-bar redesign; editor focus-ring
