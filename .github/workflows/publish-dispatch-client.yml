@@ -1,0 +1,86 @@
+name: Publish dispatch-client
+
+# Tag-gated release: a `dispatch-client-v<version>` tag publishes the wheel
+# that the gated build produces. The actual publish is operator-approved via
+# the `pypi-dispatch-client` environment; this workflow is the only path.
+on:
+  push:
+    tags: ["dispatch-client-v*"]
+
+# Least privilege: the ci gate job (reusable ci.yml) only reads the repo.
+# `id-token: write` for Trusted Publishing is granted to the publish job
+# alone below (job permissions replace, not extend, this floor). There is
+# no PyPI token anywhere: PyPI trusts this workflow via OIDC.
+permissions:
+  contents: read
+
+# Literal prefix, never ${{ github.workflow }}: the ci gate called below
+# would otherwise resolve to this workflow's name and deadlock against its
+# own run (see the concurrency comment in ci.yml). cancel-in-progress is
+# false: a publish run is never cancelled mid-flight; a newer tag queues
+# behind it instead.
+concurrency:
+  group: publish-dispatch-client-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Gate: publish only after the full CI workflow (including the
+  # dispatch-client and dispatch-mcp-local-client jobs) passes on this ref.
+  ci:
+    name: Gate on CI
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build distributions
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Pins are the same as ci.yml (checkout v7, setup-uv v9.0.0); the
+      # artifact actions and the publish action are resolved to real
+      # commit SHAs, never floating tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.15"
+      # Single version source: the tag must equal clients/python's version.
+      - name: Verify tag matches client version
+        working-directory: clients/python
+        run: |
+          tag="${GITHUB_REF_NAME#dispatch-client-v}"
+          version="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          test "$tag" = "$version"
+      - name: Build (no local sources)
+        working-directory: clients/python
+        run: uv build --no-sources
+      # Fail the build if the wheel carries tests, caches, dotenv files or
+      # the lockfile: only the package itself may reach PyPI.
+      - name: Inspect distributions
+        working-directory: clients/python
+        run: |
+          python -c "import glob, re, sys, zipfile; wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dispatch-client-dist
+          path: clients/python/dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-dispatch-client
+      url: https://pypi.org/p/dispatch-client
+    permissions:
+      id-token: write # Trusted Publishing (OIDC); never a PyPI token
+      contents: read
+    steps:
+      # Least privilege: the publish job neither checks out source nor
+      # builds; it only uploads the artifact the gated build job produced.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dispatch-client-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

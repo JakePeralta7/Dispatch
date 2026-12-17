@@ -77,6 +77,41 @@ COMMANDS: list[tuple[str, ...]] = [
     ("dispatch-mcp format check", "mcp/dispatch-mcp", "uv run ruff format --check ."),
     ("dispatch-mcp type check", "mcp/dispatch-mcp", "uv run mypy src"),
     ("dispatch-mcp test", "mcp/dispatch-mcp", "uv run pytest -q"),
+    ("dispatch-client lockfile is current", "clients/python", "uv lock --check"),
+    ("dispatch-client install (locked)", "clients/python", "uv sync --frozen --group dev"),
+    ("dispatch-client lint", "clients/python", "uv run ruff check ."),
+    ("dispatch-client format check", "clients/python", "uv run ruff format --check ."),
+    ("dispatch-client type check", "clients/python", "uv run mypy src"),
+    ("dispatch-client import layers", "clients/python", "uv run lint-imports"),
+    (
+        "dispatch-client registry check",
+        "clients/python",
+        "uv run python -m dispatch_client.registry --check",
+    ),
+    (
+        "dispatch-client OpenAPI contract",
+        "clients/python",
+        "uv run python scripts/check_openapi_contract.py",
+    ),
+    ("dispatch-client test", "clients/python", "uv run pytest -q"),
+    ("dispatch-client build (no sources)", "clients/python", "uv build --no-sources"),
+    (
+        "dispatch-client wheel contents",
+        "clients/python",
+        'python -c "import glob, re, sys, zipfile; '
+        "wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; "
+        "names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; "
+        "bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; "
+        "print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); "
+        "sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)\"",
+    ),
+    (
+        "dispatch-mcp install local dispatch-client wheel",
+        "mcp/dispatch-mcp",
+        "uv pip install --python .venv --no-deps "
+        "../../clients/python/dist/dispatch_client-1.0.0-py3-none-any.whl",
+    ),
+    ("dispatch-mcp test (local client)", "mcp/dispatch-mcp", "uv run --no-sync pytest -q"),
 ]
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"

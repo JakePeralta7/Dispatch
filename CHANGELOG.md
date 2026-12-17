@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
+  Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
+  environment approval, SHA-pinned actions, no API token) plus CI jobs that
+  gate `clients/python` and run `dispatch-mcp` against the locally built
+  client wheel; `tools/verify.py` mirrors every new step.
 - Optional `Idempotency-Key` on task creation (migration `0006`,
   `task_idempotency`): atomic create + replay with
   `Idempotency-Replayed: true`, 422 key reuse, 409 in-progress and 400

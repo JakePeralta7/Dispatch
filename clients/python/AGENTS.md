@@ -73,8 +73,12 @@ never imports the rest of the package; `plugins` never imports `transport`.
 
 Releases are tag-gated (`dispatch-client-v<version>`) and published to PyPI
 with Trusted Publishing after the `pypi-dispatch-client` environment is
-approved; there is no API token anywhere. The tag must match
-`pyproject.toml`'s `version`. SemVer: the client major equals the API path
-major, minor adds operations, patch fixes. Never delete a release -- yank it
-and publish a patch (PEP 592). The changelog entry ships in the same change as
-the code.
+approved; there is no API token anywhere. The workflow is
+`.github/workflows/publish-dispatch-client.yml`: it gates on the reusable
+`ci.yml`, rebuilds the wheel from the tag (`uv build --no-sources`), checks the
+tag against `pyproject.toml`'s `version` and the wheel contents, uploads the
+artifact, and publishes it from an environment-protected job that never
+checks out source. The tag must match `pyproject.toml`'s `version`. SemVer:
+the client major equals the API path major, minor adds operations, patch
+fixes. Never delete a release -- yank it and publish a patch (PEP 592). The
+changelog entry ships in the same change as the code.

@@ -178,3 +178,86 @@ jobs:
       - name: dispatch-mcp test
         working-directory: mcp/dispatch-mcp
         run: uv run pytest -q
+
+  # The Python client is an independent uv project (clients/python); its
+  # locked tooling mirrors clients/python/AGENTS.md. Every run step is
+  # mirrored in tools/verify.py with a clients/python cwd element
+  # (enforced by tests/test_ci_parity.py, same as the jobs above). The
+  # OpenAPI contract check runs here too (it needs only the committed
+  # web/openapi.json), so there is no separate contract job.
+  dispatch-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - name: dispatch-client lockfile is current
+        working-directory: clients/python
+        run: uv lock --check
+      - name: dispatch-client install (locked)
+        working-directory: clients/python
+        run: uv sync --frozen --group dev
+      - name: dispatch-client lint
+        working-directory: clients/python
+        run: uv run ruff check .
+      - name: dispatch-client format check
+        working-directory: clients/python
+        run: uv run ruff format --check .
+      - name: dispatch-client type check
+        working-directory: clients/python
+        run: uv run mypy src
+      - name: dispatch-client import layers
+        working-directory: clients/python
+        run: uv run lint-imports
+      - name: dispatch-client registry check
+        working-directory: clients/python
+        run: uv run python -m dispatch_client.registry --check
+      - name: dispatch-client OpenAPI contract
+        working-directory: clients/python
+        run: uv run python scripts/check_openapi_contract.py
+      - name: dispatch-client test
+        working-directory: clients/python
+        run: uv run pytest -q
+      # `--no-sources` keeps any local path/workspace source out of the
+      # artifact; the contents check below runs on the wheel before the
+      # publish workflow can upload it.
+      - name: dispatch-client build (no sources)
+        working-directory: clients/python
+        run: uv build --no-sources
+      - name: dispatch-client wheel contents
+        working-directory: clients/python
+        run: |
+          python -c "import glob, re, sys, zipfile; wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)"
+
+  # Pre-publish consumer gate: dispatch-mcp tests against the wheel built
+  # from this checkout, never the released image (release.yml owns that).
+  # The pin/lock of dispatch-client in mcp/dispatch-mcp stays operator-gated
+  # (O3); this job installs the wheel over the synced venv only.
+  dispatch-mcp-local-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - name: dispatch-mcp install (locked)
+        working-directory: mcp/dispatch-mcp
+        run: uv sync --frozen --group dev
+      - name: Build local dispatch-client wheel
+        working-directory: clients/python
+        run: uv build --no-sources
+      - name: Install local dispatch-client wheel
+        working-directory: mcp/dispatch-mcp
+        run: uv pip install --python .venv --no-deps ../../clients/python/dist/dispatch_client-1.0.0-py3-none-any.whl
+      - name: dispatch-mcp test (local client)
+        working-directory: mcp/dispatch-mcp
+        run: uv run --no-sync pytest -q
