@@ -1,4 +1,4 @@
-import { Badge, type Column, DataTable } from '@ui';
+import { Badge, Button, type Column, DataTable, EmptyState } from '@ui';
 import type { TaskRead } from '../../api/hooks';
 import { isOverdueDate } from '../../features/shared/dates';
 import { AssigneeChip, DueDateLabel, PriorityBadge } from './taskBits';
@@ -15,6 +15,10 @@ export interface TaskListViewProps {
   onRetry?: () => void;
   selectedTaskId: number | null;
   onSelectTask: (task: TaskRead) => void;
+  filtersActive: boolean;
+  onClearFilters: () => void;
+  canCreate: boolean;
+  onCreateTask: () => void;
 }
 
 export function TaskListView({
@@ -24,6 +28,10 @@ export function TaskListView({
   onRetry,
   selectedTaskId,
   onSelectTask,
+  filtersActive,
+  onClearFilters,
+  canCreate,
+  onCreateTask,
 }: TaskListViewProps) {
   const columns: Column<TaskRead>[] = [
     {
@@ -82,6 +90,32 @@ export function TaskListView({
     },
   ];
 
+  if (!loading && error == null && tasks.length === 0) {
+    return filtersActive ? (
+      <EmptyState
+        title="No tasks match these filters"
+        description="Try changing or clearing the active filters to see more project tasks."
+        action={
+          <Button type="button" variant="secondary" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        title="No tasks yet"
+        description="Create the first task to get this project moving."
+        action={
+          canCreate ? (
+            <Button type="button" onClick={onCreateTask}>
+              Create task
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+
   return (
     <DataTable
       columns={columns}
@@ -93,7 +127,7 @@ export function TaskListView({
       error={error}
       onRetry={onRetry}
       caption="Project tasks"
-      emptyMessage="No tasks match"
+      emptyMessage="No tasks yet"
       renderCard={(task) => (
         <button
           type="button"

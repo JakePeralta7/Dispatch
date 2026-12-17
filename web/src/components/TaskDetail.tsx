@@ -621,7 +621,7 @@ export function TaskDetail({
                 />
               </Field>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field id="task-detail-status" label="Status">
                   <Select
                     aria-label="Status"
@@ -760,7 +760,7 @@ export function TaskDetail({
             </Section>
 
             <Section title="Fields">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Field id="task-detail-due" label="Due date">
                   <Input
                     aria-label="Due date"

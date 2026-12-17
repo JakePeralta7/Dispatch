@@ -1,5 +1,5 @@
 import { Badge, Button, Dialog, FormField, Input, SelectField } from '@ui';
-import { BookmarkPlus, X } from 'lucide-react';
+import { BookmarkPlus, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -158,6 +158,7 @@ export function ProjectFilterBar({
   const savedQuery = useSavedFilters();
   const createSaved = useCreateSavedFilter();
   const [saveOpen, setSaveOpen] = useState(false);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   const savedForProject = (savedQuery.data?.items ?? []).filter(
     (saved) => saved.project_id === null || saved.project_id === projectId,
@@ -175,6 +176,24 @@ export function ProjectFilterBar({
       tagIds: value.tagIds.includes(tagId)
         ? value.tagIds.filter((id) => id !== tagId)
         : [...value.tagIds, tagId],
+    });
+
+  const activeFilterCount =
+    Number(value.q.trim() !== '') +
+    Number(value.assigneeId !== null) +
+    Number(value.statusCategory !== null) +
+    value.statusIds.length +
+    value.tagIds.length +
+    Number(value.due !== null);
+  const clearFilters = () =>
+    onChange({
+      ...value,
+      statusIds: [],
+      statusCategory: null,
+      assigneeId: null,
+      tagIds: [],
+      due: null,
+      q: '',
     });
 
   const handleSave = (name: string) => {
@@ -219,104 +238,125 @@ export function ProjectFilterBar({
             onChange={(event) => set({ q: event.target.value })}
           />
         </div>
-        <div className="w-full sm:w-48">
-          <SelectField
-            id="filter-assignee"
-            label="Assignee"
-            value={value.assigneeId === null ? '' : String(value.assigneeId)}
-            onChange={(next) =>
-              set({ assigneeId: next === '' ? null : next === 'me' ? 'me' : Number(next) })
-            }
-            options={assigneeOptions}
-          />
-        </div>
-        <div className="w-full sm:w-44">
-          <SelectField
-            id="filter-category"
-            label="Category"
-            value={value.statusCategory ?? ''}
-            onChange={(next) =>
-              set({
-                statusCategory: next === '' ? null : (next as ProjectTaskFilters['statusCategory']),
-              })
-            }
-            options={[
-              { value: '', label: 'Any category' },
-              { value: 'todo', label: 'To do' },
-              { value: 'in_progress', label: 'In progress' },
-              { value: 'done', label: 'Done' },
-            ]}
-          />
-        </div>
-        <div className="w-full sm:w-44">
-          <SelectField
-            id="filter-due"
-            label="Due"
-            value={value.due ?? ''}
-            onChange={(next) =>
-              set({ due: next === '' ? null : (next as ProjectTaskFilters['due']) })
-            }
-            options={[
-              { value: '', label: 'Any due date' },
-              { value: 'overdue', label: 'Overdue' },
-              { value: 'today', label: 'Due today' },
-              { value: 'week', label: 'Due this week' },
-              { value: 'none', label: 'No due date' },
-            ]}
-          />
-        </div>
-        {!isEmptyFilters(value) ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              onChange({
-                ...value,
-                statusIds: [],
-                statusCategory: null,
-                assigneeId: null,
-                tagIds: [],
-                due: null,
-                q: '',
-              })
-            }
-          >
-            Clear filters
-          </Button>
-        ) : null}
         <Button
           type="button"
           size="sm"
           variant="secondary"
-          disabled={isEmptyFilters(value)}
-          onClick={() => setSaveOpen(true)}
+          className="md:hidden"
+          aria-expanded={filtersExpanded}
+          aria-controls="project-filter-options"
+          onClick={() => setFiltersExpanded((expanded) => !expanded)}
         >
-          <BookmarkPlus size={14} aria-hidden="true" /> Save filters
+          <SlidersHorizontal size={14} aria-hidden="true" />
+          Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={filtersExpanded ? 'rotate-180 transition-transform' : 'transition-transform'}
+          />
         </Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="text-sm font-medium text-fg-muted">Status:</span>
-        {statuses.map((status) => (
-          <ToggleChip
-            key={status.id}
-            label={status.name}
-            active={value.statusIds.includes(status.id)}
-            onToggle={() => toggleStatus(status.id)}
-          />
-        ))}
-        {tags.length > 0 ? <span className="text-sm font-medium text-fg-muted">Tags:</span> : null}
-        {tags.map((tag) => (
-          <ToggleChip
-            key={tag.id}
-            label={tag.name}
-            active={value.tagIds.includes(tag.id)}
-            onToggle={() => toggleTag(tag.id)}
-          />
-        ))}
-        {value.tagIds.length > 0 ? (
-          <Badge variant="info">{value.tagIds.length} selected</Badge>
+        {activeFilterCount > 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="md:hidden"
+            onClick={clearFilters}
+          >
+            Clear
+          </Button>
         ) : null}
+        <div
+          id="project-filter-options"
+          className={`${filtersExpanded ? 'flex' : 'hidden'} w-full flex-wrap items-end gap-2 md:flex`}
+        >
+          <div className="w-full sm:w-48">
+            <SelectField
+              id="filter-assignee"
+              label="Assignee"
+              value={value.assigneeId === null ? '' : String(value.assigneeId)}
+              onChange={(next) =>
+                set({ assigneeId: next === '' ? null : next === 'me' ? 'me' : Number(next) })
+              }
+              options={assigneeOptions}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-category"
+              label="Category"
+              value={value.statusCategory ?? ''}
+              onChange={(next) =>
+                set({
+                  statusCategory:
+                    next === '' ? null : (next as ProjectTaskFilters['statusCategory']),
+                })
+              }
+              options={[
+                { value: '', label: 'Any category' },
+                { value: 'todo', label: 'To do' },
+                { value: 'in_progress', label: 'In progress' },
+                { value: 'done', label: 'Done' },
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-due"
+              label="Due"
+              value={value.due ?? ''}
+              onChange={(next) =>
+                set({ due: next === '' ? null : (next as ProjectTaskFilters['due']) })
+              }
+              options={[
+                { value: '', label: 'Any due date' },
+                { value: 'overdue', label: 'Overdue' },
+                { value: 'today', label: 'Due today' },
+                { value: 'week', label: 'Due this week' },
+                { value: 'none', label: 'No due date' },
+              ]}
+            />
+          </div>
+          {!isEmptyFilters(value) ? (
+            <Button type="button" size="sm" variant="ghost" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={isEmptyFilters(value)}
+            onClick={() => setSaveOpen(true)}
+          >
+            <BookmarkPlus size={14} aria-hidden="true" /> Save filters
+          </Button>
+          <div className="flex w-full flex-wrap items-center gap-1 border-t border-border pt-2">
+            <span className="text-sm font-medium text-fg-muted">Status:</span>
+            {statuses.map((status) => (
+              <ToggleChip
+                key={status.id}
+                label={status.name}
+                active={value.statusIds.includes(status.id)}
+                onToggle={() => toggleStatus(status.id)}
+              />
+            ))}
+            {tags.length > 0 ? (
+              <span className="text-sm font-medium text-fg-muted">Tags:</span>
+            ) : null}
+            {tags.map((tag) => (
+              <ToggleChip
+                key={tag.id}
+                label={tag.name}
+                active={value.tagIds.includes(tag.id)}
+                onToggle={() => toggleTag(tag.id)}
+              />
+            ))}
+            {value.tagIds.length > 0 ? (
+              <Badge variant="info">{value.tagIds.length} selected</Badge>
+            ) : null}
+          </div>
+        </div>
       </div>
       <SavedFilterChips
         filters={savedForProject}

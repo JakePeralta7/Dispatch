@@ -733,22 +733,22 @@ describe('HomePage picker', () => {
     expect(screen.getByText('Archived')).toBeInTheDocument();
   });
 
-  it('shows export buttons to members (fix round 1)', async () => {
+  it('shows export options to members', async () => {
     stubProjectPage();
     renderAt('/projects/1');
-    const jsonLink = await screen.findByRole('link', { name: 'Export JSON' });
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Export' }), { button: 0 });
+    const jsonLink = await screen.findByRole('menuitem', { name: 'Export JSON' });
     expect(jsonLink).toHaveAttribute('href', '/api/v1/projects/1/export?format=json');
-    expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Export CSV' })).toHaveAttribute(
       'href',
       '/api/v1/projects/1/export?format=csv',
     );
   });
 
-  it('hides export buttons from viewers (fix round 1)', async () => {
+  it('hides export options from viewers', async () => {
     stubProjectPage({ role: 'viewer' });
     renderAt('/projects/1');
     expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Export JSON' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Export CSV' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
   });
 });

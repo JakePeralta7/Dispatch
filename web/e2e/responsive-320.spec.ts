@@ -529,13 +529,15 @@ test('project list view: task cards at 320, table at desktop, keyboard opens', a
   const is320 = testInfo.project.name === 'chromium-mobile-320';
   await page.goto('/projects/1?view=list');
   // Header actions (Board/List, exports, New task) must never clip offscreen.
-  const exportCsv = page.getByRole('link', { name: 'Export CSV' });
+  await page.getByRole('button', { name: 'Export' }).click();
+  const exportCsv = page.getByRole('menuitem', { name: 'Export CSV' });
   await expect(exportCsv).toBeVisible();
   const exportBox = await exportCsv.boundingBox();
   expect(exportBox?.x ?? -1).toBeGreaterThanOrEqual(0);
   expect((exportBox?.x ?? 0) + (exportBox?.width ?? 9999)).toBeLessThanOrEqual(
     page.viewportSize()?.width ?? 320,
   );
+  await page.keyboard.press('Escape');
   if (is320) {
     await expect(page.locator('li', { hasText: 'Fix the thing' }).first()).toBeVisible();
   } else {
@@ -559,7 +561,7 @@ test('project list view: task cards at 320, table at desktop, keyboard opens', a
 });
 
 test('project board view: no page h-scroll at 320 (columns stack)', async ({ page }, testInfo) => {
-  await page.goto('/projects/1');
+  await page.goto('/projects/1?view=board');
   await expect(page.getByText('Fix the thing').first()).toBeVisible();
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') await shot(page, 'project-board-320');

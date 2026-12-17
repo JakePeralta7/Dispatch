@@ -1,4 +1,19 @@
-import { Alert, Badge, Button, ConflictPanel, ErrorState, PageLayout, Skeleton, Tabs } from '@ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  ConflictPanel,
+  EmptyState,
+  ErrorState,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  PageLayout,
+  Skeleton,
+  Tabs,
+} from '@ui';
+import { ChevronDown, Download } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -23,6 +38,7 @@ import { TaskDetail } from '../components/TaskDetail';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
+  EMPTY_FILTERS,
   filterBoardColumns,
   filtersFromSearchParams,
   isEmptyFilters,
@@ -31,6 +47,25 @@ import {
 import { useProjectRealtime } from '../realtime';
 
 type ProjectView = 'board' | 'list';
+
+const NARROW_VIEWPORT = '(max-width: 767px)';
+
+function useNarrowViewport() {
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.(NARROW_VIEWPORT).matches === true,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia?.(NARROW_VIEWPORT);
+    if (!media) return;
+    const update = () => setIsNarrow(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  return isNarrow;
+}
 
 /**
  * Project page: header (name, key-prefix chip, member initials, status
@@ -48,6 +83,7 @@ export function ProjectPage() {
   const members = useProjectMembers(projectId);
   const me = useMe();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isNarrowViewport = useNarrowViewport();
   // Filters are URL-derived on every render (Task 47): absent params are
   // EMPTY_FILTERS and nothing is written on mount. Discrete changes push a
   // history entry; text-search (q-only) changes replace, so typing does
@@ -71,6 +107,7 @@ export function ProjectPage() {
       replace: onlyQChanged,
     });
   };
+  const clearFilters = () => handleFiltersChange(EMPTY_FILTERS);
   // The list view replays the shared filter state as server query params;
   // the board applies the same state client-side over its columns payload.
   const tasks = useProjectTasks(projectId, buildTaskFilterQuery(filters));
@@ -88,12 +125,14 @@ export function ProjectPage() {
   // Board/list selection is URL-derived too (?view=list; absent/invalid =
   // board), so a bookmark restores the view it was taken from and switching
   // views pushes a discrete history entry while preserving filter params.
-  const view: ProjectView = searchParams.get('view') === 'list' ? 'list' : 'board';
+  const requestedView = searchParams.get('view');
+  const view: ProjectView =
+    requestedView === 'list' || (requestedView === null && isNarrowViewport) ? 'list' : 'board';
   const handleViewChange = (nextView: ProjectView) => {
     if (nextView === view) return;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (nextView === 'list') next.set('view', 'list');
+      if (nextView === 'list' || isNarrowViewport) next.set('view', nextView);
       else next.delete('view');
       return next;
     });
@@ -274,24 +313,33 @@ export function ProjectPage() {
             label="Project view"
           />
           {canExport ? (
-            <>
-              <Button asChild variant="secondary">
-                <a
-                  href={`/api/v1/projects/${projectId}/export?format=json`}
-                  download={`dispatch-${projectData?.slug ?? 'project'}-export.json`}
-                >
-                  Export JSON
-                </a>
-              </Button>
-              <Button asChild variant="secondary">
-                <a
-                  href={`/api/v1/projects/${projectId}/export?format=csv`}
-                  download={`dispatch-${projectData?.slug ?? 'project'}-export.csv`}
-                >
-                  Export CSV
-                </a>
-              </Button>
-            </>
+            <Menu>
+              <MenuTrigger asChild>
+                <Button type="button" variant="secondary">
+                  <Download size={16} aria-hidden="true" />
+                  Export
+                  <ChevronDown size={14} aria-hidden="true" />
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem asChild>
+                  <a
+                    href={`/api/v1/projects/${projectId}/export?format=json`}
+                    download={`dispatch-${projectData?.slug ?? 'project'}-export.json`}
+                  >
+                    Export JSON
+                  </a>
+                </MenuItem>
+                <MenuItem asChild>
+                  <a
+                    href={`/api/v1/projects/${projectId}/export?format=csv`}
+                    download={`dispatch-${projectData?.slug ?? 'project'}-export.csv`}
+                  >
+                    Export CSV
+                  </a>
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           ) : null}
           <Button
             type="button"
@@ -369,16 +417,28 @@ export function ProjectPage() {
           />
         ) : columns.data && defaultBoardId !== null ? (
           view === 'board' ? (
-            <BoardView
-              projectId={projectId}
-              boardId={defaultBoardId}
-              columns={visibleColumns}
-              readOnly={readOnly || filtersActive}
-              readOnlyReason={boardReadOnlyReason}
-              highlightStatusId={null}
-              onMoveRequest={handleMoveRequest}
-              onOpenTask={openTaskDetail}
-            />
+            filtersActive && visibleColumns.every((column) => column.tasks.length === 0) ? (
+              <EmptyState
+                title="No tasks match these filters"
+                description="Try changing or clearing the active filters to see more project tasks."
+                action={
+                  <Button type="button" variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <BoardView
+                projectId={projectId}
+                boardId={defaultBoardId}
+                columns={visibleColumns}
+                readOnly={readOnly || filtersActive}
+                readOnlyReason={boardReadOnlyReason}
+                highlightStatusId={null}
+                onMoveRequest={handleMoveRequest}
+                onOpenTask={openTaskDetail}
+              />
+            )
           ) : (
             <TaskListView
               tasks={filteredTasks}
@@ -387,6 +447,10 @@ export function ProjectPage() {
               onRetry={() => void tasks.refetch()}
               selectedTaskId={selectedTaskId}
               onSelectTask={(task) => openTaskDetail(task.id)}
+              filtersActive={filtersActive}
+              onClearFilters={clearFilters}
+              canCreate={!readOnly}
+              onCreateTask={() => setNewTaskOpen(true)}
             />
           )
         ) : (
