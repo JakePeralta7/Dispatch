@@ -117,7 +117,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
   `pnpm check:tokens`, `pnpm check:contrast`. The `@ui` alias compiles the
-  `@jakeperalta7/ui-components@1.0.1` package source installed from the public
+  `@jakeperalta7/ui-components@1.0.2` package source installed from the public
   npm registry (no install auth), and the `sharedIcons` Vite plugin emits only
   `*.svg` files from the `web/icons` submodule into `dist/`. `web/tsconfig.json`
   and `web/biome.json` extend the ui-components `tooling/` bases; deviations are
@@ -128,11 +128,6 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm check:icons:canonical` additionally runs the shared ui-components
   icon check with `--no-favicon`, matching the stricter local `check:icons`
   public-dir rule (the local script remains in place and stricter).
-  `web/vite.config.ts` imports the package tooling by installed path
-  (`./node_modules/@jakeperalta7/ui-components/...`) rather than the bare
-  specifier: Node refuses to type-strip the tooling's `src/theme-init.ts`
-  import under `node_modules`, while Vite bundles relative specifiers.
-  Switch back to the bare specifier once published tooling is JS-only.
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on

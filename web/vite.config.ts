@@ -1,13 +1,8 @@
 import { fileURLToPath } from 'node:url';
+import { createHostViteConfig } from '@jakeperalta7/ui-components/tooling/host-vite.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-// Relative installed path, not the bare package specifier: Vite's config
-// bundler externalizes bare imports, and Node 26 refuses to type-strip the
-// package's tooling/theme-init.mjs -> src/theme-init.ts import under
-// node_modules (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING). A relative
-// specifier is bundled, so the TS import is transformed normally.
-import { createHostViteConfig } from './node_modules/@jakeperalta7/ui-components/tooling/host-vite.mjs';
 
 const webDir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
