@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- build(web): bump @jakeperalta7/ui-components to 1.0.3.
 - build(web): bump @jakeperalta7/ui-components to 1.0.2; drop Vite tooling
   relative-import workaround.
 - Task patch/move now requires the current version and fails closed with
