@@ -23,6 +23,52 @@ from tests.fakes import FakeClient, make_response, make_settings
 BASE = "https://dispatch.invalid/api/v1"
 
 
+def _task_read_payload() -> dict:
+    """A valid TaskRead body for the default-table write success test."""
+    from dispatch_client.models import TaskRead
+
+    return TaskRead(
+        assignee=None,
+        assignee_id=None,
+        attachment_count=0,
+        board_id=None,
+        completed_at=None,
+        created_at="2026-01-01T00:00:00Z",
+        creator_id=1,
+        custom_fields=None,
+        description_json=None,
+        description_text="",
+        due_date=None,
+        estimate=None,
+        id=1,
+        key="DSP-1",
+        parent_task_id=None,
+        position_key="a",
+        priority="none",
+        project_id=11,
+        start_date=None,
+        status={
+            "category": "todo",
+            "color": None,
+            "id": 1,
+            "is_default": True,
+            "name": "Todo",
+            "position_key": "a",
+            "wip_limit": None,
+        },
+        status_id=1,
+        subtask_done=0,
+        subtask_total=0,
+        tag_ids=[],
+        task_number=1,
+        title="Fix",
+        updated_at="2026-01-01T00:00:00Z",
+        version=1,
+        watching=False,
+        workspace_id=7,
+    ).model_dump(mode="json")
+
+
 def make_client(**kwargs) -> DispatchClient:
     kwargs.setdefault("api_token", "secret-token")
     return DispatchClient("https://dispatch.invalid", **kwargs)
@@ -324,6 +370,41 @@ class TestExecute:
         make_client().execute(operations.Operations.WORKSPACES_CREATE, body={"name": "Ops"})
         assert route.calls[0].request.content == b'{"name":"Ops"}'
 
+    @respx.mock
+    def test_default_table_write_sends_mapping_body_before_any_response_error(self):
+        # tasks.create is a default-table operation with request_model=TaskCreate.
+        # dispatch-client never validates request models, but if that ever
+        # changed, the bytes body produced by _dispatch_body could be rejected
+        # before the transport. route.called proves the request left the client.
+        route = respx.post(f"{BASE}/projects/11/tasks").respond(
+            422,
+            json={"code": "validation_error", "message": "Request validation failed."},
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().execute(
+                operations.Operations.TASKS_CREATE,
+                path_params={"project_id": 11},
+                body={"title": "Fix"},
+            )
+        assert caught.value.code == "INVALID_INPUT"
+        assert route.called
+        assert route.calls[0].request.content == b'{"title":"Fix"}'
+
+    @respx.mock
+    def test_default_table_write_succeeds_with_mapping_body(self):
+        if not dispatch_client_available():
+            pytest.skip("dispatch-client is not installed")
+        route = respx.post(f"{BASE}/projects/11/tasks").respond(201, json=_task_read_payload())
+        result = make_client().execute(
+            operations.Operations.TASKS_CREATE,
+            path_params={"project_id": 11},
+            body={"title": "Fix"},
+        )
+        assert route.called
+        assert route.calls[0].request.content == b'{"title":"Fix"}'
+        assert result.status == 201
+        assert json_value(result.data)["title"] == "Fix"
+
     def test_execute_write_is_blocked_in_read_only_mode(self):
         runtime.set_read_only(True)
         client = make_client()
@@ -338,14 +419,25 @@ class TestExecute:
         assert operations.Operations.TASKS_GET in registry.ids()
         assert operations.Operations.WORKSPACES_LIST in registry.ids()
 
-    def test_local_http_base_url_is_accepted(self):
-        # The documented deployment is a local Dispatch (http://127.0.0.1:...);
-        # the configured URL acts as the insecure-http/private-network opt-in.
-        local = DispatchClient("http://127.0.0.1:8080", api_token="secret-token")
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://127.0.0.1:8080",
+            "http://dispatch:8000",
+            "http://host.docker.internal:8000",
+            "http://10.1.2.3:8000",
+            "https://dispatch.example.com",
+        ],
+    )
+    def test_operator_configured_urls_are_accepted(self, url):
+        # The configured URL is the trust boundary: private DNS names, compose
+        # service names and private literals must work like they did on the
+        # legacy path, and the URL guard still pins requests to this origin.
+        client = DispatchClient(url, api_token="secret-token")
         try:
-            assert local.base_url == "http://127.0.0.1:8080/api/v1"
+            assert client.base_url == f"{url}/api/v1"
         finally:
-            local.close()
+            client.close()
 
     def test_consumer_plugins_include_the_read_only_guard(self):
         if not dispatch_client_available():

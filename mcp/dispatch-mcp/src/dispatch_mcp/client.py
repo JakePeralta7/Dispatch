@@ -23,7 +23,6 @@ All paths are joined onto ``{DISPATCH_URL}/api/v1``.
 from __future__ import annotations
 
 import importlib
-import ipaddress
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -644,22 +643,15 @@ class DispatchClient:
 def _url_permissions(base_url: str) -> tuple[bool, bool]:
     """Derive dispatch-client's URL opt-ins from the operator-configured URL.
 
-    The MCP is pointed at a Dispatch instance the operator chose (often
-    ``http://127.0.0.1:8080``), so the configured URL itself is the opt-in:
-    plain http allows insecure http, and a loopback/private literal (or a
-    localhost name) allows a private network. Any other host keeps the
-    client's secure defaults.
+    The configured URL is the trust boundary: an operator pointed the MCP at
+    this Dispatch instance (local ``http://127.0.0.1``, a compose service name,
+    ``host.docker.internal`` or a private address). ``UrlGuardPlugin`` still
+    pins every request to exactly that origin, so allowing the configured
+    origin's network type does not broaden where requests can go. Plain http
+    is only accepted because the operator configured it explicitly.
     """
     parts = urlsplit(base_url)
-    allow_insecure_http = parts.scheme == "http"
-    host = (parts.hostname or "").lower().rstrip(".")
-    allow_private_network = host == "localhost" or host.endswith(".localhost")
-    if not allow_private_network and host:
-        try:
-            allow_private_network = not ipaddress.ip_address(host).is_global
-        except ValueError:
-            allow_private_network = False
-    return allow_insecure_http, allow_private_network
+    return parts.scheme == "http", True
 
 
 def _dispatch_body(body: Any) -> Any:
