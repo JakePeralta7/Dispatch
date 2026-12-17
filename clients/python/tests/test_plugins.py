@@ -361,6 +361,16 @@ def test_error_context_cannot_become_success() -> None:
     assert ctx.details == {"note": "safe"}
 
 
+def test_error_context_redacted_message_is_controlled() -> None:
+    ctx = error_context()
+    assert ctx.redacted_message is None
+    with pytest.raises(ValueError, match="non-empty"):
+        ctx.set_redacted_message("")
+    ctx.set_redacted_message("safe copy")
+    assert ctx.redacted_message == "safe copy"
+    assert ctx.error.code == "not_found"
+
+
 # -- AuthPlugin ------------------------------------------------------------------
 
 
@@ -502,13 +512,17 @@ def test_redaction_removes_configured_secrets_longest_first() -> None:
     assert plugin.redact("x a-much-longer-secret y short z") == "x [REDACTED] y [REDACTED] z"
 
 
-def test_redaction_attaches_redacted_details_without_touching_the_error() -> None:
+def test_redaction_prepares_a_redacted_message_and_details() -> None:
     error = NotFoundError("leaked token=abc123", status=404)
     ctx = error_context(error)
     ctx.add_detail("echo", "token=abc123")
     RedactionPlugin().on_error(ctx)
     assert ctx.error is error
+    # the plugin never mutates the error itself: the executor applies the
+    # redacted copy after every hook ran
     assert error.message == "leaked token=abc123"
+    assert "abc123" not in ctx.redacted_message  # type: ignore[operator]
+    assert ctx.redacted_message.startswith("leaked")  # type: ignore[union-attr]
     assert "abc123" not in ctx.details["echo"]
     assert "abc123" not in ctx.details["error_message"]
     assert ctx.details["error_message"].startswith("leaked")

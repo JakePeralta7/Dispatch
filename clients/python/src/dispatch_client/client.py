@@ -66,7 +66,9 @@ def _build_chain(
         AuthPlugin(token),
         CorrelationPlugin(),
         IdempotencyPlugin(),
-        RedactionPlugin(),
+        # The bearer token is a configured secret so it is scrubbed from error
+        # details even when it appears outside an Authorization header.
+        RedactionPlugin(secrets=[token]),
     )
     provided = tuple(plugins)
     provided_ids = {plugin.id for plugin in provided}

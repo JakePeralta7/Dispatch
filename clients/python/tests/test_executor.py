@@ -33,6 +33,7 @@ from dispatch_client.executor import OperationResult, SyncExecutor
 from dispatch_client.models import TaskCreate, TaskDetailRead, TaskPatch
 from dispatch_client.operations import default_registry
 from dispatch_client.plugins.base import (
+    ErrorContext,
     Plugin,
     PluginChain,
     PluginSlot,
@@ -318,6 +319,43 @@ def test_transport_failure_carries_the_sent_request_id() -> None:
     sent = transport.requests[0]
     assert excinfo.value.request_id == sent.headers["X-Request-ID"]
     assert "timed out" in str(excinfo.value)
+
+
+def test_error_messages_are_redacted_before_raising() -> None:
+    message = f"no task for {TOKEN.get_secret_value()} (token=abc123)"
+    transport = FakeTransport(
+        [
+            RawResponse(
+                404,
+                {},
+                b'{"code": "not_found", "message": "' + message.encode() + b'"}',
+                "req-1",
+            )
+        ]
+    )
+    with pytest.raises(NotFoundError) as excinfo:
+        make_client(transport).execute("tasks.get", path_params={"task_id": 1})
+    leaked = str(excinfo.value)
+    assert TOKEN.get_secret_value() not in leaked
+    assert "abc123" not in leaked
+    assert "no task for" in leaked
+    assert excinfo.value.request_id == "req-1"
+    assert excinfo.value.args == (excinfo.value.message,)
+
+
+def test_error_details_are_attached_as_notes() -> None:
+    class HintPlugin(Plugin):
+        id = "hint"
+
+        def on_error(self, ctx: ErrorContext) -> None:
+            ctx.add_detail("hint", "check the task id")
+
+    transport = FakeTransport([make_response(404, {"code": "not_found", "message": "gone"})])
+    with pytest.raises(NotFoundError) as excinfo:
+        make_client(transport, plugins=[HintPlugin()]).execute(
+            "tasks.get", path_params={"task_id": 1}
+        )
+    assert any("hint: check the task id" in note for note in excinfo.value.__notes__)
 
 
 # -- plugin integration ---------------------------------------------------------------

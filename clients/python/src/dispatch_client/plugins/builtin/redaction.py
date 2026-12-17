@@ -1,10 +1,11 @@
-"""Secret redaction for error details and telemetry payloads.
+"""Secret redaction for error details, messages and telemetry payloads.
 
 Configured secret values are removed verbatim (longest first), then
 authorization headers, cookies and token-like ``key=value`` pairs are replaced
-with ``[REDACTED]``. The plugin never touches the original error object: it
-attaches redacted copies as details, because an :class:`ErrorContext` cannot
-turn a failure into a success or replace the typed error.
+with ``[REDACTED]``. The plugin never replaces the typed error itself: it
+attaches redacted copies as details and records a redacted copy of the message
+that the executor applies before raising. Telemetry can be given the same
+``redact`` callable for server-controlled metric fields.
 """
 
 from __future__ import annotations
@@ -74,7 +75,9 @@ class RedactionPlugin(Plugin):
         for name, value in ctx.details.items():
             ctx.add_detail(name, self.redact(value))
         message = getattr(ctx.error, "message", None)
-        ctx.add_detail(
-            "error_message",
-            self.redact(str(message if message is not None else ctx.error)),
-        )
+        text = str(message if message is not None else ctx.error)
+        redacted = self.redact(text)
+        ctx.add_detail("error_message", redacted)
+        # The executor applies this to the raised error after every hook ran,
+        # so the secret-free message is what leaves the process.
+        ctx.set_redacted_message(redacted)

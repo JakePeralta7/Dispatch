@@ -383,6 +383,7 @@ class ErrorContext:
         "_error",
         "_issues",
         "_operation",
+        "_redacted_message",
         "_request_id",
     )
 
@@ -403,6 +404,7 @@ class ErrorContext:
         self._duration_ms = duration_ms
         self._issues = issues
         self._details: dict[str, str] = {}
+        self._redacted_message: str | None = None
 
     @property
     def operation(self) -> OperationView:
@@ -433,6 +435,21 @@ class ErrorContext:
         if not isinstance(name, str) or not name:
             raise ValueError("detail name must be a non-empty string")
         self._details[name] = str(value)
+
+    @property
+    def redacted_message(self) -> str | None:
+        """A secret-free copy of the error message, applied by the executor."""
+        return self._redacted_message
+
+    def set_redacted_message(self, message: str) -> None:
+        """Record a redacted copy of the error message.
+
+        The executor applies it to the raised error after every ``on_error``
+        hook ran. There is deliberately no way to clear the error itself.
+        """
+        if not isinstance(message, str) or not message:
+            raise ValueError("the redacted message must be a non-empty string")
+        self._redacted_message = message
 
     @property
     def plugin_issues(self) -> tuple[PluginIssue, ...]:

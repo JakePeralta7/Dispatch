@@ -341,6 +341,15 @@ class _ExecutorCore:
             issues=list(ctx.plugin_issues),
         )
         self._chain.on_error(error_ctx)
+        if error_ctx.redacted_message is not None:
+            # A redacting plugin prepared a secret-free copy: apply it to the
+            # error that actually leaves the process.
+            error.message = error_ctx.redacted_message
+            error.args = (error_ctx.redacted_message,)
+        for name, value in error_ctx.details.items():
+            if name == "error_message":
+                continue
+            error.add_note(f"{name}: {value}")
         for issue in error_ctx.plugin_issues:
             error.add_note(f"plugin {issue.plugin_id}: {issue.message}")
         raise error
@@ -395,7 +404,12 @@ class SyncExecutor(_ExecutorCore):
         )
         self._chain.before_request(ctx)
         prepared = self._prepare(ctx, operation)
-        self._breaker.acquire()
+        try:
+            self._breaker.acquire()
+        except TransportError as breaker_error:
+            # An open circuit is a failure like any other: on_error hooks (and
+            # telemetry) must see it, so it goes through the same path.
+            self._fail(ctx, breaker_error, attempts=0, duration_ms=0.0)
         started = self._clock()
         attempts = 0
         while True:
@@ -534,7 +548,12 @@ class AsyncExecutor(_ExecutorCore):
         )
         self._chain.before_request(ctx)
         prepared = self._prepare(ctx, operation)
-        self._breaker.acquire()
+        try:
+            self._breaker.acquire()
+        except TransportError as breaker_error:
+            # An open circuit is a failure like any other: on_error hooks (and
+            # telemetry) must see it, so it goes through the same path.
+            self._fail(ctx, breaker_error, attempts=0, duration_ms=0.0)
         started = self._clock()
         attempts = 0
         while True:

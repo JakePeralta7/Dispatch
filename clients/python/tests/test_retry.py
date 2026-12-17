@@ -17,8 +17,12 @@ from dispatch_client.errors import (
 from dispatch_client.executor import CircuitBreaker, CircuitState, SyncExecutor
 from dispatch_client.models import TaskCreate
 from dispatch_client.operations import default_registry
-from dispatch_client.plugins.base import PluginChain
-from dispatch_client.plugins.builtin import CorrelationPlugin
+from dispatch_client.plugins.base import ErrorContext, Plugin, PluginChain
+from dispatch_client.plugins.builtin import (
+    CorrelationPlugin,
+    RequestMetric,
+    TelemetryPlugin,
+)
 from dispatch_client.retry import RetryDecision, RetryPolicy
 from dispatch_client.testing import FakeTransport, make_response
 
@@ -446,3 +450,34 @@ def test_circuit_breaker_configuration_is_validated() -> None:
         CircuitBreaker(failure_threshold=True)  # type: ignore[arg-type]
     with pytest.raises(ConfigurationError):
         CircuitBreaker(recovery_timeout=-1)
+
+
+def test_circuit_open_short_circuit_runs_error_hooks_and_telemetry() -> None:
+    class ErrorRecorder(Plugin):
+        id = "error-recorder"
+
+        def __init__(self) -> None:
+            self.errors: list[Exception] = []
+
+        def on_error(self, ctx: ErrorContext) -> None:
+            self.errors.append(ctx.error)
+
+    recorder = ErrorRecorder()
+    metrics: list[RequestMetric] = []
+    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 5)
+    client = make_client(
+        transport,
+        retry=RetryPolicy(max_attempts=1),
+        plugins=[recorder, TelemetryPlugin(metrics.append)],
+    )
+    for _ in range(5):
+        with pytest.raises(ServerError):
+            client.execute("tasks.get", path_params={"task_id": 1})
+    with pytest.raises(TransportError, match="circuit breaker is open"):
+        client.execute("tasks.get", path_params={"task_id": 1})
+    assert len(transport.requests) == 5
+    assert len(recorder.errors) == 6
+    assert isinstance(recorder.errors[-1], TransportError)
+    assert metrics[-1].error_code == "transport_error"
+    assert metrics[-1].status is None
+    assert metrics[-1].attempts == 0
