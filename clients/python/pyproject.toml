@@ -1,0 +1,89 @@
+[project]
+name = "dispatch-client"
+version = "1.0.0"
+description = "Python client for the Dispatch task-board REST API (/api/v1)."
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["dispatch", "task-board", "api-client"]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx>=0.28.1,<1",
+    "pydantic>=2.14.4,<3",
+]
+
+[project.urls]
+Homepage = "https://github.com/JakePeralta7/Dispatch"
+Source = "https://github.com/JakePeralta7/Dispatch/tree/main/clients/python"
+Changelog = "https://github.com/JakePeralta7/Dispatch/blob/main/clients/python/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0,<10",
+    "pytest-asyncio>=1.5.0,<2",
+    "ruff>=0.17.6,<1",
+    "mypy>=2.4,<3",
+    "import-linter>=2.17,<3",
+    "datamodel-code-generator",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.17,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "src"
+module-name = "dispatch_client"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4"]
+
+[tool.mypy]
+python_version = "3.14"
+check_untyped_defs = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+
+# _generated.py is datamodel-code-generator output; it is checked for freshness
+# and linted, but hand-written mypy precision does not apply to generated code.
+[[tool.mypy.overrides]]
+module = "dispatch_client.models._generated"
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.importlinter]
+root_package = "dispatch_client"
+
+[[tool.importlinter.contracts]]
+name = "dispatch_client layers"
+type = "layers"
+layers = [
+    "(dispatch_client.client)",
+    "(dispatch_client.resources)",
+    "(dispatch_client.executor)",
+    "(dispatch_client.registry) | dispatch_client.plugins | dispatch_client.pagination",
+    "dispatch_client.transport",
+    "dispatch_client.errors",
+    "dispatch_client.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "plugins are independent of transport"
+type = "independence"
+modules = [
+    "dispatch_client.plugins",
+    "dispatch_client.transport",
+]

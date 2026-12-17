@@ -1,0 +1,62 @@
+# AGENTS.md
+
+Guidance for AI agents working on `dispatch-client` (`clients/python`).
+
+## This is an independent uv project
+
+`clients/python` has its own `pyproject.toml`, `uv.lock` and `.venv`, exactly
+like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
+`[tool.uv.workspace]` anywhere, and run uv commands from this directory.
+
+## Commands
+
+- Install: `uv sync --group dev` (Python >= 3.14).
+- Lock: `uv lock` (commit `uv.lock`).
+- Lint/format: `uv run ruff check .` and `uv run ruff format --check .`.
+- Types: `uv run mypy src`.
+- Layering: `uv run lint-imports` (contracts live in `[tool.importlinter]`).
+- Tests: `uv run pytest -q` (no network, no real sleeps).
+- Regenerate wire models: `uv run python scripts/generate_models.py`; commit the
+  result and keep `git diff --exit-code -- src/dispatch_client/models/_generated.py`
+  clean.
+- Build: `uv build --no-sources`.
+
+## Layout
+
+- `src/dispatch_client/models/` -- generated wire models only (`_generated.py`
+  comes from `web/openapi.json`; never hand-edit it). `tasks.py` re-exports the
+  task models.
+- `src/dispatch_client/errors.py` -- the error hierarchy and the single
+  envelope parser.
+- `src/dispatch_client/transport.py` -- protocols, httpx implementations,
+  timeouts and base-URL normalization.
+- `src/dispatch_client/retry.py` -- retry classification and backoff policy.
+- `src/dispatch_client/pagination.py` -- `Page[T]` and capped iteration.
+- `src/dispatch_client/testing.py` -- fake transports for consumers' tests.
+- `scripts/generate_models.py` -- reads `../../web/openapi.json`, writes
+  `models/_generated.py`.
+
+Layering (enforced by import-linter): models at the bottom, then errors,
+transport, registry/plugins/pagination, executor, resources, client. `models`
+never imports the rest of the package; `plugins` never imports `transport`.
+
+## Conventions
+
+- Never import the Dispatch server (`app`), `dispatch_mcp` or any Ampy3
+  module: the client talks to a URL, never to in-process server code.
+- No network and no sleeps in unit tests; use `tests/fakes.py` and
+  `dispatch_client.testing`.
+- TLS verification is always on and redirects are always off; do not add a
+  switch for either.
+- Keep the one-version-source rule: `version` lives in `pyproject.toml`, and
+  `dispatch_client.__version__` reads the installed metadata.
+
+## Releasing
+
+Releases are tag-gated (`dispatch-client-v<version>`) and published to PyPI
+with Trusted Publishing after the `pypi-dispatch-client` environment is
+approved; there is no API token anywhere. The tag must match
+`pyproject.toml`'s `version`. SemVer: the client major equals the API path
+major, minor adds operations, patch fixes. Never delete a release -- yank it
+and publish a patch (PEP 592). The changelog entry ships in the same change as
+the code.
