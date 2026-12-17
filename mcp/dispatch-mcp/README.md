@@ -7,7 +7,9 @@ language.
 
 Single Python package, one HTTP client created at startup, configuration via
 environment variables only. Built on the official MCP SDK
-(low-level `mcp.server.MCPServer`) and `httpx`.
+(low-level `mcp.server.MCPServer`) and `dispatch-client` (the shared Dispatch
+Python client; the original httpx implementation stays as a fallback until the
+client is published and pinned).
 
 > **Safety model:** reads are always available. Write tools are only
 > registered when `DISPATCH_READ_ONLY=false`. Destructive tools additionally
@@ -276,6 +278,22 @@ uv run mypy src
 uv run pytest -q      # unit tests (httpx mocked, no network)
 docker build -t dispatch-mcp:dev .
 ```
+
+`dispatch_mcp.client` is a compatibility facade with two backends. Without
+`dispatch-client` installed the suite runs the original httpx implementation
+(the fallback). To exercise the shared client before it is published, build
+the wheel from the Dispatch repo's `clients/python` (`uv build --no-sources`)
+and install it into this venv:
+
+```powershell
+uv pip install --python .venv --no-deps ..\..\clients\python\dist\dispatch_client-1.0.0-py3-none-any.whl
+uv run --no-sync pytest -q
+uv run --no-sync python -c "import dispatch_mcp.server"
+```
+
+Both runs must be green and `tests/golden/*.json` must be byte-identical
+between them. `pyproject.toml`/`uv.lock` do not pin the client yet; the exact
+pin and the removal of the fallback are a separate post-publication commit.
 
 This subproject lives inside the Dispatch repo; commits are local-only on
 the `dispatch-mcp` branch and nothing is published.

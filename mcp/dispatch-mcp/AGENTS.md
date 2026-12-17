@@ -7,6 +7,15 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Install: `uv sync --group dev` (Python >= 3.14; creates `.venv`).
 - `check` (edit loop): `uv run ruff check . && uv run ruff format --check . && uv run mypy src`.
 - `check:commit`: the above plus `uv run pytest -q`.
+- Local-wheel tier (pre-publish, dispatch-client path): build the wheel in
+  the Dispatch repo's `clients/python` (`uv build --no-sources`), then from
+  `mcp/dispatch-mcp`:
+  `uv pip install --python .venv --no-deps ../../clients/python/dist/dispatch_client-1.0.0-py3-none-any.whl`
+  and `uv run --no-sync pytest -q`. `uv run --no-sync python -c "import dispatch_mcp.server"`
+  must also succeed. Without the wheel the same suite runs on the legacy
+  fallback path; both runs must be green and the golden files identical.
+  `pyproject.toml`/`uv.lock` deliberately do not declare the pin yet
+  (operator-gated O3 after publication).
 - `integration` tier (live, opt-in): seed a local Dispatch first
   (`uv run python evals/seed.py` with `DISPATCH_URL` + a write-scope
   `DISPATCH_API_TOKEN`), then `DISPATCH_INTEGRATION=1 uv run pytest -q -m integration`.
@@ -32,11 +41,23 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - `src/dispatch_mcp/server.py` — `load_settings(env)` -> frozen `Settings`
   -> `create_client` -> stderr logging -> `register_helpers(read_only)` ->
   `mcp.run(transport="stdio")`. `api_token` is `field(repr=False)`.
-- `src/dispatch_mcp/client.py` — the ONLY module that imports `httpx`
-  (plus `runtime` for exception types). `DispatchClient.request(...)`
-  returns parsed JSON; it owns the `/api/v1` base URL, Bearer auth, the
-  write gate, page/limit validation, `Items[...]` unwrapping and the
-  pagination envelope.
+- `src/dispatch_mcp/client.py` — the compatibility facade and the ONLY module
+  that imports `httpx` (plus `runtime` for exception types). It exposes
+  `DispatchClient` (`request`, `request_response`, `list_page`, `execute`,
+  `close`), `create_transport`, `json_body`, `validate_page`,
+  `pagination_params` and `list_page`. When `dispatch_client` is importable the
+  facade is backed by the shared client; otherwise the original httpx
+  implementation runs unchanged as the pre-publish fallback.
+- `src/dispatch_mcp/operations.py` — the route table. Every helper route maps
+  to a `dispatch-client` operation id (`Operations.*`); routes missing from the
+  client's default table are appended with `OperationRegistry.extend(...)`.
+  `operations.resolve(method, path)` is how the facade and `_shared` find the
+  id, and `build_registry()` is the only function that imports
+  `dispatch_client`.
+- `src/dispatch_mcp/plugins.py` — `ReadOnlyGuard`, the consumer plugin that
+  blocks writes at the client seam (validated by
+  `PluginChain.build(required={"read_only_guard"})`). It is inert on the
+  legacy fallback path, where `client.request_response` enforces the same gate.
 - `src/dispatch_mcp/schema.py` — shared `Annotated` argument aliases
   (`WorkspaceId`, `ProjectId`, `BoardId`, `StatusId`, `TaskId`,
   `TaskKey`, `CommentId`, `TagId`, `UserId`, `Page`, `Limit`,
@@ -45,8 +66,11 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `SuccessResult` TypedDicts. Returning these gives the SDK a real
   `outputSchema`.
 - `src/dispatch_mcp/helpers/` — one module per domain plus `_shared.py`
-  (`paged`, `one`, `write`, `deleted`, `success`). Domain modules land
-  incrementally; `register_writes()` is the write-registration entry point.
+  (`paged`, `one`, `write`, `deleted`, `success`). `_shared` resolves each
+  route through `operations.resolve` and calls `client.execute(<operation
+  id>, ...)`, so a domain helper executes an operation instead of building
+  an HTTP request. Domain modules land incrementally;
+  `register_writes()` is the write-registration entry point.
 - Read tools register when `dispatch_mcp.helpers` is imported. Write tools
   register through `helpers.register_writes()`, called by
   `server.register_helpers` only after settings load and only when
@@ -133,6 +157,13 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   assert request path/params plus result shaping.
 - `tests/test_runtime.py` covers error codes, redaction, correlation IDs,
   the write/confirm gates, annotations and server metadata.
+- `tests/test_golden_parity.py` pins the MCP tool surface
+  (`tests/golden/tools.json`: input/output schema, annotations, description)
+  and the HTTP status -> error code mapping (`tests/golden/error_codes.json`).
+  Both files are deterministic (sorted keys, no timestamps) and must not
+  change between the fallback and dispatch-client runs. Regenerate
+  `tools.json` only after an intentional tool-surface change:
+  `python tests/test_golden_parity.py`.
 - `tests/test_integration.py` (marker `integration`, skipped unless
   `DISPATCH_INTEGRATION=1`) runs against the seeded live fixture from
   `evals/seed.py`, discovering rows by slug/key prefix — never hardcode IDs.

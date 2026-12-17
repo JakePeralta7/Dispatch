@@ -7,7 +7,8 @@ from typing import Any
 from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import deleted, paged_all, write
-from dispatch_mcp.results import DeletedResult, ListResult
+from dispatch_mcp.operations import Operations
+from dispatch_mcp.results import DeletedResult, ListResult, object_value
 from dispatch_mcp.schema import CommentId, Confirm, Limit, Page, TaskId
 
 
@@ -34,7 +35,13 @@ def do_create_comment(
     body: dict[str, Any] = {}
     if body_json is not None:
         body["body_json"] = body_json
-    return write(client, "POST", f"/tasks/{task_id}/comments", json=body)
+    return object_value(
+        client.execute(
+            Operations.COMMENTS_CREATE,
+            path_params={"task_id": task_id},
+            body=body,
+        ).data
+    )
 
 
 @runtime.dispatch_errors

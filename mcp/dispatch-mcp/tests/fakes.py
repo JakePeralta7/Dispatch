@@ -8,7 +8,8 @@ from typing import Any
 
 import httpx
 
-from dispatch_mcp import runtime
+from dispatch_mcp import operations, runtime
+from dispatch_mcp.client import ExecutionResult
 from dispatch_mcp.client import list_page as _client_list_page
 from dispatch_mcp.results import ListResult
 from dispatch_mcp.server import Settings
@@ -110,6 +111,30 @@ class FakeClient:
             page=page,
             limit=limit,
             items_key=items_key,
+        )
+
+    def execute(
+        self,
+        operation_id: str,
+        *,
+        path_params: dict[str, Any] | None = None,
+        query: dict[str, Any] | None = None,
+        body: Any = None,
+        idempotency_key: str | None = None,
+    ) -> ExecutionResult:
+        """Mirror the facade's execute over the queued httpx responses."""
+        declared = operations.route(operation_id)
+        path = operations.render_path(declared.path, path_params)
+        params = None if not query else dict(query)
+        payload = body if body is None or isinstance(body, dict) else None
+        resp = self.request_response(declared.method, path, params=params, json=payload)
+        data = None if resp.status_code == 204 or not resp.content else resp.json()
+        return ExecutionResult(
+            operation_id=operation_id,
+            status=resp.status_code,
+            data=data,
+            headers=dict(resp.headers),
+            request_id=resp.headers.get("x-request-id"),
         )
 
 

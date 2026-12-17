@@ -1,0 +1,16 @@
+{
+  "400": "INVALID_INPUT",
+  "401": "AUTH_FAILED",
+  "403": "FORBIDDEN",
+  "404": "NOT_FOUND",
+  "409": "CONFLICT",
+  "418": "HTTP_ERROR",
+  "422": "INVALID_INPUT",
+  "429": "RATE_LIMITED",
+  "500": "HTTP_ERROR",
+  "502": "HTTP_ERROR",
+  "503": "HTTP_ERROR",
+  "504": "HTTP_ERROR",
+  "read_only": "READ_ONLY",
+  "transport": "UPSTREAM_ERROR"
+}

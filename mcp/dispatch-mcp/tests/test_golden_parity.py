@@ -1,0 +1,151 @@
+"""Golden parity: the MCP tool surface and the error-code mapping never drift.
+
+``tests/golden/tools.json`` pins every registered tool's input/output schema,
+annotations and description; ``tests/golden/error_codes.json`` pins the
+``DispatchMcpError`` code produced for each HTTP status (plus the transport and
+read-only cases). The files are deterministic (sorted keys, no timestamps) and
+must be byte-identical on the legacy fallback run and on the dispatch-client
+run.
+
+Regenerate ``tools.json`` after an intentional tool-surface change with::
+
+    python tests/test_golden_parity.py
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from dispatch_mcp import runtime
+from dispatch_mcp.client import DispatchClient, dispatch_client_available
+
+GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
+TOOLS_GOLDEN = GOLDEN_DIR / "tools.json"
+ERRORS_GOLDEN = GOLDEN_DIR / "error_codes.json"
+
+ERROR_BODY = {"code": "demo_code", "message": "demo message", "fields": {"name": ["bad"]}}
+STATUSES = (400, 401, 403, 404, 409, 418, 422, 429, 500, 502, 503, 504)
+URL = "https://dispatch.invalid"
+
+
+def _clean(value: Any) -> Any:
+    """Drop nulls recursively so a golden file only records real surface."""
+    if isinstance(value, dict):
+        return {key: _clean(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_clean(item) for item in value]
+    return value
+
+
+def tool_snapshot() -> dict[str, Any]:
+    """Deterministic snapshot of every registered MCP tool."""
+    from dispatch_mcp import helpers
+
+    helpers.register_writes()
+    snapshot: dict[str, Any] = {}
+    for tool in asyncio.run(runtime.mcp.list_tools()):
+        dumped = tool.model_dump(mode="json")
+        snapshot[tool.name] = _clean(
+            {
+                "description": dumped.get("description"),
+                "input_schema": dumped.get("input_schema"),
+                "output_schema": dumped.get("output_schema"),
+                "annotations": dumped.get("annotations"),
+            }
+        )
+    return snapshot
+
+
+def _facade(transport: Any) -> DispatchClient:
+    return DispatchClient(URL, api_token="secret-token", transport=transport)
+
+
+def _error_transport(status: int) -> Any:
+    if dispatch_client_available():
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        return FakeTransport([client_response(status, json=ERROR_BODY)])
+    return httpx.MockTransport(
+        lambda request: httpx.Response(status, json=ERROR_BODY, request=request)
+    )
+
+
+def _transport_failure() -> Any:
+    if dispatch_client_available():
+        from dispatch_client.testing import FakeTransport
+
+        return FakeTransport([httpx.ConnectError("connection refused")])
+    return httpx.MockTransport(
+        lambda request: (_ for _ in ()).throw(httpx.ConnectError("connection refused"))
+    )
+
+
+def _call(client: DispatchClient, method: str = "POST", path: str = "/workspaces") -> None:
+    @runtime.dispatch_errors
+    def run() -> None:
+        client.request(method, path, json={"name": "Ops"})
+
+    run()
+
+
+def _error_code(status: int) -> str:
+    client = _facade(_error_transport(status))
+    with pytest.raises(Exception) as caught:  # noqa: B017 - the code is the contract
+        _call(client)
+    return getattr(caught.value, "code", type(caught.value).__name__)
+
+
+def _golden_errors() -> dict[str, str]:
+    return json.loads(ERRORS_GOLDEN.read_text(encoding="utf-8"))
+
+
+def test_tool_schemas_match_the_golden_snapshot() -> None:
+    golden = json.loads(TOOLS_GOLDEN.read_text(encoding="utf-8"))
+    assert tool_snapshot() == golden
+
+
+@pytest.mark.parametrize("status", STATUSES)
+def test_error_code_for_status_matches_golden(status: int) -> None:
+    assert _error_code(status) == _golden_errors()[str(status)]
+
+
+def test_transport_error_code_matches_golden() -> None:
+    client = _facade(_transport_failure())
+    with pytest.raises(Exception) as caught:  # noqa: B017 - the code is the contract
+        _call(client)
+    assert (
+        getattr(caught.value, "code", type(caught.value).__name__) == _golden_errors()["transport"]
+    )
+
+
+def test_read_only_error_code_matches_golden() -> None:
+    runtime.set_read_only(True)
+    client = _facade(_error_transport(200))
+    with pytest.raises(Exception) as caught:  # noqa: B017 - the code is the contract
+        _call(client)
+    assert (
+        getattr(caught.value, "code", type(caught.value).__name__) == _golden_errors()["read_only"]
+    )
+
+
+def test_error_codes_are_identical_on_the_active_backend() -> None:
+    # One assertion that names the backend in the failure message; the
+    # parametrized cases above are the byte-level comparison.
+    labels = {str(status): _error_code(status) for status in STATUSES}
+    assert labels == {key: value for key, value in _golden_errors().items() if key.isdigit()}
+
+
+if __name__ == "__main__":
+    TOOLS_GOLDEN.write_text(
+        json.dumps(tool_snapshot(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    print(f"wrote {TOOLS_GOLDEN}")

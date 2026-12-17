@@ -4,9 +4,60 @@ from __future__ import annotations
 
 from typing import Any
 
-from dispatch_mcp import runtime
-from dispatch_mcp.client import DispatchClient, validate_page
-from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult, list_result
+from dispatch_mcp import operations, runtime
+from dispatch_mcp.client import DispatchClient, ExecutionResult, validate_page
+from dispatch_mcp.results import (
+    DeletedResult,
+    ListResult,
+    SuccessResult,
+    json_value,
+    list_result,
+)
+
+
+def _execute_result(
+    client: DispatchClient,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    json: dict[str, Any] | None = None,
+) -> ExecutionResult:
+    """Run one route through ``client.execute`` (legacy fallback keeps raw paths).
+
+    The route table maps every helper path to a declared operation id, so the
+    domain helpers execute operations instead of building HTTP requests. The
+    raw-path branch is a safety net for routes added after the table.
+    """
+    resolved = operations.resolve(method, path)
+    if resolved is not None:
+        return client.execute(
+            resolved.operation_id,
+            path_params=resolved.path_params,
+            query=params,
+            body=json,
+        )
+    resp = client.request_response(method, path, params=params, json=json)
+    data = None if resp.status_code == 204 or not resp.content else resp.json()
+    return ExecutionResult(
+        operation_id=f"legacy:{method.upper()} {path}",
+        status=resp.status_code,
+        data=data,
+        headers=dict(resp.headers),
+        request_id=resp.headers.get("x-request-id"),
+    )
+
+
+def _execute(
+    client: DispatchClient,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    json: dict[str, Any] | None = None,
+) -> Any:
+    """Execute one route and return its plain JSON payload."""
+    return json_value(_execute_result(client, method, path, params=params, json=json).data)
 
 
 def paged(
@@ -60,7 +111,7 @@ def paged_all(
     count and has_more/next_page are honest about the local window.
     """
     page, limit = validate_page(page, limit)
-    payload = client.request(method, path, params=params)
+    payload = _execute(client, method, path, params=params)
     rows = _rows(payload)
     start = (page - 1) * limit
     window = rows[start : start + limit + 1]
@@ -93,7 +144,7 @@ def paged_offset(
     query = dict(params or {})
     query["offset"] = (page - 1) * limit
     query["limit"] = limit + 1
-    rows = _rows(client.request(method, path, params=query))
+    rows = _rows(_execute(client, method, path, params=query))
     return list_result(
         rows,
         page=page,
@@ -136,7 +187,7 @@ def paged_cursor(
         else:
             query[cursor_param] = cursor_value if cursor_value is not None else 0
         query["limit"] = limit + 1
-        return _rows(client.request(method, path, params=query))
+        return _rows(_execute(client, method, path, params=query))
 
     for _ in range(1, page):
         rows = fetch(cursor)
@@ -157,7 +208,7 @@ def one(
     params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Fetch a single JSON object."""
-    payload = client.request(method, path, params=params)
+    payload = _execute(client, method, path, params=params)
     if not isinstance(payload, dict):
         raise ValueError("expected a JSON object from the Dispatch API")
     return payload
@@ -172,12 +223,13 @@ def write(
     params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Perform a mutation and normalize an empty body into a success envelope."""
-    payload = client.request(method, path, params=params, json=json)
+    result = _execute_result(client, method, path, params=params, json=json)
+    payload = json_value(result.data)
     if isinstance(payload, dict):
         return payload
     if isinstance(payload, list):
         return {"items": payload}
-    return {"success": True}
+    return {"success": True, "status": result.status}
 
 
 def deleted(
@@ -189,8 +241,8 @@ def deleted(
     params: dict[str, Any] | None = None,
 ) -> DeletedResult:
     """Perform a delete and return the standard deletion envelope."""
-    resp = client.request_response(method, path, params=params, json=json)
-    return {"deleted": True, "status": resp.status_code}
+    result = _execute_result(client, method, path, params=params, json=json)
+    return {"deleted": True, "status": result.status}
 
 
 def success(
@@ -202,8 +254,8 @@ def success(
     params: dict[str, Any] | None = None,
 ) -> SuccessResult:
     """Perform a write whose response body is not needed."""
-    resp = client.request_response(method, path, params=params, json=json)
-    return {"success": True, "status": resp.status_code}
+    result = _execute_result(client, method, path, params=params, json=json)
+    return {"success": True, "status": result.status}
 
 
 __all__ = [

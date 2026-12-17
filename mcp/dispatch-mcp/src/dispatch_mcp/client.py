@@ -1,19 +1,52 @@
 """The only place dispatch-mcp talks HTTP.
 
-Provides a small, pagination-aware wrapper around an httpx.Client so domain
-helpers never touch httpx directly. All paths are joined onto
-{DISPATCH_URL}/api/v1.
+The module is a compatibility facade. Its public surface is unchanged from the
+original httpx implementation (``DispatchClient`` with ``request``,
+``request_response``, ``list_page`` and ``close`` plus ``create_transport``,
+``json_body``, ``validate_page``, ``pagination_params`` and ``list_page``), so
+the domain helpers never had to change shape.
+
+Two backends implement that surface:
+
+* ``dispatch_client`` (the shared Dispatch Python client) when it is
+  importable: every route resolves to a declared operation in
+  :mod:`dispatch_mcp.operations` (or a lazily registered compatibility
+  operation), and execution goes through the client's registry, plugin chain,
+  error hierarchy and transport.
+* the original httpx implementation otherwise, kept verbatim as the
+  pre-publish fallback. It is deleted in the post-publish pin commit (O3),
+  not here.
+
+All paths are joined onto ``{DISPATCH_URL}/api/v1``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import importlib
+import ipaddress
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
+from pydantic import SecretStr
 
-from dispatch_mcp import runtime
+from dispatch_mcp import operations, runtime
 from dispatch_mcp._version import __version__
-from dispatch_mcp.results import ListResult, list_result
+from dispatch_mcp.results import ListResult, json_value, list_result
+
+
+def _load_dispatch_client() -> Any:
+    """Import the shared client when installed; ``None`` on the fallback path."""
+    try:
+        return importlib.import_module("dispatch_client")
+    except ImportError:  # pragma: no cover - exercised by the fallback pytest run
+        return None
+
+
+_dispatch_client: Any = _load_dispatch_client()
 
 MAX_PAGE_LIMIT = runtime.DEFAULT_MAX_ROWS
 
@@ -23,11 +56,47 @@ _DEFAULT_LIMITS = httpx.Limits(
     keepalive_expiry=30.0,
 )
 
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
-def create_transport(
-    *, verify: bool = True, limits: httpx.Limits | None = None
-) -> httpx.BaseTransport:
-    """Create an HTTP transport with pooling and the requested TLS policy."""
+
+class PageClient(Protocol):
+    """Minimal client surface the pagination envelope needs."""
+
+    def request_response(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> httpx.Response: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionResult:
+    """Backend-neutral outcome of one operation execution."""
+
+    operation_id: str
+    status: int
+    data: Any
+    headers: dict[str, str]
+    request_id: str | None = None
+
+
+def dispatch_client_available() -> bool:
+    """Whether the shared ``dispatch_client`` package is importable."""
+    return _dispatch_client is not None
+
+
+def create_transport(*, verify: bool = True, limits: httpx.Limits | None = None) -> Any:
+    """Create the HTTP transport with pooling and the requested TLS policy.
+
+    With ``dispatch_client`` installed this is its ``HttpxSyncTransport``
+    (TLS verification is permanently on there). The legacy httpx transport is
+    kept for the fallback path and for an explicit ``verify=False``.
+    """
+    if _dispatch_client is not None and verify:
+        return _dispatch_client.HttpxSyncTransport()
     return httpx.HTTPTransport(verify=verify, limits=limits or _DEFAULT_LIMITS)
 
 
@@ -108,7 +177,7 @@ def _extract_rows(
 
 
 def list_page(
-    client: DispatchClient,
+    client: PageClient,
     method: str,
     path: str,
     *,
@@ -144,7 +213,7 @@ def list_page(
     )
 
 
-class DispatchClient:
+class _LegacyDispatchClient:
     """HTTP client for the Dispatch REST API (base URL includes /api/v1)."""
 
     def __init__(
@@ -252,10 +321,379 @@ class DispatchClient:
         self._client.close()
 
 
+class _RecordingTransport:
+    """Record the last raw response so error mapping can reuse its body.
+
+    ``dispatch_client`` parses an error envelope once and raises a typed
+    error; the facade still needs the raw status/body to reproduce the legacy
+    ``DispatchMcpError`` code and message byte-for-byte. The transport is the
+    only layer that sees both.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.last_response: Any = None
+
+    def send(self, request: Any) -> Any:
+        self.last_response = None
+        response = self._inner.send(request)
+        self.last_response = response
+        return response
+
+    def close(self) -> None:
+        self._inner.close()
+
+
+def _json_bytes(value: Any) -> bytes:
+    return json.dumps(value, default=str, separators=(",", ":")).encode("utf-8")
+
+
+def _decode_response(resp: httpx.Response) -> Any:
+    if resp.status_code == 204 or not resp.content:
+        return None
+    try:
+        return resp.json()
+    except ValueError:
+        return None
+
+
+class DispatchClient:
+    """Compatibility facade over dispatch-client (or the legacy httpx client).
+
+    The constructor and the public methods keep the original signatures. When
+    ``dispatch_client`` is importable the instance is backed by its
+    ``DispatchClient``; the legacy client stays available as the fallback.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        api_token: str = "",
+        timeout: float = 30.0,
+        transport: Any = None,
+        verify: bool = True,
+    ) -> None:
+        normalized = base_url.strip().rstrip("/")
+        if not normalized:
+            raise ValueError("base_url: must not be empty")
+        self.timeout = timeout
+        self._legacy: _LegacyDispatchClient | None = None
+        self._dispatch: Any = None
+        self._recorded: _RecordingTransport | None = None
+        self._adhoc: dict[tuple[str, str], str] = {}
+        self._adhoc_count = 0
+
+        use_dispatch = (
+            _dispatch_client is not None
+            and verify
+            and not isinstance(transport, httpx.BaseTransport)
+        )
+        if use_dispatch:
+            self._init_dispatch(
+                normalized, api_token=api_token, timeout=timeout, transport=transport
+            )
+        else:
+            self._legacy = _LegacyDispatchClient(
+                normalized,
+                api_token=api_token,
+                timeout=timeout,
+                transport=transport,
+                verify=verify,
+            )
+            self.base_url = self._legacy.base_url
+
+    # -- construction -----------------------------------------------------
+
+    def _init_dispatch(
+        self,
+        base_url: str,
+        *,
+        api_token: str,
+        timeout: float,
+        transport: Any,
+    ) -> None:
+        dispatch_transport = (
+            transport if transport is not None else _dispatch_client.HttpxSyncTransport()
+        )
+        self._recorded = _RecordingTransport(dispatch_transport)
+        # The registry object is held by the executor, so compatibility calls
+        # for routes outside the table can register their operation lazily.
+        self._registry = operations.build_registry()
+        from dispatch_mcp.plugins import consumer_plugins
+
+        allow_insecure_http, allow_private_network = _url_permissions(base_url)
+        self._dispatch = _dispatch_client.DispatchClient(
+            base_url=base_url,
+            token=SecretStr(api_token),
+            timeout=_dispatch_client.Timeout(
+                read=min(timeout, _dispatch_client.MAX_TIMEOUT_SECONDS)
+            ),
+            # The MCP keeps the legacy no-retry behaviour; retries stay the
+            # executor's concern when a consumer opts in.
+            retry=_dispatch_client.RetryPolicy(max_attempts=1),
+            plugins=consumer_plugins(),
+            registry=self._registry,
+            transport=self._recorded,
+            allow_insecure_http=allow_insecure_http,
+            allow_private_network=allow_private_network,
+        )
+        self.base_url = self._dispatch.base_url
+
+    # -- error mapping ----------------------------------------------------
+
+    def _map_error(self, exc: Exception) -> runtime.DispatchMcpError:
+        """Map a dispatch-client error back to the legacy MCP error codes."""
+        cause: BaseException | None = exc
+        seen: set[int] = set()
+        while cause is not None and id(cause) not in seen:
+            seen.add(id(cause))
+            if isinstance(cause, runtime.DispatchMcpError):
+                return cause
+            cause = cause.__cause__
+
+        response = self._recorded.last_response if self._recorded is not None else None
+        if response is not None:
+            request = httpx.Request("GET", "https://dispatch.invalid/api/v1")
+            raw = httpx.Response(
+                response.status_code,
+                headers=dict(response.headers),
+                content=response.content,
+                request=request,
+            )
+            try:
+                raw.raise_for_status()
+            except httpx.HTTPStatusError as http_error:
+                return runtime.dispatch_error_from_http(http_error)
+
+        if _dispatch_client is not None and isinstance(exc, _dispatch_client.TransportError):
+            return runtime.DispatchMcpError("UPSTREAM_ERROR", runtime.safe_message(exc))
+        if _dispatch_client is not None and isinstance(exc, _dispatch_client.ConfigurationError):
+            return runtime.DispatchMcpError("CONFIG_ERROR", runtime.safe_message(exc))
+        return runtime.DispatchMcpError("HTTP_ERROR", runtime.safe_message(exc))
+
+    # -- operation execution ---------------------------------------------
+
+    def _ensure_adhoc_operation(self, method: str, path: str) -> tuple[str, dict[str, str]]:
+        key = (method.upper(), path)
+        cached = self._adhoc.get(key)
+        if cached is not None:
+            return cached, {}
+
+        operation_id = f"mcp.dynamic.{self._adhoc_count}"
+        self._adhoc_count += 1
+        safe = method.upper() in _SAFE_METHODS
+        self._registry.register(
+            _dispatch_client.Operation(
+                id=operation_id,
+                method=method.upper(),
+                path=path,
+                resource="dynamic",
+                required_scope=_dispatch_client.Scope.READ
+                if safe
+                else _dispatch_client.Scope.WRITE,
+                request_model=None,
+                response_model=operations.AnyJson,
+                path_params=(),
+                retry_safe=safe,
+                summary="dispatch-mcp compatibility route",
+            )
+        )
+        self._adhoc[key] = operation_id
+        return operation_id, {}
+
+    def _execute_route(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> ExecutionResult:
+        resolved = operations.resolve(method, path)
+        if resolved is not None:
+            operation_id = resolved.operation_id
+            path_params = resolved.path_params
+        else:
+            operation_id, path_params = self._ensure_adhoc_operation(method, path)
+        return self.execute(
+            operation_id,
+            path_params=path_params,
+            query=params,
+            body=json,
+        )
+
+    def execute(
+        self,
+        operation_id: str,
+        *,
+        path_params: dict[str, Any] | None = None,
+        query: Any = None,
+        body: Any = None,
+        idempotency_key: str | None = None,
+    ) -> ExecutionResult:
+        """Execute one declared operation through the active backend."""
+        if self._dispatch is None:
+            assert self._legacy is not None
+            declared = operations.route(operation_id)
+            path = operations.render_path(declared.path, path_params)
+            params = None if not query else dict(query)
+            payload = _legacy_body(body)
+            resp = self._legacy.request_response(declared.method, path, params=params, json=payload)
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=resp.status_code,
+                data=_decode_response(resp),
+                headers=dict(resp.headers),
+                request_id=resp.headers.get("x-request-id"),
+            )
+
+        if self._recorded is not None:
+            self._recorded.last_response = None
+        try:
+            result = self._dispatch.execute(
+                operation_id,
+                path_params=path_params,
+                query=query,
+                body=_dispatch_body(body),
+                idempotency_key=idempotency_key,
+            )
+        except _dispatch_client.DispatchClientError as exc:
+            raise self._map_error(exc) from exc
+        return ExecutionResult(
+            operation_id=result.operation_id,
+            status=result.status,
+            data=result.data,
+            headers=dict(result.headers),
+            request_id=result.request_id,
+        )
+
+    # -- compatibility surface -------------------------------------------
+
+    def request_response(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """Send a request and return an httpx-shaped response, raising on error."""
+        if self._dispatch is None:
+            assert self._legacy is not None
+            return self._legacy.request_response(method, path, params=params, json=json)
+
+        if method.upper() != "GET":
+            runtime.ensure_writes_allowed()
+        normalized_path = path if path.startswith("/") else f"/{path}"
+        result = self._execute_route(method, normalized_path, params=params, json=json)
+        content = b"" if result.data is None else _json_bytes(json_value(result.data))
+        return httpx.Response(
+            result.status,
+            headers=result.headers,
+            content=content,
+            request=httpx.Request(
+                method.upper(),
+                self.base_url + (path if path.startswith("/") else f"/{path}"),
+            ),
+        )
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
+        """Send a request and return the parsed JSON body (success envelope if empty)."""
+        if self._dispatch is None:
+            assert self._legacy is not None
+            return self._legacy.request(method, path, params=params, json=json)
+        return json_body(self.request_response(method, path, params=params, json=json))
+
+    def list_page(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        page: int = 1,
+        limit: int = 50,
+        items_key: str | None = None,
+    ) -> ListResult:
+        """Fetch one page and return the standard ListResult envelope."""
+        return list_page(
+            self,
+            method,
+            path,
+            params=params,
+            page=page,
+            limit=limit,
+            items_key=items_key,
+        )
+
+    def close(self) -> None:
+        """Close the active backend."""
+        if self._dispatch is not None:
+            self._dispatch.close()
+        elif self._legacy is not None:
+            self._legacy.close()
+
+
+def _url_permissions(base_url: str) -> tuple[bool, bool]:
+    """Derive dispatch-client's URL opt-ins from the operator-configured URL.
+
+    The MCP is pointed at a Dispatch instance the operator chose (often
+    ``http://127.0.0.1:8080``), so the configured URL itself is the opt-in:
+    plain http allows insecure http, and a loopback/private literal (or a
+    localhost name) allows a private network. Any other host keeps the
+    client's secure defaults.
+    """
+    parts = urlsplit(base_url)
+    allow_insecure_http = parts.scheme == "http"
+    host = (parts.hostname or "").lower().rstrip(".")
+    allow_private_network = host == "localhost" or host.endswith(".localhost")
+    if not allow_private_network and host:
+        try:
+            allow_private_network = not ipaddress.ip_address(host).is_global
+        except ValueError:
+            allow_private_network = False
+    return allow_insecure_http, allow_private_network
+
+
+def _dispatch_body(body: Any) -> Any:
+    """Serialize mapping bodies exactly like the legacy httpx client.
+
+    ``dispatch_client`` serializes a mapping with ``json.dumps`` defaults
+    (``", "``/``": "``); the MCP's pinned wire format is httpx's compact JSON,
+    so mappings are pre-encoded to bytes (the executor passes bytes through).
+    """
+    if isinstance(body, Mapping):
+        return json.dumps(dict(body), separators=(",", ":")).encode("utf-8")
+    return body
+
+
+def _legacy_body(body: Any) -> dict[str, Any] | None:
+    """Normalize an operation body for the legacy httpx client."""
+    if body is None:
+        return None
+    if isinstance(body, Mapping):
+        return dict(body)
+    dump = getattr(body, "model_dump", None)
+    if callable(dump):
+        dumped = dump(mode="json", exclude_unset=True)
+        if isinstance(dumped, dict):
+            return dumped
+    raise ValueError(f"unsupported request body for the legacy client: {type(body).__name__}")
+
+
 __all__ = [
     "MAX_PAGE_LIMIT",
     "DispatchClient",
+    "ExecutionResult",
     "create_transport",
+    "dispatch_client_available",
     "json_body",
     "list_page",
     "pagination_params",

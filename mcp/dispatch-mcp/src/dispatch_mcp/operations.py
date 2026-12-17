@@ -1,0 +1,422 @@
+"""The MCP's Dispatch operation table and route resolution.
+
+Every Dispatch route the tool helpers call is declared here as data. Routes
+that already exist in ``dispatch-client``'s default table keep that table's
+operation id; MCP-only routes use the ``mcp.<resource>.<action>`` namespace and
+are appended with :meth:`dispatch_client.OperationRegistry.extend` (never by
+forking the package). :class:`Operations` names the ids so helpers do not spell
+strings inline.
+
+Importing this module never imports ``dispatch_client``: the route table is
+plain data and is also used by the legacy httpx fallback (and its tests) when
+the client package is not installed. Only :func:`build_registry` touches it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, unquote
+
+from pydantic import RootModel
+
+if TYPE_CHECKING:
+    from dispatch_client.registry import OperationRegistry
+
+__all__ = [
+    "AnyJson",
+    "Operations",
+    "ResolvedRoute",
+    "Route",
+    "ROUTES",
+    "build_registry",
+    "match_path",
+    "render_path",
+    "resolve",
+    "route",
+]
+
+
+class Operations:
+    """Operation ids used by the MCP helpers (the ``Operations.X`` constants)."""
+
+    # dispatch-client default table
+    AUTH_ME = "auth.me"
+    COMMENTS_CREATE = "comments.create"
+    COMMENTS_LIST = "comments.list"
+    PROJECTS_GET = "projects.get"
+    STATUSES_LIST = "statuses.list"
+    TASKS_CREATE = "tasks.create"
+    TASKS_DELETE = "tasks.delete"
+    TASKS_GET = "tasks.get"
+    TASKS_LIST = "tasks.list"
+    TASKS_MOVE = "tasks.move"
+    TASKS_UPDATE = "tasks.update"
+
+    # MCP-only routes (registered by OperationRegistry.extend)
+    ATTACHMENTS_DELETE = "mcp.attachments.delete"
+    COMMENTS_DELETE = "mcp.comments.delete"
+    COMMENTS_UPDATE = "mcp.comments.update"
+    EXPORT_PROJECT = "mcp.export.project"
+    INBOX_LIST = "mcp.inbox.list"
+    INBOX_READ = "mcp.inbox.read"
+    INBOX_READ_ALL = "mcp.inbox.read_all"
+    PROJECTS_ACTIVITY_LIST = "mcp.projects.activity.list"
+    PROJECTS_ARCHIVE = "mcp.projects.archive"
+    PROJECTS_BOARDS_CREATE = "mcp.projects.boards.create"
+    PROJECTS_BOARDS_DELETE = "mcp.projects.boards.delete"
+    PROJECTS_BOARDS_LIST = "mcp.projects.boards.list"
+    PROJECTS_BOARDS_UPDATE = "mcp.projects.boards.update"
+    PROJECTS_CREATE = "mcp.projects.create"
+    PROJECTS_DELETE = "mcp.projects.delete"
+    PROJECTS_LIST = "mcp.projects.list"
+    PROJECTS_LIST_WORKSPACE = "mcp.projects.list_workspace"
+    PROJECTS_MEMBERS_ADD = "mcp.projects.members.add"
+    PROJECTS_MEMBERS_LIST = "mcp.projects.members.list"
+    PROJECTS_MEMBERS_REMOVE = "mcp.projects.members.remove"
+    PROJECTS_MEMBERS_UPDATE = "mcp.projects.members.update"
+    PROJECTS_UPDATE = "mcp.projects.update"
+    SAVED_FILTERS_CREATE = "mcp.saved_filters.create"
+    SAVED_FILTERS_DELETE = "mcp.saved_filters.delete"
+    SAVED_FILTERS_GET = "mcp.saved_filters.get"
+    SAVED_FILTERS_LIST = "mcp.saved_filters.list"
+    SAVED_FILTERS_UPDATE = "mcp.saved_filters.update"
+    SEARCH = "mcp.search"
+    STATUSES_CREATE = "mcp.statuses.create"
+    STATUSES_DELETE = "mcp.statuses.delete"
+    STATUSES_UPDATE = "mcp.statuses.update"
+    TAGS_LIST = "mcp.tags.list"
+    TASKS_ACTIVITY_LIST = "mcp.tasks.activity.list"
+    TASKS_ATTACHMENTS_LIST = "mcp.tasks.attachments.list"
+    TASKS_DUPLICATE = "mcp.tasks.duplicate"
+    TASKS_GET_BY_KEY = "mcp.tasks.get_by_key"
+    TASKS_RELATIONS_CREATE = "mcp.tasks.relations.create"
+    TASKS_RELATIONS_DELETE = "mcp.tasks.relations.delete"
+    TASKS_RESTORE = "mcp.tasks.restore"
+    TASKS_TAGS_ADD = "mcp.tasks.tags.add"
+    TASKS_TAGS_REMOVE = "mcp.tasks.tags.remove"
+    TASKS_WATCHERS_ADD = "mcp.tasks.watchers.add"
+    TASKS_WATCHERS_REMOVE = "mcp.tasks.watchers.remove"
+    WORKSPACES_CREATE = "mcp.workspaces.create"
+    WORKSPACES_DELETE = "mcp.workspaces.delete"
+    WORKSPACES_GET = "mcp.workspaces.get"
+    WORKSPACES_LIST = "mcp.workspaces.list"
+    WORKSPACES_MEMBERS_ADD = "mcp.workspaces.members.add"
+    WORKSPACES_MEMBERS_LIST = "mcp.workspaces.members.list"
+    WORKSPACES_MEMBERS_REMOVE = "mcp.workspaces.members.remove"
+    WORKSPACES_MEMBERS_UPDATE = "mcp.workspaces.members.update"
+    WORKSPACES_UPDATE = "mcp.workspaces.update"
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    """One Dispatch endpoint the MCP may call."""
+
+    operation_id: str
+    method: str
+    path: str
+    resource: str
+
+    @property
+    def path_params(self) -> tuple[str, ...]:
+        """The ``{placeholder}`` names in :attr:`path`, in order."""
+        return _placeholders(self.path)
+
+
+_ROUTES: tuple[Route, ...] = (
+    # auth / user
+    Route(Operations.AUTH_ME, "GET", "/auth/me", "auth"),
+    # workspaces
+    Route(Operations.WORKSPACES_LIST, "GET", "/workspaces", "workspaces"),
+    Route(Operations.WORKSPACES_CREATE, "POST", "/workspaces", "workspaces"),
+    Route(Operations.WORKSPACES_GET, "GET", "/workspaces/{workspace_id}", "workspaces"),
+    Route(Operations.WORKSPACES_UPDATE, "PATCH", "/workspaces/{workspace_id}", "workspaces"),
+    Route(Operations.WORKSPACES_DELETE, "DELETE", "/workspaces/{workspace_id}", "workspaces"),
+    Route(
+        Operations.WORKSPACES_MEMBERS_LIST,
+        "GET",
+        "/workspaces/{workspace_id}/members",
+        "workspaces",
+    ),
+    Route(
+        Operations.WORKSPACES_MEMBERS_ADD,
+        "POST",
+        "/workspaces/{workspace_id}/members",
+        "workspaces",
+    ),
+    Route(
+        Operations.WORKSPACES_MEMBERS_UPDATE,
+        "PATCH",
+        "/workspaces/{workspace_id}/members/{user_id}",
+        "workspaces",
+    ),
+    Route(
+        Operations.WORKSPACES_MEMBERS_REMOVE,
+        "DELETE",
+        "/workspaces/{workspace_id}/members/{user_id}",
+        "workspaces",
+    ),
+    # projects
+    Route(Operations.PROJECTS_LIST, "GET", "/projects", "projects"),
+    Route(Operations.PROJECTS_GET, "GET", "/projects/{project_id}", "projects"),
+    Route(Operations.PROJECTS_UPDATE, "PATCH", "/projects/{project_id}", "projects"),
+    Route(Operations.PROJECTS_DELETE, "DELETE", "/projects/{project_id}", "projects"),
+    Route(
+        Operations.PROJECTS_LIST_WORKSPACE,
+        "GET",
+        "/workspaces/{workspace_id}/projects",
+        "projects",
+    ),
+    Route(
+        Operations.PROJECTS_CREATE,
+        "POST",
+        "/workspaces/{workspace_id}/projects",
+        "projects",
+    ),
+    Route(
+        Operations.PROJECTS_MEMBERS_LIST,
+        "GET",
+        "/projects/{project_id}/members",
+        "projects",
+    ),
+    Route(
+        Operations.PROJECTS_MEMBERS_ADD,
+        "POST",
+        "/projects/{project_id}/members",
+        "projects",
+    ),
+    Route(
+        Operations.PROJECTS_MEMBERS_UPDATE,
+        "PATCH",
+        "/projects/{project_id}/members/{user_id}",
+        "projects",
+    ),
+    Route(
+        Operations.PROJECTS_MEMBERS_REMOVE,
+        "DELETE",
+        "/projects/{project_id}/members/{user_id}",
+        "projects",
+    ),
+    Route(Operations.PROJECTS_ARCHIVE, "POST", "/projects/{project_id}/archive", "projects"),
+    Route(Operations.PROJECTS_ACTIVITY_LIST, "GET", "/projects/{project_id}/activity", "projects"),
+    Route(Operations.EXPORT_PROJECT, "GET", "/projects/{project_id}/export", "export"),
+    # boards
+    Route(Operations.PROJECTS_BOARDS_LIST, "GET", "/projects/{project_id}/boards", "boards"),
+    Route(Operations.PROJECTS_BOARDS_CREATE, "POST", "/projects/{project_id}/boards", "boards"),
+    Route(
+        Operations.PROJECTS_BOARDS_UPDATE,
+        "PATCH",
+        "/projects/{project_id}/boards/{board_id}",
+        "boards",
+    ),
+    Route(
+        Operations.PROJECTS_BOARDS_DELETE,
+        "DELETE",
+        "/projects/{project_id}/boards/{board_id}",
+        "boards",
+    ),
+    # statuses
+    Route(Operations.STATUSES_LIST, "GET", "/projects/{project_id}/statuses", "statuses"),
+    Route(Operations.STATUSES_CREATE, "POST", "/projects/{project_id}/statuses", "statuses"),
+    Route(
+        Operations.STATUSES_UPDATE,
+        "PATCH",
+        "/projects/{project_id}/statuses/{status_id}",
+        "statuses",
+    ),
+    Route(
+        Operations.STATUSES_DELETE,
+        "DELETE",
+        "/projects/{project_id}/statuses/{status_id}",
+        "statuses",
+    ),
+    # tasks
+    Route(Operations.TASKS_LIST, "GET", "/projects/{project_id}/tasks", "tasks"),
+    Route(Operations.TASKS_CREATE, "POST", "/projects/{project_id}/tasks", "tasks"),
+    Route(Operations.TASKS_GET, "GET", "/tasks/{task_id}", "tasks"),
+    Route(Operations.TASKS_UPDATE, "PATCH", "/tasks/{task_id}", "tasks"),
+    Route(Operations.TASKS_DELETE, "DELETE", "/tasks/{task_id}", "tasks"),
+    Route(Operations.TASKS_MOVE, "POST", "/tasks/{task_id}/move", "tasks"),
+    Route(Operations.TASKS_RESTORE, "POST", "/tasks/{task_id}/restore", "tasks"),
+    Route(Operations.TASKS_DUPLICATE, "POST", "/tasks/{task_id}/duplicate", "tasks"),
+    Route(Operations.TASKS_ACTIVITY_LIST, "GET", "/tasks/{task_id}/activity", "tasks"),
+    Route(Operations.TASKS_ATTACHMENTS_LIST, "GET", "/tasks/{task_id}/attachments", "tasks"),
+    Route(Operations.TASKS_GET_BY_KEY, "GET", "/projects/{project_id}/tasks/key/{key}", "tasks"),
+    Route(Operations.TASKS_TAGS_ADD, "PUT", "/tasks/{task_id}/tags/{tag_id}", "tasks"),
+    Route(Operations.TASKS_TAGS_REMOVE, "DELETE", "/tasks/{task_id}/tags/{tag_id}", "tasks"),
+    Route(Operations.TASKS_WATCHERS_ADD, "PUT", "/tasks/{task_id}/watchers/{user_id}", "tasks"),
+    Route(
+        Operations.TASKS_WATCHERS_REMOVE,
+        "DELETE",
+        "/tasks/{task_id}/watchers/{user_id}",
+        "tasks",
+    ),
+    Route(Operations.TASKS_RELATIONS_CREATE, "POST", "/tasks/{task_id}/relations", "tasks"),
+    Route(
+        Operations.TASKS_RELATIONS_DELETE,
+        "DELETE",
+        "/tasks/{task_id}/relations/{relation_id}",
+        "tasks",
+    ),
+    Route(Operations.ATTACHMENTS_DELETE, "DELETE", "/attachments/{attachment_id}", "tasks"),
+    # tags
+    Route(Operations.TAGS_LIST, "GET", "/workspaces/{workspace_id}/tags", "tags"),
+    # comments
+    Route(Operations.COMMENTS_LIST, "GET", "/tasks/{task_id}/comments", "comments"),
+    Route(Operations.COMMENTS_CREATE, "POST", "/tasks/{task_id}/comments", "comments"),
+    Route(Operations.COMMENTS_UPDATE, "PATCH", "/comments/{comment_id}", "comments"),
+    Route(Operations.COMMENTS_DELETE, "DELETE", "/comments/{comment_id}", "comments"),
+    # search
+    Route(Operations.SEARCH, "GET", "/search", "search"),
+    # inbox
+    Route(Operations.INBOX_LIST, "GET", "/inbox", "inbox"),
+    Route(Operations.INBOX_READ, "POST", "/inbox/read", "inbox"),
+    Route(Operations.INBOX_READ_ALL, "POST", "/inbox/read-all", "inbox"),
+    # saved filters
+    Route(Operations.SAVED_FILTERS_LIST, "GET", "/saved-filters", "saved_filters"),
+    Route(Operations.SAVED_FILTERS_CREATE, "POST", "/saved-filters", "saved_filters"),
+    Route(Operations.SAVED_FILTERS_GET, "GET", "/saved-filters/{filter_id}", "saved_filters"),
+    Route(
+        Operations.SAVED_FILTERS_UPDATE,
+        "PATCH",
+        "/saved-filters/{filter_id}",
+        "saved_filters",
+    ),
+    Route(
+        Operations.SAVED_FILTERS_DELETE,
+        "DELETE",
+        "/saved-filters/{filter_id}",
+        "saved_filters",
+    ),
+)
+
+ROUTES: tuple[Route, ...] = _ROUTES
+
+
+class AnyJson(RootModel[Any]):
+    """Permissive response model for MCP-only routes.
+
+    The MCP tools return Dispatch's JSON verbatim (dict envelopes, bare arrays,
+    single objects), so extension operations must not narrow it through a
+    generated wire model. ``RootModel[Any]`` validates any JSON value and
+    ``model_dump(mode="json")`` returns it unchanged.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedRoute:
+    """A concrete method+path resolved to an operation and its path values."""
+
+    operation_id: str
+    method: str
+    path: str
+    path_params: dict[str, str]
+
+
+def _placeholders(template: str) -> tuple[str, ...]:
+    names: list[str] = []
+    for segment in template.split("/"):
+        if segment.startswith("{") and segment.endswith("}") and len(segment) > 2:
+            names.append(segment[1:-1])
+    return tuple(names)
+
+
+def match_path(template: str, path: str) -> dict[str, str] | None:
+    """Match a concrete path against ``template``, returning its parameters.
+
+    A ``{name}`` segment matches exactly one non-empty path segment; static
+    segments must match literally. Captured values are unquoted, because
+    callers build concrete paths with ``quote`` and the executor quotes path
+    parameters again when it renders the operation path. Returns ``None``
+    when the path does not match.
+    """
+    template_segments = template.split("/")
+    path_segments = path.split("/")
+    if len(template_segments) != len(path_segments):
+        return None
+    params: dict[str, str] = {}
+    for wanted, given in zip(template_segments, path_segments, strict=True):
+        if wanted.startswith("{") and wanted.endswith("}") and len(wanted) > 2:
+            if not given:
+                return None
+            params[wanted[1:-1]] = unquote(given)
+        elif wanted != given:
+            return None
+    return params
+
+
+def resolve(method: str, path: str) -> ResolvedRoute | None:
+    """Resolve a concrete method+path to a declared operation, if any."""
+    wanted = method.upper()
+    for declared in ROUTES:
+        if declared.method != wanted:
+            continue
+        params = match_path(declared.path, path)
+        if params is not None:
+            return ResolvedRoute(
+                operation_id=declared.operation_id,
+                method=declared.method,
+                path=declared.path,
+                path_params=params,
+            )
+    return None
+
+
+def route(operation_id: str) -> Route:
+    """Return the declared route for ``operation_id`` or raise ``KeyError``."""
+    for declared in ROUTES:
+        if declared.operation_id == operation_id:
+            return declared
+    raise KeyError(f"unknown operation id: {operation_id!r}")
+
+
+def render_path(template: str, path_params: dict[str, Any] | None = None) -> str:
+    """Render ``template`` with quoted path parameter values."""
+    params = path_params or {}
+    rendered = template
+    for name in _placeholders(template):
+        if name not in params:
+            raise ValueError(f"missing path parameter: {name!r}")
+        rendered = rendered.replace("{" + name + "}", quote(str(params[name]), safe=""))
+    return rendered
+
+
+def _safe_method(method: str) -> bool:
+    return method.upper() in {"GET", "HEAD", "OPTIONS", "TRACE"}
+
+
+def build_registry() -> OperationRegistry:
+    """Build the MCP registry: the default table extended with MCP-only routes."""
+    from dispatch_client import Operation, Scope, default_registry
+    from dispatch_client.registry import path_placeholders
+
+    base = default_registry()
+    known_ids = set(base.ids())
+    known_routes = {(operation.method, operation.path) for operation in base}
+    extensions: list[Operation] = []
+    for declared in ROUTES:
+        if declared.operation_id in known_ids:
+            continue
+        if (declared.method, declared.path) in known_routes:
+            raise RuntimeError(
+                "operation table maps an existing route to a new id:"
+                f" {declared.method} {declared.path}"
+            )
+        extensions.append(
+            Operation(
+                id=declared.operation_id,
+                method=declared.method,
+                path=declared.path,
+                resource=declared.resource,
+                required_scope=Scope.READ if _safe_method(declared.method) else Scope.WRITE,
+                request_model=None,
+                # GET routes keep any JSON shape; write routes keep the raw
+                # object (or an empty body) so the MCP envelopes stay exact.
+                response_model=AnyJson if declared.method == "GET" else None,
+                path_params=path_placeholders(declared.path),
+                summary=f"dispatch-mcp route {declared.operation_id}",
+            )
+        )
+    registry = base.extend(extensions) if extensions else base
+    registry.validate()
+    return registry

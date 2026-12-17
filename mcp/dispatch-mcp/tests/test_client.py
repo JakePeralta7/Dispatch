@@ -7,14 +7,16 @@ import pytest
 import respx
 
 import dispatch_mcp.server as server
-from dispatch_mcp import runtime
+from dispatch_mcp import operations, runtime
 from dispatch_mcp.client import (
     DispatchClient,
+    dispatch_client_available,
     json_body,
     pagination_params,
     validate_page,
 )
 from dispatch_mcp.helpers import _shared
+from dispatch_mcp.results import json_value
 from dispatch_mcp.runtime import DispatchMcpError
 from tests.fakes import FakeClient, make_response, make_settings
 
@@ -303,6 +305,54 @@ class TestPaginationParams:
     def test_limit_below_one_raises(self):
         with pytest.raises(ValueError, match=r"limit: must be >= 1 \(got 0\)"):
             pagination_params(limit=0)
+
+
+class TestExecute:
+    """Operation execution through the facade (both backends)."""
+
+    @respx.mock
+    def test_execute_returns_status_and_payload(self):
+        route = respx.get(f"{BASE}/workspaces").respond(json={"items": [{"id": 1}]})
+        result = make_client().execute(operations.Operations.WORKSPACES_LIST)
+        assert route.called
+        assert result.status == 200
+        assert json_value(result.data) == {"items": [{"id": 1}]}
+
+    @respx.mock
+    def test_execute_write_uses_compact_json_body(self):
+        route = respx.post(f"{BASE}/workspaces").respond(status_code=201, json={"id": 1})
+        make_client().execute(operations.Operations.WORKSPACES_CREATE, body={"name": "Ops"})
+        assert route.calls[0].request.content == b'{"name":"Ops"}'
+
+    def test_execute_write_is_blocked_in_read_only_mode(self):
+        runtime.set_read_only(True)
+        client = make_client()
+        with pytest.raises(DispatchMcpError) as caught:
+            client.execute(operations.Operations.WORKSPACES_CREATE, body={"name": "Ops"})
+        assert caught.value.code == "READ_ONLY"
+
+    @pytest.mark.skipif(not dispatch_client_available(), reason="dispatch-client is not installed")
+    def test_operation_registry_is_valid(self):
+        registry = operations.build_registry()
+        registry.validate()
+        assert operations.Operations.TASKS_GET in registry.ids()
+        assert operations.Operations.WORKSPACES_LIST in registry.ids()
+
+    def test_local_http_base_url_is_accepted(self):
+        # The documented deployment is a local Dispatch (http://127.0.0.1:...);
+        # the configured URL acts as the insecure-http/private-network opt-in.
+        local = DispatchClient("http://127.0.0.1:8080", api_token="secret-token")
+        try:
+            assert local.base_url == "http://127.0.0.1:8080/api/v1"
+        finally:
+            local.close()
+
+    def test_consumer_plugins_include_the_read_only_guard(self):
+        if not dispatch_client_available():
+            pytest.skip("dispatch-client is not installed")
+        from dispatch_mcp.plugins import consumer_plugins
+
+        assert [plugin.id for plugin in consumer_plugins()] == ["read_only_guard"]
 
 
 class TestSharedWrappers:

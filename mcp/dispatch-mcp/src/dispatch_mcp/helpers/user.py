@@ -6,12 +6,13 @@ from typing import Any
 
 from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import one
+from dispatch_mcp.operations import Operations
+from dispatch_mcp.results import object_value
 
 
 @runtime.dispatch_errors
 def do_get_me(client: DispatchClient) -> dict[str, Any]:
-    return one(client, "GET", "/auth/me")
+    return object_value(client.execute(Operations.AUTH_ME).data)
 
 
 @runtime.mcp.tool(annotations=runtime.READ_ONLY)

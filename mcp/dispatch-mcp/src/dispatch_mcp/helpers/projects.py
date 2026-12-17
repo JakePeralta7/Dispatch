@@ -6,8 +6,9 @@ from typing import Any
 
 from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import deleted, one, paged_all, write
-from dispatch_mcp.results import DeletedResult, ListResult
+from dispatch_mcp.helpers._shared import deleted, paged_all, write
+from dispatch_mcp.operations import Operations
+from dispatch_mcp.results import DeletedResult, ListResult, object_value
 from dispatch_mcp.schema import Confirm, Limit, Page, ProjectId, Role, UserId, WorkspaceId
 
 
@@ -26,7 +27,9 @@ def do_list_projects(
 
 @runtime.dispatch_errors
 def do_get_project(client: DispatchClient, project_id: int) -> dict[str, Any]:
-    return one(client, "GET", f"/projects/{project_id}")
+    return object_value(
+        client.execute(Operations.PROJECTS_GET, path_params={"project_id": project_id}).data
+    )
 
 
 @runtime.dispatch_errors

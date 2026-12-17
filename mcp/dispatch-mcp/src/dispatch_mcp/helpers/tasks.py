@@ -18,7 +18,8 @@ from dispatch_mcp.helpers._shared import (
     success,
     write,
 )
-from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult
+from dispatch_mcp.operations import Operations
+from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult, object_value
 from dispatch_mcp.schema import (
     AttachmentId,
     BoardId,
@@ -102,7 +103,7 @@ def do_list_tasks(
 
 @runtime.dispatch_errors
 def do_get_task(client: DispatchClient, task_id: int) -> dict[str, Any]:
-    return one(client, "GET", f"/tasks/{task_id}")
+    return object_value(client.execute(Operations.TASKS_GET, path_params={"task_id": task_id}).data)
 
 
 @runtime.dispatch_errors

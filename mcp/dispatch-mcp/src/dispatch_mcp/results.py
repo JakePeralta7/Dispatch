@@ -6,7 +6,10 @@ real outputSchema and validate structuredContent.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, TypedDict
+
+from pydantic import BaseModel
 
 
 class ListResult(TypedDict):
@@ -55,9 +58,35 @@ def list_result(
     }
 
 
+def json_value(data: Any) -> Any:
+    """Convert a dispatch-client result payload to plain JSON data.
+
+    Pydantic wire models (including ``RootModel`` wrappers) are dumped with
+    ``model_dump(mode="json")``; mappings are copied as plain dicts; anything
+    else (lists, scalars, ``None``) passes through.
+    """
+    if isinstance(data, BaseModel):
+        return data.model_dump(mode="json")
+    if isinstance(data, Mapping):
+        return dict(data)
+    if isinstance(data, (list, tuple)):
+        return [json_value(item) for item in data]
+    return data
+
+
+def object_value(data: Any) -> dict[str, Any]:
+    """Return a JSON object payload or fail with the legacy message."""
+    value = json_value(data)
+    if not isinstance(value, dict):
+        raise ValueError("expected a JSON object from the Dispatch API")
+    return value
+
+
 __all__ = [
     "DeletedResult",
     "ListResult",
     "SuccessResult",
+    "json_value",
     "list_result",
+    "object_value",
 ]
