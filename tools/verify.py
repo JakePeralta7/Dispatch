@@ -49,6 +49,7 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Type check", "uv run mypy app tests"),
     ("Import layers", "uv run lint-imports"),
     ("Test", "uv run pytest -q"),
+    ("Vulnerability scan (uv audit)", "uv audit"),
     (
         "Audit dependencies",
         "uv export --frozen --no-dev --no-emit-project --format requirements-txt "

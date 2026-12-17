@@ -1,6 +1,13 @@
 packages:
   - .
   - gen-api
+
+minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeIgnoreMissingTime: false
 minimumReleaseAgeExclude:
   - "@hookform/resolvers@7.0.20"
   - "@jakeperalta7/ui-components@1.0.1"
+
+trustPolicy: no-downgrade

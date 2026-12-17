@@ -77,6 +77,8 @@ jobs:
       # `uv.lock` is the source of truth: export the locked production set
       # (hashes included) and audit it with an exact-pinned pip-audit, so
       # the audit tool itself cannot drift.
+      - name: Vulnerability scan (uv audit)
+        run: uv audit
       - name: Audit dependencies
         run: |
           uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock
