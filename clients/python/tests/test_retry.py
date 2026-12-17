@@ -3,9 +3,69 @@
 from __future__ import annotations
 
 import pytest
+from fakes import task_detail_payload
+from pydantic import SecretStr
 
-from dispatch_client.errors import ConfigurationError
+from dispatch_client.client import DispatchClient
+from dispatch_client.errors import (
+    ConfigurationError,
+    DispatchClientError,
+    RateLimitedError,
+    ServerError,
+    TransportError,
+)
+from dispatch_client.executor import CircuitBreaker, CircuitState, SyncExecutor
+from dispatch_client.models import TaskCreate
+from dispatch_client.operations import default_registry
+from dispatch_client.plugins.base import PluginChain
+from dispatch_client.plugins.builtin import CorrelationPlugin
 from dispatch_client.retry import RetryDecision, RetryPolicy
+from dispatch_client.testing import FakeTransport, make_response
+
+
+class FakeClock:
+    """A monotonic clock advanced only by the fake sleep."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, delay: float) -> None:
+        self.sleeps.append(delay)
+        self.now += delay
+
+
+def make_executor(
+    transport: FakeTransport,
+    *,
+    retry: RetryPolicy | None = None,
+    clock: FakeClock | None = None,
+    breaker: CircuitBreaker | None = None,
+    correlate: bool = False,
+) -> SyncExecutor:
+    ticking = clock if clock is not None else FakeClock()
+    return SyncExecutor(
+        transport,
+        registry=default_registry(),
+        base_url="https://dispatch.example.com/api/v1",
+        chain=PluginChain.build([CorrelationPlugin()] if correlate else []),
+        retry=retry,
+        breaker=breaker,
+        clock=ticking,
+        sleep=ticking.sleep,
+    )
+
+
+def make_client(transport: FakeTransport, **kwargs: object) -> DispatchClient:
+    return DispatchClient(
+        "https://dispatch.example.com",
+        SecretStr("super-secret-token"),
+        transport=transport,
+        **kwargs,  # type: ignore[arg-type]
+    )
 
 
 @pytest.mark.parametrize(
@@ -188,3 +248,201 @@ def test_defaults() -> None:
         policy.cap,
         policy.retry_after_cap,
     ) == (3, 30.0, 0.5, 8.0, 60.0)
+
+
+# -- the executor retry matrix (v4 §9.5) ---------------------------------------
+
+
+def test_executor_retries_get_503_then_200() -> None:
+    transport = FakeTransport(
+        [
+            make_response(503, {"code": "server_error", "message": "down"}),
+            make_response(200, task_detail_payload()),
+        ]
+    )
+    result = make_executor(transport, correlate=True).execute(
+        "tasks.get", path_params={"task_id": 1}
+    )
+    assert result.attempts == 2
+    assert len(transport.requests) == 2
+    # the retry reuses the same prepared request, including X-Request-ID
+    assert transport.requests[0] == transport.requests[1]
+    assert (
+        transport.requests[0].headers["X-Request-ID"]
+        == transport.requests[1].headers["X-Request-ID"]
+    )
+
+
+def test_executor_does_not_retry_post_create_timeout() -> None:
+    transport = FakeTransport([TimeoutError("read timed out")])
+    with pytest.raises(TransportError):
+        make_executor(transport).execute(
+            "tasks.create", path_params={"project_id": 1}, body=TaskCreate(title="x")
+        )
+    assert len(transport.requests) == 1
+
+
+def test_executor_does_not_retry_patch_conflict() -> None:
+    transport = FakeTransport(
+        [make_response(409, {"code": "version_conflict", "message": "stale version"})]
+    )
+    with pytest.raises(DispatchClientError):
+        make_executor(transport).execute(
+            "tasks.update", path_params={"task_id": 1}, body={"title": "x"}
+        )
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 422])
+def test_executor_does_not_retry_deterministic_statuses(status: int) -> None:
+    transport = FakeTransport([make_response(status, {"code": "nope", "message": "no"})])
+    with pytest.raises(DispatchClientError):
+        make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
+    assert len(transport.requests) == 1
+
+
+def test_executor_429_honours_retry_after() -> None:
+    clock = FakeClock()
+    transport = FakeTransport(
+        [
+            make_response(
+                429,
+                {"code": "rate_limited", "message": "slow down"},
+                headers={"Retry-After": "3"},
+            ),
+            make_response(200, {"items": []}),
+        ]
+    )
+    result = make_executor(transport, clock=clock).execute(
+        "tasks.list", path_params={"project_id": 1}
+    )
+    assert clock.sleeps == [3.0]
+    assert result.attempts == 2
+
+
+def test_executor_respects_the_total_budget() -> None:
+    clock = FakeClock()
+    limited = make_response(
+        429, {"code": "rate_limited", "message": "slow"}, headers={"Retry-After": "0.4"}
+    )
+    transport = FakeTransport([limited, limited, limited])
+    policy = RetryPolicy(max_attempts=5, max_elapsed=1.0)
+    with pytest.raises(RateLimitedError):
+        make_executor(transport, retry=policy, clock=clock).execute(
+            "tasks.list", path_params={"project_id": 1}
+        )
+    assert len(transport.requests) == 3
+    assert clock.sleeps == [0.4, 0.4]
+
+
+# -- circuit breaker -------------------------------------------------------------
+
+
+def _open_breaker(executor: SyncExecutor, breaker: CircuitBreaker) -> None:
+    for _ in range(5):
+        with pytest.raises(ServerError):
+            executor.execute("tasks.get", path_params={"task_id": 1})
+    assert breaker.state is CircuitState.OPEN
+
+
+def test_circuit_opens_after_five_5xx_failures_and_short_circuits() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker(clock=clock)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 5)
+    executor = make_executor(
+        transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
+    )
+    _open_breaker(executor, breaker)
+    with pytest.raises(TransportError, match="circuit breaker is open"):
+        executor.execute("tasks.get", path_params={"task_id": 1})
+    assert len(transport.requests) == 5
+
+
+def test_circuit_opens_after_five_transport_failures() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker(clock=clock)
+    transport = FakeTransport([TimeoutError("down")] * 5)
+    executor = make_executor(
+        transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
+    )
+    for _ in range(5):
+        with pytest.raises(TransportError):
+            executor.execute("tasks.get", path_params={"task_id": 1})
+    assert breaker.state is CircuitState.OPEN
+
+
+def test_circuit_half_opens_after_cooldown_and_closes_on_success() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker(clock=clock)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 5)
+    executor = make_executor(
+        transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
+    )
+    _open_breaker(executor, breaker)
+
+    clock.now += 900.0
+    assert breaker.state is CircuitState.HALF_OPEN
+    transport.queue(make_response(200, task_detail_payload()))
+    result = executor.execute("tasks.get", path_params={"task_id": 1})
+    assert result.status == 200
+    assert breaker.state is CircuitState.CLOSED
+
+
+def test_circuit_reopens_when_the_half_open_probe_fails() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker(clock=clock)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 6)
+    executor = make_executor(
+        transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
+    )
+    _open_breaker(executor, breaker)
+    clock.now += 900.0
+    with pytest.raises(ServerError):
+        executor.execute("tasks.get", path_params={"task_id": 1})
+    assert breaker.state is CircuitState.OPEN
+
+
+def test_circuit_ignores_4xx_and_resets_on_one() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker(clock=clock)
+    transport = FakeTransport(
+        [make_response(503, {"code": "server_error", "message": "down"})] * 4
+        + [make_response(404, {"code": "not_found", "message": "gone"})]
+        + [make_response(503, {"code": "server_error", "message": "down"})]
+    )
+    executor = make_executor(
+        transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
+    )
+    for _ in range(4):
+        with pytest.raises(ServerError):
+            executor.execute("tasks.get", path_params={"task_id": 1})
+    with pytest.raises(DispatchClientError):
+        executor.execute("tasks.get", path_params={"task_id": 1})
+    with pytest.raises(ServerError):
+        executor.execute("tasks.get", path_params={"task_id": 1})
+    assert breaker.state is CircuitState.CLOSED
+
+
+def test_circuit_is_per_client_instance() -> None:
+    first_transport = FakeTransport(
+        [make_response(503, {"code": "server_error", "message": "down"})] * 5
+    )
+    first = make_client(first_transport, retry=RetryPolicy(max_attempts=1))
+    for _ in range(5):
+        with pytest.raises(ServerError):
+            first.execute("tasks.get", path_params={"task_id": 1})
+    with pytest.raises(TransportError, match="circuit breaker is open"):
+        first.execute("tasks.get", path_params={"task_id": 1})
+
+    second_transport = FakeTransport([make_response(200, task_detail_payload())])
+    second = make_client(second_transport)
+    assert second.execute("tasks.get", path_params={"task_id": 1}).status == 200
+
+
+def test_circuit_breaker_configuration_is_validated() -> None:
+    with pytest.raises(ConfigurationError):
+        CircuitBreaker(failure_threshold=0)
+    with pytest.raises(ConfigurationError):
+        CircuitBreaker(failure_threshold=True)  # type: ignore[arg-type]
+    with pytest.raises(ConfigurationError):
+        CircuitBreaker(recovery_timeout=-1)

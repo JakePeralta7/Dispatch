@@ -28,3 +28,17 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   plus the task-model re-exports used by the registry.
 - Test doubles (`FakeTransport`, `RecordedTransport`, `make_response`) in
   `dispatch_client.testing`.
+- Declarative operation registry (`Operation`, `OperationRegistry`, `Scope`,
+  `IdempotencySupport`, `ReplaySemantics`) with path-parameter declarations,
+  validation of routes/scopes/idempotency/retry safety, and a `--check` CLI.
+- The default operation table for tasks, statuses, projects, auth and comments.
+- Executor that owns retries (safe methods only, `Retry-After`, total budget),
+  maps responses to typed results or the error hierarchy, and drives the plugin
+  chain with an in-process circuit breaker.
+- Ordered plugin chain with typed request/response/error contexts and six
+  built-in plugins: URL guard, bearer auth, correlation, idempotency,
+  redaction and telemetry.
+- `DispatchClient` and `AsyncDispatchClient` facades plus typed `auth`,
+  `projects`, `statuses` and `tasks` resources, with sync/async parity tests.
+- `scripts/check_openapi_contract.py` cross-checking registered operations,
+  path parameters and wire models against `web/openapi.json`.

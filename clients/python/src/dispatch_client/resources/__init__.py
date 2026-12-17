@@ -1,0 +1,45 @@
+"""Typed resource methods over registered operation ids.
+
+Every method is a thin wrapper around ``executor.execute(operation_id, ...)``:
+resources never build URLs and never touch the transport. Each class declares
+``operation_ids`` for the ids its methods use; a test keeps that declaration in
+sync with the code and the registry, and the OpenAPI coverage report uses it to
+list registry operations that are only reachable through ``execute()``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from ..executor import OperationResult
+from .auth import AuthResource
+from .projects import ProjectsResource
+from .statuses import StatusesResource
+from .tasks import TasksResource
+
+__all__ = [
+    "AuthResource",
+    "ProjectsResource",
+    "Resources",
+    "StatusesResource",
+    "TasksResource",
+    "typed_operation_ids",
+]
+
+
+class Resources:
+    """The resource namespaces exposed by :class:`DispatchClient`."""
+
+    def __init__(self, execute: Callable[..., OperationResult]) -> None:
+        self.auth = AuthResource(execute)
+        self.projects = ProjectsResource(execute)
+        self.statuses = StatusesResource(execute)
+        self.tasks = TasksResource(execute)
+
+
+def typed_operation_ids() -> frozenset[str]:
+    """Every operation id referenced by a typed resource method."""
+    classes = (AuthResource, ProjectsResource, StatusesResource, TasksResource)
+    return frozenset(
+        operation_id for resource in classes for operation_id in resource.operation_ids
+    )

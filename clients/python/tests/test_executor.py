@@ -1,0 +1,569 @@
+"""Executor request building, result mapping, resources and client facade."""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+import json
+import time
+from pathlib import Path
+
+import pytest
+from fakes import (
+    comment_read_payload,
+    items,
+    project_read_payload,
+    status_read_payload,
+    task_detail_payload,
+    task_read_payload,
+    user_read_payload,
+)
+from pydantic import SecretStr
+
+import dispatch_client.resources as resources_module
+from dispatch_client.client import AsyncDispatchClient, DispatchClient
+from dispatch_client.errors import (
+    ConfigurationError,
+    NotFoundError,
+    ProtocolError,
+    TransportError,
+    ValidationFailedError,
+)
+from dispatch_client.executor import OperationResult, SyncExecutor
+from dispatch_client.models import TaskCreate, TaskDetailRead, TaskPatch
+from dispatch_client.operations import default_registry
+from dispatch_client.plugins.base import (
+    Plugin,
+    PluginChain,
+    PluginSlot,
+    RequestContext,
+    ResponseContext,
+)
+from dispatch_client.plugins.builtin import CorrelationPlugin
+from dispatch_client.registry import OperationRegistry
+from dispatch_client.resources import (
+    AuthResource,
+    ProjectsResource,
+    StatusesResource,
+    TasksResource,
+    typed_operation_ids,
+)
+from dispatch_client.retry import RetryPolicy
+from dispatch_client.testing import FakeTransport, make_response
+from dispatch_client.transport import RawResponse, Timeout
+
+BASE_URL = "https://dispatch.example.com/api/v1"
+TOKEN = SecretStr("super-secret-token")
+
+
+def make_executor(
+    transport: FakeTransport,
+    *,
+    chain: PluginChain | None = None,
+    retry: RetryPolicy | None = None,
+    registry: OperationRegistry | None = None,
+    timeout: Timeout | None = None,
+    sleep=None,
+) -> SyncExecutor:
+    return SyncExecutor(
+        transport,
+        registry=registry if registry is not None else default_registry(),
+        base_url=BASE_URL,
+        chain=chain if chain is not None else PluginChain.build([]),
+        retry=retry,
+        timeout=timeout,
+        clock=time.monotonic,
+        sleep=sleep if sleep is not None else (lambda delay: None),
+    )
+
+
+def make_client(transport: FakeTransport, **kwargs) -> DispatchClient:
+    return DispatchClient("https://dispatch.example.com", TOKEN, transport=transport, **kwargs)
+
+
+# -- request building -------------------------------------------------------------
+
+
+def test_builds_a_get_request() -> None:
+    transport = FakeTransport([make_response(200, task_detail_payload())])
+    result = make_executor(transport).execute("tasks.get", path_params={"task_id": 42})
+    request = transport.requests[0]
+    assert request.method == "GET"
+    assert request.url == f"{BASE_URL}/tasks/42"
+    assert request.headers == {"Accept": "application/json"}
+    assert request.content is None
+    assert result.status == 200
+
+
+def test_renders_and_quotes_path_parameters() -> None:
+    transport = FakeTransport([make_response(200, {"items": []})])
+    make_executor(transport).execute("tasks.list", path_params={"project_id": "a b/c"})
+    assert transport.requests[0].url == f"{BASE_URL}/projects/a%20b%2Fc/tasks"
+
+
+def test_missing_path_parameter_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="missing path parameter"):
+        make_executor(FakeTransport()).execute("tasks.get")
+
+
+def test_unexpected_path_parameter_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="unexpected path parameter"):
+        make_executor(FakeTransport()).execute(
+            "tasks.get", path_params={"task_id": 1, "project_id": 2}
+        )
+
+
+def test_unknown_operation_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="unknown operation id"):
+        make_executor(FakeTransport()).execute("tasks.nope")
+
+
+def test_merges_query_parameters() -> None:
+    transport = FakeTransport([make_response(200, {"items": []})])
+    make_executor(transport).execute(
+        "tasks.list",
+        path_params={"project_id": 1},
+        query={"status_id": 3, "q": "hello world", "tag_id": [1, 2], "due": None},
+    )
+    assert transport.requests[0].url == (
+        f"{BASE_URL}/projects/1/tasks?status_id=3&q=hello+world&tag_id=1&tag_id=2"
+    )
+
+
+def test_serializes_a_model_body_with_only_set_fields() -> None:
+    transport = FakeTransport([make_response(200, task_read_payload())])
+    make_executor(transport).execute(
+        "tasks.update", path_params={"task_id": 1}, body=TaskPatch(title="Renamed")
+    )
+    request = transport.requests[0]
+    assert request.method == "PATCH"
+    assert request.headers["Content-Type"] == "application/json"
+    assert json.loads(request.content or b"{}") == {"title": "Renamed"}
+
+
+def test_serializes_a_mapping_body() -> None:
+    transport = FakeTransport([make_response(201, task_read_payload())])
+    make_executor(transport).execute(
+        "tasks.create", path_params={"project_id": 1}, body={"title": "New"}
+    )
+    assert transport.requests[0].content == b'{"title": "New"}'
+
+
+def test_rejects_an_unsupported_body_type() -> None:
+    transport = FakeTransport([make_response(200, task_read_payload())])
+    with pytest.raises(ConfigurationError, match="request body must be"):
+        make_executor(transport).execute(
+            "tasks.update",
+            path_params={"task_id": 1},
+            body=42,  # type: ignore[arg-type]
+        )
+
+
+def test_per_operation_timeout_override_is_bounded() -> None:
+    registry = OperationRegistry(
+        (dataclasses.replace(default_registry().get("tasks.get"), timeout_seconds=7.5),)
+    )
+    transport = FakeTransport([make_response(200, task_detail_payload())])
+    executor = make_executor(transport, registry=registry, timeout=Timeout(connect=2.0))
+    executor.execute("tasks.get", path_params={"task_id": 1})
+    request = transport.requests[0]
+    assert request.timeout.read == 7.5
+    assert request.timeout.connect == 2.0
+
+
+def test_invalid_per_operation_timeout_is_rejected() -> None:
+    registry = OperationRegistry(
+        (dataclasses.replace(default_registry().get("tasks.get"), timeout_seconds=500.0),)
+    )
+    with pytest.raises(ConfigurationError, match="timeout.read"):
+        make_executor(FakeTransport(), registry=registry).execute(
+            "tasks.get", path_params={"task_id": 1}
+        )
+
+
+# -- typed results -----------------------------------------------------------------
+
+
+def test_maps_a_response_to_its_typed_model() -> None:
+    transport = FakeTransport(
+        [
+            make_response(
+                200,
+                task_detail_payload(title="Detail"),
+                headers={"x-request-id": "srv-1"},
+            )
+        ]
+    )
+    result = make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
+    assert isinstance(result.data, TaskDetailRead)
+    assert result.data.title == "Detail"
+    assert result.operation_id == "tasks.get"
+    assert result.request_id == "srv-1"
+    assert result.attempts == 1
+    assert result.replayed is False
+    assert result.plugin_issues == ()
+
+
+def test_maps_an_items_envelope() -> None:
+    transport = FakeTransport([make_response(200, items(task_read_payload()))])
+    result = make_executor(transport).execute("tasks.list", path_params={"project_id": 1})
+    assert result.data.items[0].key == "DSP-1"  # type: ignore[union-attr]
+
+
+def test_204_returns_no_data() -> None:
+    transport = FakeTransport([make_response(204)])
+    result = make_executor(transport).execute("tasks.delete", path_params={"task_id": 1})
+    assert result.status == 204
+    assert result.data is None
+
+
+def test_detects_a_replayed_idempotent_response() -> None:
+    transport = FakeTransport(
+        [make_response(201, task_read_payload(), headers={"Idempotency-Replayed": "True"})]
+    )
+    result = make_executor(transport).execute(
+        "tasks.create", path_params={"project_id": 1}, body=TaskCreate(title="x")
+    )
+    assert result.replayed is True
+
+
+def test_does_not_flag_replay_without_the_header() -> None:
+    transport = FakeTransport([make_response(201, task_read_payload())])
+    result = make_executor(transport).execute(
+        "tasks.create", path_params={"project_id": 1}, body=TaskCreate(title="x")
+    )
+    assert result.replayed is False
+
+
+# -- protocol errors ---------------------------------------------------------------
+
+
+def test_non_json_success_body_is_a_protocol_error() -> None:
+    transport = FakeTransport([RawResponse(200, {}, b"not-json", "req-1")])
+    with pytest.raises(ProtocolError) as excinfo:
+        make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
+    assert excinfo.value.request_id == "req-1"
+    assert excinfo.value.status == 200
+
+
+def test_shape_mismatch_is_a_protocol_error() -> None:
+    transport = FakeTransport([make_response(200, {"id": 1})])
+    with pytest.raises(ProtocolError, match="did not match TaskDetailRead"):
+        make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
+
+
+def test_empty_body_for_a_typed_operation_is_a_protocol_error() -> None:
+    transport = FakeTransport([make_response(200)])
+    with pytest.raises(ProtocolError, match="empty body"):
+        make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
+
+
+def test_204_with_a_body_is_a_protocol_error() -> None:
+    transport = FakeTransport([RawResponse(204, {}, b"{}", None)])
+    with pytest.raises(ProtocolError, match="with a body"):
+        make_executor(transport).execute("tasks.delete", path_params={"task_id": 1})
+
+
+# -- error mapping -----------------------------------------------------------------
+
+
+def test_maps_the_error_envelope_with_request_context() -> None:
+    transport = FakeTransport(
+        [
+            RawResponse(
+                404,
+                {"content-type": "application/json"},
+                b'{"code": "not_found", "message": "no such task"}',
+                "req-404",
+            )
+        ]
+    )
+    with pytest.raises(NotFoundError) as excinfo:
+        make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
+    assert excinfo.value.request_id == "req-404"
+    assert excinfo.value.status == 404
+    assert excinfo.value.code == "not_found"
+
+
+def test_maps_a_validation_failure_with_fields() -> None:
+    transport = FakeTransport(
+        [
+            RawResponse(
+                422,
+                {},
+                (
+                    b'{"code": "validation_error", "message": "bad",'
+                    b' "fields": {"title": ["required"]}}'
+                ),
+                None,
+            )
+        ]
+    )
+    with pytest.raises(ValidationFailedError) as excinfo:
+        make_executor(transport).execute(
+            "tasks.create", path_params={"project_id": 1}, body=TaskCreate(title="x")
+        )
+    assert excinfo.value.fields == {"title": ["required"]}
+
+
+def test_transport_failure_carries_the_sent_request_id() -> None:
+    transport = FakeTransport([TimeoutError("timed out")])
+    executor = make_executor(
+        transport,
+        retry=RetryPolicy(max_attempts=1),
+        chain=PluginChain.build([CorrelationPlugin()]),
+    )
+    with pytest.raises(TransportError) as excinfo:
+        executor.execute("tasks.get", path_params={"task_id": 1})
+    sent = transport.requests[0]
+    assert excinfo.value.request_id == sent.headers["X-Request-ID"]
+    assert "timed out" in str(excinfo.value)
+
+
+# -- plugin integration ---------------------------------------------------------------
+
+
+def test_client_plugins_populate_headers() -> None:
+    transport = FakeTransport([make_response(201, task_read_payload())])
+    client = make_client(transport)
+    client.execute(
+        "tasks.create",
+        path_params={"project_id": 1},
+        body=TaskCreate(title="x"),
+        idempotency_key="idem-1",
+        request_id="caller-rid",
+    )
+    headers = transport.requests[0].headers
+    assert headers["Authorization"] == f"Bearer {TOKEN.get_secret_value()}"
+    assert headers["X-Request-ID"] == "caller-rid"
+    assert headers["Idempotency-Key"] == "idem-1"
+    assert headers["Content-Type"] == "application/json"
+
+
+class ObservingPlugin(Plugin):
+    id = "observer"
+    slot = PluginSlot.OBSERVABILITY
+
+    def __init__(self) -> None:
+        self.response: ResponseContext | None = None
+
+    def after_response(self, ctx: ResponseContext) -> None:
+        self.response = ctx
+
+
+def test_after_response_sees_the_typed_data() -> None:
+    plugin = ObservingPlugin()
+    chain = PluginChain.build([plugin])
+    transport = FakeTransport([make_response(200, task_detail_payload())])
+    make_executor(transport, chain=chain).execute("tasks.get", path_params={"task_id": 1})
+    assert plugin.response is not None
+    assert isinstance(plugin.response.data, TaskDetailRead)
+
+
+class BodySetter(Plugin):
+    id = "body-setter"
+
+    def before_request(self, ctx: RequestContext) -> None:
+        ctx.body.replace({"injected": True})
+
+
+def test_body_replaced_by_a_plugin_gets_a_content_type() -> None:
+    chain = PluginChain.build([BodySetter()])
+    transport = FakeTransport([make_response(200, {"items": []})])
+    make_executor(transport, chain=chain).execute("tasks.list", path_params={"project_id": 1})
+    request = transport.requests[0]
+    assert request.headers["Content-Type"] == "application/json"
+    assert json.loads(request.content or b"{}") == {"injected": True}
+
+
+# -- resources -------------------------------------------------------------------------
+
+
+def test_resource_methods_call_their_operations() -> None:
+    transport = FakeTransport(
+        [
+            make_response(200, user_read_payload()),
+            make_response(200, project_read_payload()),
+            make_response(200, items(status_read_payload())),
+            make_response(200, task_detail_payload()),
+        ]
+    )
+    client = make_client(transport)
+    assert client.auth.me().data.username == "ada"  # type: ignore[union-attr]
+    assert client.projects.get(2).data.id == 1  # type: ignore[union-attr]
+    assert client.statuses.list(2).status == 200
+    assert client.tasks.get(5).status == 200
+    urls = [request.url for request in transport.requests]
+    assert urls == [
+        f"{BASE_URL}/auth/me",
+        f"{BASE_URL}/projects/2",
+        f"{BASE_URL}/projects/2/statuses",
+        f"{BASE_URL}/tasks/5",
+    ]
+
+
+def test_tasks_create_forwards_the_idempotency_key() -> None:
+    transport = FakeTransport([make_response(201, task_read_payload())])
+    client = make_client(transport)
+    client.tasks.create(1, TaskCreate(title="x"), idempotency_key="key-1")
+    assert transport.requests[0].headers["Idempotency-Key"] == "key-1"
+
+
+def test_tasks_list_forwards_filters() -> None:
+    transport = FakeTransport([make_response(200, {"items": []})])
+    make_client(transport).tasks.list(1, status_id=3, assignee_id=2)
+    assert transport.requests[0].url.endswith("/projects/1/tasks?status_id=3&assignee_id=2")
+
+
+def test_tasks_delete_maps_to_the_delete_operation() -> None:
+    transport = FakeTransport([make_response(204)])
+    result = make_client(transport).tasks.delete(9)
+    assert transport.requests[0].method == "DELETE"
+    assert transport.requests[0].url == f"{BASE_URL}/tasks/9"
+    assert result.data is None
+
+
+def test_comments_are_execute_only() -> None:
+    transport = FakeTransport([make_response(200, items(comment_read_payload()))])
+    result = make_client(transport).execute("comments.list", path_params={"task_id": 1})
+    assert result.status == 200
+    assert "comments.list" not in typed_operation_ids()
+
+
+def test_typed_operation_ids_are_registered() -> None:
+    registry = default_registry()
+    for operation_id in typed_operation_ids():
+        registry.get(operation_id)
+
+
+def test_resource_operation_ids_match_the_code() -> None:
+    base = Path(resources_module.__file__).resolve().parent
+    classes = {
+        "auth.py": AuthResource,
+        "projects.py": ProjectsResource,
+        "statuses.py": StatusesResource,
+        "tasks.py": TasksResource,
+    }
+    for filename, resource in classes.items():
+        tree = ast.parse((base / filename).read_text(encoding="utf-8"))
+        used = {
+            node.args[0].value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "_execute"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+        }
+        assert used == set(resource.operation_ids), filename
+
+
+# -- client facade ---------------------------------------------------------------------
+
+
+def test_client_normalizes_the_base_url() -> None:
+    client = make_client(FakeTransport())
+    assert client.base_url == BASE_URL
+
+
+def test_client_rejects_plain_http_without_the_opt_in() -> None:
+    with pytest.raises(ConfigurationError, match="allow_insecure_http"):
+        DispatchClient("http://dispatch.example.com", TOKEN, transport=FakeTransport())
+
+
+def test_client_accepts_plain_http_with_the_opt_in() -> None:
+    client = DispatchClient(
+        "http://dispatch.example.com",
+        TOKEN,
+        transport=FakeTransport(),
+        allow_insecure_http=True,
+    )
+    assert client.base_url == "http://dispatch.example.com/api/v1"
+
+
+def test_client_blocks_private_networks_by_default() -> None:
+    with pytest.raises(ConfigurationError, match="non-public address"):
+        DispatchClient("https://127.0.0.1:8443", TOKEN, transport=FakeTransport())
+
+
+def test_client_allows_private_networks_with_the_opt_in() -> None:
+    client = DispatchClient(
+        "https://127.0.0.1:8443",
+        TOKEN,
+        transport=FakeTransport(),
+        allow_private_network=True,
+    )
+    assert client.base_url == "https://127.0.0.1:8443/api/v1"
+
+
+def test_token_configured_never_exposes_the_token() -> None:
+    client = make_client(FakeTransport())
+    assert client.token_configured is True
+    assert TOKEN.get_secret_value() not in repr(client)
+    assert TOKEN.get_secret_value() not in str(client)
+
+    empty = DispatchClient("https://dispatch.example.com", SecretStr(""), transport=FakeTransport())
+    assert empty.token_configured is False
+
+
+def test_client_rejects_a_plain_string_token() -> None:
+    with pytest.raises(ConfigurationError, match="SecretStr"):
+        DispatchClient(
+            "https://dispatch.example.com",
+            "plain",
+            transport=FakeTransport(),  # type: ignore[arg-type]
+        )
+
+
+def test_client_validates_an_injected_registry() -> None:
+    bad = OperationRegistry(
+        (dataclasses.replace(default_registry().get("tasks.get"), api_version="v9"),)
+    )
+    with pytest.raises(ConfigurationError, match="unknown api_version"):
+        make_client(FakeTransport(), registry=bad)
+
+
+def test_client_closes_the_transport() -> None:
+    transport = FakeTransport()
+    with make_client(transport) as client:
+        assert client.token_configured
+    assert transport.closed is True
+
+
+def test_async_client_normalizes_and_exposes_no_token() -> None:
+    import asyncio
+
+    class AsyncNoopTransport:
+        def __init__(self) -> None:
+            self.closed = False
+
+        async def send(self, request):  # pragma: no cover - never sent
+            raise AssertionError("not sent")
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    transport = AsyncNoopTransport()
+
+    async def scenario() -> None:
+        client = AsyncDispatchClient("https://dispatch.example.com", TOKEN, transport=transport)
+        assert client.base_url == BASE_URL
+        assert client.token_configured is True
+        assert TOKEN.get_secret_value() not in repr(client)
+        await client.aclose()
+
+    asyncio.run(scenario())
+    assert transport.closed is True
+
+
+def test_operation_result_is_frozen() -> None:
+    result = OperationResult(
+        operation_id="tasks.get",
+        status=200,
+        data=None,
+        headers={},
+        request_id=None,
+        attempts=1,
+    )
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.status = 500  # type: ignore[misc]

@@ -15,6 +15,11 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
 - Lint/format: `uv run ruff check .` and `uv run ruff format --check .`.
 - Types: `uv run mypy src`.
 - Layering: `uv run lint-imports` (contracts live in `[tool.importlinter]`).
+- Registry: `uv run python -m dispatch_client.registry --check` prints the
+  operation table and validates it.
+- API contract: `uv run python scripts/check_openapi_contract.py` cross-checks
+  the registry against `web/openapi.json` (registered-but-missing is a failure,
+  snapshot-but-unregistered is a warning).
 - Tests: `uv run pytest -q` (no network, no real sleeps).
 - Regenerate wire models: `uv run python scripts/generate_models.py`; commit the
   result and keep `git diff --exit-code -- src/dispatch_client/models/_generated.py`
@@ -32,9 +37,22 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
   timeouts and base-URL normalization.
 - `src/dispatch_client/retry.py` -- retry classification and backoff policy.
 - `src/dispatch_client/pagination.py` -- `Page[T]` and capped iteration.
+- `src/dispatch_client/registry.py` -- `Operation`, `OperationRegistry`, scope
+  and idempotency enums, validation and the `--check` CLI.
+- `src/dispatch_client/operations.py` -- the default operation table as data.
+- `src/dispatch_client/executor.py` -- operation resolution, plugin pipeline,
+  retry owner, circuit breaker, typed `OperationResult`/error mapping.
+- `src/dispatch_client/plugins/` -- `base.py` (protocol, contexts, ordered
+  chain) and `builtin/` (six plugins: auth, correlation, idempotency,
+  redaction, telemetry, url_guard).
+- `src/dispatch_client/resources/` -- typed methods that only call
+  `executor.execute(operation_id, ...)`; each class declares `operation_ids`.
+- `src/dispatch_client/client.py` -- `DispatchClient` / `AsyncDispatchClient`.
 - `src/dispatch_client/testing.py` -- fake transports for consumers' tests.
 - `scripts/generate_models.py` -- reads `../../web/openapi.json`, writes
   `models/_generated.py`.
+- `scripts/check_openapi_contract.py` -- registry vs `web/openapi.json`
+  coverage, path parameters and model/required-field checks.
 
 Layering (enforced by import-linter): models at the bottom, then errors,
 transport, registry/plugins/pagination, executor, resources, client. `models`

@@ -6,8 +6,9 @@ repository.
 
 The client is layered: a transport layer (httpx behind injectable protocols),
 an error hierarchy mapped to Dispatch's `{code, message, fields?}` envelope, a
-retry policy and pagination helpers. Typed resources and the
-`DispatchClient`/`AsyncDispatchClient` facades sit on top of them.
+retry policy and pagination helpers, a declarative operation registry, an
+ordered plugin chain, an executor that owns retries and error mapping, typed
+resources and the `DispatchClient`/`AsyncDispatchClient` facades.
 
 ## Install
 
@@ -24,6 +25,27 @@ pip install dispatch-client==1.0.0
 ```
 
 ## Quick start
+
+```python
+from pydantic import SecretStr
+
+from dispatch_client import DispatchClient, TaskCreate
+
+with DispatchClient("https://dispatch.example.com", SecretStr("dispatch-token")) as client:
+    me = client.auth.me()  # typed UserRead in me.data
+    task = client.tasks.create(
+        1,  # project id
+        TaskCreate(title="Investigate missing tracks"),
+        idempotency_key="ampy3-job-42",
+    )
+```
+
+Every operation is also reachable through `client.execute("<operation id>", ...)`
+(see `python -m dispatch_client.registry --check` for the table), and
+`AsyncDispatchClient` mirrors the facade with `execute`/`aclose` for async
+consumers.
+
+## Transport quick start
 
 ```python
 from dispatch_client import (
