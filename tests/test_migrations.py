@@ -36,6 +36,7 @@ _REQUIRED_INDEXES = {
     "ix_task_search_vector",
     "ix_comment_search_vector",
     "ix_app_settings_updated_by_user_id",
+    "ix_task_idempotency_expires_at",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -50,6 +51,7 @@ _REQUIRED_UNIQUE_CONSTRAINTS = {
     "uq_tag_workspace_name",
     "uq_attachment_storage_key",
     "uq_api_token_token_hash",
+    "uq_task_idempotency_scope_key",
 }
 
 _REQUIRED_CHECK_CONSTRAINTS = {
@@ -85,6 +87,7 @@ _REQUIRED_JSONB_COLUMNS = {
     ("activity_event", "changes"),
     ("saved_filter", "criteria"),
     ("app_settings", "values"),
+    ("task_idempotency", "response_body"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

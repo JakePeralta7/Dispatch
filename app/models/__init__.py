@@ -17,6 +17,7 @@ from app.models.base import (
     utcnow,
 )
 from app.models.content import ActivityEvent, Attachment, Comment
+from app.models.idempotency import TaskIdempotency
 from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
 from app.models.settings import AppSettings, AppSettingSecret
 from app.models.task import (
@@ -59,6 +60,7 @@ __all__ = [
     "SoftDeleteMixin",
     "Tag",
     "Task",
+    "TaskIdempotency",
     "TaskRelation",
     "TaskStatus",
     "TaskTag",

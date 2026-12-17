@@ -9,7 +9,9 @@ router (OpenAPI parity is pinned by pnpm check:api).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Query, Response
 
 from app.api.deps import Caller, DbSession
 from app.schemas.common import Items
@@ -34,12 +36,77 @@ __all__ = ["router"]
 router = APIRouter(tags=["tasks"])
 
 
-@router.post("/projects/{project_id}/tasks", response_model=TaskRead, status_code=201)
+@router.post(
+    "/projects/{project_id}/tasks",
+    response_model=TaskRead,
+    status_code=201,
+    responses={
+        201: {
+            "description": (
+                "The task was created, or -- when Idempotency-Key was supplied and "
+                "already completed -- the stored response for that key is replayed."
+            ),
+            "headers": {
+                "Idempotency-Replayed": {
+                    "description": (
+                        "`true` when this response replays the stored result of an "
+                        "earlier request with the same Idempotency-Key."
+                    ),
+                    "schema": {"type": "string", "enum": ["true"]},
+                }
+            },
+        },
+        400: {
+            "description": (
+                "The Idempotency-Key is malformed: empty, whitespace-only or longer "
+                "than 255 characters (`idempotency_key_invalid`)."
+            )
+        },
+        409: {
+            "description": (
+                "A request with this Idempotency-Key is still in progress; retry "
+                "later (`idempotency_in_progress`)."
+            )
+        },
+        422: {
+            "description": (
+                "Request validation failed, or the Idempotency-Key was already used "
+                "with a different request body (`idempotency_key_reused`)."
+            )
+        },
+    },
+)
 async def create_task(
-    project_id: int, payload: TaskCreate, db: DbSession, current: Caller
+    project_id: int,
+    payload: TaskCreate,
+    db: DbSession,
+    current: Caller,
+    response: Response,
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            description=(
+                "Optional client-generated key (1-255 characters) making this create "
+                "replayable: retries with the same key and body return the original "
+                "result instead of creating a duplicate task. Scoped per caller and "
+                "project; retained for 7 days."
+            ),
+        ),
+    ] = None,
 ) -> TaskRead:
     """Create a task (member+); number allocated under the sequence row lock."""
-    return await task_service.create_task(db, current.user, project_id=project_id, payload=payload)
+    outcome = await task_service.create_task_idempotent(
+        db,
+        current.user,
+        project_id=project_id,
+        payload=payload,
+        idempotency_key=idempotency_key,
+    )
+    if outcome.replayed:
+        response.headers["Idempotency-Replayed"] = "true"
+    response.status_code = outcome.status_code
+    return outcome.task
 
 
 @router.get("/projects/{project_id}/tasks", response_model=Items[TaskRead])

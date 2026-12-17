@@ -5764,6 +5764,24 @@
               "title": "Project Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "Optional client-generated key (1-255 characters) making this create replayable: retries with the same key and body return the original result instead of creating a duplicate task. Scoped per caller and project; retained for 7 days.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional client-generated key (1-255 characters) making this create replayable: retries with the same key and body return the original result instead of creating a duplicate task. Scoped per caller and project; retained for 7 days.",
+              "title": "Idempotency-Key"
+            }
           }
         ],
         "requestBody": {
@@ -5785,17 +5803,27 @@
                 }
               }
             },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
+            "description": "The task was created, or -- when Idempotency-Key was supplied and already completed -- the stored response for that key is replayed.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when this response replays the stored result of an earlier request with the same Idempotency-Key.",
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
                 }
               }
-            },
-            "description": "Validation Error"
+            }
+          },
+          "400": {
+            "description": "The Idempotency-Key is malformed: empty, whitespace-only or longer than 255 characters (`idempotency_key_invalid`)."
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is still in progress; retry later (`idempotency_in_progress`)."
+          },
+          "422": {
+            "description": "Request validation failed, or the Idempotency-Key was already used with a different request body (`idempotency_key_reused`)."
           }
         },
         "summary": "Create Task",

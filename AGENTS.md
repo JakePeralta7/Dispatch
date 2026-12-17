@@ -56,6 +56,17 @@ task by task — check what exists at HEAD before assuming a feature works.
 - **Never edit an applied migration.** Schema changes are new Alembic revisions
   (numbered `0001`, `0002`, ...). Downgrades must drop what the revision made.
 
+## API conventions
+- Task creation (`POST /api/v1/projects/{project_id}/tasks`) accepts an
+  optional `Idempotency-Key` header (1–255 chars). The key is scoped per
+  project + caller + endpoint and stored only as SHA-256 for 7 days
+  (`task_idempotency`, migration `0006`): a retry with the same key and body
+  replays the stored 201 response with `Idempotency-Replayed: true` and no
+  second `task.created` activity; a different body is 422
+  `idempotency_key_reused`, an in-flight claim is 409 `idempotency_in_progress`,
+  and a malformed key is 400 `idempotency_key_invalid`. Without the header
+  nothing changes.
+
 ## Documented deviations (do not "fix" these)
 - **TanStack Query** for frontend data fetching (not SWR/trpc etc.), with
   react-router-dom v7 for routing. The fetch client maps the `{code, message,

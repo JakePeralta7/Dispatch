@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional `Idempotency-Key` on task creation (migration `0006`,
+  `task_idempotency`): atomic create + replay with
+  `Idempotency-Replayed: true`, 422 key reuse, 409 in-progress and 400
+  malformed-key handling, a 7-day retention purge, and OpenAPI/AGENTS
+  documentation.
 - OIDC single-sign-on pilot (T72): backend configuration and migration `0004`
   with fake-issuer tests, a single-sign-on button on the login page when OIDC
   is enabled, and operator documentation covering enablement, the provisioning

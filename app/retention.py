@@ -19,6 +19,11 @@ bounded batches:
   7-day absolute expiry in app.auth.sessions). Revoked and idle-expired
   rows are deleted on the same predicate once the absolute expiry
   passes; a still-unexpired row is never touched.
+* task_idempotency rows whose expires_at has passed. Replay entries
+  live 7 days by contract (app.services.tasks); an expired row is also
+  discarded lazily by the next request that presents its key, so this
+  sweep only keeps the table bounded. The activity retention horizon
+  does not apply: the row's own expires_at is authoritative.
 
 Resync-cursor rationale. activity_event.id is the monotonic cursor
 clients replay: the HTTP activity endpoints page by id greater-than
@@ -61,12 +66,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.models import ActivityEvent, InboxRead, Session, utcnow
+from app.models import ActivityEvent, InboxRead, Session, TaskIdempotency, utcnow
 
 logger = logging.getLogger("dispatch.retention")
 
 __all__ = [
     "RetentionResult",
+    "purge_expired_idempotency",
     "purge_expired_sessions",
     "purge_old_activity",
     "retention_loop",
@@ -82,6 +88,7 @@ class RetentionResult:
     activity_deleted: int = 0
     inbox_read_deleted: int = 0
     sessions_deleted: int = 0
+    idempotency_deleted: int = 0
 
 
 def _check_bounds(batch_size: int, max_per_run: int) -> None:
@@ -171,6 +178,45 @@ async def purge_expired_sessions(
     return deleted_total
 
 
+async def purge_expired_idempotency(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete task_idempotency rows whose 7-day expires_at has passed.
+
+    Same batching/bound as the other sweeps; expired rows are already
+    treated as new by the create endpoint, so this only bounds growth.
+    Returns the count.
+    """
+    _check_bounds(batch_size, max_per_run)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        result = await db.scalars(
+            select(TaskIdempotency.id)
+            .where(TaskIdempotency.expires_at <= now)
+            .order_by(TaskIdempotency.id)
+            .limit(take)
+        )
+        ids = list(result.all())
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(TaskIdempotency).where(
+                TaskIdempotency.id.in_(ids), TaskIdempotency.expires_at <= now
+            )
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total
+
+
 async def run_retention_sweep(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -195,17 +241,25 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        idempotency_deleted = await purge_expired_idempotency(
+            db,
+            now=moment,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
     result = RetentionResult(
         activity_deleted=activity_deleted,
         inbox_read_deleted=receipts_deleted,
         sessions_deleted=sessions_deleted,
+        idempotency_deleted=idempotency_deleted,
     )
-    if activity_deleted or receipts_deleted or sessions_deleted:
+    if activity_deleted or receipts_deleted or sessions_deleted or idempotency_deleted:
         logger.info(
-            "retention sweep deleted activity=%s inbox_read=%s sessions=%s",
+            "retention sweep deleted activity=%s inbox_read=%s sessions=%s idempotency=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
+            result.idempotency_deleted,
         )
     return result
 

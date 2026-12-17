@@ -34,10 +34,14 @@ happens strictly after commit (see publish_activity_row).
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import String, exists, func, or_, select, text
+from sqlalchemy import String, delete, exists, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -55,6 +59,7 @@ from app.models import (
     ProjectTaskSequence,
     Tag,
     Task,
+    TaskIdempotency,
     TaskRelation,
     TaskStatus,
     TaskTag,
@@ -673,12 +678,16 @@ async def _activity_page(
     return Items(items=[activity_read(event, actor) for event, actor in rows.all()])
 
 
-async def create_task(
-    db: AsyncSession, user: User, project_id: int, payload: TaskCreate
-) -> TaskRead:
-    """Create a task (member+); number allocated under the sequence row lock."""
-    project, _ = await require_project_role(db, user, project_id, "member")
+async def _create_task_flush(
+    db: AsyncSession, user: User, project: Project, payload: TaskCreate
+) -> tuple[Task, ActivityEventRow]:
+    """Insert the task row and its ``task.created`` activity row; no commit.
 
+    Shared by :func:`create_task` (which commits and publishes) and
+    :func:`create_task_idempotent` (which commits the idempotency claim in
+    the same transaction). The caller has already authorized ``user`` on
+    ``project``.
+    """
     parent: Task | None = None
     if payload.parent_task_id is not None:
         candidate = await db.get(Task, payload.parent_task_id)
@@ -768,9 +777,245 @@ async def create_task(
     db.add(task)
     await db.flush()
     row = await _record(db, task, actor_id=user.id, verb="task.created", changes=None)
+    return task, row
+
+
+async def create_task(
+    db: AsyncSession, user: User, project_id: int, payload: TaskCreate
+) -> TaskRead:
+    """Create a task (member+); number allocated under the sequence row lock."""
+    project, _ = await require_project_role(db, user, project_id, "member")
+    task, row = await _create_task_flush(db, user, project, payload)
     await db.commit()
     await publish_activity_row(row)
     return await _build_read(db, user, project, task)
+
+
+# --- idempotent task creation -------------------------------------------------
+# POST /projects/{id}/tasks accepts an optional Idempotency-Key. The key is
+# scoped to (project, caller, endpoint, key) and only ever stored hashed; a
+# retry with the same key and fingerprint replays the stored response instead
+# of creating a second task or a second task.created activity. The claim row
+# is inserted in the SAME transaction as the task, so a validation failure
+# rolls the claim back and a corrected retry can succeed.
+
+_IDEMPOTENCY_KEY_MAX_LENGTH = 255
+_IDEMPOTENCY_TTL = timedelta(days=7)
+#: No real HTTP status: a claimed row carries this until its creator commits.
+_IDEMPOTENCY_IN_PROGRESS_STATUS = 0
+_CREATE_TASK_ENDPOINT = "POST /api/v1/projects/{project_id}/tasks"
+#: Exactly the creation-affecting TaskCreate fields, in fingerprint order.
+_FINGERPRINT_FIELDS = (
+    "title",
+    "description_json",
+    "status_id",
+    "board_id",
+    "parent_task_id",
+    "priority",
+    "assignee_id",
+    "due_date",
+    "start_date",
+    "estimate",
+    "custom_fields",
+    "after_task_id",
+    "before_task_id",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TaskCreateOutcome:
+    """A create response: the body plus whether it was replayed."""
+
+    task: TaskRead
+    status_code: int
+    replayed: bool
+
+
+def _sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _validate_idempotency_key(key: str) -> None:
+    # Deliberately not a FastAPI Header constraint: the contract is 400
+    # (idempotency_key_invalid), not the framework's 422.
+    if not key.strip() or len(key) > _IDEMPOTENCY_KEY_MAX_LENGTH:
+        raise AppError(
+            "idempotency_key_invalid",
+            f"Idempotency-Key must be a non-empty string of at most "
+            f"{_IDEMPOTENCY_KEY_MAX_LENGTH} characters.",
+            400,
+        )
+
+
+def _idempotency_scope_hash(project_id: int, user_id: int) -> str:
+    """SHA-256 of the canonical (project, caller, endpoint) scope.
+
+    The key hash is the second half of the unique pair, and the token id is
+    deliberately absent: rotating a token for the same user still replays.
+    """
+    return _sha256_hex(
+        json.dumps([project_id, user_id, _CREATE_TASK_ENDPOINT], separators=(",", ":"))
+    )
+
+
+def _idempotency_key_hash(key: str) -> str:
+    return _sha256_hex(key)
+
+
+def _task_create_fingerprint(payload: TaskCreate) -> str:
+    """SHA-256 over canonical JSON of the creation-affecting fields."""
+    canonical = json.dumps(
+        payload.model_dump(mode="json", include=set(_FINGERPRINT_FIELDS)),
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return _sha256_hex(canonical)
+
+
+async def _claim_idempotency_row(
+    db: AsyncSession,
+    *,
+    scope_hash: str,
+    key_hash: str,
+    fingerprint: str,
+    now: datetime,
+) -> int | None:
+    """Insert the in-progress claim row; the winning id or None on conflict."""
+    statement = (
+        pg_insert(TaskIdempotency)
+        .values(
+            scope_hash=scope_hash,
+            key_hash=key_hash,
+            fingerprint=fingerprint,
+            response_status=_IDEMPOTENCY_IN_PROGRESS_STATUS,
+            response_body={},
+            task_id=None,
+            expires_at=now + _IDEMPOTENCY_TTL,
+            created_at=now,
+        )
+        .on_conflict_do_nothing(constraint="uq_task_idempotency_scope_key")
+        .returning(TaskIdempotency.id)
+    )
+    claimed = await db.scalar(statement)
+    return int(claimed) if claimed is not None else None
+
+
+async def _read_idempotency_row(
+    db: AsyncSession, *, scope_hash: str, key_hash: str
+) -> TaskIdempotency | None:
+    # populate_existing: a row read before a lock wait must refresh to the
+    # state the conflicting transaction committed.
+    return await db.scalar(
+        select(TaskIdempotency)
+        .where(
+            TaskIdempotency.scope_hash == scope_hash,
+            TaskIdempotency.key_hash == key_hash,
+        )
+        .execution_options(populate_existing=True)
+    )
+
+
+def _in_progress_error() -> AppError:
+    return conflict(
+        "idempotency_in_progress",
+        "A request with this Idempotency-Key is still in progress; retry later.",
+    )
+
+
+async def _complete_idempotent_create(
+    db: AsyncSession,
+    user: User,
+    project: Project,
+    payload: TaskCreate,
+    claimed_id: int,
+) -> TaskCreateOutcome:
+    """Create the task, store the response on the claim, commit once, publish."""
+    task, activity_row = await _create_task_flush(db, user, project, payload)
+    read = await _build_read(db, user, project, task)
+    await db.execute(
+        update(TaskIdempotency)
+        .where(TaskIdempotency.id == claimed_id)
+        .values(
+            response_status=201,
+            response_body=read.model_dump(mode="json"),
+            task_id=task.id,
+        )
+    )
+    await db.commit()
+    await publish_activity_row(activity_row)
+    return TaskCreateOutcome(task=read, status_code=201, replayed=False)
+
+
+async def create_task_idempotent(
+    db: AsyncSession,
+    user: User,
+    project_id: int,
+    payload: TaskCreate,
+    idempotency_key: str | None,
+) -> TaskCreateOutcome:
+    """Create a task, optionally replaying a stored ``Idempotency-Key`` outcome.
+
+    Without a key this is exactly :func:`create_task`. With a key: validate
+    syntax, authorize (member+), then claim the hashed scope/key row with an
+    ``INSERT ... ON CONFLICT DO NOTHING`` in the same transaction as the task.
+    A lost claim either replays the stored response (same fingerprint), is a
+    422 reuse (different fingerprint), a 409 while still in flight, or treats
+    an expired row as new.
+    """
+    if idempotency_key is None:
+        created = await create_task(db, user, project_id, payload)
+        return TaskCreateOutcome(task=created, status_code=201, replayed=False)
+
+    _validate_idempotency_key(idempotency_key)
+    project, _role = await require_project_role(db, user, project_id, "member")
+    scope_hash = _idempotency_scope_hash(project.id, user.id)
+    key_hash = _idempotency_key_hash(idempotency_key)
+    fingerprint = _task_create_fingerprint(payload)
+
+    claimed_id = await _claim_idempotency_row(
+        db,
+        scope_hash=scope_hash,
+        key_hash=key_hash,
+        fingerprint=fingerprint,
+        now=utcnow(),
+    )
+    if claimed_id is None:
+        row = await _read_idempotency_row(db, scope_hash=scope_hash, key_hash=key_hash)
+        if row is not None and row.expires_at <= utcnow():
+            # Expired: treat as a new request, discarding the stale row.
+            await db.execute(delete(TaskIdempotency).where(TaskIdempotency.id == row.id))
+            claimed_id = await _claim_idempotency_row(
+                db,
+                scope_hash=scope_hash,
+                key_hash=key_hash,
+                fingerprint=fingerprint,
+                now=utcnow(),
+            )
+            row = (
+                None
+                if claimed_id is not None
+                else await _read_idempotency_row(db, scope_hash=scope_hash, key_hash=key_hash)
+            )
+        if claimed_id is None:
+            if row is None:
+                # The conflicting row vanished (concurrent rollback or purge)
+                # after our claim lost; the safe answer is a retryable 409.
+                raise _in_progress_error()
+            if row.fingerprint != fingerprint:
+                raise AppError(
+                    "idempotency_key_reused",
+                    "This Idempotency-Key was already used with a different request.",
+                    422,
+                )
+            if row.response_status == _IDEMPOTENCY_IN_PROGRESS_STATUS:
+                raise _in_progress_error()
+            return TaskCreateOutcome(
+                task=TaskRead.model_validate(row.response_body),
+                status_code=row.response_status,
+                replayed=True,
+            )
+    return await _complete_idempotent_create(db, user, project, payload, claimed_id)
 
 
 async def list_tasks(

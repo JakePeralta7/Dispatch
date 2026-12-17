@@ -3930,7 +3930,10 @@ export interface operations {
     create_task_api_v1_projects__project_id__tasks_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key (1-255 characters) making this create replayable: retries with the same key and body return the original result instead of creating a duplicate task. Scoped per caller and project; retained for 7 days. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 project_id: number;
             };
@@ -3942,23 +3945,37 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description The task was created, or -- when Idempotency-Key was supplied and already completed -- the stored response for that key is replayed. */
             201: {
                 headers: {
+                    /** @description `true` when this response replays the stored result of an earlier request with the same Idempotency-Key. */
+                    "Idempotency-Replayed"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["TaskRead"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The Idempotency-Key is malformed: empty, whitespace-only or longer than 255 characters (`idempotency_key_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request with this Idempotency-Key is still in progress; retry later (`idempotency_in_progress`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed, or the Idempotency-Key was already used with a different request body (`idempotency_key_reused`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };

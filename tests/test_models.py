@@ -36,6 +36,7 @@ EXPECTED_TABLES = {
     "setup_state",
     "tag",
     "task",
+    "task_idempotency",
     "task_relation",
     "task_status",
     "task_tag",
@@ -52,6 +53,7 @@ _EXPECTED_JSONB_COLUMNS = {
     ("comment", "body_json"),
     ("task", "custom_fields"),
     ("task", "description_json"),
+    ("task_idempotency", "response_body"),
     ("saved_filter", "criteria"),
 }
 
@@ -62,6 +64,13 @@ def test_metadata_has_every_brief_table() -> None:
 
 def test_every_table_has_utc_timestamps() -> None:
     for name, table in Base.metadata.tables.items():
+        # task_idempotency is an append-once replay ledger: its contract
+        # fixes the columns to created_at only (no updated_at).
+        if name == "task_idempotency":
+            assert "created_at" in table.c and "updated_at" not in table.c
+            assert isinstance(table.c.created_at.type, DateTime)
+            assert table.c.created_at.type.timezone is True
+            continue
         assert "created_at" in table.c, name
         assert "updated_at" in table.c, name
         assert isinstance(table.c.created_at.type, DateTime), name
