@@ -6,11 +6,11 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from fastapi import Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.net import cookie_secure_for
+from app.auth.protocols import RequestLike, ResponseLike
 from app.config import Settings
 from app.models import Session, User, utcnow
 
@@ -99,7 +99,7 @@ async def revoke_user_sessions(
     await db.execute(stmt)
 
 
-def set_session_cookie(response: Response, request: Request, raw_token: str) -> None:
+def set_session_cookie(response: ResponseLike, request: RequestLike, raw_token: str) -> None:
     settings: Settings = getattr(request.app.state, "settings", None) or Settings()
     response.set_cookie(
         SESSION_COOKIE,
@@ -112,7 +112,7 @@ def set_session_cookie(response: Response, request: Request, raw_token: str) -> 
     )
 
 
-def clear_session_cookie(response: Response, request: Request) -> None:
+def clear_session_cookie(response: ResponseLike, request: RequestLike) -> None:
     settings: Settings = getattr(request.app.state, "settings", None) or Settings()
     response.set_cookie(
         SESSION_COOKIE,

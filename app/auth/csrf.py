@@ -15,9 +15,8 @@ import hashlib
 import hmac
 import secrets
 
-from fastapi import Request, Response
-
 from app.auth.net import cookie_secure_for
+from app.auth.protocols import RequestLike, ResponseLike
 from app.config import Settings
 
 CSRF_COOKIE = "dispatch_csrf"
@@ -30,7 +29,7 @@ def new_csrf_secret() -> bytes:
     return secrets.token_bytes(32)
 
 
-def csrf_secret(request: Request) -> bytes:
+def csrf_secret(request: RequestLike) -> bytes:
     """The per-process CSRF secret, created lazily for apps built by hand."""
     secret: bytes | None = getattr(request.app.state, "csrf_secret", None)
     if secret is None:
@@ -46,7 +45,7 @@ def session_binding(raw_session_token: str | None) -> str:
     return f"session:{digest}"
 
 
-def request_binding(request: Request) -> str:
+def request_binding(request: RequestLike) -> str:
     return session_binding(request.cookies.get("dispatch_session"))
 
 
@@ -77,7 +76,7 @@ def validate_csrf_token(secret: bytes, binding: str, token: str | None) -> bool:
     return hmac.compare_digest(mac, _expected_mac(secret, binding, nonce))
 
 
-def csrf_valid(request: Request) -> bool:
+def csrf_valid(request: RequestLike) -> bool:
     """Double-submit check: cookie and header must match and be HMAC-valid."""
     cookie_token = request.cookies.get(CSRF_COOKIE)
     header_token = request.headers.get(CSRF_HEADER)
@@ -88,16 +87,16 @@ def csrf_valid(request: Request) -> bool:
     return validate_csrf_token(csrf_secret(request), request_binding(request), cookie_token)
 
 
-def fresh_csrf_token(request: Request) -> str:
+def fresh_csrf_token(request: RequestLike) -> str:
     return mint_csrf_token(csrf_secret(request), request_binding(request))
 
 
-def fresh_csrf_token_for_session(request: Request, raw_session_token: str) -> str:
+def fresh_csrf_token_for_session(request: RequestLike, raw_session_token: str) -> str:
     """Mint a token bound to a just-created session (login/bootstrap)."""
     return mint_csrf_token(csrf_secret(request), session_binding(raw_session_token))
 
 
-def set_csrf_cookie(response: Response, request: Request, token: str) -> None:
+def set_csrf_cookie(response: ResponseLike, request: RequestLike, token: str) -> None:
     settings: Settings = getattr(request.app.state, "settings", None) or Settings()
     response.set_cookie(
         CSRF_COOKIE,
@@ -110,7 +109,7 @@ def set_csrf_cookie(response: Response, request: Request, token: str) -> None:
     )
 
 
-def clear_csrf_cookie(response: Response, request: Request) -> None:
+def clear_csrf_cookie(response: ResponseLike, request: RequestLike) -> None:
     settings: Settings = getattr(request.app.state, "settings", None) or Settings()
     response.set_cookie(
         CSRF_COOKIE,

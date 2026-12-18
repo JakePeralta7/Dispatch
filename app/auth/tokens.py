@@ -13,10 +13,10 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.protocols import RequestLike
 from app.models import ApiToken, User, utcnow
 
 TOKEN_PREFIX = "dsp_"
@@ -50,7 +50,7 @@ def hash_token(plaintext: str) -> str:
     return hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
 
 
-def bearer_plaintext(request: Request) -> str | None:
+def bearer_plaintext(request: RequestLike) -> str | None:
     """The Bearer credential when the Authorization header carries one."""
     header = request.headers.get("authorization", "")
     scheme, _, credential = header.partition(" ")

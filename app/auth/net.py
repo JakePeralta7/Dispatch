@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 
-from fastapi import Request
-
+from app.auth.protocols import RequestLike
 from app.config import Settings
 
 IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -44,14 +43,14 @@ def _ip_is_trusted(
     return any(ip in network for network in networks)
 
 
-def peer_host(request: Request) -> str:
+def peer_host(request: RequestLike) -> str:
     """The direct peer host as seen by the server (never a forwarded value)."""
     if request.client is None:
         return ""
     return request.client.host or ""
 
 
-def is_trusted_peer(request: Request, trusted_proxies: list[str]) -> bool:
+def is_trusted_peer(request: RequestLike, trusted_proxies: list[str]) -> bool:
     """Whether the direct peer matches a configured proxy address or CIDR."""
     peer = _parse_ip(peer_host(request))
     if peer is None:
@@ -59,7 +58,7 @@ def is_trusted_peer(request: Request, trusted_proxies: list[str]) -> bool:
     return _ip_is_trusted(peer, _trusted_networks(trusted_proxies))
 
 
-def client_ip(request: Request, settings: Settings) -> str:
+def client_ip(request: RequestLike, settings: Settings) -> str:
     """Source IP for throttling, with append-style proxies in mind.
 
     The peer is believed only when it is not a configured trusted proxy.
@@ -97,7 +96,7 @@ def client_ip(request: Request, settings: Settings) -> str:
     return str(parsed[0])
 
 
-def cookie_secure_for(request: Request, settings: Settings) -> bool:
+def cookie_secure_for(request: RequestLike, settings: Settings) -> bool:
     """Secure iff configured, the scheme is https, or a trusted proxy says so."""
     if settings.cookie_secure:
         return True
