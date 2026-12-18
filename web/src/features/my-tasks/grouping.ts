@@ -1,4 +1,5 @@
 import type { TaskRead } from '../../api/hooks';
+import { addDaysISO } from '../shared/dates';
 
 /**
  * My Tasks grouping (pure). Buckets are computed against a caller-supplied
@@ -31,20 +32,6 @@ const LABELS: Record<MyTasksGroupId, string> = {
   nodate: 'No date',
 };
 
-/** Add days to a YYYY-MM-DD date using UTC arithmetic (no DST edge). */
-export function addDaysToISODate(isoDate: string, days: number): string {
-  const [yearText, monthText, dayText] = isoDate.split('-');
-  const year = Number(yearText);
-  const month = Number(monthText);
-  const day = Number(dayText);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  date.setUTCDate(date.getUTCDate() + days);
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 function compareTasks(a: TaskRead, b: TaskRead): number {
   const dueA = a.due_date ?? '9999-12-31';
   const dueB = b.due_date ?? '9999-12-31';
@@ -60,7 +47,7 @@ export function groupMyTasks(tasks: readonly TaskRead[], todayISO: string): MyTa
     later: [],
     nodate: [],
   };
-  const weekEnd = addDaysToISODate(todayISO, 7);
+  const weekEnd = addDaysISO(todayISO, 7);
   for (const task of tasks) {
     if (task.status.category === 'done' || task.completed_at !== null) continue;
     const due = task.due_date;

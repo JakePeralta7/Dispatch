@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskRead } from '../../api/hooks';
-import { addDaysToISODate, groupMyTasks } from './grouping';
+import { addDaysISO } from '../shared/dates';
+import { groupMyTasks } from './grouping';
 
 function makeTask(overrides: Partial<TaskRead>): TaskRead {
   return {
@@ -46,10 +47,10 @@ function makeTask(overrides: Partial<TaskRead>): TaskRead {
   };
 }
 
-describe('addDaysToISODate', () => {
+describe('addDaysISO', () => {
   it('crosses month and year boundaries', () => {
-    expect(addDaysToISODate('2026-12-30', 7)).toBe('2027-01-06');
-    expect(addDaysToISODate('2026-03-10', 0)).toBe('2026-03-10');
+    expect(addDaysISO('2026-12-30', 7)).toBe('2027-01-06');
+    expect(addDaysISO('2026-03-10', 0)).toBe('2026-03-10');
   });
 });
 

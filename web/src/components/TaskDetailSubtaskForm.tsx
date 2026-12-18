@@ -20,6 +20,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError } from '../api/client';
+import { errorMessage } from '../api/errors';
 import { taskDetailPrefixQueryKey, useCreateTask } from '../api/hooks';
 
 /**
@@ -71,7 +72,7 @@ export default function TaskDetailSubtaskForm({
               return;
             }
           }
-          toast.error(error instanceof Error ? error.message : 'Could not add the subtask.');
+          toast.error(errorMessage(error, 'Could not add the subtask.'));
         },
       },
     );

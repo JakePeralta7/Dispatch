@@ -1,6 +1,7 @@
 import { Button, Dialog, Field, FormField, Select } from '@ui';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
+import { errorMessage } from '../../api/errors';
 import { type ProjectMemberRead, type StatusSummary, useCreateTask } from '../../api/hooks';
 
 /**
@@ -52,8 +53,7 @@ export function NewTaskDialog({
           toast.success('Task created');
           onClose();
         },
-        onError: (error) =>
-          toast.error(error instanceof Error ? error.message : 'Could not create the task.'),
+        onError: (error) => toast.error(errorMessage(error, 'Could not create the task.')),
       },
     );
   };

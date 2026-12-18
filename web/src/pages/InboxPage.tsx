@@ -1,16 +1,13 @@
 import { Button, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { errorMessage } from '../api/errors';
 import { type InboxEntryRead, useInbox, useMarkAllInboxRead, useMarkInboxRead } from '../api/hooks';
+import { formatDateTime } from '../features/shared/dates';
 
 function humanizeVerb(verb: string): string {
   const words = verb.replaceAll('.', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
 /**
@@ -30,8 +27,7 @@ export function InboxPage() {
   const openEntry = (entry: InboxEntryRead) => {
     if (!entry.is_read) {
       markRead.mutate([entry.id], {
-        onError: (error) =>
-          toast.error(error instanceof Error ? error.message : 'Could not mark as read.'),
+        onError: (error) => toast.error(errorMessage(error, 'Could not mark as read.')),
       });
     }
     navigate(`/projects/${entry.project_id}?task=${entry.task_id}`);
@@ -51,8 +47,7 @@ export function InboxPage() {
           onClick={() =>
             markAll.mutate(undefined, {
               onSuccess: () => toast.success('All caught up'),
-              onError: (error) =>
-                toast.error(error instanceof Error ? error.message : 'Could not mark all read.'),
+              onError: (error) => toast.error(errorMessage(error, 'Could not mark all read.')),
             })
           }
         >
@@ -102,7 +97,7 @@ export function InboxPage() {
                     {entry.project_name} ({entry.project_key})
                   </span>
                   <span className="ms-auto text-caption text-fg-muted">
-                    {formatWhen(entry.created_at)}
+                    {formatDateTime(entry.created_at)}
                   </span>
                 </button>
               </li>

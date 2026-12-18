@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
+import { errorMessage } from '../api/errors';
 import {
   type TaskMovePayload,
   type TaskRead,
@@ -210,7 +211,7 @@ export function ProjectPage() {
               error.message || 'This task changed on the server. Reload to see the latest version.',
             );
           } else {
-            toast.error(error instanceof Error ? error.message : 'Could not move the task.');
+            toast.error(errorMessage(error, 'Could not move the task.'));
           }
         },
       },
