@@ -15,7 +15,9 @@ are retained (bounded) so callers can sniff the real content type.
 from __future__ import annotations
 
 import hashlib
+import os
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO, Protocol
@@ -131,6 +133,84 @@ class StorageBackend(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class StoredEntry:
+    """One non-directory entry found under a storage root."""
+
+    path: Path
+    key: str  # path.relative_to(root).as_posix()
+    is_symlink: bool
+    is_file: bool  # regular file, checked only after is_symlink is False
+    is_part: bool  # filename starts with ".part-"; always False for directories
+
+
+def iter_stored_entries(root: Path) -> Iterator[StoredEntry]:
+    """Walk *root* once without following symlinks, in deterministic order.
+
+    Directory names are sorted before descent and file names are sorted
+    per directory, so traversal is reproducible. A symlinked directory is
+    yielded once (as a symlink entry) and never descended into. Every
+    non-directory entry is yielded -- symlinks and in-progress '.part-'
+    upload temps included -- so each caller keeps its own filtering and
+    counting precedence. 'key' is always the relative POSIX path. A
+    missing root (or a non-directory) yields nothing.
+    """
+    if not root.is_dir():
+        return
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        directory = Path(dirpath)
+        kept_dirs: list[str] = []
+        for name in dirnames:
+            path = directory / name
+            if path.is_symlink():
+                yield StoredEntry(
+                    path=path,
+                    key=path.relative_to(root).as_posix(),
+                    is_symlink=True,
+                    is_file=False,
+                    is_part=False,
+                )
+            else:
+                kept_dirs.append(name)
+        dirnames[:] = kept_dirs
+        for filename in sorted(filenames):
+            path = directory / filename
+            is_symlink = path.is_symlink()
+            yield StoredEntry(
+                path=path,
+                key=path.relative_to(root).as_posix(),
+                is_symlink=is_symlink,
+                is_file=not is_symlink and path.is_file(),
+                is_part=filename.startswith(".part-"),
+            )
+
+
+def resolve_storage_key(root: Path, key: str, *, reject_symlinks: bool = False) -> Path:
+    """Resolve *key* inside *root*, refusing any escape.
+
+    With 'reject_symlinks' every component under *root* must be a real
+    entry rather than a symlink; callers about to unlink the result need
+    that stricter guarantee than the storage backend itself.
+    """
+    if not key or PurePosixPath(key).is_absolute() or Path(key).is_absolute():
+        raise ValueError(f"Invalid storage key: {key!r}")
+    if reject_symlinks:
+        current = root
+        for part in PurePosixPath(key).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"Storage key traverses a symlink: {key!r}")
+    resolved_root = root.resolve()
+    if reject_symlinks:
+        candidate = resolved_root.joinpath(*PurePosixPath(key).parts).resolve()
+    else:
+        candidate = (resolved_root / key).resolve()
+    if candidate != resolved_root and resolved_root not in candidate.parents:
+        raise ValueError(f"Storage key escapes the storage root: {key!r}")
+    return candidate
+
+
 class LocalStorageBackend:
     """Filesystem backend rooted at a deployment directory."""
 
@@ -143,13 +223,7 @@ class LocalStorageBackend:
 
     def _resolve_key(self, key: str) -> Path:
         """Resolve *key* inside the root, refusing any escape."""
-        if not key or PurePosixPath(key).is_absolute() or Path(key).is_absolute():
-            raise ValueError(f"Invalid storage key: {key!r}")
-        root = self._root.resolve()
-        candidate = (root / key).resolve()
-        if candidate != root and root not in candidate.parents:
-            raise ValueError(f"Storage key escapes the storage root: {key!r}")
-        return candidate
+        return resolve_storage_key(self._root, key)
 
     def put(self, source: BinaryIO, *, filename: str, max_bytes: int | None = None) -> StoredObject:
         safe_name = sanitize_filename(filename)

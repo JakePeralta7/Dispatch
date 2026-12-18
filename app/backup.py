@@ -69,6 +69,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import __version__
 from app.config import Settings
 from app.db import create_engine
+from app.storage import iter_stored_entries
 
 _MANIFEST_FORMAT_VERSION = 1
 _METHOD = "pg_dump -Fc + attachments tar.gz (live producer)"
@@ -301,28 +302,16 @@ def _collect_attachment_files(
     files: list[tuple[Path, str]] = []
     part_count = 0
     symlink_count = 0
-    if not root.is_dir():
-        return files, part_count, symlink_count
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames.sort()
-        kept_dirs: list[str] = []
-        for name in dirnames:
-            if (Path(dirpath) / name).is_symlink():
-                symlink_count += 1
-            else:
-                kept_dirs.append(name)
-        dirnames[:] = kept_dirs
-        for filename in sorted(filenames):
-            path = Path(dirpath) / filename
-            if filename.startswith(".part-"):
-                part_count += 1
-                continue
-            if path.is_symlink():
-                symlink_count += 1
-                continue
-            if not path.is_file():
-                continue
-            files.append((path, path.relative_to(root).as_posix()))
+    for entry in iter_stored_entries(root):
+        if entry.is_part:  # checked before is_symlink, as today
+            part_count += 1
+            continue
+        if entry.is_symlink:
+            symlink_count += 1
+            continue
+        if not entry.is_file:
+            continue
+        files.append((entry.path, entry.key))
     files.sort(key=lambda item: item[1])
     return files, part_count, symlink_count
 
