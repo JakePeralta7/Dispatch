@@ -4,13 +4,20 @@
  * This is the one deliberate exception to the fetch client: progress
  * events need XMLHttpRequest. Everything else mirrors client.ts -- same
  * /api/v1 base, same-origin credentials, the dispatch_csrf cookie echoed
- * as X-CSRF-Token, the {code, message, fields} error shape surfaced as
- * ApiError, and a single retry when the server answers csrf_invalid with
- * a freshly minted cookie. Tests inject a fake AttachmentUploader instead
+ * as X-CSRF-Token, the canonical problem+json error envelope (plus legacy
+ * aliases) surfaced as ApiError, and a single retry when the server
+ * answers csrf_invalid with a freshly minted cookie. Tests inject a fake AttachmentUploader instead
  * of driving jsdom XHR.
  */
 
-import { API_BASE_URL, ApiError, CSRF_HEADER, CSRF_INVALID_CODE, readCsrfToken } from './client';
+import {
+  API_BASE_URL,
+  ApiError,
+  apiErrorFromBody,
+  CSRF_HEADER,
+  CSRF_INVALID_CODE,
+  readCsrfToken,
+} from './client';
 import type { AttachmentRead } from './types';
 
 /** Generated AttachmentRead alias, re-exported for existing importers. */
@@ -34,22 +41,9 @@ function parseBody(xhr: XMLHttpRequest): unknown {
 }
 
 function toApiError(xhr: XMLHttpRequest): ApiError {
-  const data = parseBody(xhr);
-  const record =
-    data !== null && typeof data === 'object' ? (data as Record<string, unknown>) : null;
-  const code = typeof record?.code === 'string' && record.code ? record.code : 'http_error';
-  const message =
-    typeof record?.message === 'string' && record.message
-      ? record.message
-      : xhr.statusText || 'Upload failed';
-  const fields =
-    record?.fields !== null && typeof record?.fields === 'object' && record?.fields !== undefined
-      ? (record.fields as Record<string, string[]>)
-      : undefined;
-  return new ApiError(
-    fields === undefined ? { code, message } : { code, message, fields },
-    xhr.status,
-  );
+  // Same parser as the fetch client: canonical problem+json fields first,
+  // legacy {code, message, fields} shapes still accepted.
+  return apiErrorFromBody(parseBody(xhr), xhr.status, xhr.statusText || 'Upload failed');
 }
 
 function uploadOnce(args: UploadAttachmentArgs): Promise<AttachmentRead> {

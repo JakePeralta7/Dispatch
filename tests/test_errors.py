@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 import pytest
@@ -41,6 +42,10 @@ async def error_client(
     def raise_not_found() -> None:
         raise AppError("not_found", "No such widget.", 404)
 
+    @app.get("/api/v1/_test/bad-request")
+    def raise_bad_request() -> None:
+        raise AppError("bad_widget", "The widget request is invalid.", 400)
+
     @app.get("/api/v1/_test/boom")
     def raise_boom() -> None:
         raise RuntimeError("kaboom")
@@ -68,41 +73,89 @@ async def error_client(
         yield ac
 
 
+def assert_problem(
+    response: httpx.Response,
+    *,
+    status: int,
+    code: str,
+    request_id: str | None = None,
+) -> dict[str, Any]:
+    """Assert the canonical problem+json envelope and return its body."""
+    assert response.status_code == status
+    assert response.headers["content-type"].startswith("application/problem+json")
+    body = response.json()
+    assert body["type"] == "about:blank"
+    assert body["status"] == status
+    assert body["code"] == code
+    assert isinstance(body["title"], str) and body["title"]
+    assert isinstance(body["detail"], str) and body["detail"]
+    # Legacy aliases mirror the canonical members during the migration.
+    assert body["message"] == body["detail"]
+    assert body["instance"].startswith("/api/v1/")
+    expected_request_id = request_id or response.headers.get("x-request-id")
+    assert expected_request_id
+    assert body["request_id"] == expected_request_id
+    return body
+
+
 async def test_app_error_shape_with_fields(error_client: httpx.AsyncClient) -> None:
     response = await error_client.get("/api/v1/_test/app-error")
-    assert response.status_code == 409
-    assert response.json() == {
-        "code": "widget_conflict",
-        "message": "The widget is busy.",
-        "fields": {"name": ["taken"]},
-    }
+    body = assert_problem(response, status=409, code="widget_conflict")
+    assert body["detail"] == "The widget is busy."
+    assert body["fields"] == {"name": ["taken"]}
+    assert body["errors"] == [{"field": "name", "code": "widget_conflict", "detail": "taken"}]
+
+
+async def test_bad_request_shape(error_client: httpx.AsyncClient) -> None:
+    response = await error_client.get("/api/v1/_test/bad-request")
+    body = assert_problem(response, status=400, code="bad_widget")
+    assert body["detail"] == "The widget request is invalid."
+
+
+async def test_unauthorized_shape(error_client: httpx.AsyncClient) -> None:
+    response = await error_client.get("/api/v1/auth/me")
+    body = assert_problem(response, status=401, code="unauthorized")
+    assert body["detail"] == "Authentication required."
+
+
+async def test_csrf_guard_forbidden_shape(error_client: httpx.AsyncClient) -> None:
+    response = await error_client.post(
+        "/api/v1/_test/widgets",
+        json={"name": "x"},
+        headers={"X-CSRF-Token": "wrong"},
+    )
+    body = assert_problem(response, status=403, code="csrf_invalid")
+    assert body["detail"] == "CSRF token missing or invalid."
 
 
 async def test_app_error_shape_without_fields(error_client: httpx.AsyncClient) -> None:
     response = await error_client.get("/api/v1/_test/not-found")
-    assert response.status_code == 404
-    assert response.json() == {"code": "not_found", "message": "No such widget."}
+    body = assert_problem(response, status=404, code="not_found")
+    assert body["detail"] == "No such widget."
+    assert "fields" not in body
+    assert "errors" not in body
 
 
 async def test_unknown_route_shape(error_client: httpx.AsyncClient) -> None:
     response = await error_client.get("/api/v1/nope")
-    assert response.status_code == 404
-    body = response.json()
-    assert body["code"] == "not_found"
-    assert isinstance(body["message"], str) and body["message"]
+    body = assert_problem(response, status=404, code="not_found")
+    assert body["title"] == "Not found"
 
 
 async def test_validation_error_shape(error_client: httpx.AsyncClient) -> None:
     response = await error_client.post("/api/v1/_test/widgets", json={})
-    assert response.status_code == 422
-    body = response.json()
-    assert body["code"] == "validation_error"
+    body = assert_problem(response, status=422, code="validation_error")
     assert body["fields"]["name"]
+    assert body["errors"] == [
+        {"field": "name", "code": "missing", "detail": body["fields"]["name"][0]}
+    ]
 
 
 async def test_unhandled_error_shape(error_client: httpx.AsyncClient) -> None:
-    response = await error_client.get("/api/v1/_test/boom")
-    assert response.status_code == 500
-    assert response.json() == {"code": "internal_error", "message": "Internal server error."}
+    response = await error_client.get(
+        "/api/v1/_test/boom", headers={"X-Request-ID": "test-request-id"}
+    )
+    body = assert_problem(response, status=500, code="internal_error", request_id="test-request-id")
+    assert body["detail"] == "Internal server error."
     # The exception text must not leak into the response body.
     assert "kaboom" not in response.text

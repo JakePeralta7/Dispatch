@@ -26,6 +26,16 @@ from app.models import (
 from app.ordering import initial_key, key_between
 
 
+def error_identity(body: dict) -> dict:
+    """Stable identity of an error body: drop per-request members.
+
+    ``request_id`` is unique per request and ``instance`` is the request
+    path, so two otherwise-identical errors from different requests differ
+    only in those two members.
+    """
+    return {key: value for key, value in body.items() if key not in {"request_id", "instance"}}
+
+
 async def create_user(
     db: AsyncSession,
     username: str,

@@ -13,6 +13,7 @@ from tests.api_helpers import (
     create_status,
     create_user,
     create_workspace,
+    error_identity,
 )
 from tests.api_helpers import create_task as create_task_row
 
@@ -444,8 +445,9 @@ async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) ->
             json={"name": "x", "project_id": invisible.id, "criteria": {}},
         )
         assert hidden.status_code == 422, hidden.text
-        # Indistinguishable: same status, code, message, and fields.
-        assert hidden.json() == missing.json()
+        # Indistinguishable: same status, code, message, and fields
+        # (per-request members such as request_id are excluded).
+        assert error_identity(hidden.json()) == error_identity(missing.json())
 
         created = await client.post(
             "/api/v1/saved-filters", json={"name": "Mine", "criteria": {"q": "x"}}
@@ -457,7 +459,7 @@ async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) ->
             json={"project_id": invisible.id},
         )
         assert patched.status_code == 422, patched.text
-        assert patched.json() == missing.json()
+        assert error_identity(patched.json()) == error_identity(missing.json())
         # A project the caller CAN see still validates (member role).
         visible = await client.post(
             "/api/v1/saved-filters",

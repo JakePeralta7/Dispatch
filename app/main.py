@@ -27,7 +27,7 @@ from app.auth.setup import run_startup_setup_hook
 from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.db import create_engine_from_settings, create_session_factory, init_db
-from app.errors import http_error_handler, register_exception_handlers
+from app.errors import ERROR_RESPONSES, http_error_handler, register_exception_handlers
 from app.events import build_event_bus, set_event_bus
 from app.logging_config import configure_logging, request_id_var
 from app.metrics import (
@@ -308,6 +308,10 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        # Stamped on the request so error handlers (including the outer 500
+        # handler, where the context var has already been reset) can echo the
+        # same id into the problem+json body.
+        request.state.request_id = request_id
         token = request_id_var.set(request_id)
         started = time.perf_counter()
         try:
@@ -417,8 +421,10 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         body, content_type = render_metrics()
         return Response(content=body, media_type=content_type)
 
-    app.include_router(api_router, prefix=API_PREFIX)
-    app.include_router(realtime_router, prefix=API_PREFIX)
+    # Every API operation documents the shared error envelope (422 plus a
+    # default response), so generated clients know the problem+json shape.
+    app.include_router(api_router, prefix=API_PREFIX, responses=ERROR_RESPONSES)
+    app.include_router(realtime_router, prefix=API_PREFIX, responses=ERROR_RESPONSES)
 
     # RED instrumentation added LAST so it is the outermost middleware: it
     # observes every response, including setup/CSRF guard short-circuits

@@ -41,6 +41,7 @@ from app.db import (
     create_session_factory,
     get_session,
 )
+from app.errors import problem_response
 
 logger = logging.getLogger("dispatch.auth.middleware")
 
@@ -177,8 +178,9 @@ async def _setup_completed(request: Request) -> bool:
         return await is_setup_completed(db)
 
 
-def _error_response(code: str, message: str, status: int) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"code": code, "message": message})
+def _error_response(request: Request, code: str, message: str, status: int) -> JSONResponse:
+    """Guard short-circuit error in the same envelope as handler errors."""
+    return problem_response(request, status=status, code=code, message=message)
 
 
 def register_guards(app: FastAPI) -> None:
@@ -196,7 +198,9 @@ def register_guards(app: FastAPI) -> None:
 
         token_valid = bearer_plaintext(request) is not None and await _token_validates(request)
         if token_valid and is_token_forbidden_path(path):
-            return _error_response("scope_forbidden", "API tokens cannot call this endpoint.", 403)
+            return _error_response(
+                request, "scope_forbidden", "API tokens cannot call this endpoint.", 403
+            )
 
         if (method, path) not in ALLOWLIST:
             try:
@@ -205,11 +209,13 @@ def register_guards(app: FastAPI) -> None:
                 logger.exception("setup gate check failed; failing closed")
                 completed = False
             if not completed:
-                return _error_response("setup_incomplete", "Setup is not complete.", 403)
+                return _error_response(request, "setup_incomplete", "Setup is not complete.", 403)
 
         csrf_exempt = token_valid and not is_csrf_never_exempt_path(path)
         if method not in SAFE_METHODS and not csrf_exempt and not csrf_valid(request):
-            response = _error_response("csrf_invalid", "CSRF token missing or invalid.", 403)
+            response = _error_response(
+                request, "csrf_invalid", "CSRF token missing or invalid.", 403
+            )
             set_csrf_cookie(response, request, fresh_csrf_token(request))
             return response
         return await call_next(request)

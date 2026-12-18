@@ -89,15 +89,82 @@ describe('apiRequest', () => {
     expect(apiError.fields).toEqual({ name: ['Field required'] });
   });
 
-  it('falls back to http_error when the error body is not the standard shape', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ detail: 'nope' }, 409, 'Conflict'));
+  it('maps the canonical problem+json envelope onto ApiError', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          type: 'about:blank',
+          title: 'Validation error',
+          status: 422,
+          detail: 'Request validation failed.',
+          instance: '/api/v1/projects/1/tasks',
+          code: 'validation_error',
+          request_id: 'req-123',
+          errors: [
+            { field: 'title', code: 'missing', detail: 'Field required' },
+            { field: 'title', code: 'string_type', detail: 'Input should be a string' },
+          ],
+        },
+        422,
+        'Unprocessable Entity',
+      ),
+    );
 
-    const error = await apiGet('/thing').catch((e: unknown) => e);
+    const error = (await apiGet('/thing').catch((e: unknown) => e)) as ApiError;
 
     expect(error).toBeInstanceOf(ApiError);
-    expect((error as ApiError).code).toBe('http_error');
-    expect((error as ApiError).status).toBe(409);
-    expect((error as ApiError).message).toBe('Conflict');
+    expect(error.code).toBe('validation_error');
+    expect(error.status).toBe(422);
+    // Canonical detail wins over the legacy message alias.
+    expect(error.message).toBe('Request validation failed.');
+    expect(error.type).toBe('about:blank');
+    expect(error.title).toBe('Validation error');
+    expect(error.requestId).toBe('req-123');
+    expect(error.errors).toEqual([
+      { field: 'title', code: 'missing', detail: 'Field required' },
+      { field: 'title', code: 'string_type', detail: 'Input should be a string' },
+    ]);
+    // The legacy fields map is derived when the server sends errors only.
+    expect(error.fields).toEqual({
+      title: ['Field required', 'Input should be a string'],
+    });
+  });
+
+  it('prefers canonical detail over the legacy message alias', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { code: 'not_found', message: 'legacy', detail: 'canonical', title: 'Not found' },
+        404,
+        'Not Found',
+      ),
+    );
+
+    const error = (await apiGet('/thing').catch((e: unknown) => e)) as ApiError;
+
+    expect(error.code).toBe('not_found');
+    expect(error.message).toBe('canonical');
+  });
+
+  it('accepts a bare detail body (FastAPI HTTPException shape)', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: 'nope' }, 409, 'Conflict'));
+
+    const error = (await apiGet('/thing').catch((e: unknown) => e)) as ApiError;
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.code).toBe('http_error');
+    expect(error.status).toBe(409);
+    expect(error.message).toBe('nope');
+  });
+
+  it('falls back to http_error and statusText for an unrecognized body', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ unexpected: true }, 409, 'Conflict'));
+
+    const error = (await apiGet('/thing').catch((e: unknown) => e)) as ApiError;
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.code).toBe('http_error');
+    expect(error.status).toBe(409);
+    expect(error.message).toBe('Conflict');
   });
 
   it('echoes the CSRF cookie on mutating requests only', async () => {

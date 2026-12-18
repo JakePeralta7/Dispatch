@@ -25,8 +25,9 @@
  *   fields the liveness probe returns.
  *
  * Transport-internal types stay with their transports, not here:
- * ApiErrorBody/FetchOptions (api/client.ts error contract, not
- * modelled in OpenAPI) and the XHR upload args (api/upload.ts).
+ * ApiErrorBody/FetchOptions (api/client.ts tolerates the legacy error
+ * shapes the generated ErrorResponse no longer describes) and the XHR
+ * upload args (api/upload.ts).
  */
 import type { components } from './schema';
 
@@ -111,6 +112,12 @@ export type SettingsRead = Schemas['SettingsRead'];
 export type SettingsSectionRead = Schemas['SettingsSectionRead'];
 export type SettingsUpdatePayload = Schemas['SettingsUpdate'];
 export type SettingsUpdateOut = Schemas['SettingsUpdateOut'];
+
+// --- errors ------------------------------------------------------------------
+
+/** Canonical error envelope (RFC 9457 problem details + Dispatch extensions). */
+export type ErrorResponse = Schemas['ErrorResponse'];
+export type FieldError = Schemas['FieldError'];
 
 // --- realtime ----------------------------------------------------------------
 
