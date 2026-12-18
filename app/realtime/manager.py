@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.websockets import WebSocket
 
-from app.db import create_engine, create_engine_from_settings, create_session_factory
+from app.db import ensure_session_factory
 from app.events import ActivityEvent
 from app.models import ApiToken, Session, User, utcnow
 from app.services.authz import effective_project_role, get_project
@@ -43,29 +43,13 @@ DEFAULT_IDLE_TIMEOUT_SECONDS = 120.0
 
 
 def resolve_session_factory(app: FastAPI) -> async_sessionmaker[AsyncSession]:
-    """Session factory for *app*: lifespan instance, else lazily built.
+    """Session factory for *app*: lifespan instance, else the shared lazy bootstrap.
 
-    Mirrors the HTTP setup gate's fallback: transports without lifespan
-    (Starlette's TestClient) get an engine built from settings on first use
-    and cached on ``app.state``, so every later user shares one pool created
-    in the serving event loop.
+    Realtime keeps this name (``app.main`` and the WebSocket router import
+    it); the fallback policy lives in :func:`app.db.ensure_session_factory`
+    so no caller can drift from it.
     """
-    factory: async_sessionmaker[AsyncSession] | None = getattr(app.state, "session_factory", None)
-    if factory is not None:
-        return factory
-    settings = getattr(app.state, "settings", None)
-    database_url = getattr(settings, "database_url", None) or (
-        "postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch"
-    )
-    engine = (
-        create_engine_from_settings(settings)
-        if settings is not None and database_url == getattr(settings, "database_url", None)
-        else create_engine(database_url)
-    )
-    app.state.engine = engine
-    factory = create_session_factory(engine)
-    app.state.session_factory = factory
-    return factory
+    return ensure_session_factory(app)
 
 
 async def credential_is_live(
