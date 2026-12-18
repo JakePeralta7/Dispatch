@@ -9,7 +9,8 @@ the helper block below.
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from typing import Any, get_args
 
 import pytest
 
@@ -19,35 +20,35 @@ from app.services.settings_registry import (
     READ_ONLY_SETTING_KEYS,
     SECRET_KEYS,
     SECTIONS,
+    BooleanField,
+    EnumField,
+    FieldType,
+    IntegerField,
     SettingField,
-    coerce_legacy_env_value,
     default_runtime_values,
-    default_value,
-    normalize_value,
 )
 
 # --- helper seam ---------------------------------------------------------------
 
 
 def _normalize(field: SettingField, value: Any) -> Any:
-    return normalize_value(field, value)
+    return field.normalize(value)
 
 
 def _coerce_env(field: SettingField, raw: str) -> Any:
-    return coerce_legacy_env_value(field, raw)
+    return field.coerce_env(raw)
 
 
 def _default(field: SettingField) -> Any:
-    return default_value(field)
+    return field.default_value()
 
 
 def _synthetic_integer(maximum: int) -> SettingField:
-    return SettingField(
+    return IntegerField(
         key="synthetic_integer",
         section="general",
         label="Synthetic integer",
         description="",
-        type="integer",
         default=0,
         max=maximum,
     )
@@ -255,3 +256,62 @@ def test_list_defaults_are_fresh_copies() -> None:
     runtime = default_runtime_values()
     again = default_runtime_values()
     assert runtime["trusted_proxies"] is not again["trusted_proxies"]
+
+
+# --- ratchets: field classes own behavior -------------------------------------
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _source(relative: str) -> str:
+    return (_REPO_ROOT / relative).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["def normalize_value", "def coerce_legacy_env_value", "field.type ==", "self.type =="],
+)
+def test_registry_keeps_no_type_redispatch(token: str) -> None:
+    assert token not in _source("app/services/settings_registry.py")
+
+
+@pytest.mark.parametrize("token", ["normalize_value(", "coerce_legacy_env_value("])
+def test_settings_service_uses_field_methods(token: str) -> None:
+    assert token not in _source("app/services/settings.py")
+
+
+def test_every_field_is_a_concrete_polymorphic_subclass() -> None:
+    assert all(type(field) is not SettingField for field in FIELDS)
+    assert {field.type for field in FIELDS} == set(get_args(FieldType))
+    assert all(type(field).type == field.type for field in FIELDS)
+
+
+def test_field_metadata_is_validated_at_construction() -> None:
+    with pytest.raises(ValueError):
+        BooleanField(
+            key="synthetic_boolean",
+            section="general",
+            label="Synthetic boolean",
+            description="",
+            default=False,
+            options=("yes", "no"),
+        )
+    with pytest.raises(ValueError):
+        EnumField(
+            key="synthetic_enum",
+            section="general",
+            label="Synthetic enum",
+            description="",
+            default="a",
+            options=None,
+        )
+    with pytest.raises(ValueError):
+        IntegerField(
+            key="synthetic_integer",
+            section="general",
+            label="Synthetic integer",
+            description="",
+            default=0,
+            min=5,
+            max=2,
+        )

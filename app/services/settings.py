@@ -41,9 +41,7 @@ from app.services.settings_registry import (
     READ_ONLY_SETTING_KEYS,
     SECRET_KEYS,
     SettingField,
-    coerce_legacy_env_value,
     default_runtime_values,
-    normalize_value,
 )
 
 logger = logging.getLogger("dispatch.settings")
@@ -120,7 +118,7 @@ def _merge_stored_values(raw_values: object) -> dict[str, Any]:
         if field.secret or field.key not in stored:
             continue
         try:
-            values[field.key] = normalize_value(field, stored[field.key])
+            values[field.key] = field.normalize(stored[field.key])
         except ValueError:
             logger.warning(
                 "stored runtime setting %s is invalid; using code default",
@@ -183,7 +181,7 @@ async def update_settings(
                 secret_actions[key] = ("set", raw)
             continue
         try:
-            normalized_updates[key] = normalize_value(field, raw)
+            normalized_updates[key] = field.normalize(raw)
         except ValueError as exc:
             errors.setdefault(key, []).append(str(exc))
 
@@ -291,7 +289,7 @@ def apply_runtime_values(
             plaintext = (secret_values or {}).get(field.key, "")
             updates[field.key] = SecretStr(plaintext)
         elif field.key in values:
-            updates[field.key] = normalize_value(field, values[field.key])
+            updates[field.key] = field.normalize(values[field.key])
         else:
             updates[field.key] = default_runtime_values()[field.key]
     return base_settings.model_copy(update=updates)
@@ -409,8 +407,8 @@ async def import_legacy_env_once(
         if field.key in existing_values:
             continue
         try:
-            coerced = coerce_legacy_env_value(field, raw)
-            imported_values[field.key] = normalize_value(field, coerced)
+            coerced = field.coerce_env(raw)
+            imported_values[field.key] = field.normalize(coerced)
         except ValueError:
             logger.warning(
                 "legacy runtime environment variable %s was ignored: invalid value",
