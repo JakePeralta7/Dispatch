@@ -1,15 +1,20 @@
-"""First-access setup: per-boot token minting, budget, and completion."""
+"""First-access setup: the database adapter around the setup-token policy.
+
+The token lifecycle (mint, digest, constant-time verification, attempt
+budget, completion) lives in the pure `app.auth.setup_token` policy. This
+module owns what needs the process and the database: the setup advisory
+lock, the singleton `SetupState` row, flushes, and the single bootstrap
+log emission that the redaction exemption in `app.logging_config` pins.
+"""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import logging
-import secrets
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.auth.setup_token import MAX_SETUP_ATTEMPTS, SetupTokenPolicy
 from app.models import SetupState, User, utcnow
 
 logger = logging.getLogger("dispatch.auth.setup")
@@ -22,7 +27,9 @@ SETUP_LOCK_KEY_1 = 0
 SETUP_LOCK_KEY_2 = 0
 
 SETUP_STATE_ID = 1
-MAX_SETUP_ATTEMPTS = 10
+
+# One shared policy instance; `MAX_SETUP_ATTEMPTS` is re-exported above.
+POLICY = SetupTokenPolicy(MAX_SETUP_ATTEMPTS)
 
 
 async def acquire_setup_lock(db: AsyncSession) -> None:
@@ -63,9 +70,7 @@ async def needs_admin(db: AsyncSession) -> bool:
 
 
 async def _mint_token(db: AsyncSession, state: SetupState) -> str:
-    token = secrets.token_urlsafe(32)
-    state.token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    state.attempts = 0
+    token = POLICY.mint(state)
     await db.flush()
     # The one and only place a setup token value is logged.
     logger.info("setup_token=%s", token)
@@ -94,11 +99,7 @@ async def ensure_setup_token(db: AsyncSession, *, rotate: bool = False) -> str |
     if state is None:
         state = SetupState(id=SETUP_STATE_ID, token_hash=None, attempts=0)
         db.add(state)
-        await db.flush()
-        return await _mint_token(db, state)
-    if rotate:
-        return await _mint_token(db, state)
-    if state.token_hash is None and state.attempts < MAX_SETUP_ATTEMPTS:
+    if POLICY.should_mint(state, rotate=rotate):
         return await _mint_token(db, state)
     return None
 
@@ -112,10 +113,7 @@ async def run_startup_setup_hook(session_factory: async_sessionmaker[AsyncSessio
 
 def verify_setup_token_value(state: SetupState | None, presented: str) -> bool:
     """Constant-time check of a presented token against the stored hash."""
-    if state is None or state.token_hash is None:
-        return False
-    presented_hash = hashlib.sha256(presented.encode("utf-8")).hexdigest()
-    return hmac.compare_digest(presented_hash, state.token_hash)
+    return POLICY.verify(state, presented)
 
 
 async def record_failed_setup_attempt(db: AsyncSession, state: SetupState) -> None:
@@ -126,17 +124,9 @@ async def record_failed_setup_attempt(db: AsyncSession, state: SetupState) -> No
     ensure mints again. Callers must commit for the increment to survive
     the failed request.
     """
-    if state.attempts >= MAX_SETUP_ATTEMPTS:
-        state.token_hash = None
-        await db.flush()
-        return
-    state.attempts += 1
-    if state.attempts >= MAX_SETUP_ATTEMPTS:
-        state.token_hash = None
+    POLICY.record_failure(state)
     await db.flush()
 
 
 def mark_setup_complete(state: SetupState) -> None:
-    state.completed_at = utcnow()
-    state.token_hash = None
-    state.attempts = 0
+    POLICY.complete(state, now=utcnow())
