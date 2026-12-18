@@ -32,7 +32,7 @@ import getpass
 import os
 import sys
 import time
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -44,6 +44,7 @@ from app.config import Settings
 from app.db import create_engine, create_engine_from_settings, create_session_factory, init_db
 from app.logging_config import configure_logging
 from app.models import Attachment, SetupState, User
+from app.storage import iter_stored_entries, resolve_storage_key
 
 
 def _read_password() -> str | None:
@@ -144,24 +145,19 @@ def _collect_objects(
     candidates: list[tuple[str, int]] = []
     recent = 0
     part = 0
-    for dirpath, dirnames, filenames in os.walk(root):
-        # Never descend into a symlinked directory.
-        dirnames[:] = [name for name in dirnames if not (Path(dirpath) / name).is_symlink()]
-        for filename in sorted(filenames):
-            path = Path(dirpath) / filename
-            if path.is_symlink() or not path.is_file():
-                continue
-            key = path.relative_to(root).as_posix()
-            if key in referenced:
-                continue
-            if filename.startswith(".part-"):
-                part += 1
-                continue
-            result = path.stat()
-            if now - result.st_mtime > grace_seconds:
-                candidates.append((key, result.st_size))
-            else:
-                recent += 1
+    for entry in iter_stored_entries(root):
+        if entry.is_symlink or not entry.is_file:
+            continue
+        if entry.key in referenced:
+            continue
+        if entry.is_part:
+            part += 1
+            continue
+        result = entry.path.stat()
+        if now - result.st_mtime > grace_seconds:
+            candidates.append((entry.key, result.st_size))
+        else:
+            recent += 1
     candidates.sort()
     return candidates, recent, part
 
@@ -202,25 +198,14 @@ async def _referenced_storage_keys(database_url: str, settings: Settings | None 
 
 
 def _resolve_inside_root(root: Path, key: str) -> Path:
-    """Resolve *key* inside *root*, refusing escapes and symlink hops.
+    """Resolve *key* inside *root* for unlink, refusing symlink hops.
 
-    Mirrors `LocalStorageBackend._resolve_key` (app/storage.py), plus a
-    per-component symlink check: a candidate collected a moment ago may
-    have been swapped for a symlink since, and unlinking through it could
-    delete a file outside the sweep's remit (or a referenced object).
+    The sweep's unlink path is stricter than the storage backend: a
+    candidate collected a moment ago may have been swapped for a
+    symlink since, and unlinking through it could delete a file outside
+    the sweep's remit (or a referenced object).
     """
-    if not key or PurePosixPath(key).is_absolute() or Path(key).is_absolute():
-        raise ValueError(f"Invalid storage key: {key!r}")
-    current = root
-    for part in PurePosixPath(key).parts:
-        current = current / part
-        if current.is_symlink():
-            raise ValueError(f"Storage key traverses a symlink: {key!r}")
-    resolved_root = root.resolve()
-    candidate = (resolved_root.joinpath(*PurePosixPath(key).parts)).resolve()
-    if candidate != resolved_root and resolved_root not in candidate.parents:
-        raise ValueError(f"Storage key escapes the storage root: {key!r}")
-    return candidate
+    return resolve_storage_key(root, key, reject_symlinks=True)
 
 
 def _storage_sweep(
