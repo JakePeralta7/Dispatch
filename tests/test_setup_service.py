@@ -217,9 +217,7 @@ async def test_email_taken_rolls_back() -> None:
     fake = _FakeSession(state=_state(), email_row=object())
 
     with pytest.raises(EmailTakenError):
-        await setup_service.claim_bootstrap(
-            _db(fake), _payload(email="taken@example.com")
-        )
+        await setup_service.claim_bootstrap(_db(fake), _payload(email="taken@example.com"))
 
     assert "rollback" in fake.events
     assert _users(fake) == []
