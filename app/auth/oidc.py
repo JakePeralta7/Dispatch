@@ -36,11 +36,6 @@ from urllib.parse import urlencode
 from joserfc import jwt as jose_jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.models import User
 
 if TYPE_CHECKING:
     import httpx
@@ -360,79 +355,3 @@ def validate_id_token(
     ):
         raise InvalidIdTokenError("id_token nonce mismatch")
     return claims
-
-
-def _claim_text(claims: Mapping[str, Any], key: str) -> str:
-    value = claims.get(key)
-    return value.strip() if isinstance(value, str) else ""
-
-
-async def _username_taken(db: AsyncSession, username: str) -> bool:
-    found = await db.scalar(select(User.id).where(User.username == username))
-    return found is not None
-
-
-async def _unique_username(db: AsyncSession, base: str, sub: str) -> str:
-    """First free username for base, suffixed deterministically on clash."""
-    if not await _username_taken(db, base):
-        return base
-    suffix_chars = "".join(char for char in sub if char.isalnum())[:8] or "user"
-    stem = base[: 150 - len(suffix_chars) - 1]
-    candidate = f"{stem}-{suffix_chars}"
-    counter = 2
-    while await _username_taken(db, candidate):
-        extra = f"-{counter}"
-        candidate = f"{stem[: 150 - len(suffix_chars) - len(extra) - 1]}-{suffix_chars}{extra}"
-        counter += 1
-    return candidate
-
-
-async def find_or_create_oidc_user(db: AsyncSession, claims: Mapping[str, Any]) -> User:
-    """Resolve validated claims to a user by subject; provision if new.
-
-    Phase-1 rules (DP5): identity is sub only; an unknown subject is
-    always a new account, never linked to a password account by email.
-    New users are plain accounts: no password, never instance admin, no
-    memberships, and every role/group claim is ignored. Existing users
-    are returned untouched (claims never mutate username/email/flags).
-    The caller owns the outer transaction commit.
-    """
-    sub = _claim_text(claims, "sub")
-    if not sub or len(sub) > 255:
-        raise OidcError("id_token subject is missing or too long")
-    existing = await db.scalar(select(User).where(User.oidc_subject == sub))
-    if existing is not None:
-        return existing
-
-    base = _claim_text(claims, "preferred_username")
-    email = _claim_text(claims, "email")
-    if not base and email:
-        base = email.split("@", 1)[0].strip()
-    username = await _unique_username(db, (base or "user")[:150], sub)
-
-    usable_email: str | None = None
-    if email and len(email) <= 320 and "@" in email:
-        clash = await db.scalar(select(User.id).where(User.email == email))
-        if clash is None:
-            usable_email = email
-
-    display_name = _claim_text(claims, "name")[:150] or username
-    user = User(
-        username=username,
-        email=usable_email,
-        display_name=display_name,
-        password_hash=None,
-        oidc_subject=sub,
-        is_instance_admin=False,
-        is_disabled=False,
-    )
-    try:
-        async with db.begin_nested():
-            db.add(user)
-            await db.flush()
-    except IntegrityError:
-        winner = await db.scalar(select(User).where(User.oidc_subject == sub))
-        if winner is None:
-            raise OidcError("provisioning subject collided with another account") from None
-        return winner
-    return user
