@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Proves every TanStack query key comes from the single owner module,
- * src/api/hooks.ts, which exports the named *QueryKey constants and
+ * src/api/queryKeys.ts, which exports the named *QueryKey constants and
  * factories (Dispatch's equivalent of Gateway's QUERY_KEYS object;
  * Gateway's scripts/check-api.mjs is the reference guard).
  *
@@ -29,7 +29,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const webRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const ownerPath = join(webRoot, 'src', 'api', 'hooks.ts');
+const ownerPath = join(webRoot, 'src', 'api', 'queryKeys.ts');
 const sourceDir = join(webRoot, 'src');
 const errors = [];
 
@@ -38,7 +38,7 @@ const declaredKeys = new Set(
   [...ownerSource.matchAll(/export const ([A-Za-z_$][\w$]*QueryKey)\b/g)].map((m) => m[1]),
 );
 if (declaredKeys.size === 0) {
-  errors.push('src/api/hooks.ts: no exported *QueryKey constants/factories found');
+  errors.push('src/api/queryKeys.ts: no exported *QueryKey constants/factories found');
 }
 
 function walk(dir) {
@@ -88,13 +88,13 @@ for (const path of walk(sourceDir)) {
     keyRef.lastIndex = 0;
     if (!keyRef.test(value) || /\[/.test(value)) {
       const line = text.slice(0, start).split('\n').length;
-      errors.push(`${label}:${line} declares an ad-hoc queryKey outside the hooks.ts key owner`);
+      errors.push(`${label}:${line} declares an ad-hoc queryKey outside the queryKeys.ts key owner`);
     }
     position = start + match[0].length;
   }
 
   if (/\.\.\.[A-Za-z_$][\w$]*QueryKey\b/.test(text) && path !== ownerPath) {
-    errors.push(`${label} spreads a *QueryKey; add a named factory in src/api/hooks.ts instead`);
+    errors.push(`${label} spreads a *QueryKey; add a named factory in src/api/queryKeys.ts instead`);
   }
 
   keyRef.lastIndex = 0;
@@ -103,7 +103,7 @@ for (const path of walk(sourceDir)) {
     if (!declaredKeys.has(match[1]) && !reported.has(match[1])) {
       reported.add(match[1]);
       errors.push(
-        `${label} references unknown ${match[1]}; query keys are owned by src/api/hooks.ts`,
+        `${label} references unknown ${match[1]}; query keys are owned by src/api/queryKeys.ts`,
       );
     }
   }
@@ -115,5 +115,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Query-key ownership OK: ${declaredKeys.size} *QueryKey exports in src/api/hooks.ts, ${scanned} files scanned.`,
+  `Query-key ownership OK: ${declaredKeys.size} *QueryKey exports in src/api/queryKeys.ts, ${scanned} files scanned.`,
 );
