@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
 from app.api.deps import Caller, DbSession
-from app.api.errors import forbidden, not_found, validation_error
-from app.editor_text import derive_text
+from app.api.errors import forbidden, not_found
+from app.editor_text import derive_text_or_422
 from app.models import Comment, Project, Task, User, utcnow
 from app.schemas.comments import CommentCreate, CommentPatch, CommentRead, comment_read
 from app.schemas.common import Items
@@ -25,18 +25,6 @@ from app.services.authz import has_role
 from app.services.tasks import publish_activity_row, resolve_task
 
 router = APIRouter(tags=["comments"])
-
-
-def _derive_body(document: dict[str, object] | None) -> str:
-    try:
-        return derive_text(document)
-    except ValueError:
-        raise validation_error(
-            "invalid_editor_json",
-            "The editor document is invalid.",
-            "body_json",
-            "Send a valid editor document with an object root.",
-        ) from None
 
 
 async def _authors(db: AsyncSession, comments: list[Comment]) -> dict[int, User]:
@@ -93,7 +81,7 @@ async def create_comment(
         task_id=task.id,
         author_id=current.user.id,
         body_json=payload.body_json,
-        body_text=_derive_body(payload.body_json),
+        body_text=derive_text_or_422(payload.body_json, "body_json"),
     )
     db.add(comment)
     await db.flush()
@@ -118,7 +106,7 @@ async def update_comment(
     """Replace a comment body (author only, member+); stamps edited_at."""
     comment, task, _project, role = await _resolve_comment(db, current.user, comment_id)
     _require_author(comment, current.user, role)
-    body_text = _derive_body(payload.body_json)
+    body_text = derive_text_or_422(payload.body_json, "body_json")
     locked = await db.scalar(
         select(Comment)
         .where(Comment.id == comment.id)

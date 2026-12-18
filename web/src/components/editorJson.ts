@@ -121,36 +121,3 @@ export function sanitizeEditorLinks(json: EditorJson): EditorJson {
   };
   return visitValue(json) as EditorJson;
 }
-
-/** Plain-text lines of a Lexical document (client preview helper only). */
-export function extractEditorText(json: EditorJson | null | undefined): string {
-  const root = recordOf(recordOf(json)?.root);
-  if (root === null) return '';
-  const lines: string[] = [];
-  const inlineText = (node: Record<string, unknown>): string => {
-    if (node.type === 'text') return typeof node.text === 'string' ? node.text : '';
-    if (node.type === 'linebreak') return '\n';
-    return childrenOf(node).map(inlineText).join('');
-  };
-  const walk = (node: Record<string, unknown>): void => {
-    const type = node.type;
-    if (type === 'paragraph' || type === 'heading' || type === 'quote') {
-      lines.push(inlineText(node));
-      return;
-    }
-    if (type === 'listitem') {
-      const text = inlineText(node);
-      if (text) lines.push(text);
-      for (const child of childrenOf(node)) walk(child);
-      return;
-    }
-    if (type === 'code') {
-      lines.push(inlineText(node));
-      return;
-    }
-    for (const child of childrenOf(node)) walk(child);
-  };
-  walk(root);
-  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
-  return lines.join('\n');
-}

@@ -4,7 +4,8 @@ from typing import Any
 
 import pytest
 
-from app.editor_text import derive_text
+from app.editor_text import derive_text, derive_text_or_422
+from app.errors import AppError
 
 
 def _doc(*children: dict[str, Any]) -> dict[str, Any]:
@@ -127,3 +128,39 @@ def test_malformed_children_are_ignored() -> None:
 def test_non_object_document_raises_value_error(document: Any) -> None:
     with pytest.raises(ValueError):
         derive_text(document)
+
+
+def test_derive_text_or_422_returns_text_for_valid_documents() -> None:
+    assert derive_text_or_422(_doc(_paragraph(_text("Hello"))), "description_json") == "Hello"
+    assert derive_text_or_422(None, "description_json") == ""
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        [],
+        "text",
+        42,
+        {"root": None},
+        {"root": []},
+        {},
+    ],
+)
+def test_derive_text_or_422_maps_malformed_documents_to_422(document: Any) -> None:
+    with pytest.raises(AppError) as excinfo:
+        derive_text_or_422(document, "description_json")
+    error = excinfo.value
+    assert error.code == "invalid_editor_json"
+    assert error.status == 422
+    assert error.message == "The editor document is invalid."
+    assert error.fields == {
+        "description_json": ["Send a valid editor document with an object root."]
+    }
+
+
+def test_derive_text_or_422_honours_the_field_argument() -> None:
+    with pytest.raises(AppError) as excinfo:
+        derive_text_or_422({}, "body_json")
+    assert excinfo.value.fields == {
+        "body_json": ["Send a valid editor document with an object root."]
+    }
