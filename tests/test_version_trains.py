@@ -10,8 +10,10 @@ these stay in step; bumping one train without the others fails here.
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,4 +114,245 @@ def test_pyproject_requires_python_floor_not_above_ci_python() -> None:
     ci_padded = ci_python + (0,) * (width - len(ci_python))
     assert floor_padded <= ci_padded, (
         "requires-python floor " + repr(floor) + " is above CI Python " + repr(ci_python)
+    )
+
+
+DOC_PATH = ROOT / "docs" / "toolchain.md"
+COMPOSE_PATH = ROOT / "compose.yaml"
+WEB_PACKAGE_PATH = ROOT / "web" / "package.json"
+
+_CI_JOB = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
+_CI_ACTION = re.compile(r"uses:\s*(\S+)@([0-9a-f]{40})\s*#\s*v([\d.]+)")
+_CI_PNPM = re.compile(
+    r"uses:\s*pnpm/action-setup@[0-9a-f]{40}[^\n]*\n\s+with:\s*\n\s+version:\s*(\S+)"
+)
+_POSTGRES_IMAGE = re.compile(r"image:\s*(postgres:\S+)")
+_DOCKER_UV = re.compile(r"ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}")
+_PACKAGE_MANAGER = re.compile(r"pnpm@(\S+)")
+
+
+def _document_rows(section: str) -> dict[str, str]:
+    """Parse the first GFM table under a '## <section>' heading into {column 1: column 2}."""
+    assert DOC_PATH.is_file(), "docs/toolchain.md is missing"
+    text = DOC_PATH.read_text(encoding="utf-8")
+    heading = re.search(r"^##\s+" + re.escape(section) + r"\s*$", text, re.MULTILINE)
+    assert heading is not None, f"docs/toolchain.md has no '## {section}' heading"
+    table: list[str] = []
+    for line in text[heading.end() :].splitlines():
+        if line.lstrip().startswith("|"):
+            table.append(line.strip())
+        elif table:
+            break
+    rows: dict[str, str] = {}
+    for line in table[2:]:
+        cells = [cell.strip().strip("`") for cell in line.strip("|").split("|")]
+        if len(cells) >= 2 and cells[0]:
+            rows[cells[0]] = cells[1]
+    return rows
+
+
+def _ci_jobs() -> dict[str, str]:
+    """Split ci.yml into job blocks keyed by the two-space-indented job names."""
+    jobs: dict[str, str] = {}
+    current: str | None = None
+    lines: list[str] = []
+    in_jobs = False
+    for line in CI_PATH.read_text(encoding="utf-8").splitlines():
+        if not in_jobs:
+            if line.strip() == "jobs:":
+                in_jobs = True
+            continue
+        match = _CI_JOB.match(line)
+        if match:
+            if current is not None:
+                jobs[current] = "\n".join(lines)
+            current = match.group(1)
+            lines = []
+        elif line and not line.startswith(" "):
+            break
+        elif current is not None:
+            lines.append(line)
+    if current is not None:
+        jobs[current] = "\n".join(lines)
+    return jobs
+
+
+def _action_pins(action: str) -> dict[str, tuple[str, str]]:
+    """Map each CI job to the (sha, version) of its '<action>@<sha> # v<version>' pin."""
+    pins: dict[str, tuple[str, str]] = {}
+    for job, block in _ci_jobs().items():
+        for match in _CI_ACTION.finditer(block):
+            if match.group(1) == action:
+                pins[job] = (match.group(2), match.group(3))
+    return pins
+
+
+def _single(values: set[tuple[int, ...]], what: str) -> tuple[int, ...]:
+    assert len(values) == 1, f"{what} drifted: {sorted(values)!r}"
+    return next(iter(values))
+
+
+def _postgres_images(path: Path) -> list[str]:
+    return _POSTGRES_IMAGE.findall(path.read_text(encoding="utf-8"))
+
+
+def _ci_pnpm_version() -> str:
+    matches = _CI_PNPM.findall(CI_PATH.read_text(encoding="utf-8"))
+    assert len(matches) == 1, (
+        f".github/workflows/ci.yml: expected one pnpm/action-setup version, found {matches!r}"
+    )
+    return matches[0]
+
+
+def _package_json_pnpm_version() -> str:
+    package = json.loads(WEB_PACKAGE_PATH.read_text(encoding="utf-8"))
+    package_manager = str(package.get("packageManager", ""))
+    match = _PACKAGE_MANAGER.fullmatch(package_manager)
+    assert match is not None, (
+        f"web/package.json: packageManager is not pnpm@<version>: {package_manager!r}"
+    )
+    return match.group(1)
+
+
+def _ruff_target() -> str:
+    pyproject = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
+    return str(pyproject["tool"]["ruff"]["target-version"])
+
+
+def _docker_uv_version() -> str:
+    versions = set(_DOCKER_UV.findall(DOCKERFILE_PATH.read_text(encoding="utf-8")))
+    assert versions, "Dockerfile: no ghcr.io/astral-sh/uv:<version>@sha256:<digest> image"
+    assert len(versions) == 1, f"Dockerfile uv image versions drifted: {sorted(versions)!r}"
+    return versions.pop()
+
+
+def _canonical_action_pin(action: str) -> str:
+    counts = Counter(f"v{version}@{sha}" for sha, version in _action_pins(action).values())
+    assert counts, f".github/workflows/ci.yml: no pin for {action}"
+    ranked = counts.most_common()
+    if len(ranked) > 1:
+        assert ranked[0][1] > ranked[1][1], (
+            f".github/workflows/ci.yml: {action} pins tie: {dict(counts)!r}"
+        )
+    return ranked[0][0]
+
+
+def _repository_baseline() -> dict[str, str]:
+    ci_python = _single(_ci_python_versions(), "CI python-version in .github/workflows/ci.yml")
+    docker_python = _single(_docker_python_versions(), "Dockerfile python image")
+    assert docker_python[:2] == ci_python, (
+        f"Dockerfile python {docker_python!r} != CI python {ci_python!r}"
+    )
+    ci_node = _single(_ci_node_versions(), "CI node-version in .github/workflows/ci.yml")
+    docker_node = _single(_docker_node_versions(), "Dockerfile node image")
+    assert docker_node[:1] == ci_node, f"Dockerfile node {docker_node!r} != CI node {ci_node!r}"
+    ci_postgres = _postgres_images(CI_PATH)
+    compose_postgres = _postgres_images(COMPOSE_PATH)
+    assert len(ci_postgres) == 1, (
+        f".github/workflows/ci.yml: expected one Postgres image, found {ci_postgres!r}"
+    )
+    assert ci_postgres == compose_postgres, (
+        f"compose.yaml Postgres image {compose_postgres!r} != "
+        f".github/workflows/ci.yml {ci_postgres!r}"
+    )
+    ci_pnpm = _ci_pnpm_version()
+    package_pnpm = _package_json_pnpm_version()
+    assert ci_pnpm == package_pnpm, (
+        f"web/package.json packageManager pnpm {package_pnpm!r} != "
+        f".github/workflows/ci.yml pnpm/action-setup {ci_pnpm!r}"
+    )
+    return {
+        "Python runtime": ".".join(str(part) for part in ci_python),
+        "Python floor": ">=" + ".".join(str(part) for part in _requires_python_floor()),
+        "Node runtime": str(ci_node[0]),
+        "pnpm": ci_pnpm,
+        "PostgreSQL image": ci_postgres[0],
+        "setup-uv action": _canonical_action_pin("astral-sh/setup-uv"),
+        "setup-node action": _canonical_action_pin("actions/setup-node"),
+        "uv image (Dockerfile)": _docker_uv_version(),
+        "ruff target": _ruff_target(),
+    }
+
+
+def test_documented_toolchain_matches_repository() -> None:
+    documented = _document_rows("Baseline")
+    discovered = _repository_baseline()
+    missing = sorted(set(discovered) - set(documented))
+    stale = sorted(set(documented) - set(discovered))
+    assert not missing and not stale, (
+        f"docs/toolchain.md baseline rows differ from the repository: "
+        f"missing={missing!r} stale={stale!r}"
+    )
+    for tool, expected in discovered.items():
+        assert documented[tool] == expected, (
+            f"docs/toolchain.md: {tool} records {documented[tool]!r} "
+            f"but the repository has {expected!r}"
+        )
+
+
+def test_setup_uv_action_pin_is_canonical_plus_exact_debt() -> None:
+    baseline = _document_rows("Baseline")
+    assert "setup-uv action" in baseline, "docs/toolchain.md: no 'setup-uv action' baseline row"
+    canonical = baseline["setup-uv action"]
+    exceptions = _document_rows("Exceptions")
+    pins = _action_pins("astral-sh/setup-uv")
+    assert len(pins) == 5, (
+        f".github/workflows/ci.yml: expected 5 setup-uv pins, found {len(pins)}: {pins!r}"
+    )
+    for job, (sha, version) in sorted(pins.items()):
+        actual = f"v{version}@{sha}"
+        expected = exceptions.get(job, canonical)
+        assert actual == expected, (
+            f".github/workflows/ci.yml: job {job} uses setup-uv {actual} "
+            f"but docs/toolchain.md expects {expected}"
+        )
+    stale = sorted(set(exceptions) - set(pins))
+    assert not stale, f"docs/toolchain.md: setup-uv exception rows for absent jobs: {stale!r}"
+    debt = sorted(job for job in pins if job in exceptions)
+    assert debt == ["dispatch-client", "dispatch-mcp-local-client"], (
+        f"docs/toolchain.md: setup-uv debt ledger {debt!r} "
+        "!= ['dispatch-client', 'dispatch-mcp-local-client']"
+    )
+
+
+def test_postgres_image_matches_compose_and_documentation() -> None:
+    documented = _document_rows("Baseline")["PostgreSQL image"]
+    ci_images = _postgres_images(CI_PATH)
+    compose_images = _postgres_images(COMPOSE_PATH)
+    assert len(ci_images) == 1, (
+        f".github/workflows/ci.yml: expected one Postgres image, found {ci_images!r}"
+    )
+    assert len(compose_images) == 1, (
+        f"compose.yaml: expected one Postgres image, found {compose_images!r}"
+    )
+    assert ci_images == compose_images, (
+        f"compose.yaml Postgres image {compose_images!r} != .github/workflows/ci.yml {ci_images!r}"
+    )
+    assert ci_images[0] == documented, (
+        f"docs/toolchain.md: PostgreSQL image records {documented} "
+        f"but ci.yml/compose.yaml use {ci_images[0]}"
+    )
+
+
+def test_pnpm_version_matches_package_json_and_documentation() -> None:
+    documented = _document_rows("Baseline")["pnpm"]
+    ci_version = _ci_pnpm_version()
+    package_version = _package_json_pnpm_version()
+    assert ci_version == package_version, (
+        f"web/package.json packageManager pnpm {package_version} != "
+        f".github/workflows/ci.yml pnpm/action-setup {ci_version}"
+    )
+    assert ci_version == documented, (
+        f"docs/toolchain.md: pnpm records {documented} but the repository pins {ci_version}"
+    )
+
+
+def test_setup_node_action_has_one_pin() -> None:
+    documented = _document_rows("Baseline")["setup-node action"]
+    pins = _action_pins("actions/setup-node")
+    assert len(pins) == 1, f".github/workflows/ci.yml: expected one setup-node pin, found {pins!r}"
+    sha, version = next(iter(pins.values()))
+    actual = f"v{version}@{sha}"
+    assert actual == documented, (
+        f"docs/toolchain.md: setup-node action records {documented} but ci.yml pins {actual}"
     )
