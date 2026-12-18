@@ -652,7 +652,25 @@ class DispatchClient:
         if self._dispatch is None:
             assert self._legacy is not None
             return self._legacy.request(method, path, params=params, json=json)
-        return json_body(self.request_response(method, path, params=params, json=json))
+        try:
+            response = self.request_response(method, path, params=params, json=json)
+        except runtime.DispatchMcpError:
+            # dispatch-client validates 2xx bodies against the operation's
+            # response model. The legacy contract returns whatever JSON the
+            # server sent (a list stays a list) and a success envelope for an
+            # empty body, so reproduce it from the recorded raw response.
+            recorded = self._recorded.last_response if self._recorded is not None else None
+            if recorded is None or not 200 <= recorded.status_code < 300:
+                raise
+            status, content = recorded.status_code, recorded.content
+        else:
+            status, content = response.status_code, response.content
+        if status == 204 or not content:
+            return {"success": True, "status": status}
+        try:
+            return httpx.Response(status, content=content).json()
+        except ValueError:
+            return {"success": True, "status": status}
 
     def list_page(
         self,
