@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.auth.passwords import hash_password, verify_password
 from app.auth.sessions import create_session, revoke_user_sessions
 from app.models import Session, User
+from tests.api_helpers import error_identity
 from tests.auth_helpers import (
     OTHER_PASSWORD,
     STRONG_PASSWORD,
@@ -51,7 +52,7 @@ async def test_login_uniform_401_for_unknown_and_wrong_password(
         wrong = await login_request(client, "alice", "Wrong-Password-Value-1")
     assert unknown.status_code == 401
     assert wrong.status_code == 401
-    assert unknown.json() == wrong.json()
+    assert error_identity(unknown.json()) == error_identity(wrong.json())
     assert unknown.json()["code"] == "invalid_credentials"
 
 

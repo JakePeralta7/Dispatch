@@ -8,6 +8,7 @@ from tests.api_helpers import (
     create_seeded_project,
     create_user,
     create_workspace,
+    error_identity,
 )
 
 
@@ -90,7 +91,7 @@ async def test_viewer_can_resolve_but_outsider_gets_uniform_404(authed_client, d
         missing = await _lookup(client, pid, "DSP-999")
         assert missing.status_code == 404
         # Invisible project and nonexistent key are indistinguishable.
-        assert denied.json() == missing.json()
+        assert error_identity(denied.json()) == error_identity(missing.json())
 
 
 async def test_deleted_malformed_and_other_project_keys_share_one_404(
@@ -113,32 +114,24 @@ async def test_deleted_malformed_and_other_project_keys_share_one_404(
         assert baseline_body["code"] == "task_not_found"
         assert baseline_body["message"] == "Task not found."
 
-        def _same_error(body: dict) -> bool:
-            # request_id is per request; the error identity is the rest.
-            return (
-                body["code"],
-                body["message"],
-                body.get("fields"),
-            ) == (
-                baseline_body["code"],
-                baseline_body["message"],
-                baseline_body.get("fields"),
-            )
-
         deleted = await _lookup(client, pid, "DSP-2")
         assert deleted.status_code == 404
-        assert _same_error(deleted.json())
+        assert error_identity(deleted.json()) == error_identity(baseline_body)
 
         # A key that exists in another project must not leak here (and the
         # reverse lookup under the other prefix resolves only its own).
-        assert _same_error((await _lookup(client, pid, "OTH-1")).json())
-        assert _same_error((await _lookup(client, other_project.id, "DSP-1")).json())
+        assert error_identity((await _lookup(client, pid, "OTH-1")).json()) == error_identity(
+            baseline_body
+        )
+        assert error_identity(
+            (await _lookup(client, other_project.id, "DSP-1")).json()
+        ) == error_identity(baseline_body)
         assert (await _lookup(client, pid, kept["key"])).status_code == 200
 
         for malformed in ("garbage", "DSP-", "DSP-0", "DSP-abc", "XX-1", "DSP-1-extra"):
             response = await _lookup(client, pid, malformed)
             assert response.status_code == 404, malformed
-            assert response.json() == baseline.json(), malformed
+            assert error_identity(response.json()) == error_identity(baseline.json()), malformed
 
 
 async def test_orphan_subtask_key_is_404_while_parent_deleted(authed_client, db_session) -> None:
@@ -172,4 +165,6 @@ async def test_malformed_digit_tails_are_uniform_404_not_500(authed_client, db_s
         for key in malformed:
             response = await _lookup(client, pid, key)
             assert response.status_code == 404, (key[:40], response.text)
-            assert response.json() == baseline, key[:40]
+            body = response.json()
+            expected = (baseline["code"], baseline["message"])
+            assert (body["code"], body["message"]) == expected, key[:40]

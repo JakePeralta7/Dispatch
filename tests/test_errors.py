@@ -42,6 +42,10 @@ async def error_client(
     def raise_not_found() -> None:
         raise AppError("not_found", "No such widget.", 404)
 
+    @app.get("/api/v1/_test/bad-request")
+    def raise_bad_request() -> None:
+        raise AppError("bad_widget", "The widget request is invalid.", 400)
+
     @app.get("/api/v1/_test/boom")
     def raise_boom() -> None:
         raise RuntimeError("kaboom")
@@ -100,6 +104,28 @@ async def test_app_error_shape_with_fields(error_client: httpx.AsyncClient) -> N
     assert body["detail"] == "The widget is busy."
     assert body["fields"] == {"name": ["taken"]}
     assert body["errors"] == [{"field": "name", "code": "widget_conflict", "detail": "taken"}]
+
+
+async def test_bad_request_shape(error_client: httpx.AsyncClient) -> None:
+    response = await error_client.get("/api/v1/_test/bad-request")
+    body = assert_problem(response, status=400, code="bad_widget")
+    assert body["detail"] == "The widget request is invalid."
+
+
+async def test_unauthorized_shape(error_client: httpx.AsyncClient) -> None:
+    response = await error_client.get("/api/v1/auth/me")
+    body = assert_problem(response, status=401, code="unauthorized")
+    assert body["detail"] == "Authentication required."
+
+
+async def test_csrf_guard_forbidden_shape(error_client: httpx.AsyncClient) -> None:
+    response = await error_client.post(
+        "/api/v1/_test/widgets",
+        json={"name": "x"},
+        headers={"X-CSRF-Token": "wrong"},
+    )
+    body = assert_problem(response, status=403, code="csrf_invalid")
+    assert body["detail"] == "CSRF token missing or invalid."
 
 
 async def test_app_error_shape_without_fields(error_client: httpx.AsyncClient) -> None:

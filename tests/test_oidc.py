@@ -36,6 +36,7 @@ from app.config import Settings
 from app.main import create_app
 from app.models import ProjectMember, User, WorkspaceMember
 from app.services.settings import load_effective_settings, update_settings
+from tests.api_helpers import error_identity
 from tests.auth_helpers import STRONG_PASSWORD, login_request, real_client, seed_setup_completed
 from tests.conftest import _test_database_url
 
@@ -600,7 +601,7 @@ async def test_oidc_password_login_coexists_and_oidc_only_user_gets_generic_401(
         oidc_only = await login_request(client, "ada", STRONG_PASSWORD)
         unknown = await login_request(client, "nosuchuser", STRONG_PASSWORD)
         assert oidc_only.status_code == 401
-        assert oidc_only.json() == unknown.json()
+        assert error_identity(oidc_only.json()) == error_identity(unknown.json())
         assert oidc_only.json()["code"] == "invalid_credentials"
 
 

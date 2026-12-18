@@ -13,6 +13,7 @@ from tests.api_helpers import (
     create_status,
     create_user,
     create_workspace,
+    error_identity,
 )
 from tests.api_helpers import create_task as create_task_row
 
@@ -29,11 +30,6 @@ def _doc(text: str) -> dict[str, object]:
             ],
         }
     }
-
-
-def _without_request_id(body: dict[str, object]) -> dict[str, object]:
-    """Stable error identity: request_id differs on every request."""
-    return {key: value for key, value in body.items() if key != "request_id"}
 
 
 async def _env(db_session, *, name: str = "Discovery"):
@@ -450,8 +446,8 @@ async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) ->
         )
         assert hidden.status_code == 422, hidden.text
         # Indistinguishable: same status, code, message, and fields
-        # (request_id is per request, so it is excluded).
-        assert _without_request_id(hidden.json()) == _without_request_id(missing.json())
+        # (per-request members such as request_id are excluded).
+        assert error_identity(hidden.json()) == error_identity(missing.json())
 
         created = await client.post(
             "/api/v1/saved-filters", json={"name": "Mine", "criteria": {"q": "x"}}
@@ -463,7 +459,7 @@ async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) ->
             json={"project_id": invisible.id},
         )
         assert patched.status_code == 422, patched.text
-        assert _without_request_id(patched.json()) == _without_request_id(missing.json())
+        assert error_identity(patched.json()) == error_identity(missing.json())
         # A project the caller CAN see still validates (member role).
         visible = await client.post(
             "/api/v1/saved-filters",

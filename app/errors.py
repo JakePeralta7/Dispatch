@@ -111,7 +111,7 @@ def _field_errors(fields: dict[str, list[str]] | None, code: str) -> list[FieldE
     ]
 
 
-def _problem_response(
+def problem_response(
     request: Request,
     *,
     status: int,
@@ -120,6 +120,12 @@ def _problem_response(
     fields: dict[str, list[str]] | None = None,
     errors: list[FieldError] | None = None,
 ) -> JSONResponse:
+    """Render one canonical problem+json response.
+
+    Shared by the exception handlers and by middleware that must answer
+    before reaching a handler (the setup/CSRF guards), so every API error
+    carries the same members, request id and legacy aliases.
+    """
     body: dict[str, object] = {
         "type": DEFAULT_PROBLEM_TYPE,
         "title": _title(code),
@@ -143,7 +149,7 @@ def _problem_response(
 
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    return _problem_response(
+    return problem_response(
         request,
         status=exc.status,
         code=exc.code,
@@ -169,7 +175,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         errors.append(
             FieldError(field=path, code=str(error.get("type") or "invalid"), detail=message)
         )
-    return _problem_response(
+    return problem_response(
         request,
         status=422,
         code="validation_error",
@@ -193,12 +199,12 @@ _HTTP_CODES = {
 async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     message = exc.detail if isinstance(exc.detail, str) else "Request failed."
     code = _HTTP_CODES.get(exc.status_code, "http_error")
-    return _problem_response(request, status=exc.status_code, code=code, message=message)
+    return problem_response(request, status=exc.status_code, code=code, message=message)
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("unhandled error", extra={"path": request.url.path})
-    return _problem_response(
+    return problem_response(
         request,
         status=500,
         code="internal_error",
