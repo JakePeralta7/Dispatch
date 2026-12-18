@@ -227,5 +227,5 @@ def test_container_healthchecks_probe_liveness_not_readiness() -> None:
     root = Path(__file__).resolve().parents[1]
     for name in ("compose.yaml", "Dockerfile"):
         text = (root / name).read_text(encoding="utf-8")
-        assert "127.0.0.1:8000/api/v1/healthz" in text, name
+        assert "127.0.0.1:80/api/v1/healthz" in text, name
         assert "readyz" not in text, name
