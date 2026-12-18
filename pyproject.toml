@@ -11,8 +11,8 @@ requires-python = ">=3.14"
 # cannot enter the lock silently; raising a cap is a deliberate change.
 # (For 0.x packages the cap is <1, the next major boundary.)
 dependencies = [
-  "fastapi>=0.165.0,<1",
-  "uvicorn[standard]>=0.56.0,<1",
+  "fastapi>=0.168.1,<1",
+  "uvicorn[standard]>=0.57.0,<1",
   "pydantic>=2.14.4,<3",
   "pydantic-settings>=2.16.3,<3",
   "sqlalchemy[asyncio]>=2.1.10,<3",
