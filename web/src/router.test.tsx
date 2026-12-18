@@ -1,7 +1,32 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouteBoundary } from './router';
+
+// Hoist import.meta.url: Vite rewrites `new URL('...', import.meta.url)` as an
+// asset reference, which resolves to the dev-server URL instead of the file.
+const here = import.meta.url;
+const routerSource = readFileSync(new URL('./router.tsx', here), 'utf8');
+const routeSplitPages = [
+  'ProjectPage',
+  'MyTasksPage',
+  'InboxPage',
+  'SearchPage',
+  'TokensPage',
+  'AdminUsersPage',
+];
+
+describe('route-level code splitting', () => {
+  it.each(routeSplitPages)('%s is loaded through a dynamic import', (page) => {
+    expect(routerSource).toContain(`import('./pages/${page}')`);
+    expect(routerSource).not.toContain(`from './pages/${page}'`);
+  });
+
+  it('uses one shared route fallback', () => {
+    expect(routerSource).toContain('RouteFallback');
+  });
+});
 
 function Boom(): never {
   throw new Error('page exploded');
