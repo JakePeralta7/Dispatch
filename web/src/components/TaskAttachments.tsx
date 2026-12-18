@@ -11,6 +11,7 @@ import { File, FileImage, FileText, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { API_BASE_URL, ApiError } from '../api/client';
+import { errorMessage } from '../api/errors';
 import {
   type AttachmentRead,
   useDeleteAttachment,
@@ -49,7 +50,7 @@ export function attachmentErrorMessage(error: unknown, fallback: string): string
     }
     return error.message || fallback;
   }
-  return error instanceof Error ? error.message : fallback;
+  return errorMessage(error, fallback);
 }
 
 function AttachmentTypeIcon({ contentType }: { contentType: string }) {

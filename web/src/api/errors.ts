@@ -32,3 +32,11 @@ export function toErrorSummaryItems(
   if (error instanceof Error) return [{ message: error.message }];
   return [{ message: 'Something went wrong. Please try again.' }];
 }
+
+/**
+ * The message a toast or inline error should show: the Error message when
+ * there is one (ApiError extends Error), otherwise the caller's fallback.
+ */
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}

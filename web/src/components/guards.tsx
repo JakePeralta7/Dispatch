@@ -2,6 +2,7 @@ import { Button, Skeleton } from '@ui';
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ApiError } from '../api/client';
+import { errorMessage } from '../api/errors';
 import { useMe, useSetupStatus } from '../api/hooks';
 
 function LoadingSkeleton() {
@@ -21,12 +22,6 @@ function QueryError({ message, onRetry }: { message: string; onRetry: () => void
       </Button>
     </div>
   );
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return fallback;
 }
 
 /**

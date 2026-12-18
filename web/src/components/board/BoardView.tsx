@@ -31,6 +31,7 @@ import {
   useState,
 } from 'react';
 import { toast } from 'sonner';
+import { errorMessage } from '../../api/errors';
 import {
   type BoardColumn,
   type StatusSummary,
@@ -81,10 +82,6 @@ export interface BoardViewProps {
   /** Open a task's detail (card click / Enter / menu Open). Optional: board
    *  hosts without a detail surface simply omit it. */
   onOpenTask?: (taskId: number) => void;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
 function TaskCardMenu({
@@ -343,7 +340,8 @@ function QuickCreate({
           setTitle('');
           setOpen(false);
         },
-        onError: (error) => toast.error(errorMessage(error)),
+        onError: (error) =>
+          toast.error(errorMessage(error, 'Something went wrong. Please try again.')),
       },
     );
   };

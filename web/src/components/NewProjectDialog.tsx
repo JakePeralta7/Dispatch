@@ -1,6 +1,7 @@
 import { Alert, Button, Dialog, FormField, SelectField } from '@ui';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { errorMessage } from '../api/errors';
 import { useCreateProject, useCreateWorkspace, type WorkspaceRead } from '../api/hooks';
 
 /**
@@ -103,7 +104,7 @@ export function NewProjectDialog({ workspaces, onClose }: NewProjectDialogProps)
       onClose();
       navigate('/projects/' + project.id);
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : 'Could not create the project.');
+      setServerError(errorMessage(error, 'Could not create the project.'));
     }
   };
 

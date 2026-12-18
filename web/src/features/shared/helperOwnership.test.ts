@@ -7,7 +7,9 @@ describe('shared presentation helpers', () => {
   it('keeps date formatting in features/shared/dates.ts', () => {
     expect(read('../my-tasks/grouping.ts')).not.toMatch(/addDaysToISODate/);
     expect(read('../../pages/InboxPage.tsx')).not.toMatch(/function formatWhen/);
-    expect(read('../../pages/TokensPage.tsx')).not.toMatch(/function formatWhen|function formatDay/);
+    expect(read('../../pages/TokensPage.tsx')).not.toMatch(
+      /function formatWhen|function formatDay/,
+    );
   });
 
   it('keeps errorMessage in api/errors.ts', () => {

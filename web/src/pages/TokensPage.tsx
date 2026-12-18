@@ -186,7 +186,8 @@ export function TokensPage() {
                   Created {formatLocalDate(token.created_at)}
                 </span>
                 <span className="text-small text-fg-muted">
-                  Last used {token.last_used_at === null ? 'Never' : formatDateTime(token.last_used_at)}
+                  Last used{' '}
+                  {token.last_used_at === null ? 'Never' : formatDateTime(token.last_used_at)}
                 </span>
                 {token.revoked_at !== null ? <Badge variant="danger">Revoked</Badge> : null}
                 <span className="ms-auto">
