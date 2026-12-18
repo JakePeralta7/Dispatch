@@ -22,6 +22,14 @@ def _app(**state: object) -> FastAPI:
     return app
 
 
+def _capture_url(seen: list[str], engine: object) -> Callable[..., object]:
+    def _fake(url: str, **_kwargs: object) -> object:
+        seen.append(url)
+        return engine
+
+    return _fake
+
+
 def _record(calls: list[Any], label: str, result: object) -> Callable[..., object]:
     def _fake(*args: object, **_kwargs: object) -> object:
         calls.append((label, args))
@@ -69,7 +77,7 @@ def test_settings_without_a_url_uses_the_default_engine(
         "create_engine_from_settings",
         lambda *a, **k: pytest.fail("settings engine must not be used without a URL"),
     )
-    monkeypatch.setattr(db_module, "create_engine", lambda url, **k: seen.append(url) or engine)
+    monkeypatch.setattr(db_module, "create_engine", _capture_url(seen, engine))
     monkeypatch.setattr(db_module, "create_session_factory", lambda e: factory)
     assert db_module.ensure_session_factory(app) is factory
     assert seen == [db_module.DEFAULT_DATABASE_URL]
@@ -79,7 +87,7 @@ def test_missing_settings_uses_the_default_engine(monkeypatch: pytest.MonkeyPatc
     app = _app()
     engine, factory = object(), object()
     seen: list[str] = []
-    monkeypatch.setattr(db_module, "create_engine", lambda url, **k: seen.append(url) or engine)
+    monkeypatch.setattr(db_module, "create_engine", _capture_url(seen, engine))
     monkeypatch.setattr(db_module, "create_session_factory", lambda e: factory)
     assert db_module.ensure_session_factory(app) is factory
     assert seen == [db_module.DEFAULT_DATABASE_URL]
@@ -89,9 +97,12 @@ def test_realtime_resolver_delegates(monkeypatch: pytest.MonkeyPatch) -> None:
     app = FastAPI()
     factory = object()
     called: list[FastAPI] = []
-    monkeypatch.setattr(
-        manager_module, "ensure_session_factory", lambda a: called.append(a) or factory
-    )
+
+    def _capture_app(app: FastAPI) -> object:
+        called.append(app)
+        return factory
+
+    monkeypatch.setattr(manager_module, "ensure_session_factory", _capture_app)
     assert resolve_session_factory(app) is factory
     assert called == [app]
 
