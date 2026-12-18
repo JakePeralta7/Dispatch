@@ -18,7 +18,7 @@ from typing import Any
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from fastapi import Request
+from fastapi import FastAPI, Request
 from sqlalchemy import MetaData, inspect, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -76,6 +76,11 @@ DEFAULT_MAX_OVERFLOW = 5
 DEFAULT_POOL_TIMEOUT_SECONDS = 30
 DEFAULT_POOL_RECYCLE_SECONDS = 3600
 DEFAULT_STATEMENT_TIMEOUT_MS = 60_000
+
+#: Fallback DSN for transports that never run the FastAPI lifespan (tests,
+#: embedded apps). Production always receives the deployment URL on
+#: ``app.state.settings``; this is the last-resort default only.
+DEFAULT_DATABASE_URL = "postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch"
 
 
 def create_engine(
@@ -166,6 +171,34 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     session_factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
     async with session_factory() as session:
         yield session
+
+
+def ensure_session_factory(app: FastAPI) -> async_sessionmaker[AsyncSession]:
+    """Return *app*'s session factory, lazily building one when lifespan did not.
+
+    The FastAPI lifespan owns the production engine/factory on ``app.state``.
+    Transports that never run it (Starlette's TestClient, embedded apps) still
+    need a pool: the first caller creates it from ``app.state.settings`` when
+    present -- so the pool knobs apply -- otherwise from
+    :data:`DEFAULT_DATABASE_URL`, and caches both engine and factory on
+    ``app.state`` so every later user shares one pool created in the serving
+    event loop. This module stays settings-free: the settings object is read
+    duck-typed from ``app.state``, never imported.
+    """
+    factory: async_sessionmaker[AsyncSession] | None = getattr(app.state, "session_factory", None)
+    if factory is not None:
+        return factory
+    settings = getattr(app.state, "settings", None)
+    database_url = getattr(settings, "database_url", None) or DEFAULT_DATABASE_URL
+    engine = (
+        create_engine_from_settings(settings)
+        if settings is not None and database_url == getattr(settings, "database_url", None)
+        else create_engine(database_url)
+    )
+    app.state.engine = engine
+    factory = create_session_factory(engine)
+    app.state.session_factory = factory
+    return factory
 
 
 def alembic_config(database_url: str, ini_path: Path | None = None) -> Config:
