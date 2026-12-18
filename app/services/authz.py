@@ -18,7 +18,7 @@ from __future__ import annotations
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import forbidden, not_found
+from app.errors import conflict, forbidden, not_found
 from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember
 
 #: Low to high; index is the rank (owner can do everything an admin can).
@@ -82,6 +82,26 @@ def can_manage_role(
     if requested_role is not None and role_rank(requested_role) >= actor_rank:
         return False
     return True
+
+
+def authorize_membership_change(
+    actor_role: str | None,
+    current_role: str | None,
+    requested_role: str | None,
+    *,
+    owner_count: int,
+    scope: str,
+) -> None:
+    """Raise unless *actor_role* may apply this membership change.
+
+    `current_role` is `None` for a new membership, `requested_role` is
+    `None` for removal. `scope` names the resource in the last-owner
+    message ("project" / "workspace").
+    """
+    if not can_manage_role(actor_role, current_role, requested_role):
+        raise forbidden()
+    if current_role == "owner" and requested_role != "owner" and owner_count <= 1:
+        raise conflict("last_owner", f"A {scope} must keep at least one owner.")
 
 
 async def get_workspace(db: AsyncSession, workspace_id: int) -> Workspace | None:

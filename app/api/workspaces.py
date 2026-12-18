@@ -2,7 +2,7 @@
 
 Workspace-scoped visibility is strict: a non-member sees 404 everywhere, a
 viewer reads, a member reads, and only admin/owner may write or manage
-members. The last owner can never be removed or demoted (409 ``last_owner``).
+members. The last owner can never be removed or demoted.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import Caller, DbSession
-from app.api.errors import conflict, forbidden, not_found, validation_error
+from app.api.errors import conflict, not_found, validation_error
 from app.api.slugs import slugify, unique_workspace_slug, workspace_slug_taken
 from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember, utcnow
 from app.schemas.common import Items
@@ -27,7 +27,7 @@ from app.schemas.workspaces import (
     workspace_read,
 )
 from app.services.authz import (
-    can_manage_role,
+    authorize_membership_change,
     effective_workspace_role,
     require_workspace_role,
 )
@@ -141,8 +141,7 @@ async def add_workspace_member(
 ) -> WorkspaceMemberRead:
     """Add an existing user to the workspace (admin+; roles below own rank)."""
     workspace, actor_role = await require_workspace_role(db, current.user, workspace_id, "admin")
-    if not can_manage_role(actor_role, None, payload.role):
-        raise forbidden()
+    authorize_membership_change(actor_role, None, payload.role, owner_count=0, scope="workspace")
     user = await db.get(User, payload.user_id)
     if user is None:
         raise not_found("User")
@@ -186,12 +185,13 @@ async def update_workspace_member(
         raise not_found("Workspace member")
     actor_row = next((row for row in members if row.user_id == current.user.id), None)
     actor_role = effective_workspace_role(current.user, actor_row.role if actor_row else None)
-    if not can_manage_role(actor_role, member.role, payload.role):
-        raise forbidden()
-    if member.role == "owner" and payload.role != "owner":
-        owners = sum(1 for row in members if row.role == "owner")
-        if owners == 1:
-            raise conflict("last_owner", "A workspace must keep at least one owner.")
+    authorize_membership_change(
+        actor_role,
+        member.role,
+        payload.role,
+        owner_count=sum(1 for row in members if row.role == "owner"),
+        scope="workspace",
+    )
     member.role = payload.role
     await db.commit()
     user = await db.get(User, user_id)
@@ -217,10 +217,13 @@ async def remove_workspace_member(
         raise not_found("Workspace member")
     actor_row = next((row for row in members if row.user_id == current.user.id), None)
     actor_role = effective_workspace_role(current.user, actor_row.role if actor_row else None)
-    if not can_manage_role(actor_role, member.role, None):
-        raise forbidden()
-    if member.role == "owner" and sum(1 for row in members if row.role == "owner") == 1:
-        raise conflict("last_owner", "A workspace must keep at least one owner.")
+    authorize_membership_change(
+        actor_role,
+        member.role,
+        None,
+        owner_count=sum(1 for row in members if row.role == "owner"),
+        scope="workspace",
+    )
     # Lock ordering: the workspace member rows above are held first, then
     # this user's project memberships in project-id order (the order the
     # project-member paths lock their single collection), so removal and

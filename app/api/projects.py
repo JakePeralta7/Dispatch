@@ -49,11 +49,12 @@ from app.schemas.projects import (
     project_read,
 )
 from app.services.authz import (
-    can_manage_role,
+    authorize_membership_change,
     may_delete_project,
     project_role_from,
     require_project_role,
     require_workspace_role,
+    visible_project_id_select,
     visible_project_ids,
     workspace_role_for,
 )
@@ -203,17 +204,7 @@ async def list_my_projects(db: DbSession, current: Caller) -> Items[ProjectRead]
         .join(Workspace, Workspace.id == Project.workspace_id)
         .where(Project.deleted_at.is_(None), Workspace.deleted_at.is_(None))
     )
-    if not current.user.is_instance_admin:
-        project_memberships = select(ProjectMember.project_id).where(
-            ProjectMember.user_id == current.user.id
-        )
-        admin_workspaces = select(WorkspaceMember.workspace_id).where(
-            WorkspaceMember.user_id == current.user.id,
-            WorkspaceMember.role.in_(("owner", "admin")),
-        )
-        stmt = stmt.where(
-            Project.id.in_(project_memberships) | Project.workspace_id.in_(admin_workspaces)
-        )
+    stmt = stmt.where(Project.id.in_(visible_project_id_select(current.user)))
     projects = (await db.scalars(stmt.order_by(Project.name))).all()
 
     workspace_roles: dict[int, str] = {}
@@ -324,8 +315,7 @@ async def add_project_member(
 ) -> ProjectMemberRead:
     """Add a workspace member to the project (project admin+; below own rank)."""
     project, actor_role = await require_project_role(db, current.user, project_id, "admin")
-    if not can_manage_role(actor_role, None, payload.role):
-        raise forbidden()
+    authorize_membership_change(actor_role, None, payload.role, owner_count=0, scope="project")
     user = await db.get(User, payload.user_id)
     if user is None:
         raise not_found("User")
@@ -380,11 +370,13 @@ async def update_project_member(
         actor_row.role if actor_row else None,
         is_instance_admin=current.user.is_instance_admin,
     )
-    if not can_manage_role(actor_role, member.role, payload.role):
-        raise forbidden()
-    if member.role == "owner" and payload.role != "owner":
-        if sum(1 for row in members if row.role == "owner") == 1:
-            raise conflict("last_owner", "A project must keep at least one owner.")
+    authorize_membership_change(
+        actor_role,
+        member.role,
+        payload.role,
+        owner_count=sum(1 for row in members if row.role == "owner"),
+        scope="project",
+    )
     member.role = payload.role
     await db.commit()
     user = await db.get(User, user_id)
@@ -413,10 +405,13 @@ async def remove_project_member(
         actor_row.role if actor_row else None,
         is_instance_admin=current.user.is_instance_admin,
     )
-    if not can_manage_role(actor_role, member.role, None):
-        raise forbidden()
-    if member.role == "owner" and sum(1 for row in members if row.role == "owner") == 1:
-        raise conflict("last_owner", "A project must keep at least one owner.")
+    authorize_membership_change(
+        actor_role,
+        member.role,
+        None,
+        owner_count=sum(1 for row in members if row.role == "owner"),
+        scope="project",
+    )
     await db.delete(member)
     await db.commit()
     return Response(status_code=204)
