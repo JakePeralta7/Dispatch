@@ -1,9 +1,11 @@
-"""Shared API error constructors for the ``{code, message, fields}`` shape.
+"""Shared API error constructors for the canonical problem envelope.
 
 The constructors themselves live in ``app.errors`` (below the API layer,
 so ``app.auth`` and ``app.services`` can use them without importing
-``app.api``); this module re-exports them for the existing
-``app.api.errors`` import path used by the routers.
+``app.api``); that module also renders the ``application/problem+json``
+envelope with its legacy ``message``/``fields`` aliases. This module
+re-exports the constructors for the existing ``app.api.errors`` import path
+used by the routers.
 """
 
 from __future__ import annotations

@@ -61,7 +61,7 @@ async def test_missing_asset_with_extension_is_json_404_not_index(tmp_path: Path
     async with _spa_client(app) as client:
         missing_asset = await client.get("/assets/old-hash.js")
         assert missing_asset.status_code == 404
-        assert missing_asset.headers["content-type"].startswith("application/json")
+        assert missing_asset.headers["content-type"].startswith("application/problem+json")
         assert missing_asset.json()["code"] == "not_found"
         assert "<html" not in missing_asset.text.lower()
 
@@ -103,7 +103,7 @@ async def test_unknown_api_path_stays_json_404(
     async with _spa_client(app) as client:
         response = await client.get("/api/v1/no-such-endpoint")
         assert response.status_code == 404
-        assert response.headers["content-type"].startswith("application/json")
+        assert response.headers["content-type"].startswith("application/problem+json")
         assert response.json()["code"] == "not_found"
         assert "<html" not in response.text.lower()
 
@@ -146,7 +146,7 @@ async def test_probe_shaped_and_unknown_api_paths_are_json_404_not_spa(
         for path in ("/health", "/ready", "/livez", "/healthz/extra", "/api/unknown"):
             response = await client.get(path)
             assert response.status_code == 404, path
-            assert response.headers["content-type"].startswith("application/json"), path
+            assert response.headers["content-type"].startswith("application/problem+json"), path
             assert response.json()["code"] == "not_found", path
             assert "<html" not in response.text.lower(), path
 

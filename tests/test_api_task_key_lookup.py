@@ -109,16 +109,30 @@ async def test_deleted_malformed_and_other_project_keys_share_one_404(
 
         baseline = await _lookup(client, pid, "DSP-999")
         assert baseline.status_code == 404
-        assert baseline.json() == {"code": "task_not_found", "message": "Task not found."}
+        baseline_body = baseline.json()
+        assert baseline_body["code"] == "task_not_found"
+        assert baseline_body["message"] == "Task not found."
+
+        def _same_error(body: dict) -> bool:
+            # request_id is per request; the error identity is the rest.
+            return (
+                body["code"],
+                body["message"],
+                body.get("fields"),
+            ) == (
+                baseline_body["code"],
+                baseline_body["message"],
+                baseline_body.get("fields"),
+            )
 
         deleted = await _lookup(client, pid, "DSP-2")
         assert deleted.status_code == 404
-        assert deleted.json() == baseline.json()
+        assert _same_error(deleted.json())
 
         # A key that exists in another project must not leak here (and the
         # reverse lookup under the other prefix resolves only its own).
-        assert (await _lookup(client, pid, "OTH-1")).json() == baseline.json()
-        assert (await _lookup(client, other_project.id, "DSP-1")).json() == baseline.json()
+        assert _same_error((await _lookup(client, pid, "OTH-1")).json())
+        assert _same_error((await _lookup(client, other_project.id, "DSP-1")).json())
         assert (await _lookup(client, pid, kept["key"])).status_code == 200
 
         for malformed in ("garbage", "DSP-", "DSP-0", "DSP-abc", "XX-1", "DSP-1-extra"):

@@ -3,7 +3,9 @@
  *
  * Contract with the backend (Task 6 implements the server side):
  * - Requests go to `/api/v1` with `credentials: 'same-origin'`.
- * - Error bodies are `{code, message, fields?}` (see `app/errors.py`); they
+ * - Error bodies are the canonical `application/problem+json` envelope
+ *   (`{type, title, status, detail, instance, code, request_id?, errors?}`
+ *   plus the legacy `message`/`fields` aliases; see `app/errors.py`). They
  *   surface as a thrown `ApiError` carrying code/message/fields/status.
  * - Double-submit CSRF: mutating requests echo the `dispatch_csrf` cookie as
  *   the `X-CSRF-Token` header. On a `403` whose error code is `csrf_invalid`
@@ -11,6 +13,8 @@
  *   re-reads the cookie and retries the request exactly once. A second
  *   `csrf_invalid` (or any other failure) surfaces as an `ApiError`.
  */
+
+import type { FieldError } from './types';
 
 export const API_BASE_URL = '/api/v1';
 export const CSRF_COOKIE = 'dispatch_csrf';
@@ -23,20 +27,37 @@ export interface FetchOptions extends RequestInit {
   timeout?: number;
 }
 
+/**
+ * Normalized error body: always `code` + `message`, plus the canonical
+ * problem+json members and the legacy `fields` map when the server sent
+ * them. `message` is the canonical `detail` when present, else the legacy
+ * `message`/`title`/`detail`, so callers keep one string.
+ */
 export interface ApiErrorBody {
   code: string;
   message: string;
+  type?: string;
+  title?: string;
+  request_id?: string;
+  errors?: FieldError[];
+  /** Deprecated server alias for `errors`, as a field -> messages map. */
   fields?: Record<string, string[]>;
 }
 
 /**
- * Error raised for a non-2xx response, mirroring the backend error body:
- * `code` and `message` always, `fields` on validation failures, plus the
- * HTTP `status` so callers can branch without matching message strings.
+ * Error raised for a non-2xx response. `code` and `message` are always
+ * set, `fields` on validation failures (the legacy alias or a map derived
+ * from `errors`), plus the HTTP `status` and the canonical
+ * `requestId`/`errors` so callers can branch and correlate without
+ * matching message strings.
  */
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
+  readonly type?: string;
+  readonly title?: string;
+  readonly requestId?: string;
+  readonly errors?: FieldError[];
   readonly fields?: Record<string, string[]>;
 
   constructor(body: ApiErrorBody, status: number) {
@@ -44,9 +65,11 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.code = body.code;
     this.status = status;
-    if (body.fields !== undefined) {
-      this.fields = body.fields;
-    }
+    if (body.type !== undefined) this.type = body.type;
+    if (body.title !== undefined) this.title = body.title;
+    if (body.request_id !== undefined) this.requestId = body.request_id;
+    if (body.errors !== undefined) this.errors = body.errors;
+    if (body.fields !== undefined) this.fields = body.fields;
   }
 }
 
@@ -60,21 +83,77 @@ export function readCsrfToken(): string | null {
   return readCookie(CSRF_COOKIE);
 }
 
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** Keep only well-formed entries of the canonical `errors` array. */
+function parseFieldErrors(value: unknown): FieldError[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const errors: FieldError[] = [];
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    if (typeof record.field !== 'string' || typeof record.detail !== 'string') continue;
+    errors.push({
+      field: record.field,
+      code: nonEmptyString(record.code) ?? 'invalid',
+      detail: record.detail,
+    });
+  }
+  return errors.length > 0 ? errors : undefined;
+}
+
+/** The legacy `fields` map equivalent of a canonical `errors` array. */
+function fieldsFromErrors(errors: FieldError[] | undefined): Record<string, string[]> | undefined {
+  if (errors === undefined) return undefined;
+  const fields: Record<string, string[]> = {};
+  for (const error of errors) {
+    const messages = fields[error.field] ?? [];
+    messages.push(error.detail);
+    fields[error.field] = messages;
+  }
+  return fields;
+}
+
 function parseErrorBody(data: unknown, status: number, statusText: string): ApiErrorBody {
-  if (data !== null && typeof data === 'object') {
+  if (data !== null && typeof data === 'object' && !Array.isArray(data)) {
     const record = data as Record<string, unknown>;
-    const code = typeof record.code === 'string' && record.code ? record.code : 'http_error';
-    const message =
-      typeof record.message === 'string' && record.message
-        ? record.message
-        : statusText || `HTTP ${status}`;
-    const fields =
-      record.fields !== null && typeof record.fields === 'object'
+    const errors = parseFieldErrors(record.errors);
+    const legacyFields =
+      record.fields !== null && typeof record.fields === 'object' && !Array.isArray(record.fields)
         ? (record.fields as Record<string, string[]>)
         : undefined;
-    return fields === undefined ? { code, message } : { code, message, fields };
+    const body: ApiErrorBody = {
+      code: nonEmptyString(record.code) ?? 'http_error',
+      // Canonical `detail` is authoritative; the legacy `message` alias and
+      // a bare FastAPI `detail` still parse during the migration.
+      message:
+        nonEmptyString(record.detail) ??
+        nonEmptyString(record.message) ??
+        nonEmptyString(record.title) ??
+        (statusText || `HTTP ${status}`),
+    };
+    const type = nonEmptyString(record.type);
+    if (type !== undefined) body.type = type;
+    const title = nonEmptyString(record.title);
+    if (title !== undefined) body.title = title;
+    const requestId = nonEmptyString(record.request_id);
+    if (requestId !== undefined) body.request_id = requestId;
+    const fields = legacyFields ?? fieldsFromErrors(errors);
+    if (fields !== undefined) body.fields = fields;
+    if (errors !== undefined) body.errors = errors;
+    return body;
   }
   return { code: 'http_error', message: statusText || `HTTP ${status}` };
+}
+
+/**
+ * Build the thrown `ApiError` from a raw error body. Shared by the fetch
+ * client and the XHR upload transport so both parse the same envelope.
+ */
+export function apiErrorFromBody(data: unknown, status: number, statusText = ''): ApiError {
+  return new ApiError(parseErrorBody(data, status, statusText), status);
 }
 
 /**
@@ -147,16 +226,16 @@ export async function apiRequest<T = unknown>(
 
       if (!response.ok) {
         const errorData: unknown = await response.json().catch(() => null);
-        const body = parseErrorBody(errorData, response.status, response.statusText);
+        const error = apiErrorFromBody(errorData, response.status, response.statusText);
         if (
           response.status === 403 &&
           attempt === 0 &&
           isMutating &&
-          body.code === CSRF_INVALID_CODE
+          error.code === CSRF_INVALID_CODE
         ) {
           continue;
         }
-        throw new ApiError(body, response.status);
+        throw error;
       }
 
       const text = await response.text();

@@ -31,6 +31,11 @@ def _doc(text: str) -> dict[str, object]:
     }
 
 
+def _without_request_id(body: dict[str, object]) -> dict[str, object]:
+    """Stable error identity: request_id differs on every request."""
+    return {key: value for key, value in body.items() if key != "request_id"}
+
+
 async def _env(db_session, *, name: str = "Discovery"):
     owner = await create_user(db_session, f"owner-{name.lower()}")
     member = await create_user(db_session, f"member-{name.lower()}")
@@ -444,8 +449,9 @@ async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) ->
             json={"name": "x", "project_id": invisible.id, "criteria": {}},
         )
         assert hidden.status_code == 422, hidden.text
-        # Indistinguishable: same status, code, message, and fields.
-        assert hidden.json() == missing.json()
+        # Indistinguishable: same status, code, message, and fields
+        # (request_id is per request, so it is excluded).
+        assert _without_request_id(hidden.json()) == _without_request_id(missing.json())
 
         created = await client.post(
             "/api/v1/saved-filters", json={"name": "Mine", "criteria": {"q": "x"}}
@@ -457,7 +463,7 @@ async def test_saved_filter_scope_oracle_is_closed(authed_client, db_session) ->
             json={"project_id": invisible.id},
         )
         assert patched.status_code == 422, patched.text
-        assert patched.json() == missing.json()
+        assert _without_request_id(patched.json()) == _without_request_id(missing.json())
         # A project the caller CAN see still validates (member role).
         visible = await client.post(
             "/api/v1/saved-filters",
