@@ -11,15 +11,13 @@ from app.models import ActivityEvent, Tag, Task, TaskStatus, User
 from app.schemas.common import Name50, Title500
 from app.schemas.statuses import StatusSummary, status_summary
 from app.schemas.users import UserRef, user_ref
+from app.vocabularies import TaskPriority as TaskPriority
 
 # Response shapes are frozen for the board/list UI: every task payload
 # carries its rendered ``key`` (``PREFIX-number``), an embedded ``status``
 # summary, an ``assignee`` summary (or null), live subtask rollup counts and
 # the optimistic-concurrency ``version``. ``watching`` tells the board whether
 # the caller watches the task. Detail adds subtasks, watchers, tags, relations.
-
-TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
-
 
 RelationDirection = Literal["blocks", "blocked_by", "related"]
 

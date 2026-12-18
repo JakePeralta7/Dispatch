@@ -18,6 +18,12 @@ import {
   type ProjectTaskFilters,
   type TaskFilterCriteria,
 } from '../features/project-filters';
+import {
+  DUE_LABELS,
+  DUE_VALUES,
+  STATUS_CATEGORIES,
+  STATUS_CATEGORY_LABELS,
+} from '../features/task-vocabulary';
 
 function ToggleChip({
   label,
@@ -294,9 +300,10 @@ export function ProjectFilterBar({
               }
               options={[
                 { value: '', label: 'Any category' },
-                { value: 'todo', label: 'To do' },
-                { value: 'in_progress', label: 'In progress' },
-                { value: 'done', label: 'Done' },
+                ...STATUS_CATEGORIES.map((category) => ({
+                  value: category,
+                  label: STATUS_CATEGORY_LABELS[category],
+                })),
               ]}
             />
           </div>
@@ -310,10 +317,7 @@ export function ProjectFilterBar({
               }
               options={[
                 { value: '', label: 'Any due date' },
-                { value: 'overdue', label: 'Overdue' },
-                { value: 'today', label: 'Due today' },
-                { value: 'week', label: 'Due this week' },
-                { value: 'none', label: 'No due date' },
+                ...DUE_VALUES.map((due) => ({ value: due, label: DUE_LABELS[due] })),
               ]}
             />
           </div>

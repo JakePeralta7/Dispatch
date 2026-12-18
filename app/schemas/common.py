@@ -11,10 +11,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
 
+from app.vocabularies import StatusCategory as StatusCategory
+
 Role = Literal["owner", "admin", "member", "viewer"]
-
-
-StatusCategory = Literal["todo", "in_progress", "done"]
 
 
 Name150 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]

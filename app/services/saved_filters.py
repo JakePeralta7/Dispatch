@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import not_found, validation_error
-from app.models import SavedFilter, User
+from app.models import TASK_CATEGORIES, SavedFilter, User
 from app.schemas.common import Items
 from app.schemas.saved_filters import (
     SavedFilterCreate,
@@ -29,7 +29,7 @@ from app.schemas.saved_filters import (
 from app.services.authz import get_accessible_project
 
 _DUE_VALUES = ("overdue", "today", "week", "none")
-_CATEGORY_VALUES = ("todo", "in_progress", "done")
+_CATEGORY_VALUES = TASK_CATEGORIES
 _CRITERIA_KEYS = frozenset(
     {"status_ids", "status_category", "assignee_id", "project_ids", "tag_ids", "due", "q"}
 )
