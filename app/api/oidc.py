@@ -29,6 +29,7 @@ from app.config import Settings
 from app.errors import AppError
 from app.models import utcnow
 from app.schemas.auth import OidcConfigRead
+from app.services import users as users_service
 
 logger = logging.getLogger("dispatch.auth.oidc")
 
@@ -212,8 +213,8 @@ async def oidc_callback(
             merged.setdefault(key, value)
 
     try:
-        user = await oidc.find_or_create_oidc_user(db, merged)
-    except oidc.OidcError as exc:
+        user = await users_service.find_or_create_oidc_user(db, merged)
+    except users_service.UserProvisioningError as exc:
         await db.rollback()
         logger.warning("OIDC provisioning failed: %s", exc)
         raise AppError("oidc_provisioning_failed", "Single sign-on failed.", 502) from exc
