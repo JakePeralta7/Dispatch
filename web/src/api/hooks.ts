@@ -16,6 +16,33 @@ import {
 } from '@tanstack/react-query';
 import { applyMovePayloadToColumns } from '../features/board/board';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut, CSRF_COOKIE } from './client';
+import {
+  adminUsersQueryKey,
+  apiTokensQueryKey,
+  boardColumnsQueryKey,
+  csrfQueryKey,
+  healthzQueryKey,
+  inboxQueryKey,
+  meQueryKey,
+  myProjectsQueryKey,
+  myTasksQueryKey,
+  oidcConfigQueryKey,
+  projectBoardsQueryKey,
+  projectMembersQueryKey,
+  projectQueryKey,
+  projectTasksQueryKey,
+  savedFiltersQueryKey,
+  searchQueryKey,
+  settingsQueryKey,
+  setupStatusQueryKey,
+  taskActivityQueryKey,
+  taskAttachmentsQueryKey,
+  taskCommentsQueryKey,
+  taskDetailPrefixQueryKey,
+  taskDetailQueryKey,
+  workspacesQueryKey,
+  workspaceTagsQueryKey,
+} from './queryKeys';
 import type {
   ActivityRead,
   AdminUserCreatePayload,
@@ -61,6 +88,10 @@ import type {
   WorkspaceRead,
 } from './types';
 import { type AttachmentUploader, xhrUploadAttachment } from './upload';
+
+// Query keys moved to the leaf ./queryKeys module; re-exported so every
+// existing `from './hooks'` import keeps working.
+export * from './queryKeys';
 
 /**
  * Generated-type aliases (./types) re-exported under their previous
@@ -136,8 +167,6 @@ export function createQueryClient(): QueryClient {
   });
 }
 
-export const healthzQueryKey = ['healthz'] as const;
-
 /** Liveness probe (GET /api/v1/healthz); has no database dependency. */
 export function useHealthQuery() {
   return useQuery({
@@ -145,10 +174,6 @@ export function useHealthQuery() {
     queryFn: ({ signal }) => apiGet<HealthStatus>('/healthz', { signal }),
   });
 }
-
-export const setupStatusQueryKey = ['setup-status'] as const;
-export const meQueryKey = ['me'] as const;
-export const adminUsersQueryKey = ['admin-users'] as const;
 
 function hasCsrfCookie(): boolean {
   // Presence check only; the GET in primeCsrf mints the cookie.
@@ -177,8 +202,6 @@ export function useSetupStatus() {
   });
 }
 
-export const oidcConfigQueryKey = ['oidc-config'] as const;
-
 /** Public single-sign-on probe (GET /auth/oidc/config); drives the login-page SSO button. */
 export function useOidcConfig() {
   return useQuery({
@@ -186,8 +209,6 @@ export function useOidcConfig() {
     queryFn: ({ signal }) => apiGet<OidcConfig>('/auth/oidc/config', { signal }),
   });
 }
-
-export const csrfQueryKey = ['csrf'] as const;
 
 /**
  * Issue/refresh the CSRF cookie (GET /auth/csrf). Disabled by default: it is
@@ -320,21 +341,6 @@ export async function fetchTaskByKey(projectId: number, key: string): Promise<Ta
   );
 }
 
-export const myProjectsQueryKey = ['my-projects'] as const;
-export const projectQueryKey = (projectId: number) => ['project', projectId] as const;
-export const projectBoardsQueryKey = (projectId: number) => ['project-boards', projectId] as const;
-export const boardColumnsQueryKey = (projectId: number, boardId?: number | null) =>
-  boardId == null
-    ? (['board-columns', projectId] as const)
-    : (['board-columns', projectId, boardId] as const);
-export const projectTasksQueryKey = (projectId: number, taskQuery = '') =>
-  taskQuery === ''
-    ? (['project-tasks', projectId] as const)
-    : (['project-tasks', projectId, taskQuery] as const);
-export const projectMembersQueryKey = (projectId: number) =>
-  ['project-members', projectId] as const;
-export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as const;
-
 /**
  * Invalidate every task-bearing query for one project (prefix matching, so
  * any board of the project is covered). Used by create/move mutations and
@@ -354,8 +360,6 @@ export function useMyProjects(enabled = true) {
     enabled,
   });
 }
-
-export const workspacesQueryKey = ['workspaces'] as const;
 
 /** Workspaces the caller belongs to (GET /workspaces). */
 export function useWorkspaces(enabled = true) {
@@ -550,15 +554,6 @@ export function useMoveTask(projectId: number, boardId: number | null) {
 }
 
 // --- task detail / comments ------------------------------------------------
-
-export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
-/** Prefix matching every task detail (parent rollups included); invalidation only. */
-export const taskDetailPrefixQueryKey = ['task-detail'] as const;
-export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
-export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
-export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
-export const workspaceTagsQueryKey = (workspaceId: number) =>
-  ['workspace-tags', workspaceId] as const;
 
 /** Prefix-invalidating every open task detail (parent rollups included). */
 function invalidateTaskDetails(queryClient: QueryClient): void {
@@ -835,8 +830,6 @@ export function useUploadAttachment(
 // shared filter bar can apply tag
 // criteria client-side over the columns payload as well as server-side.
 
-export const searchQueryKey = (q: string) => ['search', q] as const;
-
 /** Cross-project task search (GET /search); empty queries stay disabled. */
 export function useSearch(q: string, enabled = true) {
   const trimmed = q.trim();
@@ -849,8 +842,6 @@ export function useSearch(q: string, enabled = true) {
     enabled: enabled && trimmed !== '',
   });
 }
-
-export const savedFiltersQueryKey = ['saved-filters'] as const;
 
 /** The caller's saved filters (GET /saved-filters). */
 export function useSavedFilters() {
@@ -887,8 +878,6 @@ export function useDeleteSavedFilter() {
     },
   });
 }
-
-export const inboxQueryKey = ['inbox'] as const;
 
 /** One derived inbox page (GET /inbox), newest first with cursor. */
 export function fetchInboxPage(
@@ -941,8 +930,6 @@ export function useMarkAllInboxRead() {
   });
 }
 
-export const apiTokensQueryKey = ['api-tokens'] as const;
-
 /** The caller's API tokens (GET /auth/tokens; metadata only). */
 export function useApiTokens() {
   return useQuery({
@@ -978,8 +965,6 @@ export function useRevokeApiToken() {
     },
   });
 }
-
-export const settingsQueryKey = ['settings'] as const;
 
 /** Instance-admin runtime settings (GET /settings; metadata + safe values). */
 export function useSettings(enabled = true) {

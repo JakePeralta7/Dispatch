@@ -1,0 +1,39 @@
+/**
+ * Single source of truth for TanStack Query keys. Leaf module: it imports
+ * nothing, so hooks and features can depend on it without a cycle.
+ */
+
+export const healthzQueryKey = ['healthz'] as const;
+export const setupStatusQueryKey = ['setup-status'] as const;
+export const meQueryKey = ['me'] as const;
+export const adminUsersQueryKey = ['admin-users'] as const;
+export const oidcConfigQueryKey = ['oidc-config'] as const;
+export const csrfQueryKey = ['csrf'] as const;
+export const myProjectsQueryKey = ['my-projects'] as const;
+export const projectQueryKey = (projectId: number) => ['project', projectId] as const;
+export const projectBoardsQueryKey = (projectId: number) => ['project-boards', projectId] as const;
+export const boardColumnsQueryKey = (projectId: number, boardId?: number | null) =>
+  boardId == null
+    ? (['board-columns', projectId] as const)
+    : (['board-columns', projectId, boardId] as const);
+export const projectTasksQueryKey = (projectId: number, taskQuery = '') =>
+  taskQuery === ''
+    ? (['project-tasks', projectId] as const)
+    : (['project-tasks', projectId, taskQuery] as const);
+export const projectMembersQueryKey = (projectId: number) =>
+  ['project-members', projectId] as const;
+export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as const;
+export const workspacesQueryKey = ['workspaces'] as const;
+export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
+/** Prefix matching every task detail (parent rollups included); invalidation only. */
+export const taskDetailPrefixQueryKey = ['task-detail'] as const;
+export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
+export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
+export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
+export const workspaceTagsQueryKey = (workspaceId: number) =>
+  ['workspace-tags', workspaceId] as const;
+export const searchQueryKey = (q: string) => ['search', q] as const;
+export const savedFiltersQueryKey = ['saved-filters'] as const;
+export const inboxQueryKey = ['inbox'] as const;
+export const apiTokensQueryKey = ['api-tokens'] as const;
+export const settingsQueryKey = ['settings'] as const;
