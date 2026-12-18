@@ -13,23 +13,14 @@ import {
 } from '@ui';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
+import { errorMessage } from '../api/errors';
 import {
   type ApiTokenRead,
   useApiTokens,
   useCreateApiToken,
   useRevokeApiToken,
 } from '../api/hooks';
-
-function formatWhen(iso: string | null): string {
-  if (iso === null) return 'Never';
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
-
-function formatDay(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
-}
+import { formatDateTime, formatLocalDate } from '../features/shared/dates';
 
 function dayCount(days: number): string {
   return `${days} day${days === 1 ? '' : 's'}`;
@@ -88,8 +79,7 @@ export function TokensPage() {
           setName('');
           toast.success(`Token “${created.name}” created`);
         },
-        onError: (error) =>
-          toast.error(error instanceof Error ? error.message : 'Could not create the token.'),
+        onError: (error) => toast.error(errorMessage(error, 'Could not create the token.')),
       },
     );
   };
@@ -101,8 +91,7 @@ export function TokensPage() {
         toast.success(`Token “${revoking.name}” revoked`);
         setRevoking(null);
       },
-      onError: (error) =>
-        toast.error(error instanceof Error ? error.message : 'Could not revoke the token.'),
+      onError: (error) => toast.error(errorMessage(error, 'Could not revoke the token.')),
     });
   };
 
@@ -194,10 +183,10 @@ export function TokensPage() {
                 ))}
                 <RotationBadge token={token} />
                 <span className="text-small text-fg-muted">
-                  Created {formatDay(token.created_at)}
+                  Created {formatLocalDate(token.created_at)}
                 </span>
                 <span className="text-small text-fg-muted">
-                  Last used {formatWhen(token.last_used_at)}
+                  Last used {token.last_used_at === null ? 'Never' : formatDateTime(token.last_used_at)}
                 </span>
                 {token.revoked_at !== null ? <Badge variant="danger">Revoked</Badge> : null}
                 <span className="ms-auto">
