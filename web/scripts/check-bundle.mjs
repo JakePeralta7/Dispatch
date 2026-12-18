@@ -2,14 +2,15 @@
 /**
  * Fails when the entry (main) chunk grows past its budget, so code-splitting
  * cannot silently regress. Run `pnpm build` first, then `pnpm check:bundle`.
- * The budget is the measured post-split main chunk (685.95 kB, 2026-12-15)
- * plus ~15% headroom (685.95 * 1.15 = 788.84, rounded up to the nearest
- * 5 kB per the Gateway convention = 790 kB). Re-measured 2026-12-15 after
- * the T54 RHF pilot was lazy-split (fix round: the subtask form's
- * react-hook-form+zod chunk, 125.29 kB, loads on drawer open behind a
- * static shell fallback in the entry chunk): entry 690.72 kB * 1.15 =
- * 794.33, rounded up to the nearest 5 kB = 795 kB; override with
- * MAIN_CHUNK_BUDGET_KB when deliberately re-baselining.
+ * The budget is the measured post-split main chunk plus ~15% headroom,
+ * rounded up to the nearest 5 kB per the Gateway convention.
+ *
+ * History: 790 kB (685.95 kB entry, 2026-12-15) and 795 kB after the T54 RHF
+ * pilot was lazy-split (690.72 kB entry, 2026-12-15). Re-measured 2026-12-18
+ * after every heavy in-shell page moved behind React.lazy with a shared
+ * RouteFallback: entry 478.83 kB * 1.15 = 550.66, rounded up to the nearest
+ * 5 kB = 555 kB. Override with MAIN_CHUNK_BUDGET_KB when deliberately
+ * re-baselining.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -19,7 +20,7 @@ const webRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const distDir = join(webRoot, 'dist');
 const indexHtml = join(distDir, 'index.html');
 const budgetRaw = process.env.MAIN_CHUNK_BUDGET_KB;
-const budgetKb = budgetRaw ? Number(budgetRaw) : 795;
+const budgetKb = budgetRaw ? Number(budgetRaw) : 555;
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(
     `Bundle check failed: MAIN_CHUNK_BUDGET_KB must be a positive number, got ${JSON.stringify(budgetRaw)}.`,
