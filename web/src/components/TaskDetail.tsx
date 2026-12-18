@@ -58,6 +58,7 @@ import {
 } from '../api/hooks';
 import type { AttachmentUploader } from '../api/upload';
 import { formatISODate } from '../features/shared/dates';
+import { TASK_PRIORITIES, TASK_PRIORITY_LABELS } from '../features/task-vocabulary';
 import { initialsFor } from './board/taskBits';
 import { type EditorJson, normalizeEditorJson, RichTextEditor } from './RichTextEditor';
 import { TaskAttachments } from './TaskAttachments';
@@ -148,8 +149,6 @@ export function defaultStatus(statuses: readonly StatusSummary[]): StatusSummary
   const ordered = sortedByPosition(statuses);
   return ordered.find((status) => status.is_default) ?? ordered[0];
 }
-
-const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const;
 
 // The new-subtask form is the app's only React Hook Form + Zod consumer
 // (Wave 4 pilot, T54). It is lazy-loaded behind the static shell below —
@@ -653,11 +652,9 @@ export function TaskDetail({
                       }
                     }}
                   >
-                    {PRIORITIES.map((priority) => (
+                    {TASK_PRIORITIES.map((priority) => (
                       <option key={priority} value={priority}>
-                        {priority === 'none'
-                          ? 'None'
-                          : priority.charAt(0).toUpperCase() + priority.slice(1)}
+                        {TASK_PRIORITY_LABELS[priority]}
                       </option>
                     ))}
                   </Select>

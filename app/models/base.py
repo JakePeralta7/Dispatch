@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from sqlalchemy import DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.vocabularies import TASK_CATEGORIES, TASK_PRIORITIES
+
 __all__ = [
     "API_TOKEN_SCOPES",
     "SoftDeleteMixin",
@@ -31,8 +33,6 @@ __all__ = [
 # Enum-string domains checked by CHECK constraints; later tasks reuse these
 # tuples for request validation so the database and API cannot drift.
 WORKSPACE_ROLES = ("owner", "admin", "member", "viewer")
-TASK_CATEGORIES = ("todo", "in_progress", "done")
-TASK_PRIORITIES = ("none", "low", "medium", "high", "urgent")
 TASK_RELATIONS = ("blocks", "related")
 API_TOKEN_SCOPES = ("read", "write")
 

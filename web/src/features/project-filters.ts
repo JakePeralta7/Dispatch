@@ -12,8 +12,9 @@
 
 import type { BoardColumn, StatusCategory, TaskRead } from '../api/hooks';
 import { localTodayISO } from './shared/dates';
+import { type DueFilter, isDueFilter, isStatusCategory } from './task-vocabulary';
 
-export type DueFilter = 'overdue' | 'today' | 'week' | 'none';
+export type { DueFilter } from './task-vocabulary';
 
 export interface TaskFilterCriteria {
   status_ids?: number[];
@@ -61,9 +62,6 @@ function intList(value: unknown): number[] {
     : [];
 }
 
-const CATEGORIES: readonly string[] = ['todo', 'in_progress', 'done'];
-const DUE_VALUES: readonly string[] = ['overdue', 'today', 'week', 'none'];
-
 /**
  * Parse stored criteria back into bar state (project_ids are page scope).
  * Server criteria are externally-shaped data: every field is guarded so a
@@ -77,10 +75,7 @@ export function filtersFromCriteria(criteria: TaskFilterCriteria): ProjectTaskFi
   const assignee = raw.assignee_id;
   return {
     statusIds: intList(raw.status_ids),
-    statusCategory:
-      typeof raw.status_category === 'string' && CATEGORIES.includes(raw.status_category)
-        ? (raw.status_category as StatusCategory)
-        : null,
+    statusCategory: isStatusCategory(raw.status_category) ? raw.status_category : null,
     assigneeId:
       assignee === 'me'
         ? 'me'
@@ -88,8 +83,7 @@ export function filtersFromCriteria(criteria: TaskFilterCriteria): ProjectTaskFi
           ? assignee
           : null,
     tagIds: intList(raw.tag_ids),
-    due:
-      typeof raw.due === 'string' && DUE_VALUES.includes(raw.due) ? (raw.due as DueFilter) : null,
+    due: isDueFilter(raw.due) ? raw.due : null,
     q: typeof raw.q === 'string' ? raw.q : '',
   };
 }
@@ -144,11 +138,10 @@ export function filtersFromSearchParams(params: URLSearchParams): ProjectTaskFil
   const due = params.get('due');
   return {
     statusIds: parsePositiveIntList(params.getAll('status_id')),
-    statusCategory:
-      category !== null && CATEGORIES.includes(category) ? (category as StatusCategory) : null,
+    statusCategory: isStatusCategory(category) ? category : null,
     assigneeId: parseAssigneeId(params.get('assignee_id')),
     tagIds: parsePositiveIntList(params.getAll('tag_id')),
-    due: due !== null && DUE_VALUES.includes(due) ? (due as DueFilter) : null,
+    due: isDueFilter(due) ? due : null,
     q: params.get('q') ?? '',
   };
 }

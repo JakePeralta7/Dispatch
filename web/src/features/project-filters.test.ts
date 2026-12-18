@@ -12,6 +12,7 @@ import {
   type ProjectTaskFilters,
   taskMatchesFilters,
 } from './project-filters';
+import { DUE_VALUES, STATUS_CATEGORIES } from './task-vocabulary';
 
 function status(id: number, name: string, category: StatusCategory): StatusSummary {
   return { id, name, color: null, position_key: 'a', category, wip_limit: null, is_default: false };
@@ -250,6 +251,23 @@ describe('filtersFromCriteria hardening (fix round 1)', () => {
         typeof filtersFromCriteria
       >[0]).statusIds,
     ).toEqual([10, 20]);
+  });
+});
+
+describe('vocabulary round-trip', () => {
+  it.each([...STATUS_CATEGORIES])(
+    'category %s survives URL and criteria round-trips',
+    (category) => {
+      const fromUrl = filtersFromSearchParams(new URLSearchParams({ status_category: category }));
+      expect(fromUrl.statusCategory).toBe(category);
+      expect(filtersFromCriteria(criteriaFromFilters(fromUrl)).statusCategory).toBe(category);
+    },
+  );
+
+  it.each([...DUE_VALUES])('due %s survives URL and criteria round-trips', (due) => {
+    const fromUrl = filtersFromSearchParams(new URLSearchParams({ due }));
+    expect(fromUrl.due).toBe(due);
+    expect(filtersFromCriteria(criteriaFromFilters(fromUrl)).due).toBe(due);
   });
 });
 
