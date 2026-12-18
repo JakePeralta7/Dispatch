@@ -132,13 +132,13 @@ def test_boards_router_holds_no_lifecycle_implementation() -> None:
 
 # --- ratchet: each invariant code has exactly one owner -----------------------
 
-# The status half of the same lifecycle is deliberately deferred: the
-# unmerged status-service branch owns app/api/statuses.py, so the shared
-# "default_required" code still appears there until that slice lands.
+# The status half of the same lifecycle moved into the status service with
+# the status-service slice, so the shared "default_required" code has one
+# owner per domain: boards and statuses.
 _ALLOWED_CODE_OWNERS = {
     "last_board": {BOARDS_SERVICE},
     "board_in_use": {BOARDS_SERVICE},
-    "default_required": {BOARDS_SERVICE, APP_ROOT / "api" / "statuses.py"},
+    "default_required": {BOARDS_SERVICE, APP_ROOT / "services" / "statuses.py"},
 }
 
 

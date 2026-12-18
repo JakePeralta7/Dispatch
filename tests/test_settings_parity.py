@@ -23,10 +23,7 @@ from app.services.settings_registry import (
     READ_ONLY_SETTING_KEYS,
     SECRET_KEYS,
     SECTIONS,
-    coerce_legacy_env_value,
     default_runtime_values,
-    default_value,
-    normalize_value,
 )
 
 #: Deployment keys the backup CLI reads straight from the environment; they are
@@ -96,12 +93,12 @@ def test_sections_cover_every_field_once() -> None:
 def test_registry_defaults_match_settings_defaults() -> None:
     for field in FIELDS:
         if field.secret:
-            assert default_value(field) == ""
+            assert field.default_value() == ""
             raw = _settings_raw_default(field.key)
             assert isinstance(raw, SecretStr)
             assert raw.get_secret_value() == ""
             continue
-        assert default_value(field) == _settings_default(field.key), field.key
+        assert field.default_value() == _settings_default(field.key), field.key
 
 
 def test_default_runtime_values_match_settings() -> None:
@@ -112,18 +109,18 @@ def test_registry_defaults_are_valid_and_normalized() -> None:
     for field in FIELDS:
         if field.secret:
             continue
-        default = default_value(field)
-        assert normalize_value(field, default) == default, field.key
+        default = field.default_value()
+        assert field.normalize(default) == default, field.key
 
 
 def test_legacy_env_coercion_round_trips_every_default() -> None:
     for field in FIELDS:
         if field.secret:
             continue
-        default = default_value(field)
+        default = field.default_value()
         raw = ",".join(default) if isinstance(default, list) else str(default)
-        coerced = coerce_legacy_env_value(field, raw)
-        assert normalize_value(field, coerced) == default, field.key
+        coerced = field.coerce_env(raw)
+        assert field.normalize(coerced) == default, field.key
 
 
 def test_field_types_match_settings_annotations() -> None:
