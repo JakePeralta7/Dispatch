@@ -48,7 +48,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.activity import record_activity
-from app.editor_text import derive_text
+from app.editor_text import derive_text_or_422
 from app.errors import AppError, conflict, forbidden, not_found, validation_error
 from app.events import ActivityEvent, get_event_bus
 from app.models import ActivityEvent as ActivityEventRow
@@ -248,18 +248,6 @@ async def _resolve_board(db: AsyncSession, project: Project, board_id: int | Non
         .order_by(Board.is_default.desc(), Board.created_at, Board.id)
         .limit(1)
     )
-
-
-def _derive_description(document: dict[str, object] | None) -> str:
-    try:
-        return derive_text(document)
-    except ValueError:
-        raise validation_error(
-            "invalid_editor_json",
-            "The editor document is invalid.",
-            "description_json",
-            "Send a valid editor document with an object root.",
-        ) from None
 
 
 async def _pool_tasks(
@@ -737,7 +725,7 @@ async def _create_task_flush(
     if payload.assignee_id is not None:
         assignee = await _eligible_user(db, project, payload.assignee_id, "assignee_id")
 
-    description_text = _derive_description(payload.description_json)
+    description_text = derive_text_or_422(payload.description_json, "description_json")
 
     await _column_locks(db, project.id, [status.id])
     after, before = await _neighbours(
@@ -1314,7 +1302,7 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
         )
     new_description_text: str | None = None
     if "description_json" in data:
-        new_description_text = _derive_description(data["description_json"])
+        new_description_text = derive_text_or_422(data["description_json"], "description_json")
 
     assignee: User | None = None
     if "assignee_id" in data and data["assignee_id"] is not None:

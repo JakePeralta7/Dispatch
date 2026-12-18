@@ -15,7 +15,6 @@ import { describe, expect, it } from 'vitest';
 import {
   allowedLinkUrl,
   editorJsonIsEmpty,
-  extractEditorText,
   isAllowedLinkHref,
   normalizeEditorJson,
   RichTextEditor,
@@ -103,12 +102,6 @@ describe('editor JSON helpers', () => {
     expect(editorJsonIsEmpty(doc)).toBe(false);
     expect(normalizeEditorJson(doc)).toEqual(doc);
   });
-
-  it('extracts paragraph text as lines without trailing blanks', () => {
-    expect(extractEditorText(docWithParagraphs(['One', 'Two']))).toBe('One\nTwo');
-    expect(extractEditorText(docWithParagraphs(['One', '']))).toBe('One');
-    expect(extractEditorText(null)).toBe('');
-  });
 });
 
 describe('RichTextEditor rendering', () => {
@@ -172,7 +165,6 @@ describe('link URL allowlist', () => {
     ]);
     const sanitized = sanitizeEditorLinks(doc);
     expect(JSON.stringify(sanitized)).not.toContain('javascript:');
-    expect(extractEditorText(sanitized)).toBe('click me tailExample');
     const rootNode = sanitized.root as { children: { children: { type: string }[] }[] };
     const paragraphNode = rootNode.children[0];
     expect(paragraphNode?.children.map((node) => node.type)).toEqual(['text', 'text', 'link']);

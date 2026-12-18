@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.errors import validation_error
+
 # Block-level nodes each own a line; anything else is inline content.
 _BLOCK_TYPES = frozenset({"root", "paragraph", "heading", "quote", "list", "listitem", "code"})
 
@@ -36,6 +38,19 @@ def derive_text(document: Any) -> str:
     while lines and not lines[-1]:
         lines.pop()
     return "\n".join(lines)
+
+
+def derive_text_or_422(document: dict[str, object] | None, field: str) -> str:
+    """Derive plain text, mapping a malformed document to a 422 AppError."""
+    try:
+        return derive_text(document)
+    except ValueError:
+        raise validation_error(
+            "invalid_editor_json",
+            "The editor document is invalid.",
+            field,
+            "Send a valid editor document with an object root.",
+        ) from None
 
 
 def _children(node: dict[str, Any]) -> list[dict[str, Any]]:

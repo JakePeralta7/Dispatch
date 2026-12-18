@@ -29,7 +29,6 @@ export type { EditorJson } from './editorJson';
 export {
   allowedLinkUrl,
   editorJsonIsEmpty,
-  extractEditorText,
   isAllowedLinkHref,
   normalizeEditorJson,
   sanitizeEditorLinks,
