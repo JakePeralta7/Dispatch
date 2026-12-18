@@ -1,23 +1,49 @@
 import { ErrorBoundary, Skeleton } from '@ui';
-import { lazy, Suspense } from 'react';
+import { lazy, type ReactNode, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { RequireAuth, RequireSetup } from './components/guards';
-import { AdminUsersPage } from './pages/AdminUsersPage';
 import { HomePage } from './pages/HomePage';
-import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
-import { MyTasksPage } from './pages/MyTasksPage';
-import { ProjectPage } from './pages/ProjectPage';
-import { SearchPage } from './pages/SearchPage';
 import { SetupPage } from './pages/SetupPage';
-import { TokensPage } from './pages/TokensPage';
 
-// Admin settings page is code-split like the editor seam so its form stays
-// out of the entry chunk; navigation shows the shared loading fallback.
+// Heavy in-shell pages load on navigation so the entry chunk keeps only the
+// shell, the guards and the pre-auth first paint (setup/login/landing).
+const ProjectPage = lazy(() =>
+  import('./pages/ProjectPage').then((module) => ({ default: module.ProjectPage })),
+);
+const MyTasksPage = lazy(() =>
+  import('./pages/MyTasksPage').then((module) => ({ default: module.MyTasksPage })),
+);
+const InboxPage = lazy(() =>
+  import('./pages/InboxPage').then((module) => ({ default: module.InboxPage })),
+);
+const SearchPage = lazy(() =>
+  import('./pages/SearchPage').then((module) => ({ default: module.SearchPage })),
+);
+const TokensPage = lazy(() =>
+  import('./pages/TokensPage').then((module) => ({ default: module.TokensPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/AdminUsersPage').then((module) => ({ default: module.AdminUsersPage })),
+);
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
+
+/** Shared non-blocking fallback for every lazily loaded route. */
+function RouteFallback() {
+  return (
+    <div className="p-6 lg:p-8" aria-busy="true">
+      <Skeleton lines={3} />
+    </div>
+  );
+}
+
+/** One Suspense boundary per lazy route element, all using RouteFallback. */
+function withSuspense(node: ReactNode) {
+  return <Suspense fallback={<RouteFallback />}>{node}</Suspense>;
+}
 
 /**
  * Pathname-keyed boundary around the whole route tree (the G/A pattern):
@@ -49,26 +75,13 @@ export function AppRoutes() {
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
               <Route index element={<HomePage />} />
-              <Route path="projects/:projectId" element={<ProjectPage />} />
-              <Route path="my-tasks" element={<MyTasksPage />} />
-              <Route path="inbox" element={<InboxPage />} />
-              <Route path="search" element={<SearchPage />} />
-              <Route path="settings/tokens" element={<TokensPage />} />
-              <Route
-                path="settings"
-                element={
-                  <Suspense
-                    fallback={
-                      <div className="p-6 lg:p-8" aria-busy="true">
-                        <Skeleton lines={3} />
-                      </div>
-                    }
-                  >
-                    <SettingsPage />
-                  </Suspense>
-                }
-              />
-              <Route path="users" element={<AdminUsersPage />} />
+              <Route path="projects/:projectId" element={withSuspense(<ProjectPage />)} />
+              <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
+              <Route path="inbox" element={withSuspense(<InboxPage />)} />
+              <Route path="search" element={withSuspense(<SearchPage />)} />
+              <Route path="settings/tokens" element={withSuspense(<TokensPage />)} />
+              <Route path="settings" element={withSuspense(<SettingsPage />)} />
+              <Route path="users" element={withSuspense(<AdminUsersPage />)} />
             </Route>
           </Route>
         </Route>
