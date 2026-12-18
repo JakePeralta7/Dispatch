@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.slugs import (
     project_slug_taken,
@@ -39,6 +41,10 @@ class _FakeSession:
         self.statements.append(statement)
         return self.scalar_value
 
+    def as_session(self) -> AsyncSession:
+        """The fake implements only the two read methods; narrow it for mypy."""
+        return cast(AsyncSession, self)
+
 
 @pytest.mark.parametrize(
     ("value", "expected"),
@@ -64,17 +70,20 @@ def test_slugify_truncates_to_150_characters() -> None:
 async def test_unique_workspace_slug_allocates_the_first_free_suffix(
     taken: list[str], expected: str
 ) -> None:
-    assert await unique_workspace_slug(_FakeSession(values=taken), "base") == expected
+    assert await unique_workspace_slug(_FakeSession(values=taken).as_session(), "base") == expected
 
 
 async def test_unique_helpers_keep_the_suffix_within_the_length_limit() -> None:
     base = "a" * 150
-    assert await unique_workspace_slug(_FakeSession(values=[base]), base) == "a" * 148 + "-2"
+    assert (
+        await unique_workspace_slug(_FakeSession(values=[base]).as_session(), base)
+        == "a" * 148 + "-2"
+    )
 
 
 async def test_unique_project_slug_is_scoped_to_the_workspace() -> None:
     db = _FakeSession(values=["thing"])
-    assert await unique_project_slug(db, 7, "thing") == "thing-2"
+    assert await unique_project_slug(db.as_session(), 7, "thing") == "thing-2"
     sql = str(db.statements[0]).lower()
     assert "from project" in sql
     assert "project.workspace_id" in sql
@@ -82,14 +91,14 @@ async def test_unique_project_slug_is_scoped_to_the_workspace() -> None:
 
 async def test_unique_workspace_slug_queries_the_workspace_table() -> None:
     db = _FakeSession(values=[])
-    assert await unique_workspace_slug(db, "thing") == "thing"
+    assert await unique_workspace_slug(db.as_session(), "thing") == "thing"
     assert "from workspace" in str(db.statements[0]).lower()
 
 
 @pytest.mark.parametrize(("scalar", "expected"), [(1, True), (None, False)])
 async def test_taken_checks_reflect_the_scalar_row(scalar: object, expected: bool) -> None:
-    assert await workspace_slug_taken(_FakeSession(scalar=scalar), "slug") is expected
-    assert await project_slug_taken(_FakeSession(scalar=scalar), 7, "slug") is expected
+    assert await workspace_slug_taken(_FakeSession(scalar=scalar).as_session(), "slug") is expected
+    assert await project_slug_taken(_FakeSession(scalar=scalar).as_session(), 7, "slug") is expected
 
 
 def test_api_module_is_a_reexport_shim() -> None:
