@@ -19,6 +19,16 @@ updates:
     schedule:
       interval: weekly
 
+  # dispatch-client is a standalone subproject with its own uv.lock; the
+  # root entry above does not cover it.
+  - package-ecosystem: uv
+    directory: "/clients/python"
+    groups:
+      dispatch-client-python:
+        patterns: ["*"]
+    schedule:
+      interval: weekly
+
   - package-ecosystem: docker
     directory: "/"
     groups:
