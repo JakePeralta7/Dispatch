@@ -1,0 +1,257 @@
+"""Pure characterization matrix for the runtime settings registry.
+
+Synchronous and database-free: pins the normalize/coerce_env/default
+behavior of every field type, the key-specific URL rules, the legacy env
+coercions and the metadata snapshot, so the SettingField refactor stays
+behavior-preserving. The only seam that changes across that refactor is
+the helper block below.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from app.services.settings_registry import (
+    FIELD_BY_KEY,
+    FIELDS,
+    READ_ONLY_SETTING_KEYS,
+    SECRET_KEYS,
+    SECTIONS,
+    SettingField,
+    coerce_legacy_env_value,
+    default_runtime_values,
+    default_value,
+    normalize_value,
+)
+
+# --- helper seam ---------------------------------------------------------------
+
+
+def _normalize(field: SettingField, value: Any) -> Any:
+    return normalize_value(field, value)
+
+
+def _coerce_env(field: SettingField, raw: str) -> Any:
+    return coerce_legacy_env_value(field, raw)
+
+
+def _default(field: SettingField) -> Any:
+    return default_value(field)
+
+
+def _synthetic_integer(maximum: int) -> SettingField:
+    return SettingField(
+        key="synthetic_integer",
+        section="general",
+        label="Synthetic integer",
+        description="",
+        type="integer",
+        default=0,
+        max=maximum,
+    )
+
+
+def _normalize_error(field: SettingField, value: Any) -> str:
+    with pytest.raises(ValueError) as info:
+        _normalize(field, value)
+    return str(info.value)
+
+
+def _coerce_error(field: SettingField, raw: str) -> str:
+    with pytest.raises(ValueError) as info:
+        _coerce_env(field, raw)
+    return str(info.value)
+
+
+# --- normalize: per-type behavior ---------------------------------------------
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_boolean_normalize_accepts_real_bools(value: bool) -> None:
+    assert _normalize(FIELD_BY_KEY["enable_docs"], value) is value
+
+
+@pytest.mark.parametrize("value", [1, 0, "true", None])
+def test_boolean_normalize_rejects_everything_else(value: Any) -> None:
+    assert _normalize_error(FIELD_BY_KEY["enable_docs"], value) == "must be a boolean"
+
+
+def test_integer_normalize_bounds_and_types() -> None:
+    field = FIELD_BY_KEY["attachment_max_bytes"]
+    assert _normalize(field, 1) == 1
+    assert _normalize(field, 25 * 1024 * 1024) == 25 * 1024 * 1024
+    assert _normalize_error(field, 0) == "must be at least 1"
+    assert _normalize_error(field, True) == "must be an integer"
+    assert _normalize_error(field, "5") == "must be an integer"
+    assert _normalize(FIELD_BY_KEY["retention_activity_days"], 0) == 0
+    assert _normalize_error(_synthetic_integer(maximum=10), 11) == "must be at most 10"
+
+
+def test_enum_normalize_strips_lowercases_and_checks_options() -> None:
+    field = FIELD_BY_KEY["log_level"]
+    assert _normalize(field, " DEBUG ") == "debug"
+    assert _normalize(field, "Warning") == "warning"
+    assert (
+        _normalize_error(field, "verbose")
+        == "must be one of: debug, info, warning, error, critical"
+    )
+    assert _normalize_error(field, 1) == "must be a string"
+
+
+def test_string_normalize_strips() -> None:
+    field = FIELD_BY_KEY["oidc_client_id"]
+    assert _normalize(field, " x ") == "x"
+    assert _normalize_error(field, 1) == "must be a string"
+
+
+def test_url_string_normalize_declares_key_specific_rules() -> None:
+    issuer = FIELD_BY_KEY["oidc_issuer_url"]
+    redirect = FIELD_BY_KEY["oidc_redirect_uri"]
+    assert _normalize(issuer, " https://issuer.example.test/ ") == "https://issuer.example.test"
+    assert (
+        _normalize(issuer, "https://issuer.example.test/base/")
+        == "https://issuer.example.test/base"
+    )
+    assert _normalize(redirect, "https://app.example.test/cb/") == "https://app.example.test/cb/"
+    assert _normalize_error(redirect, "not-a-url") == "must be an absolute http(s) URL"
+    assert (
+        _normalize_error(issuer, "ftp://issuer.example.test") == "must be an absolute http(s) URL"
+    )
+    assert _normalize(issuer, "") == ""
+
+
+def test_list_normalize_strips_drops_empties_and_keeps_order() -> None:
+    field = FIELD_BY_KEY["trusted_proxies"]
+    assert _normalize(field, [" a ", "", "b "]) == ["a", "b"]
+    assert _normalize(field, []) == []
+    assert _normalize_error(field, "a") == "must be a list of strings"
+    assert _normalize_error(field, [1]) == "must be a list of strings"
+
+
+def test_secret_string_normalizes_for_storage_but_env_is_raw() -> None:
+    field = FIELD_BY_KEY["oidc_client_secret"]
+    assert _normalize(field, " s ") == "s"
+    assert _coerce_env(field, " s ") == " s "
+
+
+# --- legacy env coercion -------------------------------------------------------
+
+
+@pytest.mark.parametrize("raw", ["1", "true", "T", " yes ", "Y", "ON"])
+def test_boolean_env_accepts_true_spellings(raw: str) -> None:
+    assert _coerce_env(FIELD_BY_KEY["enable_docs"], raw) is True
+
+
+@pytest.mark.parametrize("raw", ["0", "false", "F", " no ", "N", "off"])
+def test_boolean_env_accepts_false_spellings(raw: str) -> None:
+    assert _coerce_env(FIELD_BY_KEY["enable_docs"], raw) is False
+
+
+@pytest.mark.parametrize("raw", ["maybe", ""])
+def test_boolean_env_rejects_unknown_spellings(raw: str) -> None:
+    assert _coerce_error(FIELD_BY_KEY["enable_docs"], raw) == "must be a boolean"
+
+
+def test_integer_env_coerces_and_reports() -> None:
+    field = FIELD_BY_KEY["attachment_max_bytes"]
+    assert _coerce_env(field, " 42 ") == 42
+    assert _coerce_error(field, "x") == "must be an integer"
+
+
+def test_list_env_splits_on_commas() -> None:
+    field = FIELD_BY_KEY["trusted_proxies"]
+    assert _coerce_env(field, " a, b ,, c ") == ["a", "b", "c"]
+    assert _coerce_env(field, "") == []
+
+
+def test_string_and_enum_env_pass_through_raw() -> None:
+    assert _coerce_env(FIELD_BY_KEY["oidc_client_id"], " x ") == " x "
+    assert _coerce_env(FIELD_BY_KEY["log_level"], " DEBUG ") == " DEBUG "
+
+
+# --- metadata snapshot ---------------------------------------------------------
+
+
+def test_section_and_field_metadata_snapshot() -> None:
+    assert tuple(section.id for section in SECTIONS) == (
+        "general",
+        "oidc",
+        "network",
+        "attachments",
+        "retention",
+    )
+    assert tuple(field.key for field in FIELDS) == (
+        "log_level",
+        "enable_docs",
+        "oidc_enabled",
+        "oidc_issuer_url",
+        "oidc_client_id",
+        "oidc_client_secret",
+        "oidc_redirect_uri",
+        "trusted_proxies",
+        "cookie_secure",
+        "attachment_max_bytes",
+        "retention_enabled",
+        "retention_activity_days",
+        "retention_interval_seconds",
+        "retention_batch_size",
+        "retention_max_per_run",
+    )
+    assert {field.key: field.type for field in FIELDS} == {
+        "log_level": "enum",
+        "enable_docs": "boolean",
+        "oidc_enabled": "boolean",
+        "oidc_issuer_url": "string",
+        "oidc_client_id": "string",
+        "oidc_client_secret": "string",
+        "oidc_redirect_uri": "string",
+        "trusted_proxies": "list",
+        "cookie_secure": "boolean",
+        "attachment_max_bytes": "integer",
+        "retention_enabled": "boolean",
+        "retention_activity_days": "integer",
+        "retention_interval_seconds": "integer",
+        "retention_batch_size": "integer",
+        "retention_max_per_run": "integer",
+    }
+    assert SECRET_KEYS == ("oidc_client_secret",)
+    assert sorted(READ_ONLY_SETTING_KEYS) == [
+        "attachment_dir",
+        "backup_dir",
+        "bind_host",
+        "bind_port",
+        "database_url",
+        "db_max_overflow",
+        "db_pool_recycle_seconds",
+        "db_pool_size",
+        "db_pool_timeout_seconds",
+        "db_statement_timeout_ms",
+        "event_bus",
+        "oidc_client_secret_configured",
+        "pg_dump_bin",
+        "settings_key",
+        "storage_backend",
+    ]
+    assert set(FIELD_BY_KEY) == {field.key for field in FIELDS}
+    assert len(FIELD_BY_KEY) == len(FIELDS)
+
+
+# --- defaults ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("field", FIELDS, ids=lambda field: field.key)
+def test_every_default_normalizes_cleanly(field: SettingField) -> None:
+    assert _normalize(field, _default(field)) == _default(field)
+
+
+def test_list_defaults_are_fresh_copies() -> None:
+    field = FIELD_BY_KEY["trusted_proxies"]
+    first = _default(field)
+    second = _default(field)
+    assert first == second == []
+    assert first is not second
+    runtime = default_runtime_values()
+    again = default_runtime_values()
+    assert runtime["trusted_proxies"] is not again["trusted_proxies"]
