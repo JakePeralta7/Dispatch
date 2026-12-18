@@ -42,7 +42,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import String, delete, exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
@@ -803,6 +803,11 @@ _IDEMPOTENCY_KEY_MAX_LENGTH = 255
 _IDEMPOTENCY_TTL = timedelta(days=7)
 #: No real HTTP status: a claimed row carries this until its creator commits.
 _IDEMPOTENCY_IN_PROGRESS_STATUS = 0
+#: Bound for waiting on the unique index while another transaction holds an
+#: uncommitted claim for the same key. A concurrent duplicate must fail fast
+#: with 409 idempotency_in_progress instead of blocking until the winner
+#: commits and turning into a replay.
+_IDEMPOTENCY_CLAIM_LOCK_TIMEOUT_MS = 100
 _CREATE_TASK_ENDPOINT = "POST /api/v1/projects/{project_id}/tasks"
 #: Exactly the creation-affecting TaskCreate fields, in fingerprint order.
 _FINGERPRINT_FIELDS = (
@@ -873,6 +878,11 @@ def _task_create_fingerprint(payload: TaskCreate) -> str:
     return _sha256_hex(canonical)
 
 
+def _is_lock_timeout_error(exc: DBAPIError) -> bool:
+    """Whether ``exc`` is PostgreSQL lock_timeout (SQLSTATE 55P03)."""
+    return getattr(getattr(exc, "orig", None), "sqlstate", None) == "55P03"
+
+
 async def _claim_idempotency_row(
     db: AsyncSession,
     *,
@@ -881,7 +891,16 @@ async def _claim_idempotency_row(
     fingerprint: str,
     now: datetime,
 ) -> int | None:
-    """Insert the in-progress claim row; the winning id or None on conflict."""
+    """Insert the in-progress claim row; the winning id or None on conflict.
+
+    A committed conflicting row still makes ``ON CONFLICT DO NOTHING`` return
+    no id so the caller replays or reports key reuse. An *uncommitted* row from
+    a concurrent transaction would otherwise make this statement wait on the
+    unique index until that transaction commits; a short transaction-local
+    ``lock_timeout`` turns that in-flight contention into 409
+    ``idempotency_in_progress`` while keeping the rest of the transaction's
+    setting untouched.
+    """
     statement = (
         pg_insert(TaskIdempotency)
         .values(
@@ -897,7 +916,29 @@ async def _claim_idempotency_row(
         .on_conflict_do_nothing(constraint="uq_task_idempotency_scope_key")
         .returning(TaskIdempotency.id)
     )
-    claimed = await db.scalar(statement)
+    previous_timeout = str(await db.scalar(text("SELECT current_setting('lock_timeout')")) or "0")
+    try:
+        async with db.begin_nested():
+            await db.execute(
+                text("SELECT set_config('lock_timeout', :timeout, true)"),
+                {"timeout": f"{_IDEMPOTENCY_CLAIM_LOCK_TIMEOUT_MS}ms"},
+            )
+            claimed = await db.scalar(statement)
+    except DBAPIError as exc:
+        lock_timeout = _is_lock_timeout_error(exc)
+        # The savepoint rolled back; restore the outer transaction's setting
+        # before mapping the failure or re-raising the original error.
+        await db.execute(
+            text("SELECT set_config('lock_timeout', :timeout, true)"),
+            {"timeout": previous_timeout},
+        )
+        if lock_timeout:
+            raise _in_progress_error() from None
+        raise
+    await db.execute(
+        text("SELECT set_config('lock_timeout', :timeout, true)"),
+        {"timeout": previous_timeout},
+    )
     return int(claimed) if claimed is not None else None
 
 

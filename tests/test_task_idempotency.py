@@ -26,6 +26,7 @@ from app.models import ActivityEvent as ActivityEventRow
 from app.models import ApiToken, SetupState, Task, TaskIdempotency, utcnow
 from app.retention import purge_expired_idempotency, run_retention_sweep
 from app.schemas.tasks import TaskCreate
+from app.services import tasks as task_service
 from app.services.tasks import (
     _idempotency_key_hash,
     _idempotency_scope_hash,
@@ -250,28 +251,54 @@ async def test_fingerprint_mismatch_is_422_and_discards_the_original(
 # --- concurrency, in-flight claims and expiry ----------------------------------
 
 
-async def test_concurrent_same_key_creates_exactly_one_task(authed_client, db_session) -> None:
-    """Two simultaneous posts: one creates, the other replays.
+async def test_concurrent_same_key_creates_exactly_one_task(
+    authed_client, db_session, monkeypatch
+) -> None:
+    """Two simultaneous posts: one creates, the in-flight duplicate gets 409.
 
-    The claim row commits atomically with the task, so a concurrent duplicate
-    waits on the unique index and then observes the completed row -- a replay,
-    not the 409 (which is reserved for a committed in-flight claim; see
-    test_in_progress_claim_returns_409). Either way exactly one task and one
-    activity row exist.
+    The first request holds its claim row uncommitted between the claim insert
+    and task creation (paused here for determinism). The second request on a
+    separate database connection must fail fast on the unique index with 409
+    ``idempotency_in_progress`` instead of blocking until the winner commits;
+    after the winner commits, a retry replays the stored 201 response. Exactly
+    one task and one activity row exist.
     """
     env = await _env(db_session)
+    original_complete = task_service._complete_idempotent_create
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def paused_complete(db, user, project, payload, claimed_id):
+        entered.set()
+        await release.wait()
+        return await original_complete(db, user, project, payload, claimed_id)
+
+    monkeypatch.setattr(task_service, "_complete_idempotent_create", paused_complete)
     async with authed_client(env["owner"]) as client:
-        responses = await asyncio.gather(
-            client.post(_path(env["project"]), json=BODY, headers=_headers(KEY)),
-            client.post(_path(env["project"]), json=BODY, headers=_headers(KEY)),
+        first_task = asyncio.create_task(
+            client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
         )
-    assert [response.status_code for response in responses] == [201, 201]
-    replayed_headers = [response.headers.get("Idempotency-Replayed") for response in responses]
-    assert replayed_headers.count("true") == 1
-    assert replayed_headers.count(None) == 1
-    assert responses[0].json()["id"] == responses[1].json()["id"]
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        try:
+            second = await asyncio.wait_for(
+                client.post(_path(env["project"]), json=BODY, headers=_headers(KEY)),
+                timeout=5,
+            )
+        finally:
+            release.set()
+            first = await asyncio.wait_for(first_task, timeout=5)
+
+        retry = await client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
+
+    assert first.status_code == 201, first.text
+    assert "Idempotency-Replayed" not in first.headers
+    assert second.status_code == 409, second.text
+    assert second.json()["code"] == "idempotency_in_progress"
+    assert retry.status_code == 201, retry.text
+    assert retry.headers["Idempotency-Replayed"] == "true"
+    assert retry.json()["id"] == first.json()["id"]
     assert await _task_count(db_session, env["project"]) == 1
-    assert await _activity_count(db_session, responses[0].json()["id"]) == 1
+    assert await _activity_count(db_session, first.json()["id"]) == 1
 
 
 async def test_in_progress_claim_returns_409(authed_client, db_session) -> None:
