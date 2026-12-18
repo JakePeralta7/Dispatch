@@ -305,6 +305,7 @@ class ResponseContext:
     __slots__ = (
         "_attempts",
         "_data",
+        "_defer_success",
         "_duration_ms",
         "_headers",
         "_issues",
@@ -324,6 +325,7 @@ class ResponseContext:
         duration_ms: float,
         data: BaseModel | Mapping[str, Any] | None,
         issues: list[PluginIssue],
+        _defer_success: bool = False,
     ) -> None:
         self._operation = operation
         self._status = status
@@ -333,6 +335,7 @@ class ResponseContext:
         self._duration_ms = duration_ms
         self._data = data
         self._issues = issues
+        self._defer_success = _defer_success
 
     @property
     def operation(self) -> OperationView:
@@ -365,6 +368,11 @@ class ResponseContext:
     @property
     def plugin_issues(self) -> tuple[PluginIssue, ...]:
         return tuple(self._issues)
+
+    @property
+    def _success_deferred(self) -> bool:
+        """True while the executor still needs to run every after_response hook."""
+        return self._defer_success
 
     def _record_issue(self, issue: PluginIssue) -> None:
         self._issues.append(issue)
@@ -473,6 +481,9 @@ class Plugin(ABC):  # noqa: B024 - every hook is optional by design
     def after_response(self, ctx: ResponseContext) -> None:  # noqa: B027
         """Observe a successful response."""
 
+    def after_success(self, ctx: ResponseContext) -> None:  # noqa: B027
+        """Observe an operation that succeeded; runs after every response hook."""
+
     def on_error(self, ctx: ErrorContext) -> None:  # noqa: B027
         """Observe a failed call; raising never replaces the original error."""
 
@@ -536,6 +547,11 @@ class PluginChain:
         """Run response hooks in reverse order."""
         for plugin in reversed(self._plugins):
             self._invoke(plugin, "after_response", ctx)
+
+    def after_success(self, ctx: ResponseContext) -> None:
+        """Run final success hooks in reverse order, after response hooks pass."""
+        for plugin in reversed(self._plugins):
+            self._invoke(plugin, "after_success", ctx)
 
     def on_error(self, ctx: ErrorContext) -> None:
         """Run error hooks in reverse order; never raises."""

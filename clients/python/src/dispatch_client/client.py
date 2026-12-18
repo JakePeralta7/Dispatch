@@ -10,7 +10,7 @@ state is :attr:`DispatchClient.token_configured`.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import TracebackType
 
 from pydantic import SecretStr
@@ -53,6 +53,7 @@ def _build_chain(
     plugins: Sequence[Plugin],
     *,
     allow_private_network: bool,
+    resolver: Callable[[str], Iterable[str]] | None,
 ) -> PluginChain:
     """Merge caller plugins with the built-in defaults and validate the chain.
 
@@ -62,7 +63,11 @@ def _build_chain(
     the same id, e.g. to pass a configured ``traceparent``.
     """
     defaults: tuple[Plugin, ...] = (
-        UrlGuardPlugin(base_url, allow_private_network=allow_private_network),
+        UrlGuardPlugin(
+            base_url,
+            allow_private_network=allow_private_network,
+            resolver=resolver,
+        ),
         AuthPlugin(token),
         CorrelationPlugin(),
         IdempotencyPlugin(),
@@ -99,6 +104,7 @@ class DispatchClient:
         transport: SyncTransport | None = None,
         allow_private_network: bool = False,
         allow_insecure_http: bool = False,
+        resolver: Callable[[str], Iterable[str]] | None = None,
     ) -> None:
         self._token = _require_token(token)
         self._base_url = normalize_base_url(base_url, allow_insecure_http=allow_insecure_http)
@@ -110,6 +116,7 @@ class DispatchClient:
             self._token,
             plugins,
             allow_private_network=allow_private_network,
+            resolver=resolver,
         )
         self._executor = SyncExecutor(
             self._transport,
@@ -203,6 +210,7 @@ class AsyncDispatchClient:
         transport: AsyncTransport | None = None,
         allow_private_network: bool = False,
         allow_insecure_http: bool = False,
+        resolver: Callable[[str], Iterable[str]] | None = None,
     ) -> None:
         self._token = _require_token(token)
         self._base_url = normalize_base_url(base_url, allow_insecure_http=allow_insecure_http)
@@ -214,6 +222,7 @@ class AsyncDispatchClient:
             self._token,
             plugins,
             allow_private_network=allow_private_network,
+            resolver=resolver,
         )
         self._executor = AsyncExecutor(
             self._transport,

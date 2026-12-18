@@ -233,7 +233,9 @@ def normalize_base_url(url: str, *, allow_insecure_http: bool = False) -> str:
             )
         if path != path[: match.end()]:
             raise ConfigurationError("base URL must end at /api/v1, not at an API resource path")
-        normalized_path = "/api/v1"
+        # Preserve any deployment prefix before /api/v1 (for example
+        # ``/dispatch/api/v1`` -> ``/dispatch/api/v1``).
+        normalized_path = f"{path[: match.start()]}/api/v1"
     elif path:
         normalized_path = f"{path}/api/v1"
     else:

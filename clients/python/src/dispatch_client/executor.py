@@ -28,6 +28,7 @@ from pydantic import BaseModel, ValidationError
 from .errors import (
     ConfigurationError,
     DispatchClientError,
+    PluginError,
     ProtocolError,
     RateLimitedError,
     TransportError,
@@ -126,8 +127,11 @@ class CircuitBreaker:
             return CircuitState.HALF_OPEN
         return CircuitState.OPEN
 
-    def acquire(self) -> None:
-        """Allow one attempt or raise :class:`TransportError` when open."""
+    def acquire(self) -> bool:
+        """Allow one attempt or raise :class:`TransportError` when open.
+
+        Returns ``True`` when this call owns the half-open probe slot.
+        """
         state = self.state
         if state is CircuitState.OPEN:
             raise TransportError(
@@ -141,6 +145,17 @@ class CircuitBreaker:
                     retryable=False,
                 )
             self._probe_in_flight = True
+            return True
+        return False
+
+    def release_probe(self) -> None:
+        """Release a half-open probe that ended without a recorded outcome.
+
+        Called from BaseException-safe cleanup (for example asyncio
+        cancellation) so a cancelled probe never wedges the breaker in
+        ``half_open`` with ``_probe_in_flight`` stuck true.
+        """
+        self._probe_in_flight = False
 
     def record_success(self) -> None:
         """Close the circuit (also used for any answered 4xx)."""
@@ -251,6 +266,23 @@ class _ExecutorCore:
             content=content,
             timeout=timeout,
         )
+
+    def _setup_request(self, ctx: RequestContext, operation: Operation) -> PreparedRequest:
+        """Run request hooks and preparation, routing failures through _fail."""
+        try:
+            self._chain.before_request(ctx)
+            return self._prepare(ctx, operation)
+        except DispatchClientError as setup_error:
+            # PluginError keeps its plugin_id; ConfigurationError keeps its
+            # type. _fail runs error hooks (redaction, telemetry) before raising.
+            self._fail(ctx, setup_error, attempts=0, duration_ms=0.0)
+        except Exception as exc:
+            self._fail(
+                ctx,
+                PluginError(f"request setup failed: {type(exc).__name__}: {exc}"),
+                attempts=0,
+                duration_ms=0.0,
+            )
 
     @staticmethod
     def _map_success(
@@ -402,70 +434,102 @@ class SyncExecutor(_ExecutorCore):
             idempotency_key=idempotency_key,
             request_id=request_id,
         )
-        self._chain.before_request(ctx)
-        prepared = self._prepare(ctx, operation)
+        prepared = self._setup_request(ctx, operation)
+        probe = False
         try:
-            self._breaker.acquire()
+            probe = self._breaker.acquire()
         except TransportError as breaker_error:
             # An open circuit is a failure like any other: on_error hooks (and
             # telemetry) must see it, so it goes through the same path.
             self._fail(ctx, breaker_error, attempts=0, duration_ms=0.0)
-        started = self._clock()
-        attempts = 0
-        while True:
-            attempts += 1
-            try:
-                response = self._transport.send(prepared)
-            except Exception as exc:
+        try:
+            started = self._clock()
+            attempts = 0
+            while True:
+                attempts += 1
+                try:
+                    response = self._transport.send(prepared)
+                except Exception as exc:
+                    elapsed = self._clock() - started
+                    decision = self._retry_decision(
+                        operation, attempts=attempts, elapsed=elapsed, transport_error=True
+                    )
+                    if decision.retry:
+                        self._sleep(decision.delay or 0.0)
+                        continue
+                    self._breaker.record_failure()
+                    self._fail(
+                        ctx,
+                        TransportError(
+                            f"{operation.method} {operation.path} failed before a response:"
+                            f" {type(exc).__name__}: {exc}",
+                            request_id=prepared.headers.get("X-Request-ID"),
+                            retryable=True,
+                        ),
+                        attempts=attempts,
+                        duration_ms=elapsed * 1000,
+                    )
                 elapsed = self._clock() - started
+                if 200 <= response.status_code < 300:
+                    self._breaker.record_success()
+                    try:
+                        data, replayed = self._map_success(operation, response)
+                    except DispatchClientError as mapping_error:
+                        self._fail(
+                            ctx, mapping_error, attempts=attempts, duration_ms=elapsed * 1000
+                        )
+                    return self._succeed(
+                        ctx, operation, response, data, replayed, attempts, elapsed
+                    )
+                http_error = error_from_response(
+                    status=response.status_code,
+                    content=response.content,
+                    headers=response.headers,
+                    request_id=response.request_id,
+                )
                 decision = self._retry_decision(
-                    operation, attempts=attempts, elapsed=elapsed, transport_error=True
+                    operation,
+                    attempts=attempts,
+                    elapsed=elapsed,
+                    status=response.status_code,
+                    retry_after=(
+                        http_error.retry_after if isinstance(http_error, RateLimitedError) else None
+                    ),
                 )
                 if decision.retry:
                     self._sleep(decision.delay or 0.0)
                     continue
-                self._breaker.record_failure()
-                self._fail(
-                    ctx,
-                    TransportError(
-                        f"{operation.method} {operation.path} failed before a response:"
-                        f" {type(exc).__name__}: {exc}",
-                        request_id=prepared.headers.get("X-Request-ID"),
-                        retryable=True,
-                    ),
-                    attempts=attempts,
-                    duration_ms=elapsed * 1000,
-                )
-            elapsed = self._clock() - started
-            if 200 <= response.status_code < 300:
-                self._breaker.record_success()
-                try:
-                    data, replayed = self._map_success(operation, response)
-                except DispatchClientError as mapping_error:
-                    self._fail(ctx, mapping_error, attempts=attempts, duration_ms=elapsed * 1000)
-                return self._succeed(ctx, operation, response, data, replayed, attempts, elapsed)
-            http_error = error_from_response(
-                status=response.status_code,
-                content=response.content,
-                headers=response.headers,
-                request_id=response.request_id,
-            )
-            decision = self._retry_decision(
-                operation,
-                attempts=attempts,
-                elapsed=elapsed,
-                status=response.status_code,
-                retry_after=(
-                    http_error.retry_after if isinstance(http_error, RateLimitedError) else None
-                ),
-            )
-            if decision.retry:
-                self._sleep(decision.delay or 0.0)
-                continue
-            self._breaker.record_status(response.status_code)
-            self._fail(ctx, http_error, attempts=attempts, duration_ms=elapsed * 1000)
+                self._breaker.record_status(response.status_code)
+                self._fail(ctx, http_error, attempts=attempts, duration_ms=elapsed * 1000)
+        finally:
+            if probe:
+                self._breaker.release_probe()
 
     def _succeed(
+        self,
+        ctx: RequestContext,
+        operation: Operation,
+        response: RawResponse,
+        data: BaseModel | Mapping[str, Any] | None,
+        replayed: bool,
+        attempts: int,
+        elapsed: float,
+    ) -> OperationResult:
+        try:
+            return self._succeed_response(
+                ctx, operation, response, data, replayed, attempts, elapsed
+            )
+        except DispatchClientError as response_error:
+            self._fail(ctx, response_error, attempts=attempts, duration_ms=elapsed * 1000)
+        except Exception as exc:
+            self._fail(
+                ctx,
+                PluginError(f"response handling failed: {type(exc).__name__}: {exc}"),
+                attempts=attempts,
+                duration_ms=elapsed * 1000,
+            )
+
+    def _succeed_response(
         self,
         ctx: RequestContext,
         operation: Operation,
@@ -485,8 +549,10 @@ class SyncExecutor(_ExecutorCore):
             duration_ms=elapsed * 1000,
             data=data,
             issues=list(ctx.plugin_issues),
+            _defer_success=True,
         )
         self._chain.after_response(response_ctx)
+        self._chain.after_success(response_ctx)
         return OperationResult(
             operation_id=operation.id,
             status=response.status_code,
@@ -546,70 +612,102 @@ class AsyncExecutor(_ExecutorCore):
             idempotency_key=idempotency_key,
             request_id=request_id,
         )
-        self._chain.before_request(ctx)
-        prepared = self._prepare(ctx, operation)
+        prepared = self._setup_request(ctx, operation)
+        probe = False
         try:
-            self._breaker.acquire()
+            probe = self._breaker.acquire()
         except TransportError as breaker_error:
             # An open circuit is a failure like any other: on_error hooks (and
             # telemetry) must see it, so it goes through the same path.
             self._fail(ctx, breaker_error, attempts=0, duration_ms=0.0)
-        started = self._clock()
-        attempts = 0
-        while True:
-            attempts += 1
-            try:
-                response = await self._transport.send(prepared)
-            except Exception as exc:
+        try:
+            started = self._clock()
+            attempts = 0
+            while True:
+                attempts += 1
+                try:
+                    response = await self._transport.send(prepared)
+                except Exception as exc:
+                    elapsed = self._clock() - started
+                    decision = self._retry_decision(
+                        operation, attempts=attempts, elapsed=elapsed, transport_error=True
+                    )
+                    if decision.retry:
+                        await self._sleep(decision.delay or 0.0)
+                        continue
+                    self._breaker.record_failure()
+                    self._fail(
+                        ctx,
+                        TransportError(
+                            f"{operation.method} {operation.path} failed before a response:"
+                            f" {type(exc).__name__}: {exc}",
+                            request_id=prepared.headers.get("X-Request-ID"),
+                            retryable=True,
+                        ),
+                        attempts=attempts,
+                        duration_ms=elapsed * 1000,
+                    )
                 elapsed = self._clock() - started
+                if 200 <= response.status_code < 300:
+                    self._breaker.record_success()
+                    try:
+                        data, replayed = self._map_success(operation, response)
+                    except DispatchClientError as mapping_error:
+                        self._fail(
+                            ctx, mapping_error, attempts=attempts, duration_ms=elapsed * 1000
+                        )
+                    return self._succeed(
+                        ctx, operation, response, data, replayed, attempts, elapsed
+                    )
+                http_error = error_from_response(
+                    status=response.status_code,
+                    content=response.content,
+                    headers=response.headers,
+                    request_id=response.request_id,
+                )
                 decision = self._retry_decision(
-                    operation, attempts=attempts, elapsed=elapsed, transport_error=True
+                    operation,
+                    attempts=attempts,
+                    elapsed=elapsed,
+                    status=response.status_code,
+                    retry_after=(
+                        http_error.retry_after if isinstance(http_error, RateLimitedError) else None
+                    ),
                 )
                 if decision.retry:
                     await self._sleep(decision.delay or 0.0)
                     continue
-                self._breaker.record_failure()
-                self._fail(
-                    ctx,
-                    TransportError(
-                        f"{operation.method} {operation.path} failed before a response:"
-                        f" {type(exc).__name__}: {exc}",
-                        request_id=prepared.headers.get("X-Request-ID"),
-                        retryable=True,
-                    ),
-                    attempts=attempts,
-                    duration_ms=elapsed * 1000,
-                )
-            elapsed = self._clock() - started
-            if 200 <= response.status_code < 300:
-                self._breaker.record_success()
-                try:
-                    data, replayed = self._map_success(operation, response)
-                except DispatchClientError as mapping_error:
-                    self._fail(ctx, mapping_error, attempts=attempts, duration_ms=elapsed * 1000)
-                return self._succeed(ctx, operation, response, data, replayed, attempts, elapsed)
-            http_error = error_from_response(
-                status=response.status_code,
-                content=response.content,
-                headers=response.headers,
-                request_id=response.request_id,
-            )
-            decision = self._retry_decision(
-                operation,
-                attempts=attempts,
-                elapsed=elapsed,
-                status=response.status_code,
-                retry_after=(
-                    http_error.retry_after if isinstance(http_error, RateLimitedError) else None
-                ),
-            )
-            if decision.retry:
-                await self._sleep(decision.delay or 0.0)
-                continue
-            self._breaker.record_status(response.status_code)
-            self._fail(ctx, http_error, attempts=attempts, duration_ms=elapsed * 1000)
+                self._breaker.record_status(response.status_code)
+                self._fail(ctx, http_error, attempts=attempts, duration_ms=elapsed * 1000)
+        finally:
+            if probe:
+                self._breaker.release_probe()
 
     def _succeed(
+        self,
+        ctx: RequestContext,
+        operation: Operation,
+        response: RawResponse,
+        data: BaseModel | Mapping[str, Any] | None,
+        replayed: bool,
+        attempts: int,
+        elapsed: float,
+    ) -> OperationResult:
+        try:
+            return self._succeed_response(
+                ctx, operation, response, data, replayed, attempts, elapsed
+            )
+        except DispatchClientError as response_error:
+            self._fail(ctx, response_error, attempts=attempts, duration_ms=elapsed * 1000)
+        except Exception as exc:
+            self._fail(
+                ctx,
+                PluginError(f"response handling failed: {type(exc).__name__}: {exc}"),
+                attempts=attempts,
+                duration_ms=elapsed * 1000,
+            )
+
+    def _succeed_response(
         self,
         ctx: RequestContext,
         operation: Operation,
@@ -629,8 +727,10 @@ class AsyncExecutor(_ExecutorCore):
             duration_ms=elapsed * 1000,
             data=data,
             issues=list(ctx.plugin_issues),
+            _defer_success=True,
         )
         self._chain.after_response(response_ctx)
+        self._chain.after_success(response_ctx)
         return OperationResult(
             operation_id=operation.id,
             status=response.status_code,

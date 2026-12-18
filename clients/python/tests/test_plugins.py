@@ -669,6 +669,98 @@ def test_url_guard_is_protected() -> None:
     assert UrlGuardPlugin.slot is PluginSlot.SECURITY
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["2130706433", "127.1", "0177.0.0.1", "0x7f000001", "127.0.0.01"],
+)
+def test_url_guard_blocks_non_canonical_numeric_ipv4_forms(host: str) -> None:
+    def must_not_resolve(_hostname: str) -> tuple[str, ...]:
+        raise AssertionError("numeric hosts must not be resolved")
+
+    with pytest.raises(ConfigurationError, match="non-canonical"):
+        UrlGuardPlugin(f"https://{host}/api/v1", resolver=must_not_resolve)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["localtest.me", "private.example.com", "internal.dispatch"],
+)
+def test_url_guard_blocks_hostnames_that_resolve_private(host: str) -> None:
+    def resolver(name: str) -> tuple[str, ...]:
+        assert name == host
+        return ("127.0.0.1",)
+
+    with pytest.raises(ConfigurationError, match="non-public address"):
+        UrlGuardPlugin(f"https://{host}/api/v1", resolver=resolver)
+
+
+def test_url_guard_requires_every_resolved_address_to_be_public() -> None:
+    def resolver(_hostname: str) -> tuple[str, ...]:
+        return ("93.184.216.34", "10.0.0.5")
+
+    with pytest.raises(ConfigurationError, match="10.0.0.5"):
+        UrlGuardPlugin("https://dual.example.com/api/v1", resolver=resolver)
+
+    def mapped_resolver(_hostname: str) -> tuple[str, ...]:
+        return ("::ffff:127.0.0.1",)
+
+    with pytest.raises(ConfigurationError, match="non-public address"):
+        UrlGuardPlugin("https://mapped.example.com/api/v1", resolver=mapped_resolver)
+
+
+def test_url_guard_accepts_public_resolved_hostnames() -> None:
+    calls: list[str] = []
+
+    def resolver(hostname: str) -> tuple[str, ...]:
+        calls.append(hostname)
+        return ("93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946")
+
+    guard = UrlGuardPlugin("https://public.example.com/api/v1", resolver=resolver)
+    guard.validate_url("https://public.example.com/api/v1/tasks/1")
+    assert calls == ["public.example.com", "public.example.com"]
+
+
+def test_url_guard_resolution_failure_and_empty_answers_fail_closed() -> None:
+    import socket
+
+    def broken(_hostname: str) -> tuple[str, ...]:
+        raise socket.gaierror("dns down")
+
+    with pytest.raises(ConfigurationError, match="could not resolve"):
+        UrlGuardPlugin("https://unresolved.example.com/api/v1", resolver=broken)
+
+    def empty(_hostname: str) -> tuple[str, ...]:
+        return ()
+
+    with pytest.raises(ConfigurationError, match="could not resolve"):
+        UrlGuardPlugin("https://empty.example.com/api/v1", resolver=empty)
+
+
+def test_url_guard_re_resolves_each_validation_and_catches_rebinding() -> None:
+    answers = ["93.184.216.34"]
+
+    def resolver(_hostname: str) -> tuple[str, ...]:
+        return tuple(answers)
+
+    guard = UrlGuardPlugin("https://rebind.example.com/api/v1", resolver=resolver)
+    guard.validate_url("https://rebind.example.com/api/v1/tasks/1")
+    answers[:] = ["127.0.0.1"]
+    with pytest.raises(ConfigurationError, match="non-public address"):
+        guard.validate_url("https://rebind.example.com/api/v1/tasks/1")
+
+
+def test_url_guard_private_opt_in_skips_resolution() -> None:
+    def resolver(_hostname: str) -> tuple[str, ...]:
+        raise AssertionError("explicit private-network opt-in must not resolve")
+
+    guard = UrlGuardPlugin(
+        "https://private.example.com/api/v1",
+        allow_private_network=True,
+        resolver=resolver,
+    )
+    guard.validate_url("https://private.example.com/api/v1/tasks/1")
+
+
 def test_operation_view_matches_the_operation_fields() -> None:
     from dataclasses import fields
     from typing import get_protocol_members

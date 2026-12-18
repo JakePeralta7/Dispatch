@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections import deque
+from collections.abc import Iterable
+
 import pytest
 from fakes import task_detail_payload
 from pydantic import SecretStr
@@ -14,7 +18,7 @@ from dispatch_client.errors import (
     ServerError,
     TransportError,
 )
-from dispatch_client.executor import CircuitBreaker, CircuitState, SyncExecutor
+from dispatch_client.executor import AsyncExecutor, CircuitBreaker, CircuitState, SyncExecutor
 from dispatch_client.models import TaskCreate
 from dispatch_client.operations import default_registry
 from dispatch_client.plugins.base import ErrorContext, Plugin, PluginChain
@@ -25,6 +29,7 @@ from dispatch_client.plugins.builtin import (
 )
 from dispatch_client.retry import RetryDecision, RetryPolicy
 from dispatch_client.testing import FakeTransport, make_response
+from dispatch_client.transport import PreparedRequest, RawResponse
 
 
 class FakeClock:
@@ -441,6 +446,61 @@ def test_circuit_is_per_client_instance() -> None:
     second_transport = FakeTransport([make_response(200, task_detail_payload())])
     second = make_client(second_transport)
     assert second.execute("tasks.get", path_params={"task_id": 1}).status == 200
+
+
+class _BlockingAsyncTransport:
+    def __init__(self, responses: Iterable[RawResponse]) -> None:
+        self.requests: list[PreparedRequest] = []
+        self.responses = deque(responses)
+        self.block_next = False
+        self.started = asyncio.Event()
+
+    async def send(self, request: PreparedRequest) -> RawResponse:
+        self.requests.append(request)
+        if self.block_next:
+            self.started.set()
+            await asyncio.Event().wait()
+        return self.responses.popleft()
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_async_half_open_probe_cancellation_releases_breaker() -> None:
+    clock = FakeClock()
+    breaker = CircuitBreaker(clock=clock)
+    transport = _BlockingAsyncTransport(
+        [make_response(503, {"code": "server_error", "message": "down"})] * 5
+        + [make_response(200, task_detail_payload())]
+    )
+    executor = AsyncExecutor(
+        transport,
+        registry=default_registry(),
+        base_url="https://dispatch.example.com/api/v1",
+        chain=PluginChain.build([]),
+        retry=RetryPolicy(max_attempts=1),
+        breaker=breaker,
+        clock=clock,
+    )
+    for _ in range(5):
+        with pytest.raises(ServerError):
+            await executor.execute("tasks.get", path_params={"task_id": 1})
+    assert breaker.state is CircuitState.OPEN
+
+    clock.now += 900.0
+    assert breaker.state is CircuitState.HALF_OPEN
+    transport.block_next = True
+    probe = asyncio.create_task(executor.execute("tasks.get", path_params={"task_id": 1}))
+    await asyncio.wait_for(transport.started.wait(), timeout=1)
+    probe.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await probe
+    assert breaker.state is CircuitState.HALF_OPEN
+
+    transport.block_next = False
+    result = await executor.execute("tasks.get", path_params={"task_id": 1})
+    assert result.status == 200
+    assert breaker.state is CircuitState.CLOSED
 
 
 def test_circuit_breaker_configuration_is_validated() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import dataclasses
 import json
 import time
@@ -25,6 +26,7 @@ from dispatch_client.client import AsyncDispatchClient, DispatchClient
 from dispatch_client.errors import (
     ConfigurationError,
     NotFoundError,
+    PluginError,
     ProtocolError,
     TransportError,
     ValidationFailedError,
@@ -40,7 +42,7 @@ from dispatch_client.plugins.base import (
     RequestContext,
     ResponseContext,
 )
-from dispatch_client.plugins.builtin import CorrelationPlugin
+from dispatch_client.plugins.builtin import CorrelationPlugin, RequestMetric, TelemetryPlugin
 from dispatch_client.registry import OperationRegistry
 from dispatch_client.resources import (
     AuthResource,
@@ -361,6 +363,163 @@ def test_error_details_are_attached_as_notes() -> None:
 # -- plugin integration ---------------------------------------------------------------
 
 
+class _SecretFailingPlugin(Plugin):
+    id = "secret-fail"
+
+    def __init__(self, hook: str, secret: str) -> None:
+        self._hook = hook
+        self._secret = secret
+
+    def before_request(self, ctx: RequestContext) -> None:
+        if self._hook == "before":
+            raise RuntimeError(f"Authorization: Bearer {self._secret} token={self._secret}")
+
+    def after_response(self, ctx: ResponseContext) -> None:
+        if self._hook == "after":
+            raise RuntimeError(f"Authorization: Bearer {self._secret} token={self._secret}")
+
+
+class ErrorRecorder(Plugin):
+    id = "error-recorder"
+
+    def __init__(self) -> None:
+        self.errors: list[Exception] = []
+
+    def on_error(self, ctx: ErrorContext) -> None:
+        self.errors.append(ctx.error)
+
+
+class _AsyncScriptedTransport:
+    def __init__(self, responses: list[RawResponse]) -> None:
+        self.requests: list[object] = []
+        self.responses = list(responses)
+        self.closed = False
+
+    async def send(self, request: object) -> RawResponse:
+        self.requests.append(request)
+        return self.responses.pop(0)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+@pytest.mark.parametrize(("hook", "attempts"), [("before", 0), ("after", 1)])
+def test_secret_bearing_plugin_failures_are_redacted_and_observed(hook: str, attempts: int) -> None:
+    transport = FakeTransport([make_response(200, task_detail_payload())])
+    recorder = ErrorRecorder()
+    metrics: list[RequestMetric] = []
+    client = make_client(
+        transport,
+        plugins=[
+            _SecretFailingPlugin(hook, TOKEN.get_secret_value()),
+            recorder,
+            TelemetryPlugin(metrics.append),
+        ],
+    )
+    with pytest.raises(PluginError) as excinfo:
+        client.execute("tasks.get", path_params={"task_id": 1})
+
+    error = excinfo.value
+    assert error.plugin_id == "secret-fail"
+    leaked = str(error)
+    assert TOKEN.get_secret_value() not in leaked
+    assert TOKEN.get_secret_value() not in error.message
+    assert TOKEN.get_secret_value() not in str(error.args)
+    assert "[REDACTED]" in error.message
+    assert len(recorder.errors) == 1
+    assert isinstance(recorder.errors[0], PluginError)
+    assert len(metrics) == 1
+    assert metrics[0].error_code == "plugin_error"
+    assert metrics[0].status is None
+    assert metrics[0].attempts == attempts
+    assert len(transport.requests) == attempts
+
+
+@pytest.mark.parametrize(("hook", "attempts"), [("before", 0), ("after", 1)])
+async def test_secret_bearing_plugin_failures_are_redacted_and_observed_async(
+    hook: str, attempts: int
+) -> None:
+    transport = _AsyncScriptedTransport([make_response(200, task_detail_payload())])
+    recorder = ErrorRecorder()
+    metrics: list[RequestMetric] = []
+    client = AsyncDispatchClient(
+        "https://dispatch.example.com",
+        TOKEN,
+        transport=transport,  # type: ignore[arg-type]
+        plugins=[
+            _SecretFailingPlugin(hook, TOKEN.get_secret_value()),
+            recorder,
+            TelemetryPlugin(metrics.append),
+        ],
+    )
+    try:
+        with pytest.raises(PluginError) as excinfo:
+            await client.execute("tasks.get", path_params={"task_id": 1})
+    finally:
+        await client.aclose()
+
+    error = excinfo.value
+    assert error.plugin_id == "secret-fail"
+    assert TOKEN.get_secret_value() not in str(error)
+    assert TOKEN.get_secret_value() not in error.message
+    assert "[REDACTED]" in error.message
+    assert len(recorder.errors) == 1
+    assert isinstance(recorder.errors[0], PluginError)
+    assert len(metrics) == 1
+    assert metrics[0].error_code == "plugin_error"
+    assert metrics[0].status is None
+    assert metrics[0].attempts == attempts
+    assert len(transport.requests) == attempts
+
+
+def test_request_preparation_failures_run_error_hooks_and_telemetry() -> None:
+    transport = FakeTransport()
+    recorder = ErrorRecorder()
+    metrics: list[RequestMetric] = []
+    client = make_client(
+        transport,
+        plugins=[recorder, TelemetryPlugin(metrics.append)],
+    )
+    with pytest.raises(ConfigurationError, match="request body must be"):
+        client.execute(
+            "tasks.update",
+            path_params={"task_id": 1},
+            body=42,  # type: ignore[arg-type]
+        )
+    assert transport.requests == []
+    assert len(recorder.errors) == 1
+    assert isinstance(recorder.errors[0], ConfigurationError)
+    assert len(metrics) == 1
+    assert metrics[0].error_code == "configuration_error"
+    assert metrics[0].attempts == 0
+
+
+def test_after_response_failure_does_not_emit_a_success_metric() -> None:
+    transport = FakeTransport([make_response(200, task_detail_payload())])
+    metrics: list[RequestMetric] = []
+    client = make_client(
+        transport,
+        plugins=[
+            _SecretFailingPlugin("after", "not-a-configured-secret"),
+            TelemetryPlugin(metrics.append),
+        ],
+    )
+    with pytest.raises(PluginError):
+        client.execute("tasks.get", path_params={"task_id": 1})
+    assert [metric.error_code for metric in metrics] == ["plugin_error"]
+
+
+def test_successful_response_emits_exactly_one_success_metric() -> None:
+    transport = FakeTransport([make_response(200, task_detail_payload())])
+    metrics: list[RequestMetric] = []
+    client = make_client(transport, plugins=[TelemetryPlugin(metrics.append)])
+    client.execute("tasks.get", path_params={"task_id": 1})
+    assert len(metrics) == 1
+    assert metrics[0].error_code is None
+    assert metrics[0].status == 200
+    assert metrics[0].attempts == 1
+
+
 def test_client_plugins_populate_headers() -> None:
     transport = FakeTransport([make_response(201, task_read_payload())])
     client = make_client(transport)
@@ -534,6 +693,26 @@ def test_client_allows_private_networks_with_the_opt_in() -> None:
     assert client.base_url == "https://127.0.0.1:8443/api/v1"
 
 
+def test_client_blocks_private_dns_hostnames_via_injected_resolver() -> None:
+    with pytest.raises(ConfigurationError, match="non-public address"):
+        DispatchClient(
+            "https://localtest.me",
+            TOKEN,
+            transport=FakeTransport(),
+            resolver=lambda _host: ("127.0.0.1",),
+        )
+
+
+def test_client_accepts_public_dns_hostnames_via_injected_resolver() -> None:
+    client = DispatchClient(
+        "https://localtest.me",
+        TOKEN,
+        transport=FakeTransport(),
+        resolver=lambda _host: ("93.184.216.34",),
+    )
+    assert client.base_url == "https://localtest.me/api/v1"
+
+
 def test_token_configured_never_exposes_the_token() -> None:
     client = make_client(FakeTransport())
     assert client.token_configured is True
@@ -569,8 +748,6 @@ def test_client_closes_the_transport() -> None:
 
 
 def test_async_client_normalizes_and_exposes_no_token() -> None:
-    import asyncio
-
     class AsyncNoopTransport:
         def __init__(self) -> None:
             self.closed = False

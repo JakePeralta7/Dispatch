@@ -46,6 +46,18 @@ class TelemetryPlugin(Plugin):
         self._redact = redact or (lambda text: text)
 
     def after_response(self, ctx: ResponseContext) -> None:
+        # The executor defers success until every after_response hook passed,
+        # so a failing response hook yields one error metric instead of a
+        # premature success metric followed by an error metric. Direct hook
+        # callers outside the executor still get the success metric here.
+        if ctx._success_deferred:
+            return
+        self._emit_success(ctx)
+
+    def after_success(self, ctx: ResponseContext) -> None:
+        self._emit_success(ctx)
+
+    def _emit_success(self, ctx: ResponseContext) -> None:
         self._emit(
             RequestMetric(
                 operation_id=ctx.operation.id,

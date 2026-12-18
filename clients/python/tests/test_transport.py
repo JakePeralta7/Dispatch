@@ -157,6 +157,16 @@ def test_tls_verification_cannot_be_disabled(transport_class: type) -> None:
             {},
             "https://dispatch.example.com/dispatch/api/v1",
         ),
+        (
+            "https://dispatch.example.com/dispatch/api/v1",
+            {},
+            "https://dispatch.example.com/dispatch/api/v1",
+        ),
+        (
+            "https://dispatch.example.com/dispatch/api/v1/",
+            {},
+            "https://dispatch.example.com/dispatch/api/v1",
+        ),
         ("https://dispatch.example.com:8443", {}, "https://dispatch.example.com:8443/api/v1"),
         (
             "http://dispatch.example.com",
@@ -185,6 +195,10 @@ def test_normalize_base_url_accepts_and_normalizes(
         "https://dispatch.example.com/api/v2",
         "https://dispatch.example.com/api/v10",
         "https://dispatch.example.com/api/v1/tasks",
+        "https://dispatch.example.com/api/v1/extra",
+        "https://dispatch.example.com/dispatch/api/v1/tasks",
+        "https://dispatch.example.com/dispatch/api/v2",
+        "https://dispatch.example.com/dispatch/api/v10",
         " https://dispatch.example.com",
     ],
 )
