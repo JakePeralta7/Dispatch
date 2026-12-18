@@ -246,6 +246,69 @@ class TestErrorMapping:
         assert caught.value.code == "NOT_FOUND"
         assert "missing thing" in str(caught.value)
 
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_error_message_echoing_configured_token_is_redacted(self, legacy):
+        token = "echoed-secret-token-0123456789"
+        body = {"code": "not_found", "message": f"bad token {token} for workspace"}
+        if legacy:
+            client = DispatchClient(
+                "https://dispatch.invalid",
+                api_token=token,
+                transport=httpx.MockTransport(
+                    lambda request: httpx.Response(404, json=body, request=request)
+                ),
+            )
+        else:
+            if not dispatch_client_available():
+                pytest.skip("dispatch-client is not installed")
+            from dispatch_client.testing import FakeTransport, make_response
+
+            client = DispatchClient(
+                "https://dispatch.invalid",
+                api_token=token,
+                transport=FakeTransport([make_response(404, body)]),
+            )
+        with pytest.raises(DispatchMcpError) as caught:
+            client.request("GET", "/workspaces")
+        assert caught.value.code == "NOT_FOUND"
+        assert token not in str(caught.value)
+        assert token not in caught.value.message
+        assert "not_found" in str(caught.value)
+        assert "bad token" in str(caught.value)
+        assert "[REDACTED]" in str(caught.value)
+
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_raw_text_error_echoing_configured_token_is_redacted(self, legacy):
+        token = "echoed-raw-token-9876543210"
+        text = f"missing thing for {token}"
+        if legacy:
+            client = DispatchClient(
+                "https://dispatch.invalid",
+                api_token=token,
+                transport=httpx.MockTransport(
+                    lambda request: httpx.Response(404, text=text, request=request)
+                ),
+            )
+        else:
+            if not dispatch_client_available():
+                pytest.skip("dispatch-client is not installed")
+            from dispatch_client.testing import FakeTransport
+            from dispatch_client.transport import RawResponse
+
+            client = DispatchClient(
+                "https://dispatch.invalid",
+                api_token=token,
+                transport=FakeTransport(
+                    [RawResponse(404, {"content-type": "text/plain"}, text.encode(), None)]
+                ),
+            )
+        with pytest.raises(DispatchMcpError) as caught:
+            client.request("GET", "/workspaces")
+        assert caught.value.code == "NOT_FOUND"
+        assert token not in str(caught.value)
+        assert "missing thing" in str(caught.value)
+        assert "[REDACTED]" in str(caught.value)
+
 
 class TestListPage:
     @respx.mock

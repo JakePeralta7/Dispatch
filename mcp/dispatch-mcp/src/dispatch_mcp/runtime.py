@@ -13,7 +13,7 @@ import inspect
 import logging
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from functools import wraps
 from typing import TYPE_CHECKING, Any
@@ -215,9 +215,17 @@ def _safe_args(
     return safe
 
 
-def safe_message(exc: BaseException) -> str:
+def _redact_secrets(text: str, secrets: Iterable[str]) -> str:
+    """Replace configured secret values verbatim, longest first."""
+    for secret in sorted({secret for secret in secrets if secret}, key=len, reverse=True):
+        text = text.replace(secret, "[REDACTED]")
+    return text
+
+
+def safe_message(exc: BaseException, *, secrets: Iterable[str] = ()) -> str:
     """Redact credentials and long literals from a driver message."""
     text = str(exc).strip() or exc.__class__.__name__
+    text = _redact_secrets(text, secrets)
     text = _URL_USERINFO.sub(r"\1:[REDACTED]@", text)
     text = _BEARER.sub("Bearer [REDACTED]", text)
     text = _SENSITIVE_VALUE.sub(r"\1=[REDACTED]", text)
@@ -225,38 +233,61 @@ def safe_message(exc: BaseException) -> str:
     return text[:300]
 
 
-def _http_detail(exc: httpx.HTTPStatusError) -> str:
+def _detail_from_parts(code: Any, message: Any, fields: Any) -> str:
+    detail = ""
+    if code and message:
+        detail = f"{code}: {message}"
+    elif message:
+        detail = str(message)
+    elif code:
+        detail = str(code)
+    if detail and fields:
+        detail = f"{detail} fields={fields!r}"
+    elif fields:
+        detail = f"fields={fields!r}"
+    return detail
+
+
+def _http_detail(exc: httpx.HTTPStatusError, *, secrets: Iterable[str] = ()) -> str:
     """Read Dispatch code/message/fields body, falling back to raw text."""
     try:
         payload = exc.response.json()
     except ValueError:
         payload = None
     if isinstance(payload, dict):
-        code = payload.get("code")
-        message = payload.get("message") or payload.get("error")
-        detail = ""
-        if code and message:
-            detail = f"{code}: {message}"
-        elif message:
-            detail = str(message)
-        elif code:
-            detail = str(code)
-        fields = payload.get("fields")
-        if detail and fields:
-            detail = f"{detail} fields={fields!r}"
-        elif fields:
-            detail = f"fields={fields!r}"
+        detail = _detail_from_parts(
+            payload.get("code"),
+            payload.get("message") or payload.get("error"),
+            payload.get("fields"),
+        )
         if detail:
-            return safe_message(RuntimeError(detail))
+            return safe_message(RuntimeError(detail), secrets=secrets)
     text = exc.response.text.strip()
-    return safe_message(RuntimeError(text)) if text else exc.__class__.__name__
+    return safe_message(RuntimeError(text), secrets=secrets) if text else exc.__class__.__name__
 
 
-def dispatch_error_from_http(exc: httpx.HTTPStatusError) -> DispatchMcpError:
+def dispatch_error_from_http(
+    exc: httpx.HTTPStatusError, *, secrets: Iterable[str] = ()
+) -> DispatchMcpError:
     """Translate an HTTP status error into a coded DispatchMcpError."""
-    message = _http_detail(exc)
+    message = _http_detail(exc, secrets=secrets)
     code = _STATUS_CODES.get(exc.response.status_code, "HTTP_ERROR")
     return DispatchMcpError(code, f"HTTP {exc.response.status_code}: {message}")
+
+
+def dispatch_error_from_parts(
+    *,
+    status: int,
+    code: Any,
+    message: Any,
+    fields: Any = None,
+    secrets: Iterable[str] = (),
+) -> DispatchMcpError:
+    """Translate a typed dispatch-client error into a coded DispatchMcpError."""
+    detail = _detail_from_parts(code, message, fields)
+    rendered = safe_message(RuntimeError(detail), secrets=secrets) if detail else "HTTPError"
+    error_code = _STATUS_CODES.get(status, "HTTP_ERROR")
+    return DispatchMcpError(error_code, f"HTTP {status}: {rendered}")
 
 
 def dispatch_errors(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -338,6 +369,7 @@ __all__ = [
     "_CorrelationFilter",
     "current_query_id",
     "dispatch_error_from_http",
+    "dispatch_error_from_parts",
     "dispatch_errors",
     "ensure_writes_allowed",
     "get_client",

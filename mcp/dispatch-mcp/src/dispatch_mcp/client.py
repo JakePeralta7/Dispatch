@@ -231,6 +231,7 @@ class _LegacyDispatchClient:
             normalized = f"{normalized}/api/v1"
         self.base_url = normalized
         self.timeout = timeout
+        self._secrets: tuple[str, ...] = (api_token,) if api_token else ()
         headers: dict[str, str] = {
             "Accept": "application/json",
             "User-Agent": f"dispatch-mcp/{__version__}",
@@ -270,7 +271,7 @@ class _LegacyDispatchClient:
         try:
             resp.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            raise runtime.dispatch_error_from_http(exc) from exc
+            raise runtime.dispatch_error_from_http(exc, secrets=self._secrets) from exc
         return resp
 
     def request(
@@ -377,6 +378,7 @@ class DispatchClient:
         if not normalized:
             raise ValueError("base_url: must not be empty")
         self.timeout = timeout
+        self._secrets: tuple[str, ...] = (api_token,) if api_token else ()
         self._legacy: _LegacyDispatchClient | None = None
         self._dispatch: Any = None
         self._recorded: _RecordingTransport | None = None
@@ -451,8 +453,52 @@ class DispatchClient:
                 return cause
             cause = cause.__cause__
 
+        if _dispatch_client is not None and isinstance(exc, _dispatch_client.TransportError):
+            return runtime.DispatchMcpError(
+                "UPSTREAM_ERROR", runtime.safe_message(exc, secrets=self._secrets)
+            )
+        if _dispatch_client is not None and isinstance(exc, _dispatch_client.ConfigurationError):
+            return runtime.DispatchMcpError(
+                "CONFIG_ERROR", runtime.safe_message(exc, secrets=self._secrets)
+            )
+        if _dispatch_client is not None and isinstance(exc, _dispatch_client.DispatchClientError):
+            status = getattr(exc, "status", None)
+            if (
+                isinstance(status, int)
+                and not isinstance(status, bool)
+                and 400 <= status < 600
+                and not isinstance(exc, _dispatch_client.ProtocolError)
+            ):
+                # dispatch-client's typed error already carries the redacted
+                # message and fields; never re-parse the recorded raw body.
+                return runtime.dispatch_error_from_parts(
+                    status=status,
+                    code=getattr(exc, "code", None),
+                    message=getattr(exc, "message", None),
+                    fields=getattr(exc, "fields", None),
+                    secrets=self._secrets,
+                )
+            response = self._recorded.last_response if self._recorded is not None else None
+            if response is not None and 400 <= response.status_code < 600:
+                # Non-envelope bodies (ProtocolError) keep the legacy raw-text
+                # fallback, with configured secrets redacted before returning.
+                request = httpx.Request("GET", "https://dispatch.invalid/api/v1")
+                raw = httpx.Response(
+                    response.status_code,
+                    headers=dict(response.headers),
+                    content=response.content,
+                    request=request,
+                )
+                try:
+                    raw.raise_for_status()
+                except httpx.HTTPStatusError as http_error:
+                    return runtime.dispatch_error_from_http(http_error, secrets=self._secrets)
+            return runtime.DispatchMcpError(
+                "HTTP_ERROR", runtime.safe_message(exc, secrets=self._secrets)
+            )
+
         response = self._recorded.last_response if self._recorded is not None else None
-        if response is not None:
+        if response is not None and 400 <= response.status_code < 600:
             request = httpx.Request("GET", "https://dispatch.invalid/api/v1")
             raw = httpx.Response(
                 response.status_code,
@@ -463,13 +509,10 @@ class DispatchClient:
             try:
                 raw.raise_for_status()
             except httpx.HTTPStatusError as http_error:
-                return runtime.dispatch_error_from_http(http_error)
-
-        if _dispatch_client is not None and isinstance(exc, _dispatch_client.TransportError):
-            return runtime.DispatchMcpError("UPSTREAM_ERROR", runtime.safe_message(exc))
-        if _dispatch_client is not None and isinstance(exc, _dispatch_client.ConfigurationError):
-            return runtime.DispatchMcpError("CONFIG_ERROR", runtime.safe_message(exc))
-        return runtime.DispatchMcpError("HTTP_ERROR", runtime.safe_message(exc))
+                return runtime.dispatch_error_from_http(http_error, secrets=self._secrets)
+        return runtime.DispatchMcpError(
+            "HTTP_ERROR", runtime.safe_message(exc, secrets=self._secrets)
+        )
 
     # -- operation execution ---------------------------------------------
 
