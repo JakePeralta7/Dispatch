@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -54,20 +54,18 @@ describe('features/board import graph', () => {
 });
 
 describe('api query-key module boundary', () => {
-  const extracted = existsSync(queryKeysPath);
-
-  it.runIf(extracted)('queryKeys.ts is a leaf module with no imports', () => {
+  it('queryKeys.ts is a leaf module with no imports', () => {
     expect(importSpecifiers(queryKeysPath)).toEqual([]);
   });
 
-  it.runIf(extracted)('hooks.ts declares no query key', () => {
+  it('hooks.ts declares no query key', () => {
     const declarations = readFileSync(hooksPath, 'utf8')
       .split('\n')
       .filter((line) => /^export const \w+QueryKey\b/.test(line));
     expect(declarations).toEqual([]);
   });
 
-  it.runIf(extracted)('hooks.ts re-exports the query-key module', () => {
+  it('hooks.ts re-exports the query-key module', () => {
     expect(importSpecifiers(hooksPath)).toContain('./queryKeys');
     expect(readFileSync(hooksPath, 'utf8')).toMatch(/from '\.\/queryKeys'/);
   });

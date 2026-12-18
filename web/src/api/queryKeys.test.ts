@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import * as keys from './hooks';
+import * as hooks from './hooks';
+import * as keys from './queryKeys';
 
 /**
- * Characterization: every TanStack Query key keeps its exact literal shape.
- * During the extraction this pins the values through ./hooks (the historical
- * owner) and afterwards through ./queryKeys (the leaf owner).
+ * Characterization: every TanStack Query key keeps its exact literal shape,
+ * and ./hooks re-exports the same binding as the leaf ./queryKeys owner. The
+ * shapes were first pinned through ./hooks before the extraction.
  */
 const shapes: ReadonlyArray<readonly [string, unknown, unknown]> = [
   ['healthzQueryKey', keys.healthzQueryKey, ['healthz']],
@@ -47,4 +48,34 @@ describe('query key shapes', () => {
       expect(actual).toEqual(expected);
     });
   }
+});
+
+describe('hooks re-exports', () => {
+  it('re-exports every key with unchanged identity', () => {
+    expect(hooks.healthzQueryKey).toBe(keys.healthzQueryKey);
+    expect(hooks.setupStatusQueryKey).toBe(keys.setupStatusQueryKey);
+    expect(hooks.meQueryKey).toBe(keys.meQueryKey);
+    expect(hooks.adminUsersQueryKey).toBe(keys.adminUsersQueryKey);
+    expect(hooks.oidcConfigQueryKey).toBe(keys.oidcConfigQueryKey);
+    expect(hooks.csrfQueryKey).toBe(keys.csrfQueryKey);
+    expect(hooks.myProjectsQueryKey).toBe(keys.myProjectsQueryKey);
+    expect(hooks.projectQueryKey).toBe(keys.projectQueryKey);
+    expect(hooks.projectBoardsQueryKey).toBe(keys.projectBoardsQueryKey);
+    expect(hooks.boardColumnsQueryKey).toBe(keys.boardColumnsQueryKey);
+    expect(hooks.projectTasksQueryKey).toBe(keys.projectTasksQueryKey);
+    expect(hooks.projectMembersQueryKey).toBe(keys.projectMembersQueryKey);
+    expect(hooks.myTasksQueryKey).toBe(keys.myTasksQueryKey);
+    expect(hooks.workspacesQueryKey).toBe(keys.workspacesQueryKey);
+    expect(hooks.taskDetailQueryKey).toBe(keys.taskDetailQueryKey);
+    expect(hooks.taskDetailPrefixQueryKey).toBe(keys.taskDetailPrefixQueryKey);
+    expect(hooks.taskCommentsQueryKey).toBe(keys.taskCommentsQueryKey);
+    expect(hooks.taskActivityQueryKey).toBe(keys.taskActivityQueryKey);
+    expect(hooks.taskAttachmentsQueryKey).toBe(keys.taskAttachmentsQueryKey);
+    expect(hooks.workspaceTagsQueryKey).toBe(keys.workspaceTagsQueryKey);
+    expect(hooks.searchQueryKey).toBe(keys.searchQueryKey);
+    expect(hooks.savedFiltersQueryKey).toBe(keys.savedFiltersQueryKey);
+    expect(hooks.inboxQueryKey).toBe(keys.inboxQueryKey);
+    expect(hooks.apiTokensQueryKey).toBe(keys.apiTokensQueryKey);
+    expect(hooks.settingsQueryKey).toBe(keys.settingsQueryKey);
+  });
 });

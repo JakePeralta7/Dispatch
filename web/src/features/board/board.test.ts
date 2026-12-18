@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardColumns, TaskRead } from '../../api/hooks';
+import type { BoardColumns, TaskRead } from '../../api/types';
 import {
   applyMovePayloadToColumns,
   buildMovePayload,

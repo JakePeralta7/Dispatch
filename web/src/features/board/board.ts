@@ -1,4 +1,4 @@
-import type { BoardColumn, BoardColumns, TaskMovePayload } from '../../api/hooks';
+import type { BoardColumn, BoardColumns, TaskMovePayload } from '../../api/types';
 
 /**
  * Pure board-move helpers.kept free of React and dnd-kit so neighbour
