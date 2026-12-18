@@ -10,7 +10,7 @@
 # retrofit/task-12, services layer contracted in its fix round):
 #   layers:                  1 ignored import
 #   no-api-imports-below-api: 0 ignored imports
-#   no-http-imports-below-api: 9 ignored imports
+#   no-http-imports-below-api: 5 ignored imports
 #
 # `app.api`, `app.realtime`, `app.main` and `app.errors` are the HTTP /
 # composition layer, so they are never source modules below: they may
@@ -80,20 +80,18 @@ source_modules =
 forbidden_modules =
     fastapi
     starlette
-# Baseline (9): six app.auth modules import fastapi directly (the auth
-# package owns HTTP middleware/dependency types in the flat layout),
-# app.db imports fastapi.Request for get_session, and the app.errors
-# edges are baselined because app.auth.deps and app.services import
+# Baseline (5): two app.auth modules still import FastAPI directly
+# (deps for Depends/Request, middleware for the HTTP guard), app.db
+# imports fastapi.Request for get_session, and the app.errors edges are
+# baselined because app.auth.deps and app.services import
 # AppError/error constructors from the HTTP error registrar (indirect
-# chains through those edges only). app.services and app.schemas are
-# sources here: neither may import fastapi/starlette directly.
+# chains through those edges only). app.auth.net/csrf/sessions/tokens
+# now type their HTTP boundary with app.auth.protocols, so they carry no
+# baseline. app.services and app.schemas are sources here: neither may
+# import fastapi/starlette directly.
 ignore_imports =
-    app.auth.csrf -> fastapi
     app.auth.deps -> fastapi
     app.auth.middleware -> fastapi
-    app.auth.net -> fastapi
-    app.auth.sessions -> fastapi
-    app.auth.tokens -> fastapi
     app.db -> fastapi
     app.errors -> fastapi
     app.errors -> starlette
