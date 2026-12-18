@@ -1,6 +1,6 @@
 # dispatch-client
 
-Python client for the Dispatch task-board REST API (`/api/v1`), published from
+Python client for the Dispatch task-board REST API (`/api/v1`), maintained in
 `clients/python` in the [Dispatch](https://github.com/JakePeralta7/Dispatch)
 repository.
 
@@ -13,6 +13,15 @@ resources and the `DispatchClient`/`AsyncDispatchClient` facades.
 ## Install
 
 Python 3.14 or newer is required.
+
+Distribution is tag-gated and operator-approved: `dispatch-client` is set up
+for PyPI Trusted Publishing, but it is a pre-release until a
+`dispatch-client-v<version>` tag runs that workflow with operator approval.
+Nothing is claimed to be live on PyPI before then; build and consume the local
+wheel (`uv build --no-sources` in this directory) until the release is
+published.
+
+Once the release is published, install the exact pin:
 
 ```console
 uv add dispatch-client==1.0.0
@@ -77,10 +86,14 @@ exercise the same code path without a network.
 
 ## Pinning for consumers
 
-`dispatch-client` is a library published to PyPI with Trusted Publishing. Its
-major version tracks the Dispatch API path major (1.x is `/api/v1`). Consumers
-declare an exact pin, `dispatch-client==1.0.0`, and commit their lockfile; no
-ranges, path sources or vendored copies.
+`dispatch-client` is a library distributed through PyPI Trusted Publishing
+only after a `dispatch-client-v<version>` tag and operator approval, so treat
+it as a pre-release until that workflow has run; no release is claimed to be
+live before then. Its major version tracks the Dispatch API path major (1.x is
+`/api/v1`). In committed manifests consumers declare an exact pin,
+`dispatch-client==1.0.0`, and commit their lockfile; no ranges, path sources or
+vendored copies. Until the release is published, verify against the locally
+built wheel.
 
 ## License
 
