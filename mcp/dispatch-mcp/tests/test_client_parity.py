@@ -25,7 +25,7 @@ import httpx
 import pytest
 import respx
 
-from dispatch_mcp import operations
+from dispatch_mcp import operations, runtime
 from dispatch_mcp.client import DispatchClient, dispatch_client_available
 from dispatch_mcp.runtime import DispatchMcpError
 
@@ -260,6 +260,34 @@ class TestCrossBackendAgreement:
         assert legacy_error.value.message == dispatch_error.value.message
         assert TOKEN not in str(legacy_error.value)
         assert TOKEN not in str(dispatch_error.value)
+
+    @requires_dispatch_client
+    def test_read_only_guard_is_not_swallowed_after_a_successful_get(self) -> None:
+        from dispatch_client.testing import FakeTransport
+
+        legacy = DispatchClient(
+            "https://dispatch.invalid",
+            api_token=TOKEN,
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"id": 1}, request=request)
+            ),
+        )
+        dispatch = DispatchClient(
+            "https://dispatch.invalid",
+            api_token=TOKEN,
+            transport=FakeTransport([_raw_response(200, {"id": 1})]),
+        )
+        try:
+            assert legacy.request("GET", "/workspaces") == {"id": 1}
+            assert dispatch.request("GET", "/workspaces") == {"id": 1}
+            runtime.set_read_only(True)
+            for client in (legacy, dispatch):
+                with pytest.raises(DispatchMcpError) as caught:
+                    client.request("POST", "/workspaces", json={"name": "Ops"})
+                assert caught.value.code == "READ_ONLY"
+        finally:
+            legacy.close()
+            dispatch.close()
 
     @requires_dispatch_client
     @pytest.mark.parametrize(
