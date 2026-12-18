@@ -88,13 +88,17 @@ for (const path of walk(sourceDir)) {
     keyRef.lastIndex = 0;
     if (!keyRef.test(value) || /\[/.test(value)) {
       const line = text.slice(0, start).split('\n').length;
-      errors.push(`${label}:${line} declares an ad-hoc queryKey outside the queryKeys.ts key owner`);
+      errors.push(
+        `${label}:${line} declares an ad-hoc queryKey outside the queryKeys.ts key owner`,
+      );
     }
     position = start + match[0].length;
   }
 
   if (/\.\.\.[A-Za-z_$][\w$]*QueryKey\b/.test(text) && path !== ownerPath) {
-    errors.push(`${label} spreads a *QueryKey; add a named factory in src/api/queryKeys.ts instead`);
+    errors.push(
+      `${label} spreads a *QueryKey; add a named factory in src/api/queryKeys.ts instead`,
+    );
   }
 
   keyRef.lastIndex = 0;
