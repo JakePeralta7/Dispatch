@@ -414,8 +414,3 @@ class Settings(BaseSettings):
                 "the migration itself"
             )
         return self
-
-
-# Process-wide settings for the `python -m app` entrypoint. Tests and the
-# app factory accept an explicit instance instead of touching this one.
-settings = Settings()
