@@ -5,6 +5,13 @@ grouping, secret/restart metadata, and the bootstrap-only read-only key
 set. Consumed by the settings service (validation/effective overlay) and
 the admin settings API (GET metadata/PUT validation).
 
+Each field is a small frozen-dataclass subclass that owns its behavior:
+`normalize` (validate/normalize a JSON value), `coerce_env` (legacy env
+string -> JSON shape) and `default_value` (fresh default copy). Key-specific
+string rules are declared on the field itself (for example
+`UrlField(strip_trailing_slash=True)` for the issuer) instead of being
+hidden in a key set.
+
 Restart-required metadata is audited against the actual consumption paths:
 
 * `enable_docs` -- FastAPI docs routes are wired from the startup snapshot.
@@ -18,25 +25,170 @@ Restart-required metadata is audited against the actual consumption paths:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from urllib.parse import urlsplit
 
 FieldType = Literal["boolean", "string", "integer", "enum", "list"]
 
 
+def _validate_url(value: str) -> None:
+    parts = urlsplit(value)
+    if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
+        raise ValueError("must be an absolute http(s) URL")
+
+
 @dataclass(frozen=True, slots=True)
 class SettingField:
+    """Metadata shared by every runtime setting; subclasses own the behavior."""
+
     key: str
     section: str
     label: str
     description: str
-    type: FieldType
     default: Any
-    secret: bool = False
     restart_required: bool = False
     options: tuple[str, ...] | None = None
     min: int | None = None
     max: int | None = None
+
+    type: ClassVar[FieldType]
+    secret: ClassVar[bool] = False
+
+    def __post_init__(self) -> None:
+        if self.options is not None:
+            raise ValueError(f"setting {self.key}: options is only valid for enum fields")
+        if self.min is not None or self.max is not None:
+            raise ValueError(f"setting {self.key}: min/max are only valid for integer fields")
+
+    def normalize(self, value: Any) -> Any:
+        raise NotImplementedError(f"{type(self).__name__} does not normalize values")
+
+    def coerce_env(self, raw: str) -> Any:
+        raise NotImplementedError(f"{type(self).__name__} does not coerce env values")
+
+    def default_value(self) -> Any:
+        return self.default
+
+
+@dataclass(frozen=True, slots=True)
+class BooleanField(SettingField):
+    type: ClassVar[FieldType] = "boolean"
+
+    def normalize(self, value: Any) -> Any:
+        if not isinstance(value, bool):
+            raise ValueError("must be a boolean")
+        return value
+
+    def coerce_env(self, raw: str) -> Any:
+        lowered = raw.strip().lower()
+        if lowered in {"1", "true", "t", "yes", "y", "on"}:
+            return True
+        if lowered in {"0", "false", "f", "no", "n", "off"}:
+            return False
+        raise ValueError("must be a boolean")
+
+
+@dataclass(frozen=True, slots=True)
+class IntegerField(SettingField):
+    type: ClassVar[FieldType] = "integer"
+
+    def __post_init__(self) -> None:
+        if self.options is not None:
+            raise ValueError(f"setting {self.key}: options is only valid for enum fields")
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(f"setting {self.key}: min must not exceed max")
+
+    def normalize(self, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("must be an integer")
+        if self.min is not None and value < self.min:
+            raise ValueError(f"must be at least {self.min}")
+        if self.max is not None and value > self.max:
+            raise ValueError(f"must be at most {self.max}")
+        return value
+
+    def coerce_env(self, raw: str) -> Any:
+        try:
+            return int(raw.strip())
+        except ValueError as exc:
+            raise ValueError("must be an integer") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class EnumField(SettingField):
+    type: ClassVar[FieldType] = "enum"
+
+    def __post_init__(self) -> None:
+        if not self.options:
+            raise ValueError(f"setting {self.key}: enum fields require options")
+        if self.min is not None or self.max is not None:
+            raise ValueError(f"setting {self.key}: min/max are only valid for integer fields")
+
+    def normalize(self, value: Any) -> Any:
+        if not isinstance(value, str):
+            raise ValueError("must be a string")
+        normalized = value.strip().lower()
+        options = self.options or ()
+        if normalized not in options:
+            raise ValueError(f"must be one of: {', '.join(options)}")
+        return normalized
+
+    def coerce_env(self, raw: str) -> Any:
+        return raw
+
+
+@dataclass(frozen=True, slots=True)
+class StringField(SettingField):
+    type: ClassVar[FieldType] = "string"
+
+    def normalize(self, value: Any) -> Any:
+        if not isinstance(value, str):
+            raise ValueError("must be a string")
+        return value.strip()
+
+    def coerce_env(self, raw: str) -> Any:
+        return raw
+
+
+@dataclass(frozen=True, slots=True)
+class UrlField(StringField):
+    strip_trailing_slash: bool = False
+
+    def normalize(self, value: Any) -> Any:
+        normalized: str = super().normalize(value)
+        if self.strip_trailing_slash:
+            normalized = normalized.rstrip("/")
+        if normalized:
+            _validate_url(normalized)
+        return normalized
+
+
+@dataclass(frozen=True, slots=True)
+class SecretStringField(StringField):
+    secret: ClassVar[bool] = True
+
+
+@dataclass(frozen=True, slots=True)
+class ListField(SettingField):
+    type: ClassVar[FieldType] = "list"
+
+    def normalize(self, value: Any) -> Any:
+        if not isinstance(value, list):
+            raise ValueError("must be a list of strings")
+        normalized_items: list[str] = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("must be a list of strings")
+            stripped = item.strip()
+            if stripped:
+                normalized_items.append(stripped)
+        return normalized_items
+
+    def coerce_env(self, raw: str) -> Any:
+        return [item.strip() for item in raw.split(",") if item.strip()]
+
+    def default_value(self) -> Any:
+        return list(self.default)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,17 +202,16 @@ class SettingSection:
 _ETC = "Restart the app process to apply."
 
 _GENERAL_FIELDS = (
-    SettingField(
+    EnumField(
         key="log_level",
         section="general",
         label="Log level",
         description=f"Minimum level for structured application logs. {_ETC}",
-        type="enum",
         default="info",
         restart_required=True,
         options=("debug", "info", "warning", "error", "critical"),
     ),
-    SettingField(
+    BooleanField(
         key="enable_docs",
         section="general",
         label="Serve API documentation",
@@ -68,14 +219,13 @@ _GENERAL_FIELDS = (
             "Serve /docs, /redoc and /openapi.json at runtime. The OpenAPI "
             f"spec is always exported at build time for the UI's types. {_ETC}"
         ),
-        type="boolean",
         default=False,
         restart_required=True,
     ),
 )
 
 _OIDC_FIELDS = (
-    SettingField(
+    BooleanField(
         key="oidc_enabled",
         section="oidc",
         label="Enable single sign-on",
@@ -84,10 +234,9 @@ _OIDC_FIELDS = (
             "(or incompletely configured) the login and callback endpoints "
             "answer 404 and no issuer is contacted."
         ),
-        type="boolean",
         default=False,
     ),
-    SettingField(
+    UrlField(
         key="oidc_issuer_url",
         section="oidc",
         label="Issuer URL",
@@ -95,18 +244,17 @@ _OIDC_FIELDS = (
             "Issuer base URL. Discovery is fetched from "
             "<issuer>/.well-known/openid-configuration and its issuer must match."
         ),
-        type="string",
         default="",
+        strip_trailing_slash=True,
     ),
-    SettingField(
+    StringField(
         key="oidc_client_id",
         section="oidc",
         label="Client ID",
         description="Pre-registered OIDC client id for Dispatch at the issuer.",
-        type="string",
         default="",
     ),
-    SettingField(
+    SecretStringField(
         key="oidc_client_secret",
         section="oidc",
         label="Client secret",
@@ -115,24 +263,21 @@ _OIDC_FIELDS = (
             "returned. Omit or send an empty string to keep, a non-empty string "
             "to replace, or null to clear."
         ),
-        type="string",
         default="",
-        secret=True,
     ),
-    SettingField(
+    UrlField(
         key="oidc_redirect_uri",
         section="oidc",
         label="Redirect URI",
         description=(
             "Exact callback URL registered with the issuer; never derived from request headers."
         ),
-        type="string",
         default="",
     ),
 )
 
 _NETWORK_FIELDS = (
-    SettingField(
+    ListField(
         key="trusted_proxies",
         section="network",
         label="Trusted proxies",
@@ -141,10 +286,9 @@ _NETWORK_FIELDS = (
             "believed for request-time client IP and cookie decisions. Empty "
             "trusts nobody."
         ),
-        type="list",
         default=[],
     ),
-    SettingField(
+    BooleanField(
         key="cookie_secure",
         section="network",
         label="Secure cookies",
@@ -152,34 +296,31 @@ _NETWORK_FIELDS = (
             "Mark session and CSRF cookies Secure. HTTPS requests and trusted "
             "proxies forwarding https also enable Secure automatically."
         ),
-        type="boolean",
         default=False,
     ),
 )
 
 _ATTACHMENT_FIELDS = (
-    SettingField(
+    IntegerField(
         key="attachment_max_bytes",
         section="attachments",
         label="Maximum upload size (bytes)",
         description="Largest single attachment upload accepted.",
-        type="integer",
         default=25 * 1024 * 1024,
         min=1,
     ),
 )
 
 _RETENTION_FIELDS = (
-    SettingField(
+    BooleanField(
         key="retention_enabled",
         section="retention",
         label="Enable retention sweeps",
         description=f"Sweep aged activity/inbox rows and expired sessions. {_ETC}",
-        type="boolean",
         default=True,
         restart_required=True,
     ),
-    SettingField(
+    IntegerField(
         key="retention_activity_days",
         section="retention",
         label="Activity retention (days)",
@@ -187,37 +328,33 @@ _RETENTION_FIELDS = (
             "Age in days after which activity/inbox rows are swept; 0 retains "
             f"activity forever. {_ETC}"
         ),
-        type="integer",
         default=90,
         restart_required=True,
         min=0,
     ),
-    SettingField(
+    IntegerField(
         key="retention_interval_seconds",
         section="retention",
         label="Sweep interval (seconds)",
         description=f"Seconds between retention ticks. {_ETC}",
-        type="integer",
         default=900,
         restart_required=True,
         min=1,
     ),
-    SettingField(
+    IntegerField(
         key="retention_batch_size",
         section="retention",
         label="Batch size",
         description=f"Rows deleted per transaction. {_ETC}",
-        type="integer",
         default=500,
         restart_required=True,
         min=1,
     ),
-    SettingField(
+    IntegerField(
         key="retention_max_per_run",
         section="retention",
         label="Maximum rows per tick",
         description=f"Primary rows deleted per table per tick. {_ETC}",
-        type="integer",
         default=5000,
         restart_required=True,
         min=1,
@@ -289,87 +426,6 @@ READ_ONLY_SETTING_KEYS: frozenset[str] = frozenset(
     }
 )
 
-_URL_STRING_KEYS = frozenset({"oidc_issuer_url", "oidc_redirect_uri"})
-
-
-def default_value(field: SettingField) -> Any:
-    """A fresh copy of *field*'s code default (lists are never shared)."""
-    if isinstance(field.default, list):
-        return list(field.default)
-    return field.default
-
 
 def default_runtime_values() -> dict[str, Any]:
-    return {field.key: default_value(field) for field in FIELDS if not field.secret}
-
-
-def _validate_url(value: str) -> None:
-    parts = urlsplit(value)
-    if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
-        raise ValueError("must be an absolute http(s) URL")
-
-
-def normalize_value(field: SettingField, value: Any) -> Any:
-    """Validate and normalize one non-secret runtime value; raises ValueError."""
-    if field.type == "boolean":
-        if not isinstance(value, bool):
-            raise ValueError("must be a boolean")
-        return value
-    if field.type == "integer":
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise ValueError("must be an integer")
-        if field.min is not None and value < field.min:
-            raise ValueError(f"must be at least {field.min}")
-        if field.max is not None and value > field.max:
-            raise ValueError(f"must be at most {field.max}")
-        return value
-    if field.type == "enum":
-        if not isinstance(value, str):
-            raise ValueError("must be a string")
-        normalized = value.strip().lower()
-        options = field.options or ()
-        if normalized not in options:
-            raise ValueError(f"must be one of: {', '.join(options)}")
-        return normalized
-    if field.type == "string":
-        if not isinstance(value, str):
-            raise ValueError("must be a string")
-        normalized = value.strip()
-        if field.key == "oidc_issuer_url":
-            normalized = normalized.rstrip("/")
-        if field.key in _URL_STRING_KEYS and normalized:
-            _validate_url(normalized)
-        return normalized
-    if field.type == "list":
-        if not isinstance(value, list):
-            raise ValueError("must be a list of strings")
-        normalized_items: list[str] = []
-        for item in value:
-            if not isinstance(item, str):
-                raise ValueError("must be a list of strings")
-            stripped = item.strip()
-            if stripped:
-                normalized_items.append(stripped)
-        return normalized_items
-    raise ValueError("unsupported setting type")
-
-
-def coerce_legacy_env_value(field: SettingField, raw: str) -> Any:
-    """Coerce a legacy string env value into the JSON shape for validation."""
-    if field.secret:
-        return raw
-    if field.type == "boolean":
-        lowered = raw.strip().lower()
-        if lowered in {"1", "true", "t", "yes", "y", "on"}:
-            return True
-        if lowered in {"0", "false", "f", "no", "n", "off"}:
-            return False
-        raise ValueError("must be a boolean")
-    if field.type == "integer":
-        try:
-            return int(raw.strip())
-        except ValueError as exc:
-            raise ValueError("must be an integer") from exc
-    if field.type == "list":
-        return [item.strip() for item in raw.split(",") if item.strip()]
-    return raw
+    return {field.key: field.default_value() for field in FIELDS if not field.secret}
