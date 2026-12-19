@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardColumn, StatusCategory, StatusSummary, TaskRead } from '../api/hooks';
+import type { StatusCategory, StatusSummary, TaskRead } from '../api/hooks';
+import type { BoardColumn } from './board/board';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
   criteriaFromFilters,
   EMPTY_FILTERS,
+  FILTER_PARAM_NAMES,
   filterBoardColumns,
   filtersFromCriteria,
   filtersFromSearchParams,
@@ -195,6 +197,40 @@ describe('URL search-param encoding (Task 47)', () => {
       applyFiltersToSearchParams(new URLSearchParams(), filtersFromCriteria(savedCriteria)),
     );
     expect(buildTaskFilterQuery(viaParams)).toBe(buildTaskFilterQuery(fromState));
+  });
+});
+
+describe('canonical filter codec', () => {
+  it('exposes exactly the cross-language param names', () => {
+    expect(FILTER_PARAM_NAMES).toEqual([
+      'status_id',
+      'status_category',
+      'assignee_id',
+      'tag_id',
+      'due',
+      'q',
+    ]);
+  });
+
+  it('URL, criteria and replay encodings agree for a full filter state', () => {
+    const value = filters({
+      statusIds: [10, 20],
+      statusCategory: 'in_progress',
+      assigneeId: 42,
+      tagIds: [5, 6],
+      due: 'week',
+      q: ' login ',
+    });
+    const viaUrl = filtersFromSearchParams(
+      applyFiltersToSearchParams(new URLSearchParams('view=list'), value),
+    );
+    expect(viaUrl).toEqual(value);
+    const viaCriteria = filtersFromCriteria(criteriaFromFilters(value));
+    expect(viaCriteria).toEqual({ ...value, q: value.q.trim() });
+    const viaReplay = filtersFromSearchParams(
+      new URLSearchParams(buildTaskFilterQuery(value).slice(1)),
+    );
+    expect(viaReplay).toEqual({ ...value, q: value.q.trim() });
   });
 });
 

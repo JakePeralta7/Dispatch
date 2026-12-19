@@ -1,4 +1,15 @@
-import type { BoardColumn, BoardColumns, TaskMovePayload } from '../../api/types';
+import type { components } from '../../api/schema';
+
+type Schemas = components['schemas'];
+
+/**
+ * Board wire types live with the board feature, not in the api/types
+ * catalog: the board owns their meaning (columns payload, move payload)
+ * and every consumer (hooks, pages, views) imports them from here.
+ */
+export type BoardColumn = Schemas['BoardColumnRead'];
+export type BoardColumns = Schemas['BoardColumnsRead'];
+export type TaskMovePayload = Schemas['TaskMove'];
 
 /**
  * Pure board-move helpers.kept free of React and dnd-kit so neighbour

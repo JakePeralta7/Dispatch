@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 /**
  * Module-graph ratchet for the query-key hub.
  *
- * 1. features/board must not import api/hooks again (it only needs wire types,
- *    which live in api/types), so the hooks <-> board cycle cannot come back.
+ * 1. features/board must not import api/hooks again (it owns its wire types
+ *    on top of the generated schema), so the hooks <-> board cycle cannot
+ *    come back.
  * 2. api/queryKeys.ts stays a leaf: no imports at all.
  * 3. api/hooks.ts owns no query key anymore; it re-exports the key module.
  *
@@ -51,6 +52,31 @@ describe('features/board import graph', () => {
       expect(hooksImports).toEqual([]);
     });
   }
+});
+
+describe('board type ownership', () => {
+  const BOARD_WIRE_TYPES = ['BoardColumn', 'BoardColumns', 'TaskMovePayload'] as const;
+
+  it('features/board declares the board wire types', () => {
+    const board = readFileSync(join(boardDir, 'board.ts'), 'utf8');
+    for (const name of BOARD_WIRE_TYPES) {
+      expect(board, name).toMatch(new RegExp(`export type ${name}\\b`));
+    }
+  });
+
+  it('api/types does not redeclare board wire types', () => {
+    const types = readFileSync(join(srcRoot, 'api', 'types.ts'), 'utf8');
+    for (const name of BOARD_WIRE_TYPES) {
+      expect(types, name).not.toMatch(new RegExp(`export type ${name}\\b`));
+    }
+  });
+
+  it('hooks hub does not re-export board wire types', () => {
+    const hooks = readFileSync(hooksPath, 'utf8');
+    for (const name of BOARD_WIRE_TYPES) {
+      expect(hooks, name).not.toMatch(new RegExp('^\\s*' + name + ',$', 'm'));
+    }
+  });
 });
 
 describe('api query-key module boundary', () => {

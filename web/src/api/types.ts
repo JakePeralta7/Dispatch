@@ -64,8 +64,6 @@ export type StatusCategory = Schemas['StatusSummary']['category'];
 export type StatusSummary = Schemas['StatusSummary'];
 export type TaskPriority = Schemas['TaskRead']['priority'];
 export type TaskRead = Schemas['TaskRead'];
-export type BoardColumn = Schemas['BoardColumnRead'];
-export type BoardColumns = Schemas['BoardColumnsRead'];
 export type ProjectMemberRead = Schemas['ProjectMemberRead'];
 export type ActivityRead = Schemas['ActivityRead'];
 
@@ -78,7 +76,6 @@ export type TaskCreatePayload = Omit<Schemas['TaskCreate'], 'priority'> & {
   priority?: TaskPriority;
 };
 
-export type TaskMovePayload = Schemas['TaskMove'];
 export type TagRead = Schemas['TagRead'];
 export type RelationDirection = Schemas['RelationRead']['direction'];
 export type RelationRead = Schemas['RelationRead'];

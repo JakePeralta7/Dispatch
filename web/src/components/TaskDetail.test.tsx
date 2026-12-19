@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, type StatusSummary } from '../api/hooks';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
 import * as RichTextEditorModule from './RichTextEditor';
-import { humanizeVerb, TaskDetail, TaskDetailSubtaskFormShell } from './TaskDetail';
+import { TaskDetail, TaskDetailSubtaskFormShell } from './TaskDetail';
+import { humanizeVerb } from './task-detail/TaskDetailActivity';
 
 const editorMountLog = (RichTextEditorModule as unknown as { editorMountLog: string[] })
   .editorMountLog;

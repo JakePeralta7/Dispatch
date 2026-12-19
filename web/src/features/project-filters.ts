@@ -10,7 +10,8 @@
  * same semantics as the server-side `tag_id` list filter.
  */
 
-import type { BoardColumn, StatusCategory, TaskRead } from '../api/hooks';
+import type { StatusCategory, TaskRead } from '../api/hooks';
+import type { BoardColumn } from './board/board';
 import { localTodayISO } from './shared/dates';
 import { type DueFilter, isDueFilter, isStatusCategory } from './task-vocabulary';
 
@@ -44,17 +45,29 @@ export const EMPTY_FILTERS: ProjectTaskFilters = {
   q: '',
 };
 
-/** Serialise the bar state to the API criteria shape (empties omitted). */
-export function criteriaFromFilters(filters: ProjectTaskFilters): TaskFilterCriteria {
-  const criteria: TaskFilterCriteria = {};
-  if (filters.statusIds.length > 0) criteria.status_ids = [...filters.statusIds];
-  if (filters.statusCategory !== null) criteria.status_category = filters.statusCategory;
-  if (filters.assigneeId !== null) criteria.assignee_id = filters.assigneeId;
-  if (filters.tagIds.length > 0) criteria.tag_ids = [...filters.tagIds];
-  if (filters.due !== null) criteria.due = filters.due;
-  if (filters.q.trim() !== '') criteria.q = filters.q.trim();
-  return criteria;
+/**
+ * One filter concept and every direction it is encoded in: saved-filter
+ * criteria (the API shape), URL search params and the server replay query.
+ * This table is the codec's single source: adding a filter means adding one
+ * spec, and every encoder below picks it up in all three shapes.
+ */
+interface FilterFieldSpec {
+  readonly criteriaKey: keyof TaskFilterCriteria;
+  readonly field: keyof ProjectTaskFilters;
+  /** URL and server-list param name (repeatable when multi). */
+  readonly param: string;
+  readonly multi: boolean;
+  /** API criteria value; undefined omits the key. */
+  readonly toCriteria: (value: FilterValue) => unknown;
+  /** Tolerant decoder for stored criteria (externally shaped data). */
+  readonly fromCriteria: (raw: unknown) => FilterValue;
+  /** Tolerant decoder for URL/server params; malformed entries drop. */
+  readonly fromParams: (values: readonly string[]) => FilterValue;
+  /** Param values; an empty list omits the param entirely. */
+  readonly toParams: (value: FilterValue) => string[];
 }
+
+type FilterValue = ProjectTaskFilters[keyof ProjectTaskFilters];
 
 function intList(value: unknown): number[] {
   return Array.isArray(value)
@@ -62,55 +75,6 @@ function intList(value: unknown): number[] {
     : [];
 }
 
-/**
- * Parse stored criteria back into bar state (project_ids are page scope).
- * Server criteria are externally-shaped data: every field is guarded so a
- * malformed payload degrades to empty criteria instead of crashing the
- * board (non-array lists → [], non-finite ids dropped, unknown enum
- * values → null, non-string q → '').
- */
-export function filtersFromCriteria(criteria: TaskFilterCriteria): ProjectTaskFilters {
-  const raw: Record<string, unknown> =
-    criteria !== null && typeof criteria === 'object' ? (criteria as Record<string, unknown>) : {};
-  const assignee = raw.assignee_id;
-  return {
-    statusIds: intList(raw.status_ids),
-    statusCategory: isStatusCategory(raw.status_category) ? raw.status_category : null,
-    assigneeId:
-      assignee === 'me'
-        ? 'me'
-        : typeof assignee === 'number' && Number.isFinite(assignee)
-          ? assignee
-          : null,
-    tagIds: intList(raw.tag_ids),
-    due: isDueFilter(raw.due) ? raw.due : null,
-    q: typeof raw.q === 'string' ? raw.q : '',
-  };
-}
-
-export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
-  return (
-    filters.statusIds.length === 0 &&
-    filters.statusCategory === null &&
-    filters.assigneeId === null &&
-    filters.tagIds.length === 0 &&
-    filters.due === null &&
-    filters.q.trim() === ''
-  );
-}
-
-/**
- * URL search-param encoding of the same filter state (Task 47): individual
- * params named after the server replay params in buildTaskFilterQuery
- * (repeatable status_id/tag_id, status_category, assignee_id, due, q), so a
- * bookmarked project URL restores the exact filtered board/list. Absent
- * params mean EMPTY_FILTERS; malformed entries drop per-param (non-positive
- * or non-integer ids dropped and duplicates collapsed, unknown enum values
- * and assignee values fall back to null), keeping the valid subset.
- * Syntactically valid ids are kept even when no matching entity is loaded,
- * matching pre-migration behaviour (a saved filter could already carry ids
- * of since-deleted statuses/tags/members).
- */
 function parsePositiveIntList(values: readonly string[]): number[] {
   const seen = new Set<number>();
   const ids: number[] = [];
@@ -132,18 +96,158 @@ function parseAssigneeId(raw: string | null): number | 'me' | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-/** Derive bar filters from URL search params (absent = EMPTY_FILTERS). */
-export function filtersFromSearchParams(params: URLSearchParams): ProjectTaskFilters {
-  const category = params.get('status_category');
-  const due = params.get('due');
+/** status_ids/tag_ids share one repeatable-id codec on every surface. */
+function idListField(
+  criteriaKey: 'status_ids' | 'tag_ids',
+  field: 'statusIds' | 'tagIds',
+  param: string,
+): FilterFieldSpec {
   return {
-    statusIds: parsePositiveIntList(params.getAll('status_id')),
-    statusCategory: isStatusCategory(category) ? category : null,
-    assigneeId: parseAssigneeId(params.get('assignee_id')),
-    tagIds: parsePositiveIntList(params.getAll('tag_id')),
-    due: isDueFilter(due) ? due : null,
-    q: params.get('q') ?? '',
+    criteriaKey,
+    field,
+    param,
+    multi: true,
+    toCriteria: (value) =>
+      Array.isArray(value) && value.length > 0 ? [...(value as number[])] : undefined,
+    fromCriteria: intList,
+    fromParams: parsePositiveIntList,
+    toParams: (value) => (Array.isArray(value) ? (value as number[]).map(String) : []),
   };
+}
+
+const FILTER_FIELDS: readonly FilterFieldSpec[] = [
+  idListField('status_ids', 'statusIds', 'status_id'),
+  {
+    criteriaKey: 'status_category',
+    field: 'statusCategory',
+    param: 'status_category',
+    multi: false,
+    toCriteria: (value) => value ?? undefined,
+    fromCriteria: (raw) => (isStatusCategory(raw) ? raw : null),
+    fromParams: (values) => (isStatusCategory(values[0]) ? (values[0] as StatusCategory) : null),
+    toParams: (value) => (value === null ? [] : [String(value)]),
+  },
+  {
+    criteriaKey: 'assignee_id',
+    field: 'assigneeId',
+    param: 'assignee_id',
+    multi: false,
+    toCriteria: (value) => value ?? undefined,
+    fromCriteria: (raw) =>
+      raw === 'me' ? 'me' : typeof raw === 'number' && Number.isFinite(raw) ? raw : null,
+    fromParams: (values) => parseAssigneeId(values[0] ?? null),
+    toParams: (value) => (value === null ? [] : [String(value)]),
+  },
+  idListField('tag_ids', 'tagIds', 'tag_id'),
+  {
+    criteriaKey: 'due',
+    field: 'due',
+    param: 'due',
+    multi: false,
+    toCriteria: (value) => value ?? undefined,
+    fromCriteria: (raw) => (isDueFilter(raw) ? raw : null),
+    fromParams: (values) => (isDueFilter(values[0]) ? (values[0] as DueFilter) : null),
+    toParams: (value) => (value === null ? [] : [String(value)]),
+  },
+  {
+    criteriaKey: 'q',
+    field: 'q',
+    param: 'q',
+    multi: false,
+    toCriteria: (value) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      return text === '' ? undefined : text;
+    },
+    fromCriteria: (raw) => (typeof raw === 'string' ? raw : ''),
+    fromParams: (values) => values[0] ?? '',
+    toParams: (value) => (typeof value === 'string' && value !== '' ? [value] : []),
+  },
+];
+
+/** Every param name the codec reads or writes (cross-language contract). */
+export const FILTER_PARAM_NAMES: readonly string[] = FILTER_FIELDS.map((spec) => spec.param);
+
+function filterValueOf(filters: ProjectTaskFilters, spec: FilterFieldSpec): FilterValue {
+  return filters[spec.field];
+}
+
+function withValue(
+  filters: ProjectTaskFilters,
+  spec: FilterFieldSpec,
+  value: FilterValue,
+): ProjectTaskFilters {
+  return { ...filters, [spec.field]: value } as ProjectTaskFilters;
+}
+
+/** Serialise the bar state to the API criteria shape (empties omitted). */
+export function criteriaFromFilters(filters: ProjectTaskFilters): TaskFilterCriteria {
+  const criteria: Record<string, unknown> = {};
+  for (const spec of FILTER_FIELDS) {
+    const encoded = spec.toCriteria(filterValueOf(filters, spec));
+    if (encoded !== undefined) criteria[spec.criteriaKey] = encoded;
+  }
+  return criteria as TaskFilterCriteria;
+}
+
+/**
+ * Parse stored criteria back into bar state (project_ids are page scope).
+ * Server criteria are externally-shaped data: every field is guarded so a
+ * malformed payload degrades to empty criteria instead of crashing the
+ * board (non-array lists -> [], non-finite ids dropped, unknown enum
+ * values -> null, non-string q -> '').
+ */
+export function filtersFromCriteria(criteria: TaskFilterCriteria): ProjectTaskFilters {
+  const raw: Record<string, unknown> =
+    criteria !== null && typeof criteria === 'object' ? (criteria as Record<string, unknown>) : {};
+  let filters: ProjectTaskFilters = { ...EMPTY_FILTERS };
+  for (const spec of FILTER_FIELDS) {
+    filters = withValue(filters, spec, spec.fromCriteria(raw[spec.criteriaKey]));
+  }
+  return filters;
+}
+
+export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
+  return (
+    filters.statusIds.length === 0 &&
+    filters.statusCategory === null &&
+    filters.assigneeId === null &&
+    filters.tagIds.length === 0 &&
+    filters.due === null &&
+    filters.q.trim() === ''
+  );
+}
+
+/** Param values for every filter field (absent = omitted param). */
+function paramValues(spec: FilterFieldSpec, params: URLSearchParams): string[] {
+  if (!spec.multi) return params.has(spec.param) ? [params.get(spec.param) as string] : [];
+  return params.getAll(spec.param);
+}
+
+function encodeParams(filters: ProjectTaskFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const spec of FILTER_FIELDS) {
+    for (const value of spec.toParams(filterValueOf(filters, spec))) {
+      params.append(spec.param, value);
+    }
+  }
+  return params;
+}
+
+/**
+ * Derive bar filters from URL search params (absent = EMPTY_FILTERS).
+ * Malformed entries drop per-param (non-positive or non-integer ids
+ * dropped and duplicates collapsed, unknown enum values and assignee
+ * values fall back to null), keeping the valid subset. Syntactically valid
+ * ids are kept even when no matching entity is loaded, matching
+ * pre-migration behaviour (a saved filter could already carry ids of
+ * since-deleted statuses/tags/members).
+ */
+export function filtersFromSearchParams(params: URLSearchParams): ProjectTaskFilters {
+  let filters: ProjectTaskFilters = { ...EMPTY_FILTERS };
+  for (const spec of FILTER_FIELDS) {
+    filters = withValue(filters, spec, spec.fromParams(paramValues(spec, params)));
+  }
+  return filters;
 }
 
 /**
@@ -157,31 +261,16 @@ export function applyFiltersToSearchParams(
   filters: ProjectTaskFilters,
 ): URLSearchParams {
   const next = new URLSearchParams(params);
-  next.delete('status_id');
-  for (const statusId of filters.statusIds) next.append('status_id', String(statusId));
-  if (filters.statusCategory === null) next.delete('status_category');
-  else next.set('status_category', filters.statusCategory);
-  if (filters.assigneeId === null) next.delete('assignee_id');
-  else next.set('assignee_id', String(filters.assigneeId));
-  next.delete('tag_id');
-  for (const tagId of filters.tagIds) next.append('tag_id', String(tagId));
-  if (filters.due === null) next.delete('due');
-  else next.set('due', filters.due);
-  if (filters.q === '') next.delete('q');
-  else next.set('q', filters.q);
+  for (const spec of FILTER_FIELDS) next.delete(spec.param);
+  for (const [key, value] of encodeParams(filters)) next.append(key, value);
   return next;
 }
 
 /** Query string (leading `&` per param) for the server-side list replay. */
 export function buildTaskFilterQuery(filters: ProjectTaskFilters): string {
-  const params = new URLSearchParams();
-  for (const statusId of filters.statusIds) params.append('status_id', String(statusId));
-  if (filters.statusCategory !== null) params.set('status_category', filters.statusCategory);
-  if (filters.assigneeId !== null) params.set('assignee_id', String(filters.assigneeId));
-  for (const tagId of filters.tagIds) params.append('tag_id', String(tagId));
-  if (filters.due !== null) params.set('due', filters.due);
-  if (filters.q.trim() !== '') params.set('q', filters.q.trim());
-  const query = params.toString();
+  // The server replay trims q; URL state keeps the raw text so the input
+  // round-trips exactly while the user types.
+  const query = encodeParams({ ...filters, q: filters.q.trim() }).toString();
   return query === '' ? '' : `&${query}`;
 }
 

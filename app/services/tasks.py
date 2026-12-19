@@ -97,9 +97,7 @@ from app.services.authz import (
     require_project_role,
     require_workspace_role,
 )
-
-_DUE_FILTERS = ("overdue", "today", "week", "none")
-
+from app.vocabularies import DUE_FILTERS, TASK_CATEGORIES
 
 # --- shared helpers ----------------------------------------------------------
 
@@ -1076,7 +1074,7 @@ async def list_tasks(
     if status_id:
         stmt = stmt.where(Task.status_id.in_(status_id))
     if status_category is not None:
-        if status_category not in ("todo", "in_progress", "done"):
+        if status_category not in TASK_CATEGORIES:
             raise validation_error(
                 "validation_error",
                 "Request validation failed.",
@@ -1098,7 +1096,7 @@ async def list_tasks(
                 Task.parent_task_id == _parse_int_filter(parent_task_id, "parent_task_id")
             )
     if due is not None:
-        if due not in _DUE_FILTERS:
+        if due not in DUE_FILTERS:
             raise validation_error(
                 "validation_error",
                 "Request validation failed.",

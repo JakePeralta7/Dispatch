@@ -20,7 +20,6 @@ import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import { errorMessage } from '../api/errors';
 import {
-  type TaskMovePayload,
   type TaskRead,
   useBoardColumns,
   useMe,
@@ -36,6 +35,7 @@ import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
+import type { TaskMovePayload } from '../features/board/board';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
