@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import logging.config
 import re
 import sys
 from collections.abc import Iterator
@@ -25,6 +26,7 @@ import pytest
 
 from app import __version__
 from app.logging_config import (
+    MANAGED_LOGGERS,
     SERVICE,
     JsonFormatter,
     RedactionFilter,
@@ -32,6 +34,7 @@ from app.logging_config import (
     configure_logging,
     redact_text,
     request_id_var,
+    uvicorn_log_config,
 )
 
 SHARED_FIELDS = {"timestamp", "level", "logger", "service", "version", "message"}
@@ -345,3 +348,79 @@ def test_configure_logging_writes_json_lines(
     assert payload["message"] == "configured line"
     assert payload["k"] == 1
     assert set(payload) == SHARED_FIELDS | {"k"}
+
+
+def test_json_formatter_service_and_version_are_parameters() -> None:
+    payload = json.loads(JsonFormatter(service="other-service", version="9.9.9").format(_record()))
+
+    assert payload["service"] == "other-service"
+    assert payload["version"] == "9.9.9"
+    # Uvicorn's Config may inject use_colors into formatter dicts; tolerated.
+    assert isinstance(JsonFormatter(use_colors=None), JsonFormatter)
+
+
+def test_golden_log_line_is_unchanged() -> None:
+    created = datetime(2026, 12, 15, 1, 2, 3, 456000, tzinfo=UTC).timestamp()
+    record = _record(msg="wrote 3 rows", created=created)
+    record.sink = "postgres"
+    record.count = 3
+    expected = {
+        "timestamp": "2026-12-15T01:02:03.456Z",
+        "level": "INFO",
+        "logger": "dispatch.test",
+        "service": "dispatch",
+        "version": __version__,
+        "message": "wrote 3 rows",
+        "sink": "postgres",
+        "count": 3,
+    }
+
+    line = JsonFormatter().format(record)
+
+    assert json.loads(line) == expected
+    assert line == json.dumps(expected, ensure_ascii=False, default=str)
+
+
+def test_configure_logging_applies_level_to_uvicorn_and_noisy_loggers() -> None:
+    names = ("", *MANAGED_LOGGERS, "dispatch.noisy", "dispatch.numeric")
+    saved = {name: logging.getLogger(name).level for name in names}
+    try:
+        configure_logging(
+            "DEBUG",
+            noisy_loggers={"dispatch.noisy": "ERROR", "dispatch.numeric": logging.WARNING},
+        )
+        for name in ("", *MANAGED_LOGGERS):
+            assert logging.getLogger(name).level == logging.DEBUG, name
+        assert logging.getLogger("dispatch.noisy").level == logging.ERROR
+        assert logging.getLogger("dispatch.numeric").level == logging.WARNING
+    finally:
+        for name, level in saved.items():
+            logging.getLogger(name).setLevel(level)
+
+
+def test_uvicorn_log_config_dictconfig_installs_json_handlers() -> None:
+    saved = {
+        name: (
+            list(logging.getLogger(name).handlers),
+            list(logging.getLogger(name).filters),
+            logging.getLogger(name).level,
+            logging.getLogger(name).propagate,
+        )
+        for name in MANAGED_LOGGERS
+    }
+    try:
+        logging.config.dictConfig(uvicorn_log_config("DEBUG"))
+        for name in MANAGED_LOGGERS:
+            for handler in logging.getLogger(name).handlers:
+                assert isinstance(handler.formatter, JsonFormatter)
+                assert any(isinstance(item, RequestIdFilter) for item in handler.filters)
+                assert any(isinstance(item, RedactionFilter) for item in handler.filters)
+        assert logging.getLogger("uvicorn.access").handlers
+        assert logging.getLogger("uvicorn").level == logging.DEBUG
+    finally:
+        for name, (handlers, filters, level, propagate) in saved.items():
+            logger = logging.getLogger(name)
+            logger.handlers = handlers
+            logger.filters = filters
+            logger.setLevel(level)
+            logger.propagate = propagate

@@ -9,6 +9,7 @@ from pathlib import Path
 import uvicorn
 
 from app.config import Settings
+from app.logging_config import uvicorn_log_config
 from app.main import create_app
 
 
@@ -23,7 +24,7 @@ def main() -> int:
         host=settings.bind_host,
         port=settings.bind_port,
         access_log=False,
-        log_config=None,
+        log_config=uvicorn_log_config(settings.log_level),
         proxy_headers=True,
         forwarded_allow_ips=trusted,
         server_header=False,
