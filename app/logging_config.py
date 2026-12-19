@@ -1,63 +1,49 @@
 """Structured JSON logging for the Dispatch app (shared fleet vocabulary).
 
 Every emitted line is one JSON object with the shared field set:
-``timestamp`` (RFC 3339, UTC), ``level``, ``logger``, ``service``,
-``version``, ``message``, plus ``request_id`` when one is bound to the
-current request, any caller ``extra=`` fields, and ``exception`` /
-``stack`` when present. Caller extras can never overwrite the core
-vocabulary keys.
+timestamp (RFC 3339, UTC), level, logger, service, version, message, plus
+request_id when one is bound to the current request, any caller extra=
+fields, and exception / stack when present. Caller extras can never
+overwrite the core vocabulary keys.
 
-Redaction runs at the source (handler filter plus formatter, adapted
-from the dispatch-mcp ``runtime.safe_message`` patterns) so credential-
-shaped values in messages, extras, and exception text never reach an
-emitted line. The one scoped exemption is the first-run bootstrap
-emission itself (``setup_token=%s`` on logger ``dispatch.auth.setup``,
-``app/auth/setup.py``): the operator retrieves the setup token by
-grepping the logs (README), and the token rotates per boot and is
-destroyed once setup completes. The exemption matches that exact
-logger+template pair only (see ``_is_bootstrap_emission``); every
-other ``*_token=``/session/cookie shape is redacted. Tests pin both
-directions.
+This module owns the JSON formatter, the request-id carrier/filter and the
+handler/uvicorn installation. The redaction policy (credential-shape rules,
+the recursive value redactor, the record filter and the one scoped
+setup-token exemption) lives in the pure-stdlib app/log_redaction.py and is
+re-exported here; it is kept aligned with the fleet reference in Dossier
+(app/core/log_redaction.py) and mcp-gateway (logging_redaction.py).
+
+Redaction runs at the source (handler filter plus formatter) so
+credential-shaped values in messages, extras, and exception text never
+reach an emitted line. The one scoped exemption is the first-run bootstrap
+emission itself (setup_token=%s on logger dispatch.auth.setup,
+app/auth/setup.py): the operator retrieves the setup token by grepping the
+logs (README), and the token rotates per boot and is destroyed once setup
+completes. The exemption matches that exact logger+template pair only (see
+_is_bootstrap_emission in app/log_redaction.py); every other *_token= shape
+is redacted. Tests pin both directions.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import re
+from collections.abc import Mapping
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
 from app import __version__
+from app.log_redaction import (
+    RESERVED,
+    RedactionFilter,
+    _is_bootstrap_emission,
+    redact_text,
+    redact_value,
+)
 
 SERVICE = "dispatch"
 
-RESERVED = {
-    "name",
-    "msg",
-    "args",
-    "levelname",
-    "levelno",
-    "pathname",
-    "filename",
-    "module",
-    "exc_info",
-    "exc_text",
-    "stack_info",
-    "lineno",
-    "funcName",
-    "created",
-    "msecs",
-    "relativeCreated",
-    "thread",
-    "threadName",
-    "processName",
-    "process",
-    "taskName",
-    "message",
-    "asctime",
-}
 
 # Core vocabulary keys an ``extra=`` field may never overwrite.
 CORE_KEYS = {
@@ -78,69 +64,6 @@ CORE_KEYS = {
 # then omits the field entirely.
 request_id_var: ContextVar[str | None] = ContextVar("dispatch_request_id", default=None)
 
-# --- Secret redaction (adapted from dispatch-mcp runtime.safe_message) ---
-
-_SENSITIVE_KEY = re.compile(
-    r"(?:^|_)(token|secret|password|passwd|pwd|credential|authorization|api_key|"
-    r"access_token|cookie)(?:$|_)",
-    re.IGNORECASE,
-)
-_SENSITIVE_VALUE = re.compile(
-    r"(?i)([A-Za-z0-9_-]*?(?:token|secret|password|passwd|pwd|credential|"
-    r"api_key|access_token|authorization|cookie|session|csrf))\s*[:=]\s*\S+"
-)
-_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@")
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
-_QUOTED = re.compile(r"'([^'\\]|\\.)*'|\"([^\"\\]|\\.)*\"")
-_QUOTED_SECRET = re.compile(r"(?i)(token|secret|password|passwd|pwd|credential|api_key|bearer)")
-
-
-def _redact_quoted(match: re.Match[str]) -> str:
-    """Redact secret-looking or long quoted literals, keep short identifiers."""
-    token = match.group(0)
-    inner = token[1:-1]
-    if _QUOTED_SECRET.search(inner) or len(inner) > 64:
-        return "[REDACTED]"
-    return token
-
-
-def redact_text(text: str) -> str:
-    """Strip credential-shaped values from one string of log text."""
-    text = _URL_USERINFO.sub(r"\1:[REDACTED]@", text)
-    text = _BEARER.sub("Bearer [REDACTED]", text)
-    text = _SENSITIVE_VALUE.sub(r"\1=[REDACTED]", text)
-    text = _QUOTED.sub(_redact_quoted, text)
-    return text
-
-
-def redact_value(value: Any, key: str | None = None) -> Any:
-    """Redact one extra/arg value; a secret-shaped key redacts it wholesale."""
-    if key is not None and _SENSITIVE_KEY.search(key):
-        return "[REDACTED]"
-    if isinstance(value, str):
-        return redact_text(value)
-    if isinstance(value, dict):
-        return {str(k): redact_value(v, str(k)) for k, v in value.items()}
-    if isinstance(value, tuple):
-        return tuple(redact_value(item) for item in value)
-    if isinstance(value, list):
-        return [redact_value(item) for item in value]
-    if isinstance(value, set):
-        return {redact_value(item) for item in value}
-    return value
-
-
-# The ONE scoped redaction exemption: the first-run bootstrap emission in
-# app/auth/setup.py ("setup_token=%s" on the dispatch.auth.setup logger).
-# Matching is exact on logger name AND message template, so no other
-# ``*_token=`` shape rides through.
-_BOOTSTRAP_LOGGER = "dispatch.auth.setup"
-_BOOTSTRAP_TEMPLATE = "setup_token=%s"
-
-
-def _is_bootstrap_emission(record: logging.LogRecord) -> bool:
-    return record.name == _BOOTSTRAP_LOGGER and record.msg == _BOOTSTRAP_TEMPLATE
-
 
 class RequestIdFilter(logging.Filter):
     """Stamp the bound request id onto each record it sees.
@@ -155,33 +78,28 @@ class RequestIdFilter(logging.Filter):
         return True
 
 
-class RedactionFilter(logging.Filter):
-    """Redact secret-shaped content from the record at the source.
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line, shared fleet field set.
 
-    Covers the record's args plus every caller extra. The message itself
-    is redacted by the formatter on the rendered text: redacting the
-    template here could consume ``%s`` placeholders and break rendering
-    for records that carry args. Exception/stack text is likewise
-    redacted at format time.
+    service and version are constructor parameters so the formatter stays
+    reusable outside Dispatch; they default to this app's identity.
     """
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        if _is_bootstrap_emission(record):
-            return True
-        if isinstance(record.args, tuple):
-            record.args = tuple(redact_value(arg) for arg in record.args)
-        elif isinstance(record.args, dict):
-            record.args = {str(k): redact_value(v, str(k)) for k, v in record.args.items()}
-        if record.exc_text:
-            record.exc_text = redact_text(record.exc_text)
-        for key, value in list(record.__dict__.items()):
-            if key == "request_id" or key in RESERVED or key.startswith("_"):
-                continue
-            record.__dict__[key] = redact_value(value, key)
-        return True
+    def __init__(
+        self,
+        *args: Any,
+        service: str = SERVICE,
+        version: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        # Uvicorn's Config.configure_logging injects use_colors into
+        # formatter dicts named default/access when a colour setting is
+        # explicit; JSON lines never carry colour, so accept and drop it.
+        kwargs.pop("use_colors", None)
+        super().__init__(*args, **kwargs)
+        self._service = service
+        self._version = __version__ if version is None else version
 
-
-class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         timestamp = (
             datetime.fromtimestamp(record.created, UTC)
@@ -192,8 +110,8 @@ class JsonFormatter(logging.Formatter):
             "timestamp": timestamp,
             "level": record.levelname,
             "logger": record.name,
-            "service": SERVICE,
-            "version": __version__,
+            "service": self._service,
+            "version": self._version,
             "message": (
                 record.getMessage()
                 if _is_bootstrap_emission(record)
@@ -220,23 +138,86 @@ class JsonFormatter(logging.Formatter):
 # pytest's caplog handler and silently swallowed log records in tests.
 _installed_handler: logging.Handler | None = None
 
+# Loggers uvicorn configures itself. Their handlers are non-propagating, so
+# the root handler alone would never see their records; they follow the app
+# level and uvicorn_log_config() routes them through the JSON formatter.
+MANAGED_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
-def configure_logging(level: str) -> None:
+
+def configure_logging(
+    level: str,
+    *,
+    noisy_loggers: Mapping[str, str | int] | None = None,
+) -> None:
     """Install the JSON handler on the root logger exactly once (stderr).
 
-    There is no console/plain-text opt-out setting: ``DISPATCH_LOG_LEVEL``
-    only chooses the level. Re-calling only re-applies the level, so the
-    caplog handler and any other root handlers survive app re-creation.
+    There is no console/plain-text opt-out setting: DISPATCH_LOG_LEVEL only
+    chooses the level. Re-calling only re-applies the level, so the caplog
+    handler and any other root handlers survive app re-creation.
+
+    noisy_loggers maps third-party logger names to the level they should be
+    held at (a level name or a numeric level) for deployments that want to
+    quiet a chatty dependency; uvicorn's own loggers always follow level so
+    startup and request lines share the app vocabulary.
     """
     global _installed_handler
     root = logging.getLogger()
-    if _installed_handler is not None and _installed_handler in root.handlers:
-        root.setLevel(level.upper())
-        return
-    handler = logging.StreamHandler()
-    handler.setFormatter(JsonFormatter())
-    handler.addFilter(RequestIdFilter())
-    handler.addFilter(RedactionFilter())
-    root.addHandler(handler)
-    _installed_handler = handler
+    if _installed_handler is None or _installed_handler not in root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(JsonFormatter())
+        handler.addFilter(RequestIdFilter())
+        handler.addFilter(RedactionFilter())
+        root.addHandler(handler)
+        _installed_handler = handler
     root.setLevel(level.upper())
+    for name in MANAGED_LOGGERS:
+        logging.getLogger(name).setLevel(level.upper())
+    for name, noisy_level in (noisy_loggers or {}).items():
+        logging.getLogger(name).setLevel(noisy_level)
+
+
+def uvicorn_log_config(level: str | None = None) -> dict[str, Any]:
+    """dictConfig mirroring uvicorn's defaults, with JSON handlers.
+
+    Passed to uvicorn.run by the app entrypoint (python -m app) so startup
+    and error lines use the same JSON vocabulary as the app. The config
+    only declares the uvicorn loggers: with disable_existing_loggers False
+    the root handler installed by configure_logging (and pytest's caplog
+    handler in tests) survives untouched.
+    """
+    log_level = (level or "INFO").upper()
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
+            "default": {"()": "app.logging_config.JsonFormatter"},
+            "access": {"()": "app.logging_config.JsonFormatter"},
+        },
+        "filters": {
+            "request_id": {"()": "app.logging_config.RequestIdFilter"},
+            "redact": {"()": "app.logging_config.RedactionFilter"},
+        },
+        "handlers": {
+            "default": {
+                "formatter": "default",
+                "class": "logging.StreamHandler",
+                "stream": "ext://sys.stderr",
+                "filters": ["request_id", "redact"],
+            },
+            "access": {
+                "formatter": "access",
+                "class": "logging.StreamHandler",
+                "stream": "ext://sys.stdout",
+                "filters": ["request_id", "redact"],
+            },
+        },
+        "loggers": {
+            "uvicorn": {"handlers": ["default"], "level": log_level, "propagate": False},
+            "uvicorn.error": {"level": log_level},
+            "uvicorn.access": {
+                "handlers": ["access"],
+                "level": log_level,
+                "propagate": False,
+            },
+        },
+    }
