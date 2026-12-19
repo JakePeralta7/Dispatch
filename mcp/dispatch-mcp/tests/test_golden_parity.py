@@ -4,8 +4,7 @@
 annotations and description; ``tests/golden/error_codes.json`` pins the
 ``DispatchMcpError`` code produced for each HTTP status (plus the transport and
 read-only cases). The files are deterministic (sorted keys, no timestamps) and
-must be byte-identical on the legacy fallback run and on the dispatch-client
-run.
+pin the single dispatch-client stack.
 
 Regenerate ``tools.json`` after an intentional tool-surface change with::
 
@@ -23,7 +22,7 @@ import httpx
 import pytest
 
 from dispatch_mcp import runtime
-from dispatch_mcp.client import DispatchClient, dispatch_client_available
+from dispatch_mcp.client import DispatchClient
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 TOOLS_GOLDEN = GOLDEN_DIR / "tools.json"
@@ -67,24 +66,16 @@ def _facade(transport: Any) -> DispatchClient:
 
 
 def _error_transport(status: int) -> Any:
-    if dispatch_client_available():
-        from dispatch_client.testing import FakeTransport
-        from dispatch_client.testing import make_response as client_response
+    from dispatch_client.testing import FakeTransport
+    from dispatch_client.testing import make_response as client_response
 
-        return FakeTransport([client_response(status, json=ERROR_BODY)])
-    return httpx.MockTransport(
-        lambda request: httpx.Response(status, json=ERROR_BODY, request=request)
-    )
+    return FakeTransport([client_response(status, json=ERROR_BODY)])
 
 
 def _transport_failure() -> Any:
-    if dispatch_client_available():
-        from dispatch_client.testing import FakeTransport
+    from dispatch_client.testing import FakeTransport
 
-        return FakeTransport([httpx.ConnectError("connection refused")])
-    return httpx.MockTransport(
-        lambda request: (_ for _ in ()).throw(httpx.ConnectError("connection refused"))
-    )
+    return FakeTransport([httpx.ConnectError("connection refused")])
 
 
 def _call(client: DispatchClient, method: str = "POST", path: str = "/workspaces") -> None:

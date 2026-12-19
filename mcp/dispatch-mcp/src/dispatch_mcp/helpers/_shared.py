@@ -23,7 +23,7 @@ def _execute_result(
     params: dict[str, Any] | None = None,
     json: dict[str, Any] | None = None,
 ) -> ExecutionResult:
-    """Run one route through ``client.execute`` (legacy fallback keeps raw paths).
+    """Run one route through ``client.execute``.
 
     The route table maps every helper path to a declared operation id, so the
     domain helpers execute operations instead of building HTTP requests. The
@@ -40,7 +40,7 @@ def _execute_result(
     resp = client.request_response(method, path, params=params, json=json)
     data = None if resp.status_code == 204 or not resp.content else resp.json()
     return ExecutionResult(
-        operation_id=f"legacy:{method.upper()} {path}",
+        operation_id=f"undeclared:{method.upper()} {path}",
         status=resp.status_code,
         data=data,
         headers=dict(resp.headers),

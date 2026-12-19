@@ -6,10 +6,9 @@ method that still reaches the client. It is declared required with
 ``PluginChain.build(required={"read_only_guard"})`` so removing it is a
 configuration error instead of a silent loss of the gate.
 
-This module imports ``dispatch_client`` at module level and is therefore only
-imported when the facade builds the dispatch-client backend. The legacy httpx
-fallback enforces the same gate inside ``dispatch_mcp.client`` and never
-imports it.
+This module imports ``dispatch_client`` at module level; the facade always
+builds the dispatch-client backend, so the plugin chain is the only read-only
+gate at the client seam.
 """
 
 from __future__ import annotations

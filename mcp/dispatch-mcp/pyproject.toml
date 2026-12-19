@@ -6,10 +6,16 @@ readme = "README.md"
 requires-python = ">=3.14"
 license = { text = "MIT" }
 dependencies = [
+    # First-party client pinned exactly; the path source keeps the monorepo
+    # checkout resolvable until the PyPI release is published.
+    "dispatch-client==1.0.0",
     "mcp>=2.3,<3",
     "httpx>=0.27",
     "pydantic>=2,<3",
 ]
+
+[tool.uv.sources]
+dispatch-client = { path = "../../clients/python" }
 
 [project.scripts]
 dispatch-mcp = "dispatch_mcp.server:main"
