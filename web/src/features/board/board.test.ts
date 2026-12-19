@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardColumns, TaskRead } from '../../api/types';
+import type { TaskRead } from '../../api/types';
 import {
   applyMovePayloadToColumns,
+  type BoardColumns,
   buildMovePayload,
   type ColumnTaskIds,
   isNoOpMove,

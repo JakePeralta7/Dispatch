@@ -37,6 +37,19 @@ export function formatLocalDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
 }
 
+/** Compact relative time ("just now", "5m ago", "3d ago") for timelines. */
+export function formatRelativeTime(iso: string, now: Date = new Date()): string {
+  const diffSeconds = Math.floor((now.getTime() - new Date(iso).getTime()) / 1000);
+  if (diffSeconds < 60) return 'just now';
+  const minutes = Math.floor(diffSeconds / 60);
+  if (minutes < 60) return String(minutes) + 'm ago';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return String(hours) + 'h ago';
+  const days = Math.floor(hours / 24);
+  if (days < 30) return String(days) + 'd ago';
+  return formatISODate(iso.slice(0, 10));
+}
+
 /** Render a YYYY-MM-DD date as e.g. "Mar 5, 2026" without timezone drift. */
 export function formatISODate(isoDate: string): string {
   const [yearText, monthText, dayText] = isoDate.split('-');

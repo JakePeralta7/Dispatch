@@ -1,0 +1,302 @@
+/** Task list/board, detail, moves, tags, relations and activity. */
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  applyMovePayloadToColumns,
+  type BoardColumns,
+  type TaskMovePayload,
+} from '../../features/board/board';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client';
+import {
+  boardColumnsQueryKey,
+  myTasksQueryKey,
+  projectTasksQueryKey,
+  taskActivityQueryKey,
+  taskDetailQueryKey,
+  workspaceTagsQueryKey,
+} from '../queryKeys';
+import type {
+  ActivityRead,
+  Items,
+  RelationCreatePayload,
+  RelationRead,
+  TagCreatePayload,
+  TagRead,
+  TaskCreatePayload,
+  TaskDetailRead,
+  TaskKeyRead,
+  TaskPatchPayload,
+  TaskRead,
+} from '../types';
+import { primeCsrf } from './common';
+import { invalidateProjectTaskQueries, invalidateTaskDetails } from './invalidation';
+
+/**
+ * Resolve a rendered task key inside one project via
+ * GET /projects/{id}/tasks/key/{key}. Any miss (unknown, malformed,
+ * deleted, other-project or invisible project) rejects with the API
+ * 404 task_not_found; callers surface its message verbatim.
+ */
+export async function fetchTaskByKey(projectId: number, key: string): Promise<TaskKeyRead> {
+  return apiGet<TaskKeyRead>(
+    '/projects/' + projectId + '/tasks/key/' + encodeURIComponent(key.trim()),
+  );
+}
+
+/**
+ * Top-level project tasks for the list view (server order, capped page).
+ * `taskQuery` is a pre-built filter suffix (`&status_id=...&tag_id=...` from
+ * features/project-filters) replayed against the server list endpoint.
+ */
+export function useProjectTasks(projectId: number | null, taskQuery = '') {
+  return useQuery({
+    queryKey: projectTasksQueryKey(projectId ?? -1, taskQuery),
+    queryFn: ({ signal }) =>
+      apiGet<Items<TaskRead>>(
+        `/projects/${projectId}/tasks?parent_task_id=none&limit=500${taskQuery}`,
+        {
+          signal,
+        },
+      ),
+    enabled: projectId !== null,
+  });
+}
+
+/** Query options for tasks assigned to me in one project (My Tasks fan-out). */
+export function myTasksQueryOptions(projectId: number) {
+  return queryOptions({
+    queryKey: myTasksQueryKey(projectId),
+    queryFn: ({ signal }: { signal?: AbortSignal }) =>
+      apiGet<Items<TaskRead>>(
+        `/projects/${projectId}/tasks?assignee_id=me&parent_task_id=none&limit=500`,
+        { signal },
+      ),
+  });
+}
+
+/** Tasks assigned to me in one project (GET ...?assignee_id=me). */
+export function useMyTasksForProject(projectId: number | null) {
+  return useQuery({
+    ...myTasksQueryOptions(projectId ?? -1),
+    enabled: projectId !== null,
+  });
+}
+
+/**
+ * One page of the project activity cursor feed (id ascending, id greater
+ * than afterId). This is the WS resync source of truth: callers advance
+ * their cursor only to ids returned here.
+ */
+export async function fetchProjectActivity(
+  projectId: number,
+  afterId = 0,
+  limit = 100,
+  signal?: AbortSignal,
+): Promise<Items<ActivityRead>> {
+  return apiGet<Items<ActivityRead>>(
+    `/projects/${projectId}/activity?after_id=${afterId}&limit=${limit}`,
+    { signal },
+  );
+}
+
+/** Create a task (POST /projects/{id}/tasks); invalidates board/list/my-tasks. */
+export function useCreateTask(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: TaskCreatePayload) => {
+      await primeCsrf();
+      return apiPost<TaskRead>(`/projects/${projectId}/tasks`, payload);
+    },
+    onSuccess: () => invalidateProjectTaskQueries(queryClient, projectId),
+  });
+}
+
+export interface MoveTaskVariables {
+  taskId: number;
+  payload: TaskMovePayload;
+}
+
+/**
+ * Move a task (POST /tasks/{id}/move) with optimistic board update:
+ * snapshot the columns cache, apply the move locally, roll back on any
+ * error (the caller surfaces 409 version_conflict distinctly), and
+ * invalidate on settle so the server payload (new version/position)
+ * replaces the optimistic copy.
+ */
+export function useMoveTask(projectId: number, boardId: number | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, payload }: MoveTaskVariables) => {
+      await primeCsrf();
+      return apiPost<TaskRead>(`/tasks/${taskId}/move`, payload);
+    },
+    onMutate: async ({ taskId, payload }: MoveTaskVariables) => {
+      if (boardId === null) return { key: null, previous: undefined as BoardColumns | undefined };
+      const key = boardColumnsQueryKey(projectId, boardId);
+      await queryClient.cancelQueries({ queryKey: boardColumnsQueryKey(projectId, boardId) });
+      const previous = queryClient.getQueryData<BoardColumns>(key);
+      if (previous) {
+        queryClient.setQueryData(key, applyMovePayloadToColumns(previous, taskId, payload));
+      }
+      return { key, previous };
+    },
+    onError: (_error: Error, _variables: MoveTaskVariables, context) => {
+      if (context?.key && context.previous) {
+        queryClient.setQueryData(context.key, context.previous);
+      }
+    },
+    onSettled: () => invalidateProjectTaskQueries(queryClient, projectId),
+  });
+}
+
+/** One task with subtasks, watchers, tags and relations (detail slideover). */
+export function useTaskDetail(taskId: number | null) {
+  return useQuery({
+    queryKey: taskDetailQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) => apiGet<TaskDetailRead>('/tasks/' + taskId, { signal }),
+    enabled: taskId !== null,
+  });
+}
+
+/** One task's activity entries (id ascending; UI reverses for display). */
+export function useTaskActivity(taskId: number | null) {
+  return useQuery({
+    queryKey: taskActivityQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<ActivityRead>>('/tasks/' + taskId + '/activity?limit=100', { signal }),
+    enabled: taskId !== null,
+  });
+}
+
+/** Workspace tags for the tag picker (viewer+). */
+export function useWorkspaceTags(workspaceId: number | null) {
+  return useQuery({
+    queryKey: workspaceTagsQueryKey(workspaceId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<TagRead>>('/workspaces/' + workspaceId + '/tags', { signal }),
+    enabled: workspaceId !== null,
+  });
+}
+
+export interface PatchTaskVariables {
+  taskId: number;
+  payload: TaskPatchPayload;
+}
+
+/**
+ * Patch any task field set (title, description, status, dates, ...).
+ * Invalidates the detail queries plus board/list/my-tasks so rollups and
+ * the watching flag stay consistent everywhere they are shown.
+ */
+export function usePatchTask(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, payload }: PatchTaskVariables) => {
+      await primeCsrf();
+      return apiPatch<TaskRead>('/tasks/' + taskId, payload);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+export interface SetWatcherVariables {
+  taskId: number;
+  userId: number;
+  watching: boolean;
+}
+
+/** Watch/unwatch a task (self-service; viewers may watch too). */
+export function useSetTaskWatcher(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, userId, watching }: SetWatcherVariables) => {
+      await primeCsrf();
+      const path = '/tasks/' + taskId + '/watchers/' + userId;
+      if (watching) {
+        await apiPut<void>(path);
+      } else {
+        await apiDelete<void>(path);
+      }
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Create a workspace tag (create-on-type path for the tag picker). */
+export function useCreateTag(workspaceId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: TagCreatePayload) => {
+      await primeCsrf();
+      return apiPost<TagRead>('/workspaces/' + workspaceId + '/tags', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: workspaceTagsQueryKey(workspaceId) });
+    },
+  });
+}
+
+/** Attach one tag to a task (idempotent server-side). */
+export function useAttachTaskTag(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
+      await primeCsrf();
+      await apiPut<void>('/tasks/' + taskId + '/tags/' + tagId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Detach one tag from a task (idempotent server-side). */
+export function useDetachTaskTag(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
+      await primeCsrf();
+      await apiDelete<void>('/tasks/' + taskId + '/tags/' + tagId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Link a task to another task in the same project (blocks/related). */
+export function useCreateTaskRelation(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, payload }: { taskId: number; payload: RelationCreatePayload }) => {
+      await primeCsrf();
+      return apiPost<RelationRead>('/tasks/' + taskId + '/relations', payload);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Remove one relation touching the task. */
+export function useDeleteTaskRelation(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, relationId }: { taskId: number; relationId: number }) => {
+      await primeCsrf();
+      await apiDelete<void>('/tasks/' + taskId + '/relations/' + relationId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}

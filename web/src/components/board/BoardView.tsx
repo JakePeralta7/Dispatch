@@ -33,14 +33,13 @@ import {
 import { toast } from 'sonner';
 import { errorMessage } from '../../api/errors';
 import {
-  type BoardColumn,
   type StatusSummary,
-  type TaskMovePayload,
   type TaskPriority,
   type TaskRead,
   useCreateTask,
 } from '../../api/hooks';
 import {
+  type BoardColumn,
   buildMovePayload,
   type ColumnTaskIds,
   containerOfTask,
@@ -49,6 +48,7 @@ import {
   moveActiveToOver,
   type RectLike,
   resolveOverContainer,
+  type TaskMovePayload,
   toColumnTaskIds,
 } from '../../features/board/board';
 import {

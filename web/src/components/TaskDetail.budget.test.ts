@@ -1,5 +1,5 @@
 /**
- * FE-03 pre-split ratchet for TaskDetail. This module documents and
+ * FE-03 post-split ratchet for TaskDetail. This module documents and
  * enforces the "TaskDetail under a size budget" acceptance clause, the
  * stable consumer export contract and the lazy subtask-form boundary.
  *
@@ -14,9 +14,10 @@ import { describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COMPONENT = join(HERE, 'TaskDetail.tsx');
+const SUBTASK_FORM_OWNER = join(HERE, 'task-detail', 'TaskDetailSubtasks.tsx');
 const PROJECT_PAGE = join(HERE, '..', 'pages', 'ProjectPage.tsx');
-const LINE_BUDGET = 1215; // lines on main when the ratchet landed; only lower
-const STATE_BUDGET = 20; // useState calls; lower when useTaskDrafts lands
+const LINE_BUDGET = 256; // shell lines after the section split; only lower
+const STATE_BUDGET = 1; // useState calls left in the shell (conflict message)
 const STABLE_RUNTIME_EXPORTS = ['TaskDetail', 'TaskDetailSubtaskFormShell'] as const;
 
 /** Lines in a source file; a single trailing newline does not count as a line. */
@@ -119,9 +120,11 @@ describe('TaskDetail size budget', () => {
   });
 
   it('test_subtask_form_stays_lazily_loaded', () => {
-    const source = readFileSync(COMPONENT, 'utf8');
+    // The lazy boundary moved with the Subtasks section; the shell still
+    // re-exports its loading shell for consumers.
+    const source = readFileSync(SUBTASK_FORM_OWNER, 'utf8');
     expect(
-      hasLazyImport(source, './TaskDetailSubtaskForm'),
+      hasLazyImport(source, '../TaskDetailSubtaskForm'),
       'TaskDetailSubtaskForm must stay behind lazy(() => import(...)); a split must not turn the boundary into a static import.',
     ).toBe(true);
   });

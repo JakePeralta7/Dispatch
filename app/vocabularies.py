@@ -10,6 +10,8 @@ from typing import Literal, get_args
 
 StatusCategory = Literal["todo", "in_progress", "done"]
 TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
+DueFilter = Literal["overdue", "today", "week", "none"]
 
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
+DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)

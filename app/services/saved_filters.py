@@ -27,8 +27,8 @@ from app.schemas.saved_filters import (
     saved_filter_read,
 )
 from app.services.authz import get_accessible_project
+from app.vocabularies import DUE_FILTERS
 
-_DUE_VALUES = ("overdue", "today", "week", "none")
 _CATEGORY_VALUES = TASK_CATEGORIES
 _CRITERIA_KEYS = frozenset(
     {"status_ids", "status_category", "assignee_id", "project_ids", "tag_ids", "due", "q"}
@@ -75,7 +75,7 @@ def validate_criteria(raw: Any) -> dict[str, object]:
             else:
                 raise _invalid('assignee_id must be an integer id or "me".')
         elif key == "due":
-            if value not in _DUE_VALUES:
+            if value not in DUE_FILTERS:
                 raise _invalid("due must be one of overdue, today, week, none.")
             normalized[key] = value
         elif key == "q":
