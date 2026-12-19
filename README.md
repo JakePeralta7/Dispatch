@@ -205,7 +205,7 @@ task's current `version` (optimistic concurrency): read it from a task
 payload (`GET /api/v1/tasks/{id}` or a list/board response) and send it
 back unchanged. Omitting `version`, sending it as null, or sending a stale
 value fails with `409` (`version_conflict`, with the current version in
-`fields.version`) and changes nothing. Direct API clients that previously
+the `errors` entry for `version`) and changes nothing. Direct API clients that previously
 omitted `version` must now fetch the task first and send its current
 version with each patch/move.
 

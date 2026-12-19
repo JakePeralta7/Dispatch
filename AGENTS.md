@@ -69,9 +69,9 @@ task by task — check what exists at HEAD before assuming a feature works.
 
 ## Documented deviations (do not "fix" these)
 - **TanStack Query** for frontend data fetching (not SWR/trpc etc.), with
-  react-router-dom v7 for routing. The fetch client maps the problem+json
-  error envelope (canonical members plus the legacy `{code, message, fields?}`
-  aliases) to a thrown `ApiError` and retries once on `403` + `csrf_invalid`
+  react-router-dom v7 for routing. The fetch client maps the canonical
+  problem+json error envelope to a thrown `ApiError` (whose `fields` view is
+  derived from the `errors` array) and retries once on `403` + `csrf_invalid`
   after refreshing the CSRF cookie.
 - **Single-replica WebSocket.** Realtime runs on an in-process event bus:
   exactly one app process/replica (pinned in `compose.yaml`). Scale-out means
@@ -89,10 +89,8 @@ task by task — check what exists at HEAD before assuming a feature works.
 - API errors are the canonical RFC 9457 problem envelope
   (`application/problem+json`): `type`, `title`, `status`, `detail`,
   `instance`, `code`, optional `request_id` and `errors`
-  (`[{field, code, detail}]`), plus the deprecated legacy aliases
-  `message` (== `detail`) and `fields` (field -> messages) during the
-  client migration (`app/errors.py`); raise `AppError(code, message, status)`
-  instead of inventing new shapes.
+  (`[{field, code, detail}]`) (`app/errors.py`); raise
+  `AppError(code, message, status)` instead of inventing new shapes.
   Health is `GET /api/v1/healthz` -> `{"status": "ok", "version": ...}` and has
   no database dependency. Readiness is `GET /api/v1/readyz` ->
   `{"status": "ready"|"not_ready", "checks": {"database": "ok"|"unavailable"|"not_configured"},

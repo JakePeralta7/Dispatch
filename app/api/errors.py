@@ -3,7 +3,7 @@
 The constructors themselves live in ``app.errors`` (below the API layer,
 so ``app.auth`` and ``app.services`` can use them without importing
 ``app.api``); that module also renders the ``application/problem+json``
-envelope with its legacy ``message``/``fields`` aliases. This module
+envelope. This module
 re-exports the constructors for the existing ``app.api.errors`` import path
 used by the routers.
 """

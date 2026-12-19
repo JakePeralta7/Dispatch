@@ -23,6 +23,7 @@ from tests.api_helpers import (
     create_seeded_project,
     create_user,
     create_workspace,
+    error_fields,
 )
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
@@ -460,7 +461,7 @@ async def test_comment_id_validation(authed_client, db_session, app, tmp_path) -
                 comment_id=bad_id,
             )
             assert denied.status_code == 422, denied.text
-            assert "comment_id" in denied.json()["fields"]
+            assert "comment_id" in error_fields(denied.json())
 
         assert (await client.delete(f"/api/v1/comments/{comment_id}")).status_code == 204
         deleted = await _upload(

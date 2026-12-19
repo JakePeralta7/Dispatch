@@ -52,7 +52,7 @@ interface StubOptions {
   projects: Record<string, unknown>[];
   workspaces: Record<string, unknown>[];
   projectStatus?: number;
-  projectError?: { code: string; message: string };
+  projectError?: ReturnType<typeof errorBody>;
 }
 
 function stubHome(options: StubOptions) {

@@ -36,6 +36,11 @@ def error_identity(body: dict) -> dict:
     return {key: value for key, value in body.items() if key not in {"request_id", "instance"}}
 
 
+def error_fields(body: dict) -> set[str]:
+    """Field paths carried by the canonical ``errors`` array."""
+    return {entry["field"] for entry in body.get("errors") or []}
+
+
 async def create_user(
     db: AsyncSession,
     username: str,

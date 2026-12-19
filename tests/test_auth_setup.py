@@ -22,6 +22,7 @@ from app.auth.setup import run_startup_setup_hook
 from app.config import Settings
 from app.main import DEFAULT_WEB_DIST_DIR, create_app
 from app.models import SetupState, User
+from tests.api_helpers import error_fields
 from tests.auth_helpers import (
     STRONG_PASSWORD,
     bootstrap_request,
@@ -305,7 +306,7 @@ async def test_bootstrap_weak_password_is_422_and_token_survives(
         weak = await bootstrap_request(client, token, password="short")
         assert weak.status_code == 422
         assert weak.json()["code"] == "password_policy"
-        assert weak.json()["fields"]["password"]
+        assert "password" in error_fields(weak.json())
         state = await _state(session_factory)
         assert state is not None and state.token_hash is not None and state.attempts == 0
         assert state.completed_at is None

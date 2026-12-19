@@ -1625,9 +1625,7 @@ export interface components {
          * @description Canonical error body: RFC 9457 problem details + Dispatch extensions.
          *
          *     Documented on the API operations in the OpenAPI schema, so generated
-         *     clients know the envelope. ``message`` and ``fields`` are deprecated
-         *     legacy aliases (mirroring ``detail`` and ``errors``) kept during the
-         *     client migration.
+         *     clients know the envelope. Field-level errors live in ``errors``.
          */
         ErrorResponse: {
             /** Code */
@@ -1636,14 +1634,8 @@ export interface components {
             detail: string;
             /** Errors */
             errors?: components["schemas"]["FieldError"][] | null;
-            /** Fields */
-            fields?: {
-                [key: string]: string[];
-            } | null;
             /** Instance */
             instance?: string | null;
-            /** Message */
-            message: string;
             /** Request Id */
             request_id?: string | null;
             /** Status */
@@ -2648,7 +2640,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_UserRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2657,7 +2649,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2690,7 +2682,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2699,7 +2691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2734,7 +2726,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2743,7 +2735,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2778,7 +2770,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2787,7 +2779,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2816,7 +2808,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2825,7 +2817,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2856,7 +2848,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2865,7 +2857,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2898,7 +2890,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2907,7 +2899,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2936,7 +2928,7 @@ export interface operations {
                     "application/json": components["schemas"]["CsrfRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2945,7 +2937,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -2978,7 +2970,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2987,7 +2979,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3014,7 +3006,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3023,7 +3015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3052,7 +3044,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3061,7 +3053,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3094,7 +3086,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3103,7 +3095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3132,7 +3124,7 @@ export interface operations {
                     "application/json": components["schemas"]["OidcConfigRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3141,7 +3133,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3172,7 +3164,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3181,7 +3173,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3210,7 +3202,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_ApiTokenRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3219,7 +3211,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3252,7 +3244,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiTokenCreatedRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3261,7 +3253,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3290,7 +3282,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3299,7 +3291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3328,7 +3320,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3337,7 +3329,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3372,7 +3364,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommentRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3381,7 +3373,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3436,7 +3428,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_InboxEntryRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3445,7 +3437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3478,7 +3470,7 @@ export interface operations {
                     "application/json": components["schemas"]["InboxMarkResult"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3487,7 +3479,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3516,7 +3508,7 @@ export interface operations {
                     "application/json": components["schemas"]["InboxMarkResult"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3525,7 +3517,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3554,7 +3546,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_ProjectRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3563,7 +3555,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3594,7 +3586,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3603,7 +3595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3632,7 +3624,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3641,7 +3633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3676,7 +3668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3685,7 +3677,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3719,7 +3711,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_ActivityRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3728,7 +3720,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3759,7 +3751,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3768,7 +3760,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3799,7 +3791,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_BoardRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3808,7 +3800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3843,7 +3835,7 @@ export interface operations {
                     "application/json": components["schemas"]["BoardRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3852,7 +3844,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3882,7 +3874,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3891,7 +3883,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3927,7 +3919,7 @@ export interface operations {
                     "application/json": components["schemas"]["BoardRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3936,7 +3928,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3968,7 +3960,7 @@ export interface operations {
                     "application/json": components["schemas"]["BoardColumnsRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3977,7 +3969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4010,7 +4002,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4019,7 +4011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4050,7 +4042,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_ProjectMemberRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4059,7 +4051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4094,7 +4086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectMemberRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4103,7 +4095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4133,7 +4125,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4142,7 +4134,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4178,7 +4170,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectMemberRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4187,7 +4179,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4218,7 +4210,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_StatusRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4227,7 +4219,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4262,7 +4254,7 @@ export interface operations {
                     "application/json": components["schemas"]["StatusRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4271,7 +4263,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4301,7 +4293,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4310,7 +4302,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4346,7 +4338,7 @@ export interface operations {
                     "application/json": components["schemas"]["StatusRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4355,7 +4347,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4396,7 +4388,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_TaskRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4405,7 +4397,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4466,7 +4458,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4498,7 +4490,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskKeyRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4507,7 +4499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4567,7 +4559,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_SavedFilterRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4576,7 +4568,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4609,7 +4601,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedFilterRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4618,7 +4610,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4649,7 +4641,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedFilterRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4658,7 +4650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4687,7 +4679,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4696,7 +4688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4731,7 +4723,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedFilterRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4740,7 +4732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4772,7 +4764,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_SearchResultRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4781,7 +4773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4810,7 +4802,7 @@ export interface operations {
                     "application/json": components["schemas"]["SettingsRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4819,7 +4811,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4852,7 +4844,7 @@ export interface operations {
                     "application/json": components["schemas"]["SettingsUpdateOut"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4861,7 +4853,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4894,7 +4886,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4903,7 +4895,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4932,7 +4924,7 @@ export interface operations {
                     "application/json": components["schemas"]["SetupStatusRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4941,7 +4933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4972,7 +4964,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskDetailRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4981,7 +4973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5010,7 +5002,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5019,7 +5011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5054,7 +5046,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5063,7 +5055,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5097,7 +5089,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_ActivityRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5106,7 +5098,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5137,7 +5129,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_AttachmentRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5146,7 +5138,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5181,7 +5173,7 @@ export interface operations {
                     "application/json": components["schemas"]["AttachmentRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5190,7 +5182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5221,7 +5213,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_CommentRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5230,7 +5222,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5265,7 +5257,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommentRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5274,7 +5266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5305,7 +5297,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5314,7 +5306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5349,7 +5341,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5358,7 +5350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5393,7 +5385,7 @@ export interface operations {
                     "application/json": components["schemas"]["RelationRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5402,7 +5394,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5432,7 +5424,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5441,7 +5433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5472,7 +5464,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5481,7 +5473,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5511,7 +5503,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5520,7 +5512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5550,7 +5542,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5559,7 +5551,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5589,7 +5581,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5598,7 +5590,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5628,7 +5620,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5637,7 +5629,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5666,7 +5658,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_WorkspaceRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5675,7 +5667,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5708,7 +5700,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5717,7 +5709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5748,7 +5740,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5757,7 +5749,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5786,7 +5778,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5795,7 +5787,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5830,7 +5822,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5839,7 +5831,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5870,7 +5862,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_WorkspaceMemberRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5879,7 +5871,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5914,7 +5906,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceMemberRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5923,7 +5915,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5953,7 +5945,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5962,7 +5954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5998,7 +5990,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceMemberRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6007,7 +5999,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6038,7 +6030,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_ProjectRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6047,7 +6039,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6082,7 +6074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6091,7 +6083,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6122,7 +6114,7 @@ export interface operations {
                     "application/json": components["schemas"]["Items_TagRead_"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6131,7 +6123,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6166,7 +6158,7 @@ export interface operations {
                     "application/json": components["schemas"]["TagRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6175,7 +6167,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6204,7 +6196,7 @@ export interface operations {
                     "application/json": components["schemas"]["TicketRead"];
                 };
             };
-            /** @description Request validation failed; field errors are in `errors` (and the deprecated `fields` map). */
+            /** @description Request validation failed; field errors are in `errors`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6213,7 +6205,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases. */
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {
                 headers: {
                     [name: string]: unknown;

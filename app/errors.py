@@ -10,18 +10,13 @@ Every API error is an ``application/problem+json`` (RFC 9457) object::
       "instance": "/api/v1/projects",
       "code": "validation_error",
       "request_id": "6f1c...",
-      "errors": [{"field": "name", "code": "missing", "detail": "Field required"}],
-      "message": "Request validation failed.",
-      "fields": {"name": ["Field required"]}
+      "errors": [{"field": "name", "code": "missing", "detail": "Field required"}]
     }
 
 ``type``/``title``/``status``/``detail``/``instance`` are the RFC 9457
 problem members; ``code``, ``request_id`` and ``errors`` are Dispatch
-extensions. ``message`` and ``fields`` are deprecated legacy aliases kept
-for existing clients until they migrate: ``message`` mirrors ``detail`` and
-``fields`` is the field -> messages map derived from ``errors``. Raise
-``AppError`` anywhere in request handling to produce that shape with a
-chosen HTTP status.
+extensions. Raise ``AppError`` anywhere in request handling to produce
+that shape with a chosen HTTP status.
 """
 
 from __future__ import annotations
@@ -60,9 +55,7 @@ class ErrorResponse(BaseModel):
     """Canonical error body: RFC 9457 problem details + Dispatch extensions.
 
     Documented on the API operations in the OpenAPI schema, so generated
-    clients know the envelope. ``message`` and ``fields`` are deprecated
-    legacy aliases (mirroring ``detail`` and ``errors``) kept during the
-    client migration.
+    clients know the envelope. Field-level errors live in ``errors``.
     """
 
     type: str = DEFAULT_PROBLEM_TYPE
@@ -73,9 +66,6 @@ class ErrorResponse(BaseModel):
     code: str
     request_id: str | None = None
     errors: list[FieldError] | None = None
-    # Deprecated legacy aliases; kept until API consumers migrate.
-    message: str
-    fields: dict[str, list[str]] | None = None
 
 
 class AppError(Exception):
@@ -124,7 +114,7 @@ def problem_response(
 
     Shared by the exception handlers and by middleware that must answer
     before reaching a handler (the setup/CSRF guards), so every API error
-    carries the same members, request id and legacy aliases.
+    carries the same members and request id.
     """
     body: dict[str, object] = {
         "type": DEFAULT_PROBLEM_TYPE,
@@ -133,15 +123,10 @@ def problem_response(
         "detail": message,
         "instance": request.url.path,
         "code": code,
-        # Deprecated alias for ``detail``.
-        "message": message,
     }
     request_id = getattr(request.state, "request_id", None) or request_id_var.get()
     if request_id:
         body["request_id"] = request_id
-    if fields:
-        # Deprecated alias for the ``errors`` array.
-        body["fields"] = fields
     resolved_errors = errors if errors is not None else _field_errors(fields, code)
     if resolved_errors:
         body["errors"] = [error.model_dump() for error in resolved_errors]
@@ -237,17 +222,13 @@ def register_exception_handlers(app: FastAPI) -> None:
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     422: {
         "model": ErrorResponse,
-        "description": (
-            "Request validation failed; field errors are in `errors` "
-            "(and the deprecated `fields` map)."
-        ),
+        "description": "Request validation failed; field errors are in `errors`.",
     },
     "default": {
         "model": ErrorResponse,
         "description": (
             "Error envelope (`application/problem+json`): RFC 9457 members "
-            "plus `code`, `request_id` and `errors`; `message`/`fields` "
-            "are deprecated aliases."
+            "plus `code`, `request_id` and `errors`."
         ),
     },
 }

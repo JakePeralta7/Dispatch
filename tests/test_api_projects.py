@@ -20,6 +20,7 @@ from tests.api_helpers import (
     create_status,
     create_user,
     create_workspace,
+    error_fields,
 )
 
 
@@ -100,7 +101,7 @@ async def test_invalid_key_prefix_is_a_friendly_422(authed_client, db_session, p
         )
         assert response.status_code == 422
         assert response.json()["code"] == "invalid_key_prefix"
-        assert "key_prefix" in response.json()["fields"]
+        assert "key_prefix" in error_fields(response.json())
 
 
 async def test_duplicate_key_prefix_is_409(authed_client, db_session) -> None:

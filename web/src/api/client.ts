@@ -7,11 +7,10 @@
  * the Dispatch policy on top of it:
  * - Requests go to `/api/v1` with `credentials: 'same-origin'`.
  * - Error bodies are the canonical `application/problem+json` envelope
- *   (`{type, title, status, detail, instance, code, request_id?, errors?}`
- *   plus the legacy `message`/`fields` aliases; see `app/errors.py`). The
- *   local parser keeps Dispatch's `detail > message > title` message
- *   precedence and `http_error` fallback code while the shared parser
- *   normalizes `errors`/`fields`.
+ *   (`{type, title, status, detail, instance, code, request_id?, errors?}`;
+ *   see `app/errors.py`). The local parser keeps Dispatch's
+ *   `detail > title` message precedence and `http_error` fallback code
+ *   while the shared parser normalizes `errors`.
  * - Double-submit CSRF: mutating requests echo the `dispatch_csrf` cookie as
  *   the `X-CSRF-Token` header. On a `403` whose error code is `csrf_invalid`
  *   the server mints a fresh CSRF cookie on that response; the retry hook
@@ -65,9 +64,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 /**
  * Build the thrown `ApiError` from a raw error body. The shared parser
- * normalizes canonical `errors` and the legacy `fields` map; the code and
- * message keep Dispatch's historical fallbacks so existing call sites and
- * copy do not change.
+ * normalizes the canonical `errors` array (exposing the derived `fields`
+ * view); the code and message keep Dispatch's historical fallbacks so
+ * existing call sites and copy do not change.
  */
 export function apiErrorFromBody(
   data: unknown,
@@ -86,7 +85,6 @@ export function apiErrorFromBody(
     code: (record ? nonEmptyString(record.code) : undefined) ?? 'http_error',
     message:
       (record ? nonEmptyString(record.detail) : undefined) ??
-      (record ? nonEmptyString(record.message) : undefined) ??
       (record ? nonEmptyString(record.title) : undefined) ??
       (statusText || `HTTP ${status}`),
     title: parsed.title,

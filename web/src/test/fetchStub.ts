@@ -18,8 +18,22 @@ export function jsonResponse(body: unknown, status = 200, statusText = 'OK'): Re
   } as Response;
 }
 
-export function errorBody(code: string, message: string, fields?: Record<string, string[]>) {
-  return fields === undefined ? { code, message } : { code, message, fields };
+export function errorBody(
+  code: string,
+  detail: string,
+  fields?: Record<string, string[]>,
+): { code: string; detail: string; errors?: { field: string; code: string; detail: string }[] } {
+  const body: {
+    code: string;
+    detail: string;
+    errors?: { field: string; code: string; detail: string }[];
+  } = { code, detail };
+  if (fields !== undefined) {
+    body.errors = Object.entries(fields).flatMap(([field, messages]) =>
+      messages.map((message) => ({ field, code, detail: message })),
+    );
+  }
+  return body;
 }
 
 /** Set (or clear) the CSRF cookie the API client reads for mutations. */
