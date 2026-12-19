@@ -16,12 +16,20 @@ from collections.abc import Mapping, Sequence
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import conflict, not_found, validation_error
-from app.models import Task, TaskStatus, User, utcnow
+from app.errors import AppError, conflict, not_found, validation_error
+from app.models import Task, TaskStatus, User
 from app.ordering import initial_key, key_between
 from app.schemas.common import Items
 from app.schemas.statuses import StatusCreate, StatusPatch, StatusRead, status_read
+from app.services.anchors import (
+    BOTH_ANCHORS_ONE_NONE,
+    EQUAL_ANCHORS,
+    UNKNOWN_ANCHOR,
+    AnchorError,
+    position_key_between,
+)
 from app.services.authz import require_project_role
+from app.services.task_status import sync_category_completed_at
 
 
 async def ordered_statuses(
@@ -107,32 +115,15 @@ async def update_status(
                 "Input should be a string",
             )
         status.category = data["category"]
-        # Keep completed_at in sync with the category in the same
-        # transaction: entering done stamps unstamped live tasks (incl.
-        # subtasks, which share the status), leaving done clears stamps.
+        # The completion stamp follows the category in the same transaction;
+        # task_status owns the rule for the whole column.
         if data["category"] != previous_category:
-            if data["category"] == "done":
-                await db.execute(
-                    update(Task)
-                    .where(
-                        Task.status_id == status.id,
-                        Task.deleted_at.is_(None),
-                        Task.completed_at.is_(None),
-                    )
-                    .values(completed_at=utcnow())
-                    .execution_options(synchronize_session=False)
-                )
-            elif previous_category == "done":
-                await db.execute(
-                    update(Task)
-                    .where(
-                        Task.status_id == status.id,
-                        Task.deleted_at.is_(None),
-                        Task.completed_at.is_not(None),
-                    )
-                    .values(completed_at=None)
-                    .execution_options(synchronize_session=False)
-                )
+            await sync_category_completed_at(
+                db,
+                status_id=status.id,
+                previous_category=previous_category,
+                new_category=data["category"],
+            )
     if "color" in data:
         status.color = data["color"]
     if "wip_limit" in data:
@@ -193,57 +184,45 @@ def resolve_position_key(others: Sequence[TaskStatus], data: Mapping[str, object
     each anchor key matters: an explicit ``None`` means head/tail, and
     supplying both keys with a ``None`` value (or equal ids) is ambiguous.
     """
-    if "after_status_id" in data and "before_status_id" in data:
-        if data["after_status_id"] is None or data["before_status_id"] is None:
-            raise validation_error(
-                "invalid_position",
-                "Position is ambiguous.",
-                "position",
-                "Provide both anchors (between) or exactly one (head/tail).",
-            )
-        if data["after_status_id"] == data["before_status_id"]:
-            raise validation_error(
-                "invalid_position",
-                "Position is ambiguous.",
-                "position",
-                "The before and after anchors must be different statuses.",
-            )
-        after = _anchor_status(others, data["after_status_id"], "after_status_id")
-        before = _anchor_status(others, data["before_status_id"], "before_status_id")
-        if others.index(after) >= others.index(before):
-            raise validation_error(
-                "invalid_position",
-                "The anchors are in the wrong order.",
-                "position",
-                "after_status_id must currently sit before before_status_id.",
-            )
-        return key_between(after.position_key, before.position_key)
-
-    if "after_status_id" in data:
-        anchor_id = data["after_status_id"]
-        if anchor_id is None:
-            return key_between(None, others[0].position_key if others else None)
-        anchor = _anchor_status(others, anchor_id, "after_status_id")
-        index = others.index(anchor)
-        following = others[index + 1].position_key if index + 1 < len(others) else None
-        return key_between(anchor.position_key, following)
-
-    anchor_id = data["before_status_id"]
-    if anchor_id is None:
-        return key_between(others[-1].position_key if others else None, None)
-    anchor = _anchor_status(others, anchor_id, "before_status_id")
-    index = others.index(anchor)
-    previous = others[index - 1].position_key if index > 0 else None
-    return key_between(previous, anchor.position_key)
+    try:
+        return position_key_between(
+            others,
+            data,
+            after_field="after_status_id",
+            before_field="before_status_id",
+            id_of=lambda status: status.id,
+            key_of=lambda status: status.position_key,
+        )
+    except AnchorError as error:
+        raise _position_error(error) from None
 
 
-def _anchor_status(others: Sequence[TaskStatus], anchor_id: object, field: str) -> TaskStatus:
-    anchor = next((row for row in others if row.id == anchor_id), None)
-    if anchor is None:
-        raise validation_error(
+def _position_error(error: AnchorError) -> AppError:
+    """Translate a shared anchor failure into this API's error envelope."""
+    if error.reason == BOTH_ANCHORS_ONE_NONE:
+        return validation_error(
+            "invalid_position",
+            "Position is ambiguous.",
+            "position",
+            "Provide both anchors (between) or exactly one (head/tail).",
+        )
+    if error.reason == EQUAL_ANCHORS:
+        return validation_error(
+            "invalid_position",
+            "Position is ambiguous.",
+            "position",
+            "The before and after anchors must be different statuses.",
+        )
+    if error.reason == UNKNOWN_ANCHOR:
+        return validation_error(
             "invalid_position",
             "The anchor status does not exist in this project.",
-            field,
+            error.field,
             "Use a status id from the same project.",
         )
-    return anchor
+    return validation_error(
+        "invalid_position",
+        "The anchors are in the wrong order.",
+        "position",
+        "after_status_id must currently sit before before_status_id.",
+    )

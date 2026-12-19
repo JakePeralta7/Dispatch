@@ -11,9 +11,18 @@ the ``{"description": true}`` marker by the task patch path.
 
 from __future__ import annotations
 
+from datetime import date, datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityEvent as ActivityEventRow
+
+
+def json_value(value: object) -> object:
+    """JSON-safe activity change value: dates become ISO strings."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return value
 
 
 async def record_activity(

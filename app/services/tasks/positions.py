@@ -5,18 +5,14 @@ position-key computation and task-number allocation.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import validation_error
-from app.models import (
-    ProjectTaskSequence,
-    Task,
-    utcnow,
-)
+from app.models import ProjectTaskSequence, Task
 from app.ordering import key_between
+from app.services.anchors import AnchorError, require_ordered
 from app.services.tasks.core import (
     _parent_deleted,
     not_orphan_condition,
@@ -124,13 +120,15 @@ async def _neighbours(
             require_top_level=require_top_level,
             moving_task_id=moving_task_id,
         )
-    if after is not None and before is not None and not after.position_key < before.position_key:
+    try:
+        require_ordered(after, before, key_of=lambda neighbour: neighbour.position_key)
+    except AnchorError:
         raise validation_error(
             "invalid_position",
             "The position neighbours are in the wrong order.",
             "position",
             "after_task_id must currently sit before before_task_id.",
-        )
+        ) from None
     return after, before
 
 
@@ -194,13 +192,3 @@ async def _allocate_task_number(db: AsyncSession, project_id: int) -> int:
     number = sequence.next_number
     sequence.next_number = number + 1
     return number
-
-
-def _completed_at(
-    old_category: str | None, new_category: str, current: datetime | None
-) -> datetime | None:
-    if new_category == "done" and old_category != "done":
-        return utcnow()
-    if new_category != "done" and old_category == "done":
-        return None
-    return current
