@@ -100,7 +100,7 @@ async def attach_tag(db: AsyncSession, user: User, task_id: int, tag_id: int) ->
         except IntegrityError:
             await db.rollback()
             return None
-        await publish_activity_row(row)
+        await publish_activity_row(db, row)
     return None
 
 
@@ -122,7 +122,7 @@ async def detach_tag(db: AsyncSession, user: User, task_id: int, tag_id: int) ->
             changes={"tag_id": tag.id},
         )
         await db.commit()
-        await publish_activity_row(row)
+        await publish_activity_row(db, row)
     return None
 
 
@@ -146,7 +146,7 @@ async def add_watcher(db: AsyncSession, user: User, task_id: int, user_id: int) 
         except IntegrityError:
             await db.rollback()
             return None
-        await publish_activity_row(row)
+        await publish_activity_row(db, row)
     return None
 
 
@@ -165,7 +165,7 @@ async def remove_watcher(db: AsyncSession, user: User, task_id: int, user_id: in
             changes={"user_id": user_id},
         )
         await db.commit()
-        await publish_activity_row(activity_row)
+        await publish_activity_row(db, activity_row)
     return None
 
 
@@ -227,7 +227,7 @@ async def create_relation(
     except IntegrityError:
         await db.rollback()
         raise conflict("relation_exists", "That relation already exists.") from None
-    await publish_activity_row(activity_row)
+    await publish_activity_row(db, activity_row)
     return resolved_relation(row, task.id, related, project)
 
 
@@ -249,5 +249,5 @@ async def delete_relation(db: AsyncSession, user: User, task_id: int, relation_i
         changes={"related_task_id": other_task_id, "relation": relation_kind},
     )
     await db.commit()
-    await publish_activity_row(activity_row)
+    await publish_activity_row(db, activity_row)
     return None

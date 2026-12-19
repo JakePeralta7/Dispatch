@@ -35,6 +35,7 @@ from alembic import command
 # lives in :mod:`app.defaults`. Production always receives the deployment
 # URL on ``app.state.settings``.
 from app.defaults import DEFAULT_DATABASE_URL
+from app.events import bind_event_bus
 
 logger = logging.getLogger("dispatch.db")
 
@@ -168,9 +169,17 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency yielding a session from the app's factory."""
+    """FastAPI dependency yielding a session from the app's factory.
+
+    The serving app's event bus is bound onto the session's info so the
+    post-commit activity hook publishes through this app's bus only:
+    two app instances in one process never cross-publish.
+    """
     session_factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
     async with session_factory() as session:
+        event_bus = getattr(request.app.state, "event_bus", None)
+        if event_bus is not None:
+            bind_event_bus(session.info, event_bus)
         yield session
 
 

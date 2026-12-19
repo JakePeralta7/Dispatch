@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import func, select, text
 
 from app.activity import record_activity
-from app.events import InProcessEventBus, get_event_bus, set_event_bus
+from app.events import InProcessEventBus
 from app.models import (
     ActivityEvent,
     Comment,
@@ -1348,7 +1348,9 @@ async def test_record_activity_writer_system_actor(db_session) -> None:
     assert stored.actor_id is None and stored.verb == "task.created"
 
 
-async def test_publish_after_commit_survives_raising_subscriber(authed_client, db_session) -> None:
+async def test_publish_after_commit_survives_raising_subscriber(
+    authed_client, db_session, app
+) -> None:
     env = await _project_with_roles(db_session, name="Publish", prefix="PUB")
     seen = []
 
@@ -1358,18 +1360,12 @@ async def test_publish_after_commit_survives_raising_subscriber(authed_client, d
     def recording(event) -> None:
         seen.append(event)
 
-    bus = InProcessEventBus()
+    bus = app.state.event_bus
+    assert isinstance(bus, InProcessEventBus)
     bus.subscribe(broken)
     bus.subscribe(recording)
-    from app.events import get_event_bus
-
-    previous = get_event_bus()
-    set_event_bus(bus)
-    try:
-        async with authed_client(env["owner"]) as client:
-            created = await _create_ok(client, env, "Published")
-    finally:
-        set_event_bus(previous)
+    async with authed_client(env["owner"]) as client:
+        created = await _create_ok(client, env, "Published")
     assert len(seen) == 1
     event = seen[0]
     assert event.verb == "task.created"
@@ -1558,7 +1554,7 @@ async def test_rapid_creates_keys_unique_and_sequential(authed_client, db_sessio
 
 
 async def test_tag_watcher_relation_mutations_record_and_publish_activity(
-    authed_client, db_session
+    authed_client, db_session, app
 ) -> None:
     """I5: silent mutations now record activity in-transaction and publish
     the committed row on the bus (id-only changes, no duplicate on no-op)."""
@@ -1568,7 +1564,7 @@ async def test_tag_watcher_relation_mutations_record_and_publish_activity(
     async def collect(event) -> None:
         published.append(event)
 
-    bus = get_event_bus()
+    bus = app.state.event_bus
     bus.subscribe(collect)
     try:
         async with authed_client(env["owner"]) as client:

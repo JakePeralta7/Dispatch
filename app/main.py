@@ -28,7 +28,7 @@ from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.db import create_engine_from_settings, create_session_factory, init_db
 from app.errors import ERROR_RESPONSES, http_error_handler, register_exception_handlers
-from app.events import build_event_bus, set_event_bus
+from app.events import build_event_bus
 from app.logging_config import configure_logging, request_id_var
 from app.metrics import (
     MetricsMiddleware,
@@ -283,15 +283,13 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # Bootstrap env-only base settings, kept so PUT/startup reloads can
     # rebuild the effective snapshot without confusing it with the overlay.
     app.state.bootstrap_settings = resolved
-    # Fresh bus per app instance, installed as the process-global
-    # get_event_bus() that the task engine publishes through after commit.
-    # Swapping the global here (instead of only subscribing in lifespan)
-    # keeps HTTP-test transports -- which never run lifespan -- wired to
-    # this app's WebSocket manager. Sequential create_app() calls (every
-    # test) make the swap safe: the previous app's bus and manager are
-    # simply abandoned with it, so no subscriber can leak across apps.
+    # Fresh bus per app instance, owned by this app only: request sessions
+    # are bound to it by app.db.get_session, so the task engine's post-commit
+    # hook publishes through the serving app's bus -- never a process-global
+    # one swapped here. HTTP-test transports (which never run lifespan) are
+    # wired to this app's WebSocket manager all the same, and two app
+    # instances in one process cannot cross-publish.
     event_bus = build_event_bus(resolved.event_bus)
-    set_event_bus(event_bus)
     app.state.event_bus = event_bus
     app.state.ticket_store = TicketStore()
     ws_manager = WsManager(session_factory_resolver=lambda: resolve_session_factory(app))

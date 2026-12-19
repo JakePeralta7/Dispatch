@@ -187,7 +187,7 @@ async def upload_attachment(
         except Exception:  # noqa: BLE001 - orphan sweep is Task 13
             logger.exception("failed to clean up storage object after a failed upload")
         raise
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     await db.refresh(attachment)
     return attachment_read(attachment, current.user)
 
@@ -271,7 +271,7 @@ async def delete_attachment(
         changes={"filename": filename},
     )
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     if storage_key:
         try:
             await asyncio.to_thread(_backend(request).delete, storage_key)

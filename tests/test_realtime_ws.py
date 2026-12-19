@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app.config import Settings
-from app.events import ActivityEvent, InProcessEventBus, get_event_bus
+from app.events import ActivityEvent
 from app.main import create_app
 from app.realtime.manager import Connection, WsManager
 from app.realtime.router import origin_matches
@@ -244,12 +244,15 @@ async def test_create_app_installs_fresh_bus_and_manager_each_time(
     bus_a = app_a.state.event_bus
     manager_a = app_a.state.ws_manager
     app_b = create_app(Settings(database_url=database_url))
-    assert app_b.state.event_bus is get_event_bus()
-    assert app_b.state.event_bus is not bus_a
+    bus_b = app_b.state.event_bus
+    assert bus_b is not bus_a
     assert app_b.state.ws_manager is not manager_a
-    # Each manager is subscribed exactly once, to its own app's bus only.
-    assert len(bus_a._subscribers) == 1  # noqa: SLF001
-    assert len(cast(InProcessEventBus, app_b.state.event_bus)._subscribers) == 1  # noqa: SLF001
+    # Two app instances in one process never cross-publish: a subscriber on
+    # A's bus is untouched by activity published through B's bus.
+    seen_a: list[ActivityEvent] = []
+    bus_a.subscribe(seen_a.append)
+    await bus_b.publish_activity(ActivityEvent(activity_id=1, verb="task.created"))
+    assert seen_a == []
     assert app_b.state.ticket_store is not app_a.state.ticket_store
 
 

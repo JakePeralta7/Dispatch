@@ -164,7 +164,7 @@ async def create_task(
     project, _ = await require_project_role(db, user, project_id, "member")
     task, row = await _create_task_flush(db, user, project, payload)
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return await _build_read(db, user, project, task)
 
 
@@ -307,7 +307,7 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
         row = await _record(db, task, actor_id=user.id, verb="task.field_changed", changes=changes)
     await db.commit()
     if row is not None:
-        await publish_activity_row(row)
+        await publish_activity_row(db, row)
     return await _build_read(db, user, project, task)
 
 
@@ -341,7 +341,7 @@ async def move_task(db: AsyncSession, user: User, task_id: int, payload: TaskMov
         changes={"from_status_id": current_status.id, "to_status_id": target_status.id},
     )
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return await _build_read(db, user, project, task)
 
 
@@ -355,7 +355,7 @@ async def delete_task(db: AsyncSession, user: User, task_id: int) -> None:
     task.version += 1
     row = await _record(db, task, actor_id=user.id, verb="task.deleted", changes=None)
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return None
 
 
@@ -373,7 +373,7 @@ async def restore_task(db: AsyncSession, user: User, task_id: int) -> TaskRead:
     task.version += 1
     row = await _record(db, task, actor_id=user.id, verb="task.restored", changes=None)
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return await _build_read(db, user, project, task)
 
 
@@ -422,5 +422,5 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
         changes={"duplicate_of": source.id},
     )
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return await _build_read(db, user, project, task)

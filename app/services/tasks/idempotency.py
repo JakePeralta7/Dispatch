@@ -228,7 +228,7 @@ async def _complete_idempotent_create(
         )
     )
     await db.commit()
-    await publish_activity_row(activity_row)
+    await publish_activity_row(db, activity_row)
     return TaskCreateOutcome(task=read, status_code=201, replayed=False)
 
 
