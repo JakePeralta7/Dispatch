@@ -27,7 +27,7 @@ bounded batches:
 
 Resync-cursor rationale. activity_event.id is the monotonic cursor
 clients replay: the HTTP activity endpoints page by id greater-than
-after_id in ascending id order (app.services.tasks._activity_page)
+after_id in ascending id order (app.services.tasks.activity._activity_page)
 and the WebSocket bus publishes that id as activity_id; on queue
 overflow the server sends resync_required and the client resyncs
 through the HTTP endpoint. Deletes are a strict prefix of the id
