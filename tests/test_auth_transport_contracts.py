@@ -16,6 +16,7 @@ import pytest
 
 from app.auth.csrf import (
     clear_csrf_cookie,
+    constant_time_equals,
     mint_csrf_token,
     set_csrf_cookie,
     validate_csrf_token,
@@ -181,3 +182,25 @@ def test_csrf_token_round_trip_is_session_bound() -> None:
     assert validate_csrf_token(secret, "session:b", token) is False
     assert validate_csrf_token(secret, "session:a", token + "tampered") is False
     assert validate_csrf_token(secret, "session:a", token.split(".")[0]) is False
+
+
+def test_csrf_token_expiry_is_embedded_inside_the_mac() -> None:
+    secret = b"a-per-process-secret"
+    token = mint_csrf_token(secret, "session:a", now=1_000, max_age_seconds=60)
+    assert token.split(".")[1] == "1060"
+    assert validate_csrf_token(secret, "session:a", token, now=1_030) is True
+    # The expiry second itself is still valid; one second later it is not.
+    assert validate_csrf_token(secret, "session:a", token, now=1_060) is True
+    assert validate_csrf_token(secret, "session:a", token, now=1_061) is False
+    nonce, expiry, mac = token.split(".")
+    extended = f"{nonce}.{int(expiry) + 1}.{mac}"
+    assert validate_csrf_token(secret, "session:a", extended, now=1_030) is False
+
+
+def test_csrf_constant_time_compare_tolerates_non_ascii() -> None:
+    assert constant_time_equals("tökén", "tökén") is True
+    assert constant_time_equals("tökén", "token") is False
+    assert constant_time_equals(None, "token") is False
+    secret = b"a-per-process-secret"
+    assert validate_csrf_token(secret, "session:a", "nonce.1.tökén") is False
+    assert validate_csrf_token(secret, "session:a", "x" * 300) is False
