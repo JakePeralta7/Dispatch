@@ -35,6 +35,7 @@ import app.models as _models  # noqa: F401  (register every table on Base.metada
 from app.api.deps import CurrentUser, get_current_user
 from app.config import Settings
 from app.db import Base, create_engine, create_session_factory, get_session, init_db
+from app.events import bind_event_bus
 from app.main import create_app
 from app.models import SetupState, User, utcnow
 
@@ -283,6 +284,9 @@ def authed_client(app: FastAPI, session_factory: async_sessionmaker[AsyncSession
 
         async def _session() -> AsyncIterator[AsyncSession]:
             async with session_factory() as session:
+                # Same request-scoped injection the real get_session applies,
+                # so activity publishes through this app's bus, not a global.
+                bind_event_bus(session.info, app.state.event_bus)
                 yield session
 
         # The override seam bypasses session auth, but the fail-closed and

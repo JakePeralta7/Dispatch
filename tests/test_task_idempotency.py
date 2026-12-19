@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from app.auth.tokens import hash_token
-from app.events import ActivityEvent, EventBus, InProcessEventBus, get_event_bus, set_event_bus
+from app.events import ActivityEvent
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import ApiToken, SetupState, Task, TaskIdempotency, utcnow
 from app.retention import purge_expired_idempotency, run_retention_sweep
@@ -109,13 +109,10 @@ def _bearer(plaintext: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {plaintext}"}
 
 
-def _record_events() -> tuple[list[ActivityEvent], EventBus]:
+def _record_events(app) -> list[ActivityEvent]:
     seen: list[ActivityEvent] = []
-    bus = InProcessEventBus()
-    bus.subscribe(seen.append)
-    previous = get_event_bus()
-    set_event_bus(bus)
-    return seen, previous
+    app.state.event_bus.subscribe(seen.append)
+    return seen
 
 
 async def _task_count(db_session, project) -> int:
@@ -182,31 +179,28 @@ async def test_create_without_header_is_unchanged(authed_client, db_session) -> 
 
 
 async def test_first_request_stores_the_claim_and_replay_returns_it(
-    authed_client, db_session
+    authed_client, db_session, app
 ) -> None:
     env = await _env(db_session)
-    seen, previous = _record_events()
-    try:
-        async with authed_client(env["owner"]) as client:
-            first = await client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
-            assert first.status_code == 201, first.text
-            assert "Idempotency-Replayed" not in first.headers
+    seen = _record_events(app)
+    async with authed_client(env["owner"]) as client:
+        first = await client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
+        assert first.status_code == 201, first.text
+        assert "Idempotency-Replayed" not in first.headers
 
-            row = (await _idempotency_rows(db_session))[0]
-            now = utcnow()
-            assert row.scope_hash == _idempotency_scope_hash(env["project"].id, env["owner"].id)
-            assert row.key_hash == hashlib.sha256(KEY.encode()).hexdigest()
-            assert KEY not in str(row.response_body)
-            assert row.response_status == 201
-            assert row.task_id == first.json()["id"]
-            assert timedelta(days=6, hours=23) < row.expires_at - now < timedelta(days=7, minutes=1)
+        row = (await _idempotency_rows(db_session))[0]
+        now = utcnow()
+        assert row.scope_hash == _idempotency_scope_hash(env["project"].id, env["owner"].id)
+        assert row.key_hash == hashlib.sha256(KEY.encode()).hexdigest()
+        assert KEY not in str(row.response_body)
+        assert row.response_status == 201
+        assert row.task_id == first.json()["id"]
+        assert timedelta(days=6, hours=23) < row.expires_at - now < timedelta(days=7, minutes=1)
 
-            replay = await client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
-            assert replay.status_code == 201, replay.text
-            assert replay.headers["Idempotency-Replayed"] == "true"
-            assert replay.json() == first.json()
-    finally:
-        set_event_bus(previous)
+        replay = await client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
+        assert replay.status_code == 201, replay.text
+        assert replay.headers["Idempotency-Replayed"] == "true"
+        assert replay.json() == first.json()
 
     assert await _task_count(db_session, env["project"]) == 1
     assert await _activity_count(db_session, first.json()["id"]) == 1

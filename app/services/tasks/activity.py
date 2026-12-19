@@ -1,6 +1,4 @@
-"""Activity recording and the post-commit event seam, plus the activity
-read pages.
-"""
+"""Activity recording, the post-commit event seam, and the activity read pages."""
 
 from __future__ import annotations
 
@@ -9,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.activity import record_activity
-from app.events import ActivityEvent, get_event_bus
+from app.events import ActivityEvent, session_event_bus
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
     Task,
@@ -45,8 +43,9 @@ async def _record(
     )
 
 
-async def publish_activity_row(row: ActivityEventRow) -> None:
-    await get_event_bus().publish_activity(
+async def publish_activity_row(db: AsyncSession, row: ActivityEventRow) -> None:
+    """Publish one committed activity row on the session's injected bus."""
+    await session_event_bus(db.info).publish_activity(
         ActivityEvent(
             activity_id=row.id,
             verb=row.verb,

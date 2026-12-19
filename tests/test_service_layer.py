@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.api import search as search_router
 from app.config import Settings
 from app.errors import AppError
-from app.events import EVENT_BUSES, InProcessEventBus, build_event_bus, get_event_bus, set_event_bus
+from app.events import EVENT_BUSES, InProcessEventBus, bind_event_bus, build_event_bus
 from app.main import create_app
 from app.models import ActivityEvent
 from app.schemas.tasks import TaskCreate, TaskPatch
@@ -65,13 +65,20 @@ async def _env(db_session, *, name: str = "Svc"):
     return {"owner": owner, "member": member, "workspace": workspace, "project": project}
 
 
-def _install_recording_bus():
+def _record_app_events(app) -> list:
+    """Subscribe a recorder to this app's own bus (no module-global patching)."""
+    seen: list = []
+    app.state.event_bus.subscribe(seen.append)
+    return seen
+
+
+def _record_session_events(db_session) -> list:
+    """Bind a recording bus to one bare session for direct service calls."""
     seen: list = []
     bus = InProcessEventBus()
     bus.subscribe(seen.append)
-    previous = get_event_bus()
-    set_event_bus(bus)
-    return seen, previous
+    bind_event_bus(db_session.info, bus)
+    return seen
 
 
 # --- public condition + pure service helpers (no DB, no HTTP) ----------------
@@ -110,16 +117,13 @@ def test_saved_filter_criteria_validation_in_service() -> None:
 
 async def test_tasks_service_crud_without_http(db_session) -> None:
     env = await _env(db_session)
-    seen, previous = _install_recording_bus()
-    try:
-        created = await task_service.create_task(
-            db_session,
-            env["owner"],
-            project_id=env["project"].id,
-            payload=TaskCreate(title="Service-created task"),
-        )
-    finally:
-        set_event_bus(previous)
+    seen = _record_session_events(db_session)
+    created = await task_service.create_task(
+        db_session,
+        env["owner"],
+        project_id=env["project"].id,
+        payload=TaskCreate(title="Service-created task"),
+    )
     assert created.title == "Service-created task"
     assert created.key.startswith("SVC-")
     assert [event.verb for event in seen] == ["task.created"]
@@ -141,23 +145,20 @@ async def test_tasks_service_crud_without_http(db_session) -> None:
 # --- comments / attachments publish after commit ------------------------------
 
 
-async def test_comment_create_publishes_after_commit(authed_client, db_session) -> None:
+async def test_comment_create_publishes_after_commit(authed_client, db_session, app) -> None:
     env = await _env(db_session, name="CommentPublish")
-    seen, previous = _install_recording_bus()
-    try:
-        async with authed_client(env["owner"]) as client:
-            created = await client.post(
-                f"/api/v1/projects/{env['project'].id}/tasks", json={"title": "Discuss"}
-            )
-            assert created.status_code == 201, created.text
-            task_id = created.json()["id"]
-            seen.clear()
-            response = await client.post(
-                f"/api/v1/tasks/{task_id}/comments", json={"body_json": _doc("hello")}
-            )
-            assert response.status_code == 201, response.text
-    finally:
-        set_event_bus(previous)
+    seen = _record_app_events(app)
+    async with authed_client(env["owner"]) as client:
+        created = await client.post(
+            f"/api/v1/projects/{env['project'].id}/tasks", json={"title": "Discuss"}
+        )
+        assert created.status_code == 201, created.text
+        task_id = created.json()["id"]
+        seen.clear()
+        response = await client.post(
+            f"/api/v1/tasks/{task_id}/comments", json={"body_json": _doc("hello")}
+        )
+        assert response.status_code == 201, response.text
     assert [event.verb for event in seen] == ["comment.added"]
     event = seen[0]
     assert event.task_id == task_id
@@ -171,22 +172,19 @@ async def test_attachment_upload_publishes_after_commit(
 ) -> None:
     env = await _env(db_session, name="AttachPublish")
     app.state.storage = LocalStorageBackend(tmp_path / "store")
-    seen, previous = _install_recording_bus()
-    try:
-        async with authed_client(env["owner"]) as client:
-            created = await client.post(
-                f"/api/v1/projects/{env['project'].id}/tasks", json={"title": "Files"}
-            )
-            assert created.status_code == 201, created.text
-            task_id = created.json()["id"]
-            seen.clear()
-            response = await client.post(
-                f"/api/v1/tasks/{task_id}/attachments",
-                files={"file": ("note.txt", b"hello service", "text/plain")},
-            )
-            assert response.status_code == 201, response.text
-    finally:
-        set_event_bus(previous)
+    seen = _record_app_events(app)
+    async with authed_client(env["owner"]) as client:
+        created = await client.post(
+            f"/api/v1/projects/{env['project'].id}/tasks", json={"title": "Files"}
+        )
+        assert created.status_code == 201, created.text
+        task_id = created.json()["id"]
+        seen.clear()
+        response = await client.post(
+            f"/api/v1/tasks/{task_id}/attachments",
+            files={"file": ("note.txt", b"hello service", "text/plain")},
+        )
+        assert response.status_code == 201, response.text
     assert [event.verb for event in seen] == ["attachment.added"]
     event = seen[0]
     assert event.task_id == task_id
@@ -214,11 +212,7 @@ def test_provider_defaults_are_todays_implementations(tmp_path: Path) -> None:
     settings = Settings()
     assert settings.storage_backend == "local"
     assert settings.event_bus == "inprocess"
-    previous = get_event_bus()
-    try:
-        app = create_app(Settings(attachment_dir=tmp_path))
-    finally:
-        set_event_bus(previous)
+    app = create_app(Settings(attachment_dir=tmp_path))
     assert isinstance(app.state.storage, LocalStorageBackend)
     assert app.state.storage.root == tmp_path
     assert isinstance(app.state.event_bus, InProcessEventBus)
@@ -227,13 +221,7 @@ def test_provider_defaults_are_todays_implementations(tmp_path: Path) -> None:
 def test_fake_providers_selected_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(STORAGE_BACKENDS, "fake", _FakeStorageBackend)
     monkeypatch.setitem(EVENT_BUSES, "fakebus", _FakeEventBus)
-    previous = get_event_bus()
-    try:
-        app = create_app(
-            Settings(storage_backend="fake", event_bus="fakebus", attachment_dir=tmp_path)
-        )
-    finally:
-        set_event_bus(previous)
+    app = create_app(Settings(storage_backend="fake", event_bus="fakebus", attachment_dir=tmp_path))
     assert isinstance(app.state.storage, _FakeStorageBackend)
     assert isinstance(app.state.event_bus, _FakeEventBus)
     assert isinstance(build_storage_backend("fake", tmp_path), _FakeStorageBackend)
@@ -247,22 +235,14 @@ def test_provider_name_normalisation() -> None:
 
 
 def test_unknown_storage_backend_fails_startup_naming_valid_keys(tmp_path: Path) -> None:
-    previous = get_event_bus()
-    try:
-        with pytest.raises(ValueError, match="valid backends: local"):
-            create_app(Settings(storage_backend="nope", attachment_dir=tmp_path))
-        with pytest.raises(ValueError, match="valid backends"):
-            build_storage_backend("nope", tmp_path)
-    finally:
-        set_event_bus(previous)
+    with pytest.raises(ValueError, match="valid backends: local"):
+        create_app(Settings(storage_backend="nope", attachment_dir=tmp_path))
+    with pytest.raises(ValueError, match="valid backends"):
+        build_storage_backend("nope", tmp_path)
 
 
 def test_unknown_event_bus_fails_startup_naming_valid_keys() -> None:
-    previous = get_event_bus()
-    try:
-        with pytest.raises(ValueError, match="valid event buses: inprocess"):
-            create_app(Settings(event_bus="nope"))
-        with pytest.raises(ValueError, match="valid event buses"):
-            build_event_bus("nope")
-    finally:
-        set_event_bus(previous)
+    with pytest.raises(ValueError, match="valid event buses: inprocess"):
+        create_app(Settings(event_bus="nope"))
+    with pytest.raises(ValueError, match="valid event buses"):
+        build_event_bus("nope")

@@ -95,7 +95,7 @@ async def create_comment(
         changes={"comment_id": comment.id},
     )
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return comment_read(comment, current.user)
 
 
@@ -129,7 +129,7 @@ async def update_comment(
         changes={"comment_id": comment.id},
     )
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     await db.refresh(comment)
     return comment_read(comment, current.user)
 
@@ -158,5 +158,5 @@ async def delete_comment(comment_id: int, db: DbSession, current: Caller) -> Res
         changes={"comment_id": comment.id},
     )
     await db.commit()
-    await publish_activity_row(row)
+    await publish_activity_row(db, row)
     return Response(status_code=204)

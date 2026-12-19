@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import inspect
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, MutableMapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -95,18 +95,29 @@ def build_event_bus(name: str) -> EventBus:
     return cls()
 
 
-_event_bus: EventBus | None = None
+#: Key under which one session's event bus is bound in ``AsyncSession.info``.
+SESSION_EVENT_BUS_KEY = "dispatch.event_bus"
 
 
-def get_event_bus() -> EventBus:
-    """Return the process-wide bus, creating the in-process one on first use."""
-    global _event_bus
-    if _event_bus is None:
-        _event_bus = InProcessEventBus()
-    return _event_bus
+def bind_event_bus(session_info: MutableMapping[str, Any], bus: EventBus) -> None:
+    """Bind *bus* to one session (the request-scoped injection seam).
+
+    The app's ``get_session`` dependency binds ``request.app.state.event_bus``
+    so the post-commit activity hook publishes through the serving app's bus,
+    never a process-global one shared with another app instance.
+    """
+    session_info[SESSION_EVENT_BUS_KEY] = bus
 
 
-def set_event_bus(bus: EventBus) -> None:
-    """Install *bus* (tests swap in isolated instances; the app factory exposes it)."""
-    global _event_bus
-    _event_bus = bus
+def session_event_bus(session_info: MutableMapping[str, Any]) -> EventBus:
+    """Return the bus bound to this session, creating a private one on first use.
+
+    A bare session (services called without the app, e.g. direct tests) gets
+    its own in-process bus stored on the session: publishing still works and
+    stays isolated -- there is no module-global bus to leak between sessions.
+    """
+    bus = session_info.get(SESSION_EVENT_BUS_KEY)
+    if bus is None:
+        bus = InProcessEventBus()
+        session_info[SESSION_EVENT_BUS_KEY] = bus
+    return bus
