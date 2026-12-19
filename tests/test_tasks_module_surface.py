@@ -1,12 +1,12 @@
-"""BE-06 pre-split ratchet for `app/services/tasks.py`.
+"""BE-06 module-surface ratchet for the `app.services.tasks` package.
 
-This module documents and enforces the module size budget and the pinned
-public function surface of `app/services/tasks.py` while it is still a
-single module. It is a characterization ratchet, not a behavior test:
+This module documents and enforces the per-module size budgets and the
+pinned public function surface of `app.services.tasks` after the former
+single `tasks.py` module was split into section modules:
 
-- Lower `LINE_BUDGET` in the same PR as each split move; never raise it.
-- The split PR replaces the file assertion with the package assertion and
-  must keep `EXPECTED_PUBLIC_SURFACE` re-exported from
+- Lower a budget in the same PR as a move; never raise one.
+- A new section module must be declared here with its own budget.
+- `EXPECTED_PUBLIC_SURFACE` must stay re-exported from
   `app/services/tasks/__init__.py` so every existing import path stays
   valid.
 
@@ -20,8 +20,21 @@ import inspect
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TASKS_PATH = ROOT / "app" / "services" / "tasks.py"
-LINE_BUDGET = 1773  # size on main when the ratchet landed; only lower it
+TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
+
+# Post-split sizes (2026-12-19); only lower them.
+MODULE_LINE_BUDGETS: dict[str, int] = {
+    "__init__.py": 104,
+    "activity.py": 95,
+    "core.py": 155,
+    "idempotency.py": 303,
+    "mutations.py": 426,
+    "positions.py": 206,
+    "reads.py": 467,
+    "taxonomy.py": 253,
+}
+# Total package ceiling: the sum of the per-module budgets, so it only falls.
+LINE_BUDGET = sum(MODULE_LINE_BUDGETS.values())
 
 EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
     "add_watcher": "async",
@@ -52,7 +65,7 @@ EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
 }
 
 
-def _top_level_defs(source: str) -> dict[str, str]:
+def _public_defs(source: str) -> dict[str, str]:
     """Public top-level function name -> "sync"/"async" from one source string."""
     surface: dict[str, str] = {}
     for node in ast.parse(source).body:
@@ -68,9 +81,23 @@ def _over_budget(source: str, budget: int) -> int:
     return max(0, len(source.splitlines()) - budget)
 
 
-def test_tasks_module_is_within_the_documented_budget() -> None:
-    over = _over_budget(TASKS_PATH.read_text(encoding="utf-8"), LINE_BUDGET)
-    assert over == 0, f"app/services/tasks.py is {over} line(s) over its {LINE_BUDGET}-line budget"
+def _module_sources() -> dict[str, str]:
+    return {path.name: path.read_text(encoding="utf-8") for path in TASKS_PACKAGE.glob("*.py")}
+
+
+def test_every_module_is_within_its_documented_budget() -> None:
+    sources = _module_sources()
+    assert set(sources) == set(MODULE_LINE_BUDGETS)
+    for name, budget in MODULE_LINE_BUDGETS.items():
+        over = _over_budget(sources[name], budget)
+        assert over == 0, (
+            f"app/services/tasks/{name} is {over} line(s) over its {budget}-line budget"
+        )
+
+
+def test_package_is_within_the_documented_total_budget() -> None:
+    total = sum(len(source.splitlines()) for source in _module_sources().values())
+    assert total <= LINE_BUDGET, f"app/services/tasks is {total - LINE_BUDGET} line(s) over budget"
 
 
 def test_budget_helper_reports_growth() -> None:
@@ -79,23 +106,29 @@ def test_budget_helper_reports_growth() -> None:
 
 
 def test_public_surface_matches_the_pinned_contract() -> None:
-    assert _top_level_defs(TASKS_PATH.read_text(encoding="utf-8")) == EXPECTED_PUBLIC_SURFACE
-
-
-def test_surface_helper_flags_a_new_public_function() -> None:
-    source = "def _hidden():\n    pass\n\ndef fresh():\n    pass\n"
-    assert _top_level_defs(source) == {"fresh": "sync"}
-    assert _top_level_defs("async def fresh():\n    pass\n") == {"fresh": "async"}
-
-
-def test_every_pinned_name_is_importable_from_the_module() -> None:
     import app.services.tasks as tasks_service
 
+    assert tasks_service.__all__ == sorted(EXPECTED_PUBLIC_SURFACE)
     for name, kind in EXPECTED_PUBLIC_SURFACE.items():
         function = getattr(tasks_service, name)
         assert callable(function), name
         assert inspect.iscoroutinefunction(function) == (kind == "async"), name
 
 
+def test_section_modules_define_no_unexported_public_function() -> None:
+    for name, source in _module_sources().items():
+        if name == "__init__.py":
+            continue
+        for public, kind in _public_defs(source).items():
+            assert EXPECTED_PUBLIC_SURFACE.get(public) == kind, f"{name}: {public}"
+
+
+def test_surface_helper_flags_a_new_public_function() -> None:
+    source = "def _hidden():\n    pass\n\ndef fresh():\n    pass\n"
+    assert _public_defs(source) == {"fresh": "sync"}
+    assert _public_defs("async def fresh():\n    pass\n") == {"fresh": "async"}
+
+
 def test_exactly_one_tasks_implementation_exists() -> None:
-    assert TASKS_PATH.is_file() != (TASKS_PATH.parent / "tasks").is_dir()
+    assert TASKS_PACKAGE.is_dir() != (TASKS_PACKAGE.parent / "tasks.py").is_file()
+    assert TASKS_PACKAGE.is_dir()

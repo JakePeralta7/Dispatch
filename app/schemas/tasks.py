@@ -144,7 +144,7 @@ class TaskPatch(BaseModel):
     status_id: int | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
-    # Required by the service layer (services.tasks._check_version):
+    # Required by the service layer (services.tasks.mutations._check_version):
     # omitted or null fails closed with 409 version_conflict.
     version: int | None = None
 

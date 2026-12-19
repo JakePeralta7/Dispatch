@@ -24,6 +24,7 @@ from app.schemas.tasks import TaskCreate, TaskPatch
 from app.services import saved_filters as saved_filter_service
 from app.services import tasks as task_service
 from app.services.tasks import not_orphan_condition
+from app.services.tasks import reads as task_reads
 from app.storage import STORAGE_BACKENDS, LocalStorageBackend, build_storage_backend
 from tests.api_helpers import (
     add_project_member,
@@ -85,11 +86,11 @@ def test_not_orphan_condition_is_public_and_shared_with_search() -> None:
 
 
 def test_parse_key_number_service_helper() -> None:
-    assert task_service._parse_key_number("SVC-12", "SVC") == 12
-    assert task_service._parse_key_number("svc-12", "SVC") == 12
-    assert task_service._parse_key_number("OTHER-12", "SVC") is None
-    assert task_service._parse_key_number("SVC-0", "SVC") is None
-    assert task_service._parse_key_number("SVC-x", "SVC") is None
+    assert task_reads._parse_key_number("SVC-12", "SVC") == 12
+    assert task_reads._parse_key_number("svc-12", "SVC") == 12
+    assert task_reads._parse_key_number("OTHER-12", "SVC") is None
+    assert task_reads._parse_key_number("SVC-0", "SVC") is None
+    assert task_reads._parse_key_number("SVC-x", "SVC") is None
 
 
 def test_saved_filter_criteria_validation_in_service() -> None:

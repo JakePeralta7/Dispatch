@@ -26,8 +26,8 @@ from app.models import ActivityEvent as ActivityEventRow
 from app.models import ApiToken, SetupState, Task, TaskIdempotency, utcnow
 from app.retention import purge_expired_idempotency, run_retention_sweep
 from app.schemas.tasks import TaskCreate
-from app.services import tasks as task_service
-from app.services.tasks import (
+from app.services.tasks import idempotency as task_idempotency
+from app.services.tasks.idempotency import (
     _idempotency_key_hash,
     _idempotency_scope_hash,
     _task_create_fingerprint,
@@ -264,7 +264,7 @@ async def test_concurrent_same_key_creates_exactly_one_task(
     one task and one activity row exist.
     """
     env = await _env(db_session)
-    original_complete = task_service._complete_idempotent_create
+    original_complete = task_idempotency._complete_idempotent_create
     entered = asyncio.Event()
     release = asyncio.Event()
 
@@ -273,7 +273,7 @@ async def test_concurrent_same_key_creates_exactly_one_task(
         await release.wait()
         return await original_complete(db, user, project, payload, claimed_id)
 
-    monkeypatch.setattr(task_service, "_complete_idempotent_create", paused_complete)
+    monkeypatch.setattr(task_idempotency, "_complete_idempotent_create", paused_complete)
     async with authed_client(env["owner"]) as client:
         first_task = asyncio.create_task(
             client.post(_path(env["project"]), json=BODY, headers=_headers(KEY))
