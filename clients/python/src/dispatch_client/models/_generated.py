@@ -578,9 +578,7 @@ class ErrorResponse(BaseModel):
     code: Annotated[str, Field(title="Code")]
     detail: Annotated[str, Field(title="Detail")]
     errors: Annotated[list[FieldError] | None, Field(title="Errors")] = None
-    fields: Annotated[dict[str, list[str]] | None, Field(title="Fields")] = None
     instance: Annotated[str | None, Field(title="Instance")] = None
-    message: Annotated[str, Field(title="Message")]
     request_id: Annotated[str | None, Field(title="Request Id")] = None
     status: Annotated[int, Field(title="Status")]
     title: Annotated[str, Field(title="Title")]
