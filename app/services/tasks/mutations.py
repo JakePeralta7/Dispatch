@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import copy
-from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activity import json_value
 from app.editor_text import derive_text_or_422
 from app.errors import conflict, validation_error
 from app.models import ActivityEvent as ActivityEventRow
@@ -27,6 +27,10 @@ from app.schemas.tasks import (
 from app.services.authz import (
     require_project_role,
 )
+from app.services.task_status import (
+    apply_status_transition,
+    stamp_initial_completed_at,
+)
 from app.services.tasks.activity import (
     _record,
     publish_activity_row,
@@ -45,7 +49,6 @@ from app.services.tasks.core import (
 from app.services.tasks.positions import (
     _allocate_task_number,
     _column_locks,
-    _completed_at,
     _compute_position_key,
     _neighbours,
 )
@@ -143,11 +146,11 @@ async def _create_task_flush(
         due_date=payload.due_date,
         start_date=payload.start_date,
         estimate=payload.estimate,
-        completed_at=utcnow() if status.category == "done" else None,
         position_key=position_key,
         version=1,
         custom_fields=payload.custom_fields,
     )
+    stamp_initial_completed_at(task, status)
     db.add(task)
     await db.flush()
     row = await _record(db, task, actor_id=user.id, verb="task.created", changes=None)
@@ -165,10 +168,45 @@ async def create_task(
     return await _build_read(db, user, project, task)
 
 
-def _json_value(value: object) -> object:
-    if isinstance(value, (date, datetime)):
-        return value.isoformat()
-    return value
+async def _resolve_status_position(
+    db: AsyncSession,
+    task: Task,
+    project: Project,
+    *,
+    target_status_id: int,
+    after_id: int | None,
+    before_id: int | None,
+    require_top_level: bool,
+    always: bool,
+) -> tuple[TaskStatus, TaskStatus, str | None]:
+    current = await _validate_status(db, project, task.status_id)
+    anchored = after_id is not None or before_id is not None
+    if not (always or target_status_id != task.status_id or anchored):
+        return current, await _validate_status(db, project, target_status_id), None
+    await _column_locks(db, project.id, [current.id, target_status_id])
+    current = await _validate_status(db, project, task.status_id)
+    target = await _validate_status(db, project, target_status_id)
+    after, before = await _neighbours(
+        db,
+        project_id=project.id,
+        target_status_id=target.id,
+        after_id=after_id,
+        before_id=before_id,
+        require_top_level=require_top_level,
+        moving_task_id=task.id,
+    )
+    return (
+        current,
+        target,
+        await _compute_position_key(
+            db,
+            project_id=project.id,
+            status_id=target.id,
+            after=after,
+            before=before,
+            exclude_id=task.id,
+        ),
+    )
 
 
 async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskPatch) -> TaskRead:
@@ -201,8 +239,7 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     if "assignee_id" in data and data["assignee_id"] is not None:
         assignee = await _eligible_user(db, project, int(data["assignee_id"]), "assignee_id")
 
-    current_status = await _validate_status(db, project, task.status_id)
-    target_status = current_status
+    target_status_id = task.status_id
     if "status_id" in data:
         if data["status_id"] is None:
             raise validation_error(
@@ -211,45 +248,25 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
                 "status_id",
                 "Input should be an integer",
             )
-        target_status = await _validate_status(db, project, int(data["status_id"]))
+        target_status_id = int(data["status_id"])
 
-    after_id = data.get("after_task_id")
-    before_id = data.get("before_task_id")
-    has_neighbours = after_id is not None or before_id is not None
+    current_status, target_status, new_position = await _resolve_status_position(
+        db,
+        task,
+        project,
+        target_status_id=target_status_id,
+        after_id=data.get("after_task_id"),
+        before_id=data.get("before_task_id"),
+        require_top_level=task.parent_task_id is None,
+        always=False,
+    )
     status_changing = target_status.id != task.status_id
-    after = before = None
-    new_position: str | None = None
-    if status_changing or has_neighbours:
-        await _column_locks(db, project.id, [current_status.id, target_status.id])
-        # Fresh post-lock reads: statuses/neighbours may have changed while
-        # this writer waited for the column lock(s).
-        current_status = await _validate_status(db, project, task.status_id)
-        if "status_id" in data:
-            target_status = await _validate_status(db, project, target_status.id)
-        if has_neighbours:
-            after, before = await _neighbours(
-                db,
-                project_id=project.id,
-                target_status_id=target_status.id,
-                after_id=after_id,
-                before_id=before_id,
-                require_top_level=task.parent_task_id is None,
-                moving_task_id=task.id,
-            )
-        new_position = await _compute_position_key(
-            db,
-            project_id=project.id,
-            status_id=target_status.id,
-            after=after,
-            before=before,
-            exclude_id=task.id,
-        )
 
     # Apply phase, recording only effective changes.
     changes: dict[str, object] = {}
 
     def record(field: str, old: object, new: object) -> None:
-        changes[field] = [_json_value(old), _json_value(new)]
+        changes[field] = [json_value(old), json_value(new)]
 
     if "title" in data and data["title"] != task.title:
         record("title", task.title, data["title"])
@@ -280,14 +297,9 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
         task.custom_fields = data["custom_fields"]
     if status_changing:
         record("status_id", task.status_id, target_status.id)
-        task.completed_at = _completed_at(
-            current_status.category, target_status.category, task.completed_at
-        )
-        task.status_id = target_status.id
-    if new_position is not None and new_position != task.position_key:
-        if not status_changing:
-            record("position_key", task.position_key, new_position)
-        task.position_key = new_position
+    elif new_position is not None and new_position != task.position_key:
+        record("position_key", task.position_key, new_position)
+    apply_status_transition(task, current_status, target_status, new_position=new_position)
 
     row: ActivityEventRow | None = None
     if changes:
@@ -307,38 +319,26 @@ async def move_task(db: AsyncSession, user: User, task_id: int, payload: TaskMov
     await _recheck_live(db, task)
     _check_version(task, payload.version)
 
-    await _column_locks(db, project.id, [task.status_id, payload.status_id])
-    target_status = await _validate_status(db, project, payload.status_id)
-    after, before = await _neighbours(
+    current_status, target_status, position_key = await _resolve_status_position(
         db,
-        project_id=project.id,
-        target_status_id=target_status.id,
+        task,
+        project,
+        target_status_id=payload.status_id,
         after_id=payload.after_task_id,
         before_id=payload.before_task_id,
         require_top_level=True,
-        moving_task_id=task.id,
+        always=True,
     )
-    position_key = await _compute_position_key(
-        db,
-        project_id=project.id,
-        status_id=target_status.id,
-        after=after,
-        before=before,
-        exclude_id=task.id,
-    )
-    current_status = await _validate_status(db, project, task.status_id)
-    old_category = current_status.category
-    from_status_id = task.status_id
-    task.completed_at = _completed_at(old_category, target_status.category, task.completed_at)
-    task.status_id = target_status.id
-    task.position_key = position_key
+    if position_key is None:  # pragma: no cover - always=True computes a key
+        raise RuntimeError("a move always computes a position key")
+    apply_status_transition(task, current_status, target_status, new_position=position_key)
     task.version += 1
     row = await _record(
         db,
         task,
         actor_id=user.id,
         verb="task.moved",
-        changes={"from_status_id": from_status_id, "to_status_id": target_status.id},
+        changes={"from_status_id": current_status.id, "to_status_id": target_status.id},
     )
     await db.commit()
     await publish_activity_row(row)
@@ -407,11 +407,11 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
         due_date=source.due_date,
         start_date=source.start_date,
         estimate=source.estimate,
-        completed_at=source.completed_at if status.category == "done" else None,
         position_key=position_key,
         version=1,
         custom_fields=copy.deepcopy(source.custom_fields),
     )
+    stamp_initial_completed_at(task, status, current=source.completed_at)
     db.add(task)
     await db.flush()
     row = await _record(
