@@ -13,8 +13,8 @@ function jsonResponse(body: unknown, status = 200, statusText = 'OK'): Response 
   } as Response;
 }
 
-function errorBody(code: string, message: string) {
-  return { code, message };
+function errorBody(code: string, detail: string) {
+  return { code, detail };
 }
 
 const setCsrfCookie = (value: string) => {
@@ -65,13 +65,13 @@ describe('apiRequest', () => {
     await expect(apiGet('/nothing')).resolves.toBeUndefined();
   });
 
-  it('maps the {code, message, fields} error body onto ApiError', async () => {
+  it('maps the canonical {code, detail, errors} error body onto ApiError', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
         {
           code: 'validation_error',
-          message: 'Request validation failed.',
-          fields: { name: ['Field required'] },
+          detail: 'Request validation failed.',
+          errors: [{ field: 'name', code: 'missing', detail: 'Field required' }],
         },
         422,
         'Unprocessable Entity',
@@ -115,7 +115,7 @@ describe('apiRequest', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error.code).toBe('validation_error');
     expect(error.status).toBe(422);
-    // Canonical detail wins over the legacy message alias.
+    // Canonical detail is the message.
     expect(error.message).toBe('Request validation failed.');
     // The shared ApiError exposes title/detail/requestId; the raw problem
     // envelope (including `type`) stays available on `body`.
@@ -126,16 +126,16 @@ describe('apiRequest', () => {
       { field: 'title', code: 'missing', detail: 'Field required' },
       { field: 'title', code: 'string_type', detail: 'Input should be a string' },
     ]);
-    // The legacy fields map is derived when the server sends errors only.
+    // The fields view is derived from the canonical errors array.
     expect(error.fields).toEqual({
       title: ['Field required', 'Input should be a string'],
     });
   });
 
-  it('prefers canonical detail over the legacy message alias', async () => {
+  it('prefers canonical detail over title', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
-        { code: 'not_found', message: 'legacy', detail: 'canonical', title: 'Not found' },
+        { code: 'not_found', detail: 'canonical', title: 'Not found' },
         404,
         'Not Found',
       ),
@@ -145,6 +145,17 @@ describe('apiRequest', () => {
 
     expect(error.code).toBe('not_found');
     expect(error.message).toBe('canonical');
+  });
+
+  it('no longer reads the legacy message alias', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ code: 'not_found', message: 'legacy' }, 404, 'Not Found'),
+    );
+
+    const error = (await apiGet('/thing').catch((e: unknown) => e)) as ApiError;
+
+    expect(error.code).toBe('not_found');
+    expect(error.message).toBe('Not Found');
   });
 
   it('accepts a bare detail body (FastAPI HTTPException shape)', async () => {

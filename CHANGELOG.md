@@ -67,8 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API errors now use the canonical RFC 9457 `application/problem+json`
   envelope (`type`, `title`, `status`, `detail`, `instance`, `code`,
   `request_id`, `errors`) from `app/errors.py`, documented in the OpenAPI
-  schema; the legacy `message`/`fields` members remain as deprecated
-  aliases and the web client parses both shapes.
+  schema. **Breaking:** the deprecated legacy `message` and `fields`
+  members were removed from the wire (field information stays in
+  `errors`), `ErrorResponse` no longer exposes them, and the web client
+  reads only canonical members. External clients reading
+  `message`/`fields` must switch to `detail`/`errors`.
 - build(web): bump @jakeperalta7/ui-components to 1.0.3.
 - build(web): bump @jakeperalta7/ui-components to 1.0.2; drop Vite tooling
   relative-import workaround.

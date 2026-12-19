@@ -901,7 +901,7 @@
         "type": "object"
       },
       "ErrorResponse": {
-        "description": "Canonical error body: RFC 9457 problem details + Dispatch extensions.\n\nDocumented on the API operations in the OpenAPI schema, so generated\nclients know the envelope. ``message`` and ``fields`` are deprecated\nlegacy aliases (mirroring ``detail`` and ``errors``) kept during the\nclient migration.",
+        "description": "Canonical error body: RFC 9457 problem details + Dispatch extensions.\n\nDocumented on the API operations in the OpenAPI schema, so generated\nclients know the envelope. Field-level errors live in ``errors``.",
         "properties": {
           "code": {
             "title": "Code",
@@ -925,23 +925,6 @@
             ],
             "title": "Errors"
           },
-          "fields": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fields"
-          },
           "instance": {
             "anyOf": [
               {
@@ -952,10 +935,6 @@
               }
             ],
             "title": "Instance"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
           },
           "request_id": {
             "anyOf": [
@@ -986,8 +965,7 @@
           "title",
           "status",
           "detail",
-          "code",
-          "message"
+          "code"
         ],
         "title": "ErrorResponse",
         "type": "object"
@@ -3822,7 +3800,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -3832,7 +3810,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Users",
@@ -3871,7 +3849,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -3881,7 +3859,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create User",
@@ -3933,7 +3911,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -3943,7 +3921,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Patch User",
@@ -3995,7 +3973,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4005,7 +3983,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Reset Password",
@@ -4041,7 +4019,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4051,7 +4029,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Attachment",
@@ -4092,7 +4070,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4102,7 +4080,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Download Attachment",
@@ -4144,7 +4122,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4154,7 +4132,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Change Password",
@@ -4186,7 +4164,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4196,7 +4174,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Csrf",
@@ -4238,7 +4216,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4248,7 +4226,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Login",
@@ -4273,7 +4251,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4283,7 +4261,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Logout",
@@ -4314,7 +4292,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4324,7 +4302,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Me",
@@ -4404,7 +4382,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4414,7 +4392,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Oidc Callback",
@@ -4446,7 +4424,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4456,7 +4434,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Oidc Config",
@@ -4504,7 +4482,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4514,7 +4492,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Oidc Login",
@@ -4546,7 +4524,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4556,7 +4534,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Tokens",
@@ -4596,7 +4574,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4606,7 +4584,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Token",
@@ -4642,7 +4620,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4652,7 +4630,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Revoke Token",
@@ -4688,7 +4666,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4698,7 +4676,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Comment",
@@ -4749,7 +4727,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4759,7 +4737,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Comment",
@@ -4852,7 +4830,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4862,7 +4840,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Inbox",
@@ -4904,7 +4882,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4914,7 +4892,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Mark Read",
@@ -4946,7 +4924,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4956,7 +4934,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Mark All Read",
@@ -4988,7 +4966,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -4998,7 +4976,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List My Projects",
@@ -5034,7 +5012,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5044,7 +5022,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Project",
@@ -5085,7 +5063,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5095,7 +5073,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Project",
@@ -5146,7 +5124,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5156,7 +5134,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Project",
@@ -5221,7 +5199,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5231,7 +5209,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Project Activity",
@@ -5274,7 +5252,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5284,7 +5262,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Archive Project",
@@ -5327,7 +5305,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5337,7 +5315,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Boards",
@@ -5388,7 +5366,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5398,7 +5376,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Board",
@@ -5443,7 +5421,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5453,7 +5431,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Board",
@@ -5513,7 +5491,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5523,7 +5501,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Board",
@@ -5575,7 +5553,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5585,7 +5563,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Board Columns",
@@ -5636,7 +5614,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5646,7 +5624,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Export Project",
@@ -5689,7 +5667,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5699,7 +5677,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Project Members",
@@ -5750,7 +5728,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5760,7 +5738,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Add Project Member",
@@ -5805,7 +5783,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5815,7 +5793,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Remove Project Member",
@@ -5875,7 +5853,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5885,7 +5863,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Project Member",
@@ -5928,7 +5906,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5938,7 +5916,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Statuses",
@@ -5989,7 +5967,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -5999,7 +5977,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Status",
@@ -6044,7 +6022,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6054,7 +6032,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Status",
@@ -6114,7 +6092,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6124,7 +6102,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Status",
@@ -6307,7 +6285,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6317,7 +6295,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Tasks",
@@ -6406,7 +6384,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Task",
@@ -6458,7 +6436,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6468,7 +6446,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Task By Key",
@@ -6546,7 +6524,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6556,7 +6534,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Saved Filters",
@@ -6596,7 +6574,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6606,7 +6584,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Saved Filter",
@@ -6642,7 +6620,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6652,7 +6630,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Saved Filter",
@@ -6693,7 +6671,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6703,7 +6681,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Saved Filter",
@@ -6754,7 +6732,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6764,7 +6742,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Saved Filter",
@@ -6819,7 +6797,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6829,7 +6807,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Search Tasks",
@@ -6861,7 +6839,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6871,7 +6849,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Read Settings",
@@ -6911,7 +6889,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6921,7 +6899,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Write Settings",
@@ -6963,7 +6941,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -6973,7 +6951,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Bootstrap",
@@ -7005,7 +6983,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7015,7 +6993,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Setup Status",
@@ -7051,7 +7029,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7061,7 +7039,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Task",
@@ -7102,7 +7080,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7112,7 +7090,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Task",
@@ -7163,7 +7141,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7173,7 +7151,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Task",
@@ -7238,7 +7216,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7248,7 +7226,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Task Activity",
@@ -7291,7 +7269,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7301,7 +7279,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Attachments",
@@ -7352,7 +7330,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7362,7 +7340,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Upload Attachment",
@@ -7405,7 +7383,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7415,7 +7393,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Comments",
@@ -7466,7 +7444,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7476,7 +7454,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Comment",
@@ -7519,7 +7497,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7529,7 +7507,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Duplicate Task",
@@ -7582,7 +7560,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7592,7 +7570,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Move Task",
@@ -7645,7 +7623,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7655,7 +7633,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Relation",
@@ -7700,7 +7678,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7710,7 +7688,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Relation",
@@ -7753,7 +7731,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7763,7 +7741,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Restore Task",
@@ -7808,7 +7786,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7818,7 +7796,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Detach Tag",
@@ -7861,7 +7839,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7871,7 +7849,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Attach Tag",
@@ -7916,7 +7894,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7926,7 +7904,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Remove Watcher",
@@ -7969,7 +7947,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -7979,7 +7957,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Add Watcher",
@@ -8011,7 +7989,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8021,7 +7999,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Workspaces",
@@ -8061,7 +8039,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8071,7 +8049,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Workspace",
@@ -8107,7 +8085,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8117,7 +8095,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Delete Workspace",
@@ -8158,7 +8136,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8168,7 +8146,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Get Workspace",
@@ -8219,7 +8197,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8229,7 +8207,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Workspace",
@@ -8272,7 +8250,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8282,7 +8260,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Workspace Members",
@@ -8333,7 +8311,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8343,7 +8321,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Add Workspace Member",
@@ -8388,7 +8366,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8398,7 +8376,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Remove Workspace Member",
@@ -8458,7 +8436,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8468,7 +8446,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Update Workspace Member",
@@ -8511,7 +8489,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8521,7 +8499,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Workspace Projects",
@@ -8572,7 +8550,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8582,7 +8560,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Project",
@@ -8625,7 +8603,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8635,7 +8613,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "List Tags",
@@ -8686,7 +8664,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8696,7 +8674,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Create Tag",
@@ -8728,7 +8706,7 @@
                 }
               }
             },
-            "description": "Request validation failed; field errors are in `errors` (and the deprecated `fields` map)."
+            "description": "Request validation failed; field errors are in `errors`."
           },
           "default": {
             "content": {
@@ -8738,7 +8716,7 @@
                 }
               }
             },
-            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`; `message`/`fields` are deprecated aliases."
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
           }
         },
         "summary": "Mint Ticket",

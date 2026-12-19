@@ -41,8 +41,8 @@ function parseBody(xhr: XMLHttpRequest): unknown {
 }
 
 function toApiError(xhr: XMLHttpRequest): ApiError {
-  // Same parser as the fetch client: canonical problem+json fields first,
-  // legacy {code, message, fields} shapes still accepted.
+  // Same parser as the fetch client: the canonical problem+json envelope
+  // is the contract; field errors come from the `errors` array.
   return apiErrorFromBody(parseBody(xhr), xhr.status, xhr.statusText || 'Upload failed');
 }
 

@@ -356,8 +356,8 @@ async def test_malformed_keys_are_400_and_255_chars_is_accepted(authed_client, d
             assert response.status_code == 400, (bad[:10], response.text)
             body = response.json()
             assert body["code"] == "idempotency_key_invalid"
-            assert body["message"] == body["detail"]
-            assert {"code", "message", "detail", "title", "status", "type"} <= set(body)
+            assert {"code", "detail", "title", "status", "type"} <= set(body)
+            assert "message" not in body and "fields" not in body
         assert await _idempotency_rows(db_session) == []
 
         longest = "y" * 255

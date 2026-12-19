@@ -27,6 +27,7 @@ from tests.api_helpers import (
     create_status,
     create_user,
     create_workspace,
+    error_fields,
 )
 from tests.api_helpers import create_task as create_task_row
 
@@ -172,7 +173,7 @@ async def test_create_validation_matrix(authed_client, db_session) -> None:
         )
         assert malformed.status_code == 422
         assert malformed.json()["code"] == "invalid_editor_json"
-        assert "description_json" in malformed.json()["fields"]
+        assert "description_json" in error_fields(malformed.json())
 
         bad_status = await _create_raw(client, path, status_id=other_todo.id)
         assert bad_status.status_code == 422
@@ -188,7 +189,7 @@ async def test_create_validation_matrix(authed_client, db_session) -> None:
         outsider_assignee = await _create_raw(client, path, assignee_id=env["outsider"].id)
         assert outsider_assignee.status_code == 422
         assert outsider_assignee.json()["code"] == "not_project_member"
-        assert "assignee_id" in outsider_assignee.json()["fields"]
+        assert "assignee_id" in error_fields(outsider_assignee.json())
 
         missing_assignee = await _create_raw(client, path, assignee_id=999999)
         assert missing_assignee.status_code == 422
@@ -632,8 +633,8 @@ async def test_patch_fields_activity_and_version_conflict(authed_client, db_sess
         )
         assert stale.status_code == 409
         assert stale.json()["code"] == "version_conflict"
-        assert "3" in stale.json()["message"]
-        assert stale.json()["fields"]["version"]
+        assert "3" in stale.json()["detail"]
+        assert "version" in error_fields(stale.json())
 
         fresh = await client.patch(
             f"/api/v1/tasks/{task['id']}", json={"title": "Fresh", "version": 3}
@@ -702,7 +703,7 @@ async def test_patch_and_move_require_current_version(authed_client, db_session)
             rejected = await client.patch(f"/api/v1/tasks/{task['id']}", json=payload)
             assert rejected.status_code == 409, rejected.text
             assert rejected.json()["code"] == "version_conflict"
-            assert rejected.json()["fields"]["version"]
+            assert "version" in error_fields(rejected.json())
 
         # Correct current version succeeds and bumps.
         patched = await client.patch(
@@ -728,7 +729,7 @@ async def test_patch_and_move_require_current_version(authed_client, db_session)
             rejected = await client.post(f"/api/v1/tasks/{task['id']}/move", json=payload)
             assert rejected.status_code == 409, rejected.text
             assert rejected.json()["code"] == "version_conflict"
-            assert rejected.json()["fields"]["version"]
+            assert "version" in error_fields(rejected.json())
 
         current = (await client.get(f"/api/v1/tasks/{task['id']}")).json()
         assert current["title"] == "Guarded v2" and current["version"] == 2
@@ -830,7 +831,7 @@ async def test_move_endpoint_transitions_and_validation(authed_client, db_sessio
         )
         assert stale.status_code == 409
         assert stale.json()["code"] == "version_conflict"
-        assert "3" in stale.json()["message"]
+        assert "3" in stale.json()["detail"]
 
         # Leaving done clears completion.
         back = await client.post(

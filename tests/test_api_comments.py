@@ -11,6 +11,7 @@ from tests.api_helpers import (
     create_seeded_project,
     create_user,
     create_workspace,
+    error_fields,
 )
 
 
@@ -128,7 +129,7 @@ async def test_malformed_body_is_422_invalid_editor_json(authed_client, db_sessi
         )
         assert bad.status_code == 422, bad.text
         assert bad.json()["code"] == "invalid_editor_json"
-        assert "body_json" in bad.json()["fields"]
+        assert "body_json" in error_fields(bad.json())
 
         created = await _post_comment(client, task["id"], "Editable")
         assert created.status_code == 201

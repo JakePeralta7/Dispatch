@@ -18,6 +18,7 @@ from tests.api_helpers import (
     create_status,
     create_user,
     create_workspace,
+    error_fields,
 )
 from tests.api_helpers import create_task as create_task_row
 
@@ -622,14 +623,14 @@ async def test_create_expires_at_validation(
         )
         assert past.status_code == 422, past.text
         assert past.json()["code"] == "validation_error"
-        assert "expires_at" in past.json()["fields"]
+        assert "expires_at" in error_fields(past.json())
 
         at_now = await session_client.post(
             "/api/v1/auth/tokens",
             json={"name": "now", "expires_at": utcnow().isoformat()},
         )
         assert at_now.status_code == 422, at_now.text
-        assert "expires_at" in at_now.json()["fields"]
+        assert "expires_at" in error_fields(at_now.json())
 
         naive = await session_client.post(
             "/api/v1/auth/tokens",
@@ -639,7 +640,7 @@ async def test_create_expires_at_validation(
             },
         )
         assert naive.status_code == 422, naive.text
-        assert "expires_at" in naive.json()["fields"]
+        assert "expires_at" in error_fields(naive.json())
 
         # Valid future aware expiry (non-UTC offset): stored instant
         # equals the submitted instant.

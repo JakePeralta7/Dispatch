@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -9,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.errors import AppError
+from app.errors import AppError, ErrorResponse
 from app.main import create_app
 from app.models import SetupState, utcnow
 
@@ -89,8 +91,9 @@ def assert_problem(
     assert body["code"] == code
     assert isinstance(body["title"], str) and body["title"]
     assert isinstance(body["detail"], str) and body["detail"]
-    # Legacy aliases mirror the canonical members during the migration.
-    assert body["message"] == body["detail"]
+    # The deprecated legacy aliases are gone from the wire.
+    assert "message" not in body
+    assert "fields" not in body
     assert body["instance"].startswith("/api/v1/")
     expected_request_id = request_id or response.headers.get("x-request-id")
     assert expected_request_id
@@ -102,7 +105,6 @@ async def test_app_error_shape_with_fields(error_client: httpx.AsyncClient) -> N
     response = await error_client.get("/api/v1/_test/app-error")
     body = assert_problem(response, status=409, code="widget_conflict")
     assert body["detail"] == "The widget is busy."
-    assert body["fields"] == {"name": ["taken"]}
     assert body["errors"] == [{"field": "name", "code": "widget_conflict", "detail": "taken"}]
 
 
@@ -132,7 +134,6 @@ async def test_app_error_shape_without_fields(error_client: httpx.AsyncClient) -
     response = await error_client.get("/api/v1/_test/not-found")
     body = assert_problem(response, status=404, code="not_found")
     assert body["detail"] == "No such widget."
-    assert "fields" not in body
     assert "errors" not in body
 
 
@@ -145,10 +146,10 @@ async def test_unknown_route_shape(error_client: httpx.AsyncClient) -> None:
 async def test_validation_error_shape(error_client: httpx.AsyncClient) -> None:
     response = await error_client.post("/api/v1/_test/widgets", json={})
     body = assert_problem(response, status=422, code="validation_error")
-    assert body["fields"]["name"]
-    assert body["errors"] == [
-        {"field": "name", "code": "missing", "detail": body["fields"]["name"][0]}
-    ]
+    [error] = body["errors"]
+    assert error["field"] == "name"
+    assert error["code"] == "missing"
+    assert error["detail"]
 
 
 async def test_unhandled_error_shape(error_client: httpx.AsyncClient) -> None:
@@ -159,3 +160,21 @@ async def test_unhandled_error_shape(error_client: httpx.AsyncClient) -> None:
     assert body["detail"] == "Internal server error."
     # The exception text must not leak into the response body.
     assert "kaboom" not in response.text
+
+
+CONTRACT_TABLE_PATH = (
+    Path(__file__).resolve().parents[1] / "web/src/test/error-envelopes.contract.json"
+)
+CONTRACT_TABLE: dict[str, dict[str, Any]] = json.loads(
+    CONTRACT_TABLE_PATH.read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("status", sorted(CONTRACT_TABLE))
+def test_canonical_error_envelope_contract_table(status: str) -> None:
+    """The shared canonical table validates against the backend error model."""
+    body = CONTRACT_TABLE[status]
+    assert "message" not in body and "fields" not in body
+    parsed = ErrorResponse.model_validate(body)
+    assert parsed.status == int(status)
+    assert parsed.detail

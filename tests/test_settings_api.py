@@ -21,6 +21,7 @@ from app.models import ApiToken, User
 from app.services.settings import update_settings as service_update_settings
 from app.services.settings_crypto import decrypt_secret
 from app.services.settings_store import get_secret_row, list_secret_rows
+from tests.api_helpers import error_fields
 from tests.auth_helpers import create_real_user, seed_setup_completed
 from tests.conftest import _test_database_url
 
@@ -302,7 +303,7 @@ async def test_put_revision_conflict_restart_flags_and_live_refresh(
             "/api/v1/settings", json={"values": {"log_level": "error"}}
         )
         assert missing_revision.status_code == 422, missing_revision.text
-        assert missing_revision.json()["fields"]["expected_revision"]
+        assert "expected_revision" in error_fields(missing_revision.json())
 
 
 async def test_put_validation_is_field_keyed_and_all_or_nothing(
@@ -339,7 +340,7 @@ async def test_put_validation_is_field_keyed_and_all_or_nothing(
             "unknown_setting",
             "database_url",
             "oidc_client_secret_configured",
-        } <= set(error["fields"])
+        } <= error_fields(error)
         current = await client.get("/api/v1/settings")
         assert current.json()["revision"] == 0
         assert current.json()["values"]["log_level"] == "info"
@@ -464,7 +465,7 @@ async def test_settings_work_without_key_but_secret_save_is_coded(
         assert secret_attempt.status_code == 503, secret_attempt.text
         body = secret_attempt.json()
         assert body["code"] == "settings_key_missing"
-        assert "oidc_client_secret" in body["fields"]
+        assert "oidc_client_secret" in error_fields(body)
         assert "cannot-store-without-key" not in secret_attempt.text
         after = await client.get("/api/v1/settings")
         assert after.json()["revision"] == 1

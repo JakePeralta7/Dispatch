@@ -112,7 +112,7 @@ async def test_deleted_malformed_and_other_project_keys_share_one_404(
         assert baseline.status_code == 404
         baseline_body = baseline.json()
         assert baseline_body["code"] == "task_not_found"
-        assert baseline_body["message"] == "Task not found."
+        assert baseline_body["detail"] == "Task not found."
 
         deleted = await _lookup(client, pid, "DSP-2")
         assert deleted.status_code == 404
@@ -152,7 +152,7 @@ async def test_malformed_digit_tails_are_uniform_404_not_500(authed_client, db_s
     """M3: overlong and non-ASCII digit tails must not reach int()."""
     env = await _env(db_session, name="KeyDigits")
     pid = env["project"].id
-    baseline = {"code": "task_not_found", "message": "Task not found."}
+    baseline = {"code": "task_not_found", "detail": "Task not found."}
     async with authed_client(env["member"]) as client:
         await _create(client, env, "Kept")
         malformed = (
@@ -166,5 +166,5 @@ async def test_malformed_digit_tails_are_uniform_404_not_500(authed_client, db_s
             response = await _lookup(client, pid, key)
             assert response.status_code == 404, (key[:40], response.text)
             body = response.json()
-            expected = (baseline["code"], baseline["message"])
-            assert (body["code"], body["message"]) == expected, key[:40]
+            expected = (baseline["code"], baseline["detail"])
+            assert (body["code"], body["detail"]) == expected, key[:40]
