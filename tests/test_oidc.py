@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -231,8 +230,8 @@ async def app(session_factory: async_sessionmaker[AsyncSession]) -> FastAPI:
 @pytest.fixture
 def wire_fake_issuer(monkeypatch: pytest.MonkeyPatch, fake_issuer: FakeIssuer) -> FakeIssuer:
     monkeypatch.setattr(
-        "app.auth.oidc._make_http_client",
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(fake_issuer.handler), timeout=10.0),
+        "app.auth.oidc._make_transport",
+        lambda: httpx.MockTransport(fake_issuer.handler),
     )
     return fake_issuer
 
@@ -731,34 +730,56 @@ def _unit_claims(fake: FakeIssuer, **overrides: Any) -> dict[str, Any]:
     return claims
 
 
-def test_validate_id_token_accepts_rs384_and_aud_list(fake_issuer: FakeIssuer) -> None:
+def _doc() -> oidc.OidcDiscoveryDoc:
+    return oidc.OidcDiscoveryDoc(
+        issuer=ISSUER,
+        authorization_endpoint=f"{ISSUER}/authorize",
+        token_endpoint=f"{ISSUER}/token",
+        jwks_uri=f"{ISSUER}/jwks.json",
+        userinfo_endpoint=f"{ISSUER}/userinfo",
+        metadata={},
+    )
+
+
+async def _validate_unit(
+    monkeypatch: pytest.MonkeyPatch,
+    fake: FakeIssuer,
+    token: str,
+    *,
+    nonce: str = "nonce-unit",
+) -> dict[str, Any]:
+    """Validate through real Authlib, fetching JWKS from the fake issuer."""
+    monkeypatch.setattr(
+        "app.auth.oidc._make_transport",
+        lambda: httpx.MockTransport(fake.handler),
+    )
+    return await oidc.validate_id_token(
+        token,
+        _doc(),
+        nonce=nonce,
+        client_id=CLIENT_ID,
+        now=float(time.time()),
+    )
+
+
+async def test_validate_id_token_accepts_rs384_and_aud_list(
+    fake_issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Multi-audience tokens need a matching azp (OIDC Core 3.1.3.7).
     token = fake_issuer.sign(
         _unit_claims(fake_issuer, aud=["other", CLIENT_ID], azp=CLIENT_ID), alg="RS384"
     )
-    claims = oidc.validate_id_token(
-        token,
-        jwks=fake_issuer.jwks,
-        issuer_url=ISSUER,
-        audience=CLIENT_ID,
-        expected_nonce="nonce-unit",
-        now=float(time.time()),
-    )
+    claims = await _validate_unit(monkeypatch, fake_issuer, token)
     assert claims["sub"] == "sub-unit"
 
 
-def test_validate_id_token_rejects_hs256_and_unknown_kid(fake_issuer: FakeIssuer) -> None:
+async def test_validate_id_token_rejects_hs256_and_unknown_kid(
+    fake_issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
     oct_key = OctKey.import_key(b"0123456789abcdef0123456789abcdef")
     hs_token = fake_issuer.sign(_unit_claims(fake_issuer), alg="HS256", key=oct_key)
     with pytest.raises(oidc.InvalidIdTokenError):
-        oidc.validate_id_token(
-            hs_token,
-            jwks=fake_issuer.jwks,
-            issuer_url=ISSUER,
-            audience=CLIENT_ID,
-            expected_nonce="nonce-unit",
-            now=float(time.time()),
-        )
+        await _validate_unit(monkeypatch, fake_issuer, hs_token)
     unknown_kid = jose_jwt.encode(
         {"alg": "RS256", "kid": "no-such-key", "typ": "JWT"},
         _unit_claims(fake_issuer),
@@ -766,56 +787,43 @@ def test_validate_id_token_rejects_hs256_and_unknown_kid(fake_issuer: FakeIssuer
         algorithms=["RS256"],
     )
     with pytest.raises(oidc.InvalidIdTokenError):
-        oidc.validate_id_token(
-            unknown_kid,
-            jwks=fake_issuer.jwks,
-            issuer_url=ISSUER,
-            audience=CLIENT_ID,
-            expected_nonce="nonce-unit",
-            now=float(time.time()),
-        )
+        await _validate_unit(monkeypatch, fake_issuer, unknown_kid)
 
 
-def test_validate_id_token_azp_rules(fake_issuer: FakeIssuer) -> None:
-    def validate(claims: dict[str, Any]) -> dict[str, Any]:
-        return oidc.validate_id_token(
-            fake_issuer.sign(claims),
-            jwks=fake_issuer.jwks,
-            issuer_url=ISSUER,
-            audience=CLIENT_ID,
-            expected_nonce="nonce-unit",
-            now=float(time.time()),
-        )
+async def test_validate_id_token_azp_rules(
+    fake_issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def validate(claims: dict[str, Any]) -> dict[str, Any]:
+        return await _validate_unit(monkeypatch, fake_issuer, fake_issuer.sign(claims))
 
     # Multiple audiences without azp: rejected (OIDC Core 3.1.3.7).
     with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
-        validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"]))
+        await validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"]))
     # Multiple audiences, wrong azp: rejected.
     with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
-        validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"], azp="other"))
+        await validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"], azp="other"))
     # Multiple audiences, correct azp: passes.
-    passed = validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"], azp=CLIENT_ID))
+    passed = await validate(_unit_claims(fake_issuer, aud=[CLIENT_ID, "other"], azp=CLIENT_ID))
     assert passed["sub"] == "sub-unit"
     # Single audience with mismatched azp: rejected whenever azp is present.
     with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
-        validate(_unit_claims(fake_issuer, azp="other"))
+        await validate(_unit_claims(fake_issuer, azp="other"))
+    # An empty azp is present-but-wrong: Dispatch's stricter local rule is
+    # preserved (Authlib's default would accept a falsy azp).
+    with pytest.raises(oidc.InvalidIdTokenError, match="azp"):
+        await validate(_unit_claims(fake_issuer, azp=""))
     # Single audience without azp: passes (unchanged pin).
-    assert validate(_unit_claims(fake_issuer))["sub"] == "sub-unit"
+    assert (await validate(_unit_claims(fake_issuer)))["sub"] == "sub-unit"
 
 
-def test_validate_id_token_rejects_non_ascii_nonce(fake_issuer: FakeIssuer) -> None:
+async def test_validate_id_token_rejects_non_ascii_nonce(
+    fake_issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A non-ASCII nonce claim must fail closed as InvalidIdTokenError
     # (the caller's 502 path), never compare_digest's TypeError.
     token = fake_issuer.sign(_unit_claims(fake_issuer, nonce="nonce-\u00e9"))
     with pytest.raises(oidc.InvalidIdTokenError):
-        oidc.validate_id_token(
-            token,
-            jwks=fake_issuer.jwks,
-            issuer_url=ISSUER,
-            audience=CLIENT_ID,
-            expected_nonce="nonce-unit",
-            now=float(time.time()),
-        )
+        await _validate_unit(monkeypatch, fake_issuer, token)
 
 
 def test_validated_next_rejects_control_chars() -> None:
@@ -845,13 +853,17 @@ def test_state_cookie_roundtrip_tamper_and_expiry() -> None:
     assert oidc.decode_state_cookie("garbage", secret, now=1_100.0) is None
 
 
-async def test_oidc_without_httpx_fails_coded_not_import_error(
+async def test_discovery_transport_failure_is_coded_not_unhandled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Production images install --no-dev (httpx is dev-only): enabled OIDC
-    # without httpx must fail closed via the coded discovery error (the
-    # route maps it to 502), never an import-time crash (rebuild defect D2).
-    monkeypatch.setitem(sys.modules, "httpx", None)
+    # Authlib imports httpx eagerly (httpx is a declared runtime dependency),
+    # so the former lazy-import defense is gone by design; a provider
+    # transport failure must still surface as the coded discovery error (the
+    # route maps it to 502), never a raw exception.
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("provider unreachable", request=request)
+
+    monkeypatch.setattr("app.auth.oidc._make_transport", lambda: httpx.MockTransport(handler))
     with pytest.raises(oidc.OidcDiscoveryError):
         await oidc.fetch_discovery(ISSUER)
 
@@ -861,8 +873,8 @@ async def test_discovery_issuer_mismatch_rejected(
 ) -> None:
     fake_issuer.discovery_issuer = "http://evil-issuer.test"
     monkeypatch.setattr(
-        "app.auth.oidc._make_http_client",
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(fake_issuer.handler), timeout=10.0),
+        "app.auth.oidc._make_transport",
+        lambda: httpx.MockTransport(fake_issuer.handler),
     )
     with pytest.raises(oidc.OidcDiscoveryError):
         await oidc.fetch_discovery(ISSUER)
