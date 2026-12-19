@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "mcp/dispatch-mcp/**"
+      # The image installs the shared client from this path dependency.
+      - "clients/python/**"
+      - ".dockerignore"
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
@@ -78,7 +81,9 @@ jobs:
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: mcp/dispatch-mcp
+          # Repo-root context: the dispatch-mcp project pins dispatch-client
+          # to ../../clients/python, so the client source must be in scope.
+          context: .
           file: mcp/dispatch-mcp/Dockerfile
           push: true
           sbom: true

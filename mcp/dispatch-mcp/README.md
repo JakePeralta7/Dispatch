@@ -100,14 +100,16 @@ in the config file:
 ## Gateway note
 
 The image is published to GHCR by the Dispatch repo's release workflow
-(`.github/workflows/release.yml`, on pushes touching `mcp/dispatch-mcp/**`):
+(`.github/workflows/release.yml`, on pushes touching `mcp/dispatch-mcp/**`
+  or `clients/python/**`):
 `ghcr.io/jakeperalta7/dispatch-mcp` (`latest` + `<version>` +
 `sha-<commit>` tags; the version tag is pinned to `pyproject.toml` by a
 test in the Dispatch repo). The
 mcp-gateway catalog pins that image by digest (`dispatch.yaml` in the
 mcp-gateway repo; refresh the digest after every publish — the gateway
-launches by that ref). Locally, `docker build -t dispatch-mcp:local .`
-still works for stdio experiments.
+launches by that ref). Locally, run
+`docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:local .` from
+the Dispatch repo root for stdio experiments.
 The gateway launches the stdio server per client session; there is no HTTP
 transport and no compose service inside this subproject (the target Dispatch
 instance is the Dispatch repo's own compose stack). The catalog entry opts
@@ -275,14 +277,16 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
 uv run pytest -q      # unit tests (httpx mocked, no network)
-docker build -t dispatch-mcp:dev .
+# from the Dispatch repo root (context must include clients/python):
+docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .
 ```
 
 `dispatch_mcp.client` is a compatibility facade over the shared
 `dispatch_client` package, which is a real dependency pinned to `1.0.0` with a
 monorepo path source (`../../clients/python` in `[tool.uv.sources]`). `uv sync`
 installs it from the checkout; after the PyPI release the source override can
-be dropped. There is no legacy fallback client.
+be dropped. There is no legacy fallback client, and TLS verification cannot
+be disabled (`verify=False` is rejected).
 
 This subproject lives inside the Dispatch repo; commits are local-only on
 the `dispatch-mcp` branch and nothing is published.

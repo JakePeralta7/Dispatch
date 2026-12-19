@@ -11,7 +11,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   monorepo path source (`../../clients/python` in `[tool.uv.sources]`);
   `uv sync` installs it from the checkout, and after the PyPI release the
   source override can be dropped. There is no legacy fallback: the suite
-  always runs against the shared client.
+  always runs against the shared client. TLS verification cannot be
+  disabled: `verify=False` is rejected by the facade and
+  `create_transport`.
 - `integration` tier (live, opt-in): seed a local Dispatch first
   (`uv run python evals/seed.py` with `DISPATCH_URL` + a write-scope
   `DISPATCH_API_TOKEN`), then `DISPATCH_INTEGRATION=1 uv run pytest -q -m integration`.
@@ -19,7 +21,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   explicitly; read tests run in either mode.
 - Run: `uv run python -m dispatch_mcp` with `DISPATCH_URL` and
   `DISPATCH_API_TOKEN`. Logs go to stderr; stdout is MCP stdio only.
-- Build image: `docker build -t dispatch-mcp:dev .`.
+- Build image from the Dispatch repo root (the context must include
+  `clients/python` for the path dependency):
+  `docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .`.
 - `[tool.mypy]` in `pyproject.toml` targets Python 3.14; install deps
   (`uv sync --group dev`) before trusting editor "import could not be
   resolved" diagnostics.
