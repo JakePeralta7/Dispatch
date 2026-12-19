@@ -1,3 +1,4 @@
+import { installVitePreloadErrorHandler } from '@jakeperalta7/ui-components/lib/preloadError';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
 import { StrictMode } from 'react';
@@ -5,7 +6,6 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { createQueryClient } from './api/hooks';
-import { installVitePreloadErrorHandler } from './preloadError';
 import './globals.css';
 
 const root = document.getElementById('root');
@@ -14,8 +14,8 @@ if (!root) {
 }
 
 // Reload once on a stale-chunk preload error after a deploy (guarded
-// against reload loops; see preloadError.ts).
-installVitePreloadErrorHandler();
+// against reload loops by the shared handler, keyed per app).
+installVitePreloadErrorHandler({ storageKey: 'dispatch:vite-preload-error-reload-at' });
 
 createRoot(root).render(
   <StrictMode>

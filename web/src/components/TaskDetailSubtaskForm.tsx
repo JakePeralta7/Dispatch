@@ -67,7 +67,7 @@ export default function TaskDetailSubtaskForm({
           // 422 field errors land on the field (first-error focus via the
           // bridge mapper); errors without usable fields keep the prior
           // toast behaviour byte-for-byte.
-          if (error instanceof ApiError && error.fields !== undefined) {
+          if (error instanceof ApiError && Object.keys(error.fields).length > 0) {
             if (applyServerFieldErrors(form, error.fields, { order: ['title'] }) !== null) {
               return;
             }

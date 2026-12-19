@@ -1,3 +1,4 @@
+import { expectNoSeriousAxeViolations } from '@jakeperalta7/ui-components/test/axe';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,6 @@ import {
   type StatusSummary,
 } from '../api/hooks';
 import { EMPTY_FILTERS } from '../features/project-filters';
-import { expectNoSeriousAxeViolations } from '../test/axe';
 import { installFetchStub, setCsrfCookie } from '../test/fetchStub';
 import { ProjectFilterBar } from './ProjectFilterBar';
 

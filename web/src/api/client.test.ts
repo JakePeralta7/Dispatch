@@ -117,7 +117,9 @@ describe('apiRequest', () => {
     expect(error.status).toBe(422);
     // Canonical detail wins over the legacy message alias.
     expect(error.message).toBe('Request validation failed.');
-    expect(error.type).toBe('about:blank');
+    // The shared ApiError exposes title/detail/requestId; the raw problem
+    // envelope (including `type`) stays available on `body`.
+    expect((error.body as { type?: string }).type).toBe('about:blank');
     expect(error.title).toBe('Validation error');
     expect(error.requestId).toBe('req-123');
     expect(error.errors).toEqual([
@@ -227,6 +229,62 @@ describe('apiRequest', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect((error as ApiError).code).toBe('forbidden');
+  });
+
+  it('maps a request timeout to the Dispatch timeout error', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+              once: true,
+            });
+          }),
+      );
+
+      const request = apiGet('/slow', { timeout: 5000 });
+      const assertion = expect(request).rejects.toThrow('Request timed out after 5s');
+      await vi.advanceTimersByTimeAsync(5000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('normalizes a network failure to ApiError status 0', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const error = (await apiGet('/thing').catch((e: unknown) => e)) as ApiError;
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(0);
+    expect(error.code).toBe('network_error');
+    expect(error.message).toBe('Failed to fetch');
+  });
+
+  it('surfaces a 401 as an ApiError with status and code', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(errorBody('unauthorized', 'Sign in required.'), 401, 'Unauthorized'),
+    );
+
+    const error = (await apiGet('/me').catch((e: unknown) => e)) as ApiError;
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(401);
+    expect(error.code).toBe('unauthorized');
+    expect(error.message).toBe('Sign in required.');
+  });
+
+  it('does not retry a csrf_invalid 403 on a non-mutating request', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(errorBody('csrf_invalid', 'CSRF token missing or invalid.'), 403),
+    );
+
+    const error = (await apiGet('/read').catch((e: unknown) => e)) as ApiError;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error.code).toBe('csrf_invalid');
   });
 
   it('forwards caller aborts to the request signal', async () => {

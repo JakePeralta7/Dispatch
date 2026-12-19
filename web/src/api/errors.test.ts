@@ -4,9 +4,9 @@ import { errorMessage } from './errors';
 
 describe('errorMessage', () => {
   it('prefers the ApiError message', () => {
-    expect(errorMessage(new ApiError({ code: 'conflict', message: 'Taken.' }, 409), 'fb')).toBe(
-      'Taken.',
-    );
+    expect(
+      errorMessage(new ApiError({ status: 409, code: 'conflict', message: 'Taken.' }), 'fb'),
+    ).toBe('Taken.');
   });
   it('uses any Error message', () => {
     expect(errorMessage(new Error('boom'), 'fb')).toBe('boom');

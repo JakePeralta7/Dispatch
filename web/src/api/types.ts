@@ -25,9 +25,9 @@
  *   fields the liveness probe returns.
  *
  * Transport-internal types stay with their transports, not here:
- * ApiErrorBody/FetchOptions (api/client.ts tolerates the legacy error
- * shapes the generated ErrorResponse no longer describes) and the XHR
- * upload args (api/upload.ts).
+ * FetchOptions (api/client.ts tolerates the legacy error shapes the
+ * generated ErrorResponse no longer describes) and the XHR upload args
+ * (api/upload.ts).
  */
 import type { components } from './schema';
 
