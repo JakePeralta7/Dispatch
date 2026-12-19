@@ -1,6 +1,7 @@
 import { ApiError } from '@jakeperalta7/ui-components/lib/http';
 import { shouldRetryQuery } from '@jakeperalta7/ui-components/lib/query-client';
 import { describe, expect, it } from 'vitest';
+import { csrfQueryKey } from '../queryKeys';
 import { createQueryClient } from './common';
 
 describe('createQueryClient', () => {
@@ -16,9 +17,9 @@ describe('createQueryClient', () => {
   it('keeps a per-query gcTime override working (the CSRF query escape hatch)', async () => {
     const client = createQueryClient();
 
-    await client.fetchQuery({ queryKey: ['csrf'], queryFn: async () => 'ok', gcTime: 0 });
+    await client.fetchQuery({ queryKey: csrfQueryKey, queryFn: async () => 'ok', gcTime: 0 });
 
-    expect(client.getQueryCache().find({ queryKey: ['csrf'] })?.gcTime).toBe(0);
+    expect(client.getQueryCache().find({ queryKey: csrfQueryKey })?.gcTime).toBe(0);
   });
 });
 
