@@ -158,3 +158,27 @@ task by task — check what exists at HEAD before assuming a feature works.
 - `C:\Git\mcp-gateway` — Dockerfile `uv sync --frozen` builder pattern,
   per-boot setup-token standard, digest pinning.
 - `E:\Git\Dossier` — `compose.yaml` `x-hardening`/`x-logging` anchors.
+
+## Toolchain baseline and exceptions
+
+The ecosystem baseline is recorded in the hub's `docs/toolchain-baseline.md`
+(XAPP-09/EAB-8). This repo's pin ledger is `docs/toolchain.md`, enforced by
+`tests/test_version_trains.py`. Dependency updates use Dependabot
+(`.github/dependabot.yml`): `python` for the three uv lockfiles (`/`,
+`/clients/python`, `/mcp/dispatch-mcp`), `dispatch-mcp-python`,
+`dispatch-client-python`, `npm` (`/web`), `docker` (`/` and
+`/mcp/dispatch-mcp`), `docker-compose`, `github-actions` and `gitsubmodule`.
+There is no Renovate config; the canonical Renovate groups in the hub doc
+apply only if this repo migrates.
+
+Exceptions from the ecosystem baseline:
+
+- `setup-uv action`: the `dispatch-client` job pins
+  `v9.0.0@c771a70e6277c0a99b617c7a806ffedaca235ff9` instead of the canonical
+  `v10.4.2@36300bab3f61b84e19f32b6bd26b7897f3c7e951` (the exception row in
+  `docs/toolchain.md`).
+- `Python floor`: `requires-python = ">=3.14"` while CI and the image run
+  3.15.
+
+The Postgres image tag/digest, Node patch tag and Python patch tag are
+per-app pins inside the baseline majors; `docs/toolchain.md` records them.
