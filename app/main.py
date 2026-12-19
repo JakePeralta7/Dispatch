@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import __version__
 from app.api.router import api_router
 from app.auth.csrf import new_csrf_secret
-from app.auth.middleware import register_guards
+from app.auth.middleware import prime_setup_cache, register_guards
 from app.auth.setup import run_startup_setup_hook
 from app.auth.throttle import LoginThrottle
 from app.config import Settings
@@ -248,6 +248,9 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         if effective.enable_docs:
             _register_runtime_docs(app)
         await run_startup_setup_hook(app.state.session_factory)
+        # Prime the fail-closed setup gate's cache so the first request never
+        # pays the completion query; the bootstrap handler flips it later.
+        await prime_setup_cache(app)
         # Finite-retention loop (DP8): an in-process lifespan task, like
         # the realtime sender tasks -- Dispatch has no cron/worker and
         # compose pins one replica. Disabled settings start nothing.

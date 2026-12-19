@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import cast
@@ -35,12 +36,7 @@ from app.auth.tokens import (
     is_token_forbidden_path,
     validate_token,
 )
-from app.db import (
-    create_engine,
-    create_engine_from_settings,
-    create_session_factory,
-    get_session,
-)
+from app.db import ensure_session_factory, get_session
 from app.errors import problem_response
 
 logger = logging.getLogger("dispatch.auth.middleware")
@@ -67,21 +63,69 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
 )
 
 
-def _lazy_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
-    """Fallback factory from settings, for apps serving without lifespan."""
-    settings = getattr(request.app.state, "settings", None)
-    database_url = getattr(settings, "database_url", None) or (
-        "postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch"
-    )
-    engine = (
-        create_engine_from_settings(settings)
-        if settings is not None and database_url == getattr(settings, "database_url", None)
-        else create_engine(database_url)
-    )
-    request.app.state.engine = engine
-    factory = create_session_factory(engine)
-    request.app.state.session_factory = factory
-    return factory
+#: How long a cached "setup incomplete" answer is trusted. A completed
+#: answer is terminal (setup only moves forward), so it never expires; an
+#: incomplete one is re-read after this window because a sibling replica may
+#: have completed setup meanwhile.
+SETUP_CACHE_TTL_SECONDS = 5.0
+
+
+class SetupCompletionCache:
+    """``app.state`` memo of the fail-closed setup gate's answer.
+
+    Without it every ``/api/v1`` request outside the allowlist runs
+    ``is_setup_completed`` (up to two queries). The lifespan primes the
+    value at startup, the bootstrap handler flips it on success, and the
+    middleware refills it lazily, so the steady state costs no query.
+    """
+
+    def __init__(
+        self,
+        *,
+        ttl_seconds: float = SETUP_CACHE_TTL_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.ttl_seconds = ttl_seconds
+        self._clock = clock
+        self.completed: bool | None = None
+        self.checked_at: float = 0.0
+
+    def prime(self, completed: bool) -> None:
+        """Store *completed* as the answer as of now."""
+        self.completed = completed
+        self.checked_at = self._clock()
+
+    def cached(self) -> bool | None:
+        """The still-trustworthy cached answer, or None when a read is due."""
+        if self.completed is None:
+            return None
+        if self.completed:
+            return True
+        if self._clock() - self.checked_at < self.ttl_seconds:
+            return False
+        return None
+
+
+def setup_cache(app: FastAPI) -> SetupCompletionCache:
+    """Return *app*'s setup-completion cache, creating it on first use."""
+    cache = getattr(app.state, "setup_cache", None)
+    if cache is None:
+        cache = SetupCompletionCache()
+        app.state.setup_cache = cache
+    return cache
+
+
+def mark_setup_completed(app: FastAPI) -> None:
+    """Flip the cache after the bootstrap handler completes setup."""
+    setup_cache(app).prime(True)
+
+
+async def prime_setup_cache(app: FastAPI) -> None:
+    """Read setup completion once and cache it (lifespan startup step)."""
+    factory = ensure_session_factory(app)
+    async with factory() as db:
+        completed = await is_setup_completed(db)
+    setup_cache(app).prime(completed)
 
 
 @asynccontextmanager
@@ -140,7 +184,7 @@ async def _any_session(
         if borrowed is not None:
             yield borrowed
             return
-    factory = _lazy_session_factory(request)
+    factory = ensure_session_factory(request.app)
     async with factory() as db:
         yield db
 
@@ -162,8 +206,8 @@ async def _token_validates(request: Request) -> bool:
         return False
 
 
-async def _setup_completed(request: Request) -> bool:
-    """Per-request completed check: lifespan factory, override, then lazy."""
+async def _query_setup_completed(request: Request) -> bool:
+    """Read completed state from the database (factory, override, then lazy)."""
     factory: async_sessionmaker[AsyncSession] | None = getattr(
         request.app.state, "session_factory", None
     )
@@ -173,9 +217,20 @@ async def _setup_completed(request: Request) -> bool:
     async with _borrowed_override_session(request) as borrowed:
         if borrowed is not None:
             return await is_setup_completed(borrowed)
-    factory = _lazy_session_factory(request)
+    factory = ensure_session_factory(request.app)
     async with factory() as db:
         return await is_setup_completed(db)
+
+
+async def _setup_completed(request: Request) -> bool:
+    """Cached completed check: the app.state memo, then one DB read on a miss."""
+    cache = setup_cache(request.app)
+    cached = cache.cached()
+    if cached is not None:
+        return cached
+    completed = await _query_setup_completed(request)
+    cache.prime(completed)
+    return completed
 
 
 def _error_response(request: Request, code: str, message: str, status: int) -> JSONResponse:

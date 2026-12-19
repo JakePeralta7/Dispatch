@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, Response
 
 from app.api.deps import DbSession
 from app.auth.csrf import fresh_csrf_token_for_session, set_csrf_cookie
+from app.auth.middleware import mark_setup_completed
 from app.auth.sessions import set_session_cookie
 from app.errors import AppError
 from app.schemas.setup import BootstrapCreate, SetupStatusRead
@@ -55,6 +56,9 @@ async def bootstrap(
     except EmailTakenError:
         raise AppError("email_taken", "That email is already in use.", 409) from None
 
+    # Setup is complete from here on: flip the middleware cache instead of
+    # letting every later request re-read the database (or wait out the TTL).
+    mark_setup_completed(request.app)
     set_session_cookie(response, request, result.raw_session_token)
     set_csrf_cookie(
         response, request, fresh_csrf_token_for_session(request, result.raw_session_token)
