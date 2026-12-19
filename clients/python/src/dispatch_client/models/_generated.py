@@ -128,6 +128,12 @@ class CsrfRead(BaseModel):
     csrf_token: Annotated[str, Field(title="Csrf Token")]
 
 
+class FieldError(BaseModel):
+    code: Annotated[str, Field(title="Code")]
+    detail: Annotated[str, Field(title="Detail")]
+    field: Annotated[str, Field(title="Field")]
+
+
 class InboxMarkRead(BaseModel):
     activity_ids: Annotated[list[int], Field(title="Activity Ids")]
 
@@ -488,14 +494,6 @@ class UserRef(BaseModel):
     username: Annotated[str, Field(title="Username")]
 
 
-class ValidationError(BaseModel):
-    ctx: Annotated[dict[str, Any] | None, Field(title="Context")] = None
-    input: Annotated[Any | None, Field(title="Input")] = None
-    loc: Annotated[list[str | int], Field(title="Location")]
-    msg: Annotated[str, Field(title="Message")]
-    type: Annotated[str, Field(title="Error Type")]
-
-
 class WorkspaceCreate(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
     name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
@@ -576,8 +574,17 @@ class CommentRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
-class HTTPValidationError(BaseModel):
-    detail: Annotated[list[ValidationError] | None, Field(title="Detail")] = None
+class ErrorResponse(BaseModel):
+    code: Annotated[str, Field(title="Code")]
+    detail: Annotated[str, Field(title="Detail")]
+    errors: Annotated[list[FieldError] | None, Field(title="Errors")] = None
+    fields: Annotated[dict[str, list[str]] | None, Field(title="Fields")] = None
+    instance: Annotated[str | None, Field(title="Instance")] = None
+    message: Annotated[str, Field(title="Message")]
+    request_id: Annotated[str | None, Field(title="Request Id")] = None
+    status: Annotated[int, Field(title="Status")]
+    title: Annotated[str, Field(title="Title")]
+    type: Annotated[str | None, Field(title="Type")] = "about:blank"
 
 
 class InboxEntryRead(BaseModel):
