@@ -7,15 +7,13 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Install: `uv sync --group dev` (Python >= 3.14; creates `.venv`).
 - `check` (edit loop): `uv run ruff check . && uv run ruff format --check . && uv run mypy src`.
 - `check:commit`: the above plus `uv run pytest -q`.
-- Local-wheel tier (pre-publish, dispatch-client path): build the wheel in
-  the Dispatch repo's `clients/python` (`uv build --no-sources`), then from
-  `mcp/dispatch-mcp`:
-  `uv pip install --python .venv --no-deps ../../clients/python/dist/dispatch_client-1.0.0-py3-none-any.whl`
-  and `uv run --no-sync pytest -q`. `uv run --no-sync python -c "import dispatch_mcp.server"`
-  must also succeed. Without the wheel the same suite runs on the legacy
-  fallback path; both runs must be green and the golden files identical.
-  `pyproject.toml`/`uv.lock` deliberately do not declare the pin yet
-  (operator-gated O3 after publication).
+- `dispatch-client` is a real dependency pinned to `1.0.0` with a
+  monorepo path source (`../../clients/python` in `[tool.uv.sources]`);
+  `uv sync` installs it from the checkout, and after the PyPI release the
+  source override can be dropped. There is no legacy fallback: the suite
+  always runs against the shared client. TLS verification cannot be
+  disabled: `verify=False` is rejected by the facade and
+  `create_transport`.
 - `integration` tier (live, opt-in): seed a local Dispatch first
   (`uv run python evals/seed.py` with `DISPATCH_URL` + a write-scope
   `DISPATCH_API_TOKEN`), then `DISPATCH_INTEGRATION=1 uv run pytest -q -m integration`.
@@ -23,7 +21,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   explicitly; read tests run in either mode.
 - Run: `uv run python -m dispatch_mcp` with `DISPATCH_URL` and
   `DISPATCH_API_TOKEN`. Logs go to stderr; stdout is MCP stdio only.
-- Build image: `docker build -t dispatch-mcp:dev .`.
+- Build image from the Dispatch repo root (the context must include
+  `clients/python` for the path dependency):
+  `docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .`.
 - `[tool.mypy]` in `pyproject.toml` targets Python 3.14; install deps
   (`uv sync --group dev`) before trusting editor "import could not be
   resolved" diagnostics.
@@ -41,23 +41,21 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - `src/dispatch_mcp/server.py` — `load_settings(env)` -> frozen `Settings`
   -> `create_client` -> stderr logging -> `register_helpers(read_only)` ->
   `mcp.run(transport="stdio")`. `api_token` is `field(repr=False)`.
-- `src/dispatch_mcp/client.py` — the compatibility facade and the ONLY module
-  that imports `httpx` (plus `runtime` for exception types). It exposes
-  `DispatchClient` (`request`, `request_response`, `list_page`, `execute`,
-  `close`), `create_transport`, `json_body`, `validate_page`,
-  `pagination_params` and `list_page`. When `dispatch_client` is importable the
-  facade is backed by the shared client; otherwise the original httpx
-  implementation runs unchanged as the pre-publish fallback.
-- `src/dispatch_mcp/operations.py` — the route table. Every helper route maps
-  to a `dispatch-client` operation id (`Operations.*`); routes missing from the
-  client's default table are appended with `OperationRegistry.extend(...)`.
-  `operations.resolve(method, path)` is how the facade and `_shared` find the
-  id, and `build_registry()` is the only function that imports
-  `dispatch_client`.
+- `src/dispatch_mcp/client.py` — the compatibility facade over the shared
+  `dispatch_client` package. It exposes `DispatchClient` (`request`,
+  `request_response`, `list_page`, `execute`, `close`), `create_transport`,
+  `json_body`, `validate_page`, `pagination_params` and `list_page`. The
+  shared client is the only backend; `httpx` stays imported for the
+  httpx-shaped compatibility response.
+- `src/dispatch_mcp/operations.py` — the route table, derived from the
+  `dispatch-client` registry: the client's default table plus the MCP-only
+  routes declared in `_EXTENSION_ROUTES` and appended with
+  `OperationRegistry.extend(...)`. Every helper route maps to an operation id
+  (`Operations.*`); `operations.resolve(method, path)` is how the facade and
+  `_shared` find it.
 - `src/dispatch_mcp/plugins.py` — `ReadOnlyGuard`, the consumer plugin that
   blocks writes at the client seam (validated by
-  `PluginChain.build(required={"read_only_guard"})`). It is inert on the
-  legacy fallback path, where `client.request_response` enforces the same gate.
+  `PluginChain.build(required={"read_only_guard"})`).
 - `src/dispatch_mcp/schema.py` — shared `Annotated` argument aliases
   (`WorkspaceId`, `ProjectId`, `BoardId`, `StatusId`, `TaskId`,
   `TaskKey`, `CommentId`, `TagId`, `UserId`, `Page`, `Limit`,
@@ -160,8 +158,8 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - `tests/test_golden_parity.py` pins the MCP tool surface
   (`tests/golden/tools.json`: input/output schema, annotations, description)
   and the HTTP status -> error code mapping (`tests/golden/error_codes.json`).
-  Both files are deterministic (sorted keys, no timestamps) and must not
-  change between the fallback and dispatch-client runs. Regenerate
+  Both files are deterministic (sorted keys, no timestamps).
+  Regenerate
   `tools.json` only after an intentional tool-surface change:
   `python tests/test_golden_parity.py`.
 - `tests/test_integration.py` (marker `integration`, skipped unless

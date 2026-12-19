@@ -8,8 +8,7 @@ language.
 Single Python package, one HTTP client created at startup, configuration via
 environment variables only. Built on the official MCP SDK
 (low-level `mcp.server.MCPServer`) and `dispatch-client` (the shared Dispatch
-Python client; the original httpx implementation stays as a fallback until the
-client is published and pinned).
+Python client, pinned from this monorepo).
 
 > **Safety model:** reads are always available. Write tools are only
 > registered when `DISPATCH_READ_ONLY=false`. Destructive tools additionally
@@ -101,14 +100,16 @@ in the config file:
 ## Gateway note
 
 The image is published to GHCR by the Dispatch repo's release workflow
-(`.github/workflows/release.yml`, on pushes touching `mcp/dispatch-mcp/**`):
+(`.github/workflows/release.yml`, on pushes touching `mcp/dispatch-mcp/**`
+  or `clients/python/**`):
 `ghcr.io/jakeperalta7/dispatch-mcp` (`latest` + `<version>` +
 `sha-<commit>` tags; the version tag is pinned to `pyproject.toml` by a
 test in the Dispatch repo). The
 mcp-gateway catalog pins that image by digest (`dispatch.yaml` in the
 mcp-gateway repo; refresh the digest after every publish — the gateway
-launches by that ref). Locally, `docker build -t dispatch-mcp:local .`
-still works for stdio experiments.
+launches by that ref). Locally, run
+`docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:local .` from
+the Dispatch repo root for stdio experiments.
 The gateway launches the stdio server per client session; there is no HTTP
 transport and no compose service inside this subproject (the target Dispatch
 instance is the Dispatch repo's own compose stack). The catalog entry opts
@@ -276,24 +277,16 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
 uv run pytest -q      # unit tests (httpx mocked, no network)
-docker build -t dispatch-mcp:dev .
+# from the Dispatch repo root (context must include clients/python):
+docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .
 ```
 
-`dispatch_mcp.client` is a compatibility facade with two backends. Without
-`dispatch-client` installed the suite runs the original httpx implementation
-(the fallback). To exercise the shared client before it is published, build
-the wheel from the Dispatch repo's `clients/python` (`uv build --no-sources`)
-and install it into this venv:
-
-```powershell
-uv pip install --python .venv --no-deps ..\..\clients\python\dist\dispatch_client-1.0.0-py3-none-any.whl
-uv run --no-sync pytest -q
-uv run --no-sync python -c "import dispatch_mcp.server"
-```
-
-Both runs must be green and `tests/golden/*.json` must be byte-identical
-between them. `pyproject.toml`/`uv.lock` do not pin the client yet; the exact
-pin and the removal of the fallback are a separate post-publication commit.
+`dispatch_mcp.client` is a compatibility facade over the shared
+`dispatch_client` package, which is a real dependency pinned to `1.0.0` with a
+monorepo path source (`../../clients/python` in `[tool.uv.sources]`). `uv sync`
+installs it from the checkout; after the PyPI release the source override can
+be dropped. There is no legacy fallback client, and TLS verification cannot
+be disabled (`verify=False` is rejected).
 
 This subproject lives inside the Dispatch repo; commits are local-only on
 the `dispatch-mcp` branch and nothing is published.

@@ -234,30 +234,3 @@ jobs:
         run: |
           python -c "import glob, re, sys, zipfile; wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)"
 
-  # Pre-publish consumer gate: dispatch-mcp tests against the wheel built
-  # from this checkout, never the released image (release.yml owns that).
-  # The pin/lock of dispatch-client in mcp/dispatch-mcp stays operator-gated
-  # (O3); this job installs the wheel over the synced venv only.
-  dispatch-mcp-local-client:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          python-version: "3.15"
-          enable-cache: true
-      - name: dispatch-mcp install (locked)
-        working-directory: mcp/dispatch-mcp
-        run: uv sync --frozen --group dev
-      - name: Build local dispatch-client wheel
-        working-directory: clients/python
-        run: uv build --no-sources
-      - name: Install local dispatch-client wheel
-        working-directory: mcp/dispatch-mcp
-        run: uv pip install --python .venv --no-deps ../../clients/python/dist/dispatch_client-1.0.0-py3-none-any.whl
-      - name: dispatch-mcp test (local client)
-        working-directory: mcp/dispatch-mcp
-        run: uv run --no-sync pytest -q

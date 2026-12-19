@@ -105,13 +105,6 @@ COMMANDS: list[tuple[str, ...]] = [
         "print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); "
         "sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)\"",
     ),
-    (
-        "dispatch-mcp install local dispatch-client wheel",
-        "mcp/dispatch-mcp",
-        "uv pip install --python .venv --no-deps "
-        "../../clients/python/dist/dispatch_client-1.0.0-py3-none-any.whl",
-    ),
-    ("dispatch-mcp test (local client)", "mcp/dispatch-mcp", "uv run --no-sync pytest -q"),
 ]
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"

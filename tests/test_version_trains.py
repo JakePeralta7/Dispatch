@@ -296,8 +296,8 @@ def test_setup_uv_action_pin_is_canonical_plus_exact_debt() -> None:
     canonical = baseline["setup-uv action"]
     exceptions = _document_rows("Exceptions")
     pins = _action_pins("astral-sh/setup-uv")
-    assert len(pins) == 5, (
-        f".github/workflows/ci.yml: expected 5 setup-uv pins, found {len(pins)}: {pins!r}"
+    assert len(pins) == 4, (
+        f".github/workflows/ci.yml: expected 4 setup-uv pins, found {len(pins)}: {pins!r}"
     )
     for job, (sha, version) in sorted(pins.items()):
         actual = f"v{version}@{sha}"
@@ -309,9 +309,8 @@ def test_setup_uv_action_pin_is_canonical_plus_exact_debt() -> None:
     stale = sorted(set(exceptions) - set(pins))
     assert not stale, f"docs/toolchain.md: setup-uv exception rows for absent jobs: {stale!r}"
     debt = sorted(job for job in pins if job in exceptions)
-    assert debt == ["dispatch-client", "dispatch-mcp-local-client"], (
-        f"docs/toolchain.md: setup-uv debt ledger {debt!r} "
-        "!= ['dispatch-client', 'dispatch-mcp-local-client']"
+    assert debt == ["dispatch-client"], (
+        f"docs/toolchain.md: setup-uv debt ledger {debt!r} != ['dispatch-client']"
     )
 
 

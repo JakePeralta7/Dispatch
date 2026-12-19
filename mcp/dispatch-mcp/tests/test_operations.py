@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from dispatch_mcp import operations
-from dispatch_mcp.client import dispatch_client_available
 from dispatch_mcp.operations import ROUTES, Operations, match_path, render_path, resolve
 
 
@@ -59,7 +58,6 @@ class TestRouteTable:
         assert operations.route(Operations.WORKSPACES_LIST).method == "GET"
 
 
-@pytest.mark.skipif(not dispatch_client_available(), reason="dispatch-client is not installed")
 class TestRegistryExtension:
     def test_registry_is_valid_and_contains_every_route(self):
         registry = operations.build_registry()

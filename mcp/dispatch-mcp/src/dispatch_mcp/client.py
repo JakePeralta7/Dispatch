@@ -1,59 +1,35 @@
 """The only place dispatch-mcp talks HTTP.
 
-The module is a compatibility facade. Its public surface is unchanged from the
-original httpx implementation (``DispatchClient`` with ``request``,
-``request_response``, ``list_page`` and ``close`` plus ``create_transport``,
-``json_body``, ``validate_page``, ``pagination_params`` and ``list_page``), so
-the domain helpers never had to change shape.
+The module is the MCP-side facade over the shared ``dispatch_client``
+package. Its public surface is unchanged from the original httpx
+implementation (``DispatchClient`` with ``request``, ``request_response``,
+``list_page`` and ``close`` plus ``create_transport``, ``json_body``,
+``validate_page``, ``pagination_params`` and ``list_page``), so the domain
+helpers never had to change shape.
 
-Two backends implement that surface:
-
-* ``dispatch_client`` (the shared Dispatch Python client) when it is
-  importable: every route resolves to a declared operation in
-  :mod:`dispatch_mcp.operations` (or a lazily registered compatibility
-  operation), and execution goes through the client's registry, plugin chain,
-  error hierarchy and transport.
-* the original httpx implementation otherwise, kept verbatim as the
-  pre-publish fallback. It is deleted in the post-publish pin commit (O3),
-  not here.
+Every route resolves to a declared operation in :mod:`dispatch_mcp.operations`
+and execution goes through the client's registry, plugin chain, error
+hierarchy and transport.
 
 All paths are joined onto ``{DISPATCH_URL}/api/v1``.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
+import dispatch_client
 import httpx
 from pydantic import SecretStr
 
 from dispatch_mcp import operations, runtime
-from dispatch_mcp._version import __version__
 from dispatch_mcp.results import ListResult, json_value, list_result
 
-
-def _load_dispatch_client() -> Any:
-    """Import the shared client when installed; ``None`` on the fallback path."""
-    try:
-        return importlib.import_module("dispatch_client")
-    except ImportError:  # pragma: no cover - exercised by the fallback pytest run
-        return None
-
-
-_dispatch_client: Any = _load_dispatch_client()
-
 MAX_PAGE_LIMIT = runtime.DEFAULT_MAX_ROWS
-
-_DEFAULT_LIMITS = httpx.Limits(
-    max_connections=20,
-    max_keepalive_connections=5,
-    keepalive_expiry=30.0,
-)
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
@@ -82,21 +58,18 @@ class ExecutionResult:
     request_id: str | None = None
 
 
-def dispatch_client_available() -> bool:
-    """Whether the shared ``dispatch_client`` package is importable."""
-    return _dispatch_client is not None
-
-
 def create_transport(*, verify: bool = True, limits: httpx.Limits | None = None) -> Any:
-    """Create the HTTP transport with pooling and the requested TLS policy.
+    """Create the HTTP transport used by the client.
 
-    With ``dispatch_client`` installed this is its ``HttpxSyncTransport``
-    (TLS verification is permanently on there). The legacy httpx transport is
-    kept for the fallback path and for an explicit ``verify=False``.
+    ``dispatch_client.HttpxSyncTransport`` owns connection pooling and always
+    verifies TLS, so ``verify=False`` is rejected rather than silently
+    ignored. ``limits`` is kept in the signature for callers written against
+    the old httpx transport; the shared transport owns its own pool.
     """
-    if _dispatch_client is not None and verify:
-        return _dispatch_client.HttpxSyncTransport()
-    return httpx.HTTPTransport(verify=verify, limits=limits or _DEFAULT_LIMITS)
+    if not verify:
+        raise ValueError("verify=False is not supported: dispatch-client always verifies TLS")
+    del limits
+    return dispatch_client.HttpxSyncTransport()
 
 
 def json_body(resp: httpx.Response) -> dict[str, Any]:
@@ -212,120 +185,11 @@ def list_page(
     )
 
 
-class _LegacyDispatchClient:
-    """HTTP client for the Dispatch REST API (base URL includes /api/v1)."""
-
-    def __init__(
-        self,
-        base_url: str,
-        *,
-        api_token: str = "",
-        timeout: float = 30.0,
-        transport: httpx.BaseTransport | None = None,
-        verify: bool = True,
-    ) -> None:
-        normalized = base_url.strip().rstrip("/")
-        if not normalized:
-            raise ValueError("base_url: must not be empty")
-        if not normalized.endswith("/api/v1"):
-            normalized = f"{normalized}/api/v1"
-        self.base_url = normalized
-        self.timeout = timeout
-        self._secrets: tuple[str, ...] = (api_token,) if api_token else ()
-        headers: dict[str, str] = {
-            "Accept": "application/json",
-            "User-Agent": f"dispatch-mcp/{__version__}",
-        }
-        if api_token:
-            headers["Authorization"] = f"Bearer {api_token}"
-        client_kwargs: dict[str, Any] = {
-            "base_url": normalized,
-            "headers": headers,
-            "timeout": timeout,
-        }
-        if transport is not None:
-            client_kwargs["transport"] = transport
-        else:
-            client_kwargs["verify"] = verify
-        self._client = httpx.Client(**client_kwargs)
-
-    def request_response(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: dict[str, Any] | None = None,
-        json: dict[str, Any] | None = None,
-    ) -> httpx.Response:
-        """Send a request and return the response, raising on non-2xx.
-
-        Non-GET methods are refused in read-only mode. HTTP errors are
-        translated from Dispatch {code, message, fields} bodies into a
-        coded DispatchMcpError; transport errors propagate for the
-        dispatch_errors decorator to map.
-        """
-        if method.upper() != "GET":
-            runtime.ensure_writes_allowed()
-        url = path if path.startswith("/") else f"/{path}"
-        resp = self._client.request(method, url, params=params, json=json)
-        try:
-            resp.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise runtime.dispatch_error_from_http(exc, secrets=self._secrets) from exc
-        return resp
-
-    def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: dict[str, Any] | None = None,
-        json: dict[str, Any] | None = None,
-    ) -> Any:
-        """Send a request and return the parsed JSON body.
-
-        Empty bodies (for example 204 deletes) return a small success
-        envelope {"success": True, "status": <code>}.
-        """
-        resp = self.request_response(method, path, params=params, json=json)
-        if resp.status_code == 204 or not resp.content:
-            return {"success": True, "status": resp.status_code}
-        try:
-            return resp.json()
-        except ValueError:
-            return {"success": True, "status": resp.status_code}
-
-    def list_page(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: dict[str, Any] | None = None,
-        page: int = 1,
-        limit: int = 50,
-        items_key: str | None = None,
-    ) -> ListResult:
-        """Fetch one page and return the standard ListResult envelope."""
-        return list_page(
-            self,
-            method,
-            path,
-            params=params,
-            page=page,
-            limit=limit,
-            items_key=items_key,
-        )
-
-    def close(self) -> None:
-        """Close the underlying HTTP client."""
-        self._client.close()
-
-
 class _RecordingTransport:
     """Record the last raw response so error mapping can reuse its body.
 
     ``dispatch_client`` parses an error envelope once and raises a typed
-    error; the facade still needs the raw status/body to reproduce the legacy
+    error; the facade still needs the raw status/body to reproduce the
     ``DispatchMcpError`` code and message byte-for-byte. The transport is the
     only layer that sees both.
     """
@@ -348,21 +212,12 @@ def _json_bytes(value: Any) -> bytes:
     return json.dumps(value, default=str, separators=(",", ":")).encode("utf-8")
 
 
-def _decode_response(resp: httpx.Response) -> Any:
-    if resp.status_code == 204 or not resp.content:
-        return None
-    try:
-        return resp.json()
-    except ValueError:
-        return None
-
-
 class DispatchClient:
-    """Compatibility facade over dispatch-client (or the legacy httpx client).
+    """MCP facade over the shared ``dispatch_client`` package.
 
-    The constructor and the public methods keep the original signatures. When
-    ``dispatch_client`` is importable the instance is backed by its
-    ``DispatchClient``; the legacy client stays available as the fallback.
+    The constructor and the public methods keep the original signatures. The
+    shared client is the only backend: routes come from the MCP operation
+    registry, and transport, retries, plugins and errors are the client's.
     """
 
     def __init__(
@@ -377,45 +232,15 @@ class DispatchClient:
         normalized = base_url.strip().rstrip("/")
         if not normalized:
             raise ValueError("base_url: must not be empty")
+        if not verify:
+            raise ValueError("verify=False is not supported: dispatch-client always verifies TLS")
         self.timeout = timeout
         self._secrets: tuple[str, ...] = (api_token,) if api_token else ()
-        self._legacy: _LegacyDispatchClient | None = None
-        self._dispatch: Any = None
-        self._recorded: _RecordingTransport | None = None
         self._adhoc: dict[tuple[str, str], str] = {}
         self._adhoc_count = 0
 
-        use_dispatch = (
-            _dispatch_client is not None
-            and verify
-            and not isinstance(transport, httpx.BaseTransport)
-        )
-        if use_dispatch:
-            self._init_dispatch(
-                normalized, api_token=api_token, timeout=timeout, transport=transport
-            )
-        else:
-            self._legacy = _LegacyDispatchClient(
-                normalized,
-                api_token=api_token,
-                timeout=timeout,
-                transport=transport,
-                verify=verify,
-            )
-            self.base_url = self._legacy.base_url
-
-    # -- construction -----------------------------------------------------
-
-    def _init_dispatch(
-        self,
-        base_url: str,
-        *,
-        api_token: str,
-        timeout: float,
-        transport: Any,
-    ) -> None:
         dispatch_transport = (
-            transport if transport is not None else _dispatch_client.HttpxSyncTransport()
+            transport if transport is not None else dispatch_client.HttpxSyncTransport()
         )
         self._recorded = _RecordingTransport(dispatch_transport)
         # The registry object is held by the executor, so compatibility calls
@@ -423,16 +248,14 @@ class DispatchClient:
         self._registry = operations.build_registry()
         from dispatch_mcp.plugins import consumer_plugins
 
-        allow_insecure_http, allow_private_network = _url_permissions(base_url)
-        self._dispatch = _dispatch_client.DispatchClient(
-            base_url=base_url,
+        allow_insecure_http, allow_private_network = _url_permissions(normalized)
+        self._dispatch = dispatch_client.DispatchClient(
+            base_url=normalized,
             token=SecretStr(api_token),
-            timeout=_dispatch_client.Timeout(
-                read=min(timeout, _dispatch_client.MAX_TIMEOUT_SECONDS)
-            ),
-            # The MCP keeps the legacy no-retry behaviour; retries stay the
+            timeout=dispatch_client.Timeout(read=min(timeout, dispatch_client.MAX_TIMEOUT_SECONDS)),
+            # The MCP keeps the no-retry behaviour; retries stay the
             # executor's concern when a consumer opts in.
-            retry=_dispatch_client.RetryPolicy(max_attempts=1),
+            retry=dispatch_client.RetryPolicy(max_attempts=1),
             plugins=consumer_plugins(),
             registry=self._registry,
             transport=self._recorded,
@@ -444,7 +267,7 @@ class DispatchClient:
     # -- error mapping ----------------------------------------------------
 
     def _map_error(self, exc: Exception) -> runtime.DispatchMcpError:
-        """Map a dispatch-client error back to the legacy MCP error codes."""
+        """Map a dispatch-client error to the MCP error codes."""
         cause: BaseException | None = exc
         seen: set[int] = set()
         while cause is not None and id(cause) not in seen:
@@ -453,21 +276,21 @@ class DispatchClient:
                 return cause
             cause = cause.__cause__
 
-        if _dispatch_client is not None and isinstance(exc, _dispatch_client.TransportError):
+        if isinstance(exc, dispatch_client.TransportError):
             return runtime.DispatchMcpError(
                 "UPSTREAM_ERROR", runtime.safe_message(exc, secrets=self._secrets)
             )
-        if _dispatch_client is not None and isinstance(exc, _dispatch_client.ConfigurationError):
+        if isinstance(exc, dispatch_client.ConfigurationError):
             return runtime.DispatchMcpError(
                 "CONFIG_ERROR", runtime.safe_message(exc, secrets=self._secrets)
             )
-        if _dispatch_client is not None and isinstance(exc, _dispatch_client.DispatchClientError):
+        if isinstance(exc, dispatch_client.DispatchClientError):
             status = getattr(exc, "status", None)
             if (
                 isinstance(status, int)
                 and not isinstance(status, bool)
                 and 400 <= status < 600
-                and not isinstance(exc, _dispatch_client.ProtocolError)
+                and not isinstance(exc, dispatch_client.ProtocolError)
             ):
                 # dispatch-client's typed error already carries the redacted
                 # message and fields; never re-parse the recorded raw body.
@@ -478,9 +301,9 @@ class DispatchClient:
                     fields=getattr(exc, "fields", None),
                     secrets=self._secrets,
                 )
-            response = self._recorded.last_response if self._recorded is not None else None
+            response = self._recorded.last_response
             if response is not None and 400 <= response.status_code < 600:
-                # Non-envelope bodies (ProtocolError) keep the legacy raw-text
+                # Non-envelope bodies (ProtocolError) keep the raw-text
                 # fallback, with configured secrets redacted before returning.
                 request = httpx.Request("GET", "https://dispatch.invalid/api/v1")
                 raw = httpx.Response(
@@ -497,7 +320,7 @@ class DispatchClient:
                 "HTTP_ERROR", runtime.safe_message(exc, secrets=self._secrets)
             )
 
-        response = self._recorded.last_response if self._recorded is not None else None
+        response = self._recorded.last_response
         if response is not None and 400 <= response.status_code < 600:
             request = httpx.Request("GET", "https://dispatch.invalid/api/v1")
             raw = httpx.Response(
@@ -526,14 +349,12 @@ class DispatchClient:
         self._adhoc_count += 1
         safe = method.upper() in _SAFE_METHODS
         self._registry.register(
-            _dispatch_client.Operation(
+            dispatch_client.Operation(
                 id=operation_id,
                 method=method.upper(),
                 path=path,
                 resource="dynamic",
-                required_scope=_dispatch_client.Scope.READ
-                if safe
-                else _dispatch_client.Scope.WRITE,
+                required_scope=dispatch_client.Scope.READ if safe else dispatch_client.Scope.WRITE,
                 request_model=None,
                 response_model=operations.AnyJson,
                 path_params=(),
@@ -574,24 +395,8 @@ class DispatchClient:
         body: Any = None,
         idempotency_key: str | None = None,
     ) -> ExecutionResult:
-        """Execute one declared operation through the active backend."""
-        if self._dispatch is None:
-            assert self._legacy is not None
-            declared = operations.route(operation_id)
-            path = operations.render_path(declared.path, path_params)
-            params = None if not query else dict(query)
-            payload = _legacy_body(body)
-            resp = self._legacy.request_response(declared.method, path, params=params, json=payload)
-            return ExecutionResult(
-                operation_id=operation_id,
-                status=resp.status_code,
-                data=_decode_response(resp),
-                headers=dict(resp.headers),
-                request_id=resp.headers.get("x-request-id"),
-            )
-
-        if self._recorded is not None:
-            self._recorded.last_response = None
+        """Execute one declared operation through the client."""
+        self._recorded.last_response = None
         try:
             result = self._dispatch.execute(
                 operation_id,
@@ -600,7 +405,7 @@ class DispatchClient:
                 body=_dispatch_body(body),
                 idempotency_key=idempotency_key,
             )
-        except _dispatch_client.DispatchClientError as exc:
+        except dispatch_client.DispatchClientError as exc:
             raise self._map_error(exc) from exc
         return ExecutionResult(
             operation_id=result.operation_id,
@@ -621,10 +426,6 @@ class DispatchClient:
         json: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """Send a request and return an httpx-shaped response, raising on error."""
-        if self._dispatch is None:
-            assert self._legacy is not None
-            return self._legacy.request_response(method, path, params=params, json=json)
-
         if method.upper() != "GET":
             runtime.ensure_writes_allowed()
         normalized_path = path if path.startswith("/") else f"/{path}"
@@ -649,26 +450,22 @@ class DispatchClient:
         json: dict[str, Any] | None = None,
     ) -> Any:
         """Send a request and return the parsed JSON body (success envelope if empty)."""
-        if self._dispatch is None:
-            assert self._legacy is not None
-            return self._legacy.request(method, path, params=params, json=json)
-        if self._recorded is not None:
-            self._recorded.last_response = None
+        self._recorded.last_response = None
         try:
             response = self.request_response(method, path, params=params, json=json)
         except runtime.DispatchMcpError as exc:
             # dispatch-client validates 2xx bodies against the operation's
-            # response model. The legacy contract returns whatever JSON the
+            # response model. The MCP contract returns whatever JSON the
             # server sent (a list stays a list) and a success envelope for an
             # empty body, so reproduce it from the recorded raw response.
             # Anything else (a pre-send guard such as READ_ONLY, a plugin
             # error) keeps its own error: only a protocol rejection of a
             # response that was actually sent is converted.
-            recorded = self._recorded.last_response if self._recorded is not None else None
+            recorded = self._recorded.last_response
             if (
                 recorded is None
                 or not 200 <= recorded.status_code < 300
-                or not isinstance(exc.__cause__, _dispatch_client.ProtocolError)
+                or not isinstance(exc.__cause__, dispatch_client.ProtocolError)
             ):
                 raise
             status, content = recorded.status_code, recorded.content
@@ -703,11 +500,8 @@ class DispatchClient:
         )
 
     def close(self) -> None:
-        """Close the active backend."""
-        if self._dispatch is not None:
-            self._dispatch.close()
-        elif self._legacy is not None:
-            self._legacy.close()
+        """Close the shared client."""
+        self._dispatch.close()
 
 
 def _url_permissions(base_url: str) -> tuple[bool, bool]:
@@ -725,7 +519,7 @@ def _url_permissions(base_url: str) -> tuple[bool, bool]:
 
 
 def _dispatch_body(body: Any) -> Any:
-    """Serialize mapping bodies exactly like the legacy httpx client.
+    """Serialize mapping bodies in the MCP's pinned compact wire format.
 
     ``dispatch_client`` serializes a mapping with ``json.dumps`` defaults
     (``", "``/``": "``); the MCP's pinned wire format is httpx's compact JSON,
@@ -736,26 +530,11 @@ def _dispatch_body(body: Any) -> Any:
     return body
 
 
-def _legacy_body(body: Any) -> dict[str, Any] | None:
-    """Normalize an operation body for the legacy httpx client."""
-    if body is None:
-        return None
-    if isinstance(body, Mapping):
-        return dict(body)
-    dump = getattr(body, "model_dump", None)
-    if callable(dump):
-        dumped = dump(mode="json", exclude_unset=True)
-        if isinstance(dumped, dict):
-            return dumped
-    raise ValueError(f"unsupported request body for the legacy client: {type(body).__name__}")
-
-
 __all__ = [
     "MAX_PAGE_LIMIT",
     "DispatchClient",
     "ExecutionResult",
     "create_transport",
-    "dispatch_client_available",
     "json_body",
     "list_page",
     "pagination_params",
