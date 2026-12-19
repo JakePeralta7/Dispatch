@@ -9,9 +9,8 @@ from datetime import timedelta
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.net import cookie_secure_for
+from app.auth.cookies import auth_cookie_args
 from app.auth.protocols import RequestLike, ResponseLike
-from app.config import Settings
 from app.models import Session, User, utcnow
 
 SESSION_COOKIE = "dispatch_session"
@@ -100,26 +99,18 @@ async def revoke_user_sessions(
 
 
 def set_session_cookie(response: ResponseLike, request: RequestLike, raw_token: str) -> None:
-    settings: Settings = getattr(request.app.state, "settings", None) or Settings()
     response.set_cookie(
         SESSION_COOKIE,
         raw_token,
-        path="/",
-        max_age=int(ABSOLUTE_EXPIRY.total_seconds()),
-        httponly=True,
-        secure=cookie_secure_for(request, settings),
-        samesite="lax",
+        **auth_cookie_args(  # type: ignore[arg-type]
+            request, max_age=int(ABSOLUTE_EXPIRY.total_seconds()), httponly=True
+        ),
     )
 
 
 def clear_session_cookie(response: ResponseLike, request: RequestLike) -> None:
-    settings: Settings = getattr(request.app.state, "settings", None) or Settings()
     response.set_cookie(
         SESSION_COOKIE,
         "",
-        path="/",
-        max_age=0,
-        httponly=True,
-        secure=cookie_secure_for(request, settings),
-        samesite="lax",
+        **auth_cookie_args(request, max_age=0, httponly=True),  # type: ignore[arg-type]
     )
