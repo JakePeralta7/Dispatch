@@ -248,8 +248,38 @@ def _detail_from_parts(code: Any, message: Any, fields: Any) -> str:
     return detail
 
 
+def _fields_from_errors(raw_errors: Any) -> dict[str, list[str]]:
+    """Group the canonical `errors` array into the fields view.
+
+    Mirrors dispatch-client's parsing: malformed entries are skipped and a
+    repeated field collects each distinct detail once.
+    """
+    fields: dict[str, list[str]] = {}
+    if not isinstance(raw_errors, list):
+        return fields
+    for entry in raw_errors:
+        if not isinstance(entry, dict):
+            continue
+        field = entry.get("field")
+        detail = entry.get("detail")
+        if not isinstance(field, str) or not field:
+            continue
+        if not isinstance(detail, str) or not detail:
+            continue
+        messages = fields.setdefault(field, [])
+        if detail not in messages:
+            messages.append(detail)
+    return fields
+
+
 def _http_detail(exc: httpx.HTTPStatusError, *, secrets: Iterable[str] = ()) -> str:
-    """Read Dispatch code/message/fields body, falling back to raw text."""
+    """Read the canonical problem envelope, falling back to raw text.
+
+    The RFC 9457 envelope supplies `code`, `detail` (then `title`, then
+    `HTTP <status>`) and `errors`; the legacy `message`/`fields` members are
+    never read. A non-JSON (or non-object) body keeps the raw-text fallback.
+    """
+    status = exc.response.status_code
     try:
         payload = exc.response.json()
     except ValueError:
@@ -257,11 +287,10 @@ def _http_detail(exc: httpx.HTTPStatusError, *, secrets: Iterable[str] = ()) -> 
     if isinstance(payload, dict):
         detail = _detail_from_parts(
             payload.get("code"),
-            payload.get("message") or payload.get("error"),
-            payload.get("fields"),
+            payload.get("detail") or payload.get("title") or f"HTTP {status}",
+            _fields_from_errors(payload.get("errors")),
         )
-        if detail:
-            return safe_message(RuntimeError(detail), secrets=secrets)
+        return safe_message(RuntimeError(detail), secrets=secrets)
     text = exc.response.text.strip()
     return safe_message(RuntimeError(text), secrets=secrets) if text else exc.__class__.__name__
 

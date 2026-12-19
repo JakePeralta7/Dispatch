@@ -164,9 +164,13 @@ class TestClientContract:
         from dispatch_client.testing import FakeTransport, make_response
 
         body = {
+            "type": "about:blank",
+            "title": f"Failure {status}",
+            "status": status,
+            "detail": f"failure {status}",
             "code": f"code_{status}",
-            "message": f"failure {status}",
-            "fields": {"name": ["Field required"]},
+            "request_id": f"req-{status}",
+            "errors": [{"field": "name", "code": "missing", "detail": "Field required"}],
         }
         client = make_client(transport=FakeTransport([make_response(status, body)]))
         try:
@@ -176,7 +180,31 @@ class TestClientContract:
             client.close()
         assert caught.value.code == ERROR_CODES[status]
         assert f"failure {status}" in caught.value.message
+        # The canonical errors array is grouped into the fields view for
+        # every mapped status, not only 400/422.
+        assert "name" in caught.value.message
+        assert "Field required" in caught.value.message
         assert TOKEN not in str(caught.value)
+
+    def test_error_mapping_ignores_legacy_message_and_fields(self) -> None:
+        from dispatch_client.testing import FakeTransport, make_response
+
+        body = {
+            "code": "not_found",
+            "message": "Legacy workspace missing.",
+            "fields": {"name": ["Legacy required"]},
+        }
+        client = make_client(transport=FakeTransport([make_response(404, body)]))
+        try:
+            with pytest.raises(DispatchMcpError) as caught:
+                client.request("GET", "/workspaces")
+        finally:
+            client.close()
+        assert caught.value.code == "NOT_FOUND"
+        assert "not_found" in caught.value.message
+        assert "HTTP 404" in caught.value.message
+        assert "Legacy workspace missing." not in caught.value.message
+        assert "Legacy required" not in caught.value.message
 
     def test_raw_text_error_is_mapped_and_redacted(self) -> None:
         from dispatch_client.testing import FakeTransport

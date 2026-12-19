@@ -155,8 +155,9 @@ and `{"success": true, "status": 204}` when the API returns no body.
 Failures are MCP tool errors with a code prefix: `INVALID_INPUT`,
 `NOT_FOUND`, `AUTH_FAILED`, `FORBIDDEN`, `CONFLICT`, `RATE_LIMITED`,
 `UPSTREAM_ERROR`, `READ_ONLY`, `CONFIRMATION_REQUIRED`, `CONFIG_ERROR`,
-`HTTP_ERROR` or `INTERNAL_ERROR`. Dispatch's own `{code, message, fields}`
-error detail is preserved in the message. Driver messages are redacted
+`HTTP_ERROR` or `INTERNAL_ERROR`. Dispatch's RFC 9457 problem detail is
+preserved in the message: `code`, `detail` (or `title`), and the `errors`
+array grouped into a `fields` view. Driver messages are redacted
 before they reach the model; API tokens are never logged.
 
 ## Tools

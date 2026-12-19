@@ -168,11 +168,25 @@ class TestRequest:
         assert caught.value.code == "READ_ONLY"
 
 
+def problem_body(status: int, **members) -> dict:
+    """A canonical RFC 9457 problem+json body for response fixtures."""
+    body = {"type": "about:blank", "title": "Problem", "status": status}
+    body.update(members)
+    return body
+
+
 class TestErrorMapping:
     @respx.mock
     def test_404_surfaces_dispatch_code_and_message(self):
         respx.get(f"{BASE}/workspaces/9").respond(
-            status_code=404, json={"code": "not_found", "message": "Workspace not found."}
+            status_code=404,
+            json=problem_body(
+                404,
+                title="Not Found",
+                detail="Workspace not found.",
+                code="not_found",
+                request_id="req-404",
+            ),
         )
         with pytest.raises(DispatchMcpError) as caught:
             make_client().request("GET", "/workspaces/9")
@@ -183,7 +197,8 @@ class TestErrorMapping:
     @respx.mock
     def test_401_maps_to_auth_failed(self):
         respx.get(f"{BASE}/auth/me").respond(
-            status_code=401, json={"code": "unauthorized", "message": "Bad token."}
+            status_code=401,
+            json=problem_body(401, title="Unauthorized", detail="Bad token.", code="unauthorized"),
         )
         with pytest.raises(DispatchMcpError) as caught:
             make_client().request("GET", "/auth/me")
@@ -193,7 +208,12 @@ class TestErrorMapping:
     def test_403_maps_to_forbidden(self):
         respx.get(f"{BASE}/workspaces/1").respond(
             status_code=403,
-            json={"code": "forbidden", "message": "You do not have permission."},
+            json=problem_body(
+                403,
+                title="Forbidden",
+                detail="You do not have permission.",
+                code="forbidden",
+            ),
         )
         with pytest.raises(DispatchMcpError) as caught:
             make_client().request("GET", "/workspaces/1")
@@ -202,40 +222,103 @@ class TestErrorMapping:
     @respx.mock
     def test_409_maps_to_conflict(self):
         respx.post(f"{BASE}/workspaces").respond(
-            status_code=409, json={"code": "slug_taken", "message": "Slug in use."}
+            status_code=409,
+            json=problem_body(409, detail="Slug in use.", code="slug_taken"),
         )
         with pytest.raises(DispatchMcpError) as caught:
             make_client().request("POST", "/workspaces", json={"name": "x"})
         assert caught.value.code == "CONFLICT"
         assert "slug_taken" in str(caught.value)
+        assert "Slug in use." in str(caught.value)
 
     @respx.mock
     def test_422_maps_to_invalid_input_with_fields(self):
         respx.post(f"{BASE}/workspaces").respond(
             status_code=422,
-            json={
-                "code": "validation_error",
-                "message": "Request validation failed.",
-                "fields": {"name": ["Field required"]},
-            },
+            json=problem_body(
+                422,
+                title="Unprocessable Entity",
+                detail="Request validation failed.",
+                code="validation_error",
+                errors=[
+                    {"field": "name", "code": "missing", "detail": "Field required"},
+                    {"field": "name", "code": "invalid", "detail": "Field required"},
+                ],
+            ),
         )
         with pytest.raises(DispatchMcpError) as caught:
             make_client().request("POST", "/workspaces", json={})
         assert caught.value.code == "INVALID_INPUT"
         assert "validation_error" in str(caught.value)
+        assert "Request validation failed." in str(caught.value)
         assert "name" in str(caught.value)
         assert "Field required" in str(caught.value)
 
     @respx.mock
     def test_429_and_500_codes(self):
-        respx.get(f"{BASE}/a").respond(status_code=429, json={"code": "x", "message": "slow"})
-        respx.get(f"{BASE}/b").respond(status_code=500, json={"code": "y", "message": "boom"})
+        respx.get(f"{BASE}/a").respond(
+            status_code=429, json=problem_body(429, detail="slow down", code="x")
+        )
+        respx.get(f"{BASE}/b").respond(
+            status_code=500, json=problem_body(500, detail="boom", code="y")
+        )
         with pytest.raises(DispatchMcpError) as slow:
             make_client().request("GET", "/a")
         assert slow.value.code == "RATE_LIMITED"
+        assert "slow down" in str(slow.value)
         with pytest.raises(DispatchMcpError) as boom:
             make_client().request("GET", "/b")
         assert boom.value.code == "HTTP_ERROR"
+        assert "boom" in str(boom.value)
+
+    @respx.mock
+    def test_legacy_message_and_fields_are_not_used(self):
+        respx.get(f"{BASE}/workspaces/9").respond(
+            status_code=404,
+            json={
+                "code": "not_found",
+                "message": "Legacy workspace missing.",
+                "fields": {"name": ["Legacy required"]},
+            },
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("GET", "/workspaces/9")
+        assert caught.value.code == "NOT_FOUND"
+        assert "not_found" in str(caught.value)
+        assert "HTTP 404" in str(caught.value)
+        assert "Legacy workspace missing." not in str(caught.value)
+        assert "Legacy required" not in str(caught.value)
+
+    @respx.mock
+    def test_canonical_members_win_over_legacy_ones(self):
+        respx.post(f"{BASE}/workspaces").respond(
+            status_code=422,
+            json=problem_body(
+                422,
+                detail="Canonical detail.",
+                code="validation_error",
+                errors=[{"field": "name", "code": "missing", "detail": "Canonical field error."}],
+                message="Legacy message.",
+                fields={"legacy": ["Legacy field error."]},
+            ),
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("POST", "/workspaces", json={})
+        assert caught.value.code == "INVALID_INPUT"
+        assert "Canonical detail." in str(caught.value)
+        assert "Canonical field error." in str(caught.value)
+        assert "Legacy message." not in str(caught.value)
+        assert "Legacy field error." not in str(caught.value)
+
+    @respx.mock
+    def test_title_supplies_the_message_when_detail_is_absent(self):
+        respx.get(f"{BASE}/workspaces/9").respond(
+            status_code=404,
+            json={"code": "not_found", "title": "Not Found"},
+        )
+        with pytest.raises(DispatchMcpError) as caught:
+            make_client().request("GET", "/workspaces/9")
+        assert "Not Found" in str(caught.value)
 
     @respx.mock
     def test_non_json_error_body_falls_back_to_text(self):
@@ -247,7 +330,12 @@ class TestErrorMapping:
 
     def test_error_message_echoing_configured_token_is_redacted(self):
         token = "echoed-secret-token-0123456789"
-        body = {"code": "not_found", "message": f"bad token {token} for workspace"}
+        body = problem_body(
+            404,
+            detail=f"bad token {token} for workspace",
+            code="not_found",
+            errors=[{"field": "token", "code": "invalid", "detail": f"rejected {token}"}],
+        )
         from dispatch_client.testing import FakeTransport, make_response
 
         client = DispatchClient(
@@ -416,7 +504,7 @@ class TestExecute:
         # before the transport. route.called proves the request left the client.
         route = respx.post(f"{BASE}/projects/11/tasks").respond(
             422,
-            json={"code": "validation_error", "message": "Request validation failed."},
+            json=problem_body(422, detail="Request validation failed.", code="validation_error"),
         )
         with pytest.raises(DispatchMcpError) as caught:
             make_client().execute(
@@ -524,7 +612,12 @@ class TestSharedWrappers:
 
     def test_fake_client_error_translation(self):
         client = FakeClient(
-            [make_response({"code": "not_found", "message": "Workspace not found."}, status=404)]
+            [
+                make_response(
+                    problem_body(404, detail="Workspace not found.", code="not_found"),
+                    status=404,
+                )
+            ]
         )
         with pytest.raises(DispatchMcpError) as caught:
             _shared.one(client, "GET", "/workspaces/9")

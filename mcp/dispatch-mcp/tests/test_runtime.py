@@ -31,7 +31,10 @@ def test_error_carries_code_and_is_a_tool_error() -> None:
 def test_http_status_maps_to_a_code_and_keeps_dispatch_detail() -> None:
     @runtime.dispatch_errors
     def fails() -> None:
-        raise _status_error({"code": "not_found", "message": "Workspace not found."}, status=404)
+        raise _status_error(
+            {"code": "not_found", "title": "Not Found", "detail": "Workspace not found."},
+            status=404,
+        )
 
     with pytest.raises(DispatchMcpError) as caught:
         fails()
@@ -43,7 +46,7 @@ def test_http_status_maps_to_a_code_and_keeps_dispatch_detail() -> None:
 def test_http_auth_failure_maps_to_auth_failed() -> None:
     @runtime.dispatch_errors
     def fails() -> None:
-        raise _status_error({"code": "unauthorized", "message": "bad token"}, status=401)
+        raise _status_error({"code": "unauthorized", "detail": "bad token"}, status=401)
 
     with pytest.raises(DispatchMcpError) as caught:
         fails()
@@ -56,8 +59,8 @@ def test_http_validation_fields_are_preserved() -> None:
         raise _status_error(
             {
                 "code": "validation_error",
-                "message": "Request validation failed.",
-                "fields": {"name": ["Field required"]},
+                "detail": "Request validation failed.",
+                "errors": [{"field": "name", "code": "missing", "detail": "Field required"}],
             },
             status=422,
         )
@@ -65,7 +68,36 @@ def test_http_validation_fields_are_preserved() -> None:
     with pytest.raises(DispatchMcpError) as caught:
         fails()
     assert caught.value.code == "INVALID_INPUT"
+    assert "Request validation failed." in str(caught.value)
     assert "Field required" in str(caught.value)
+
+
+def test_http_detail_ignores_legacy_message_and_fields() -> None:
+    error = _status_error(
+        {
+            "code": "not_found",
+            "message": "Legacy workspace missing.",
+            "fields": {"name": ["Legacy required"]},
+        },
+        status=404,
+    )
+    mapped = runtime.dispatch_error_from_http(error)
+    assert mapped.code == "NOT_FOUND"
+    assert "not_found" in str(mapped)
+    assert "HTTP 404" in str(mapped)
+    assert "Legacy workspace missing." not in str(mapped)
+    assert "Legacy required" not in str(mapped)
+
+
+def test_http_detail_falls_back_to_title_then_status() -> None:
+    titled = runtime.dispatch_error_from_http(
+        _status_error({"code": "not_found", "title": "Not Found"}, status=404)
+    )
+    assert "Not Found" in str(titled)
+
+    bare = runtime.dispatch_error_from_http(_status_error({"code": "not_found"}, status=404))
+    assert "not_found" in str(bare)
+    assert "HTTP 404" in str(bare)
 
 
 def test_value_error_is_wrapped() -> None:

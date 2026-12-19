@@ -92,8 +92,11 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   honouring `limit`.
 - Paginated list tools request `limit + 1` rows and return `items`,
   `total_count`, `returned_count`, `has_more`, `next_page`, `query_id`.
-- Errors are `{code, message, fields?}`; `fields` maps a field path to its
-  validation messages. The client surfaces code+message+fields (redacted).
+- Errors are the canonical RFC 9457 problem envelope
+  (`application/problem+json`): `code`, `detail` (message), optional `title`,
+  `errors` (`[{field, code, detail}]`) and `request_id`. The shared client
+  parses it once; its `fields` view groups `errors` by field. Legacy
+  `message`/`fields` members are ignored.
 - Updates use `PATCH`; deletes return `204` with no body.
 - Attachment upload/download and ALL admin/setup/token-management endpoints
   are deliberately excluded: binary payloads do not belong in tool results,
