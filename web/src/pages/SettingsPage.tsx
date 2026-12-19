@@ -494,7 +494,7 @@ export function SettingsPage() {
             return;
           }
           setErrors(toErrorSummaryItems(error, fieldIds));
-          if (error instanceof ApiError && error.fields) {
+          if (error instanceof ApiError && Object.keys(error.fields).length > 0) {
             const inline: Record<string, string> = {};
             for (const [key, messages] of Object.entries(error.fields)) {
               if (messages.length > 0) inline[key] = messages.join(' ');

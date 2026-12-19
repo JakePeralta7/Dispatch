@@ -13,7 +13,14 @@
     "forceConsistentCasingInFileNames": true,
     "paths": {
       "@ui": ["./node_modules/@jakeperalta7/ui-components/src/index.ts"],
-      "@ui/*": ["./node_modules/@jakeperalta7/ui-components/src/*"]
+      "@ui/*": ["./node_modules/@jakeperalta7/ui-components/src/*"],
+      // The package's `./lib/*`/`./test/*` exports map to extensionless
+      // source paths; TS 7 does not probe extensions for exports targets,
+      // so the host maps the two subpaths it consumes onto the same files.
+      "@jakeperalta7/ui-components/lib/*": ["./node_modules/@jakeperalta7/ui-components/src/lib/*"],
+      "@jakeperalta7/ui-components/test/*": [
+        "./node_modules/@jakeperalta7/ui-components/src/test/*"
+      ]
     },
     "types": ["vite/client", "node"]
   },

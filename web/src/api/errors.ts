@@ -14,7 +14,7 @@ export function toErrorSummaryItems(
   fieldIdByCode: Record<string, string> = {},
 ): ErrorSummaryItem[] {
   if (error instanceof ApiError) {
-    if (error.fields && Object.keys(error.fields).length > 0) {
+    if (Object.keys(error.fields).length > 0) {
       const items: ErrorSummaryItem[] = [];
       for (const [field, messages] of Object.entries(error.fields)) {
         const fieldId = fieldIds[field];

@@ -86,10 +86,11 @@ function uploadOnce(args: UploadAttachmentArgs): Promise<AttachmentRead> {
     xhr.onerror = () => {
       signal?.removeEventListener('abort', handleAbort);
       reject(
-        new ApiError(
-          { code: 'network_error', message: 'Upload failed. Check your connection and try again.' },
-          0,
-        ),
+        new ApiError({
+          status: 0,
+          code: 'network_error',
+          message: 'Upload failed. Check your connection and try again.',
+        }),
       );
     };
     xhr.onabort = () => {
