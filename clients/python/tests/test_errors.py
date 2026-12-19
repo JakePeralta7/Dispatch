@@ -32,14 +32,23 @@ def _body(payload: Any) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
-def _envelope(
-    code: str,
-    message: str = "boom",
-    fields: dict[str, list[str]] | None = None,
+def _problem(
+    code: str = "boom",
+    detail: str | None = "boom",
+    *,
+    title: str | None = None,
+    errors: Any = None,
+    **extra: Any,
 ) -> bytes:
-    payload: dict[str, Any] = {"code": code, "message": message}
-    if fields is not None:
-        payload["fields"] = fields
+    """A canonical RFC 9457 problem envelope with Dispatch extensions."""
+    payload: dict[str, Any] = {"code": code}
+    if detail is not None:
+        payload["detail"] = detail
+    if title is not None:
+        payload["title"] = title
+    if errors is not None:
+        payload["errors"] = errors
+    payload.update(extra)
     return _body(payload)
 
 
@@ -56,7 +65,7 @@ def _envelope(
     [
         (
             401,
-            _envelope("unauthorized", "bad token"),
+            _problem("unauthorized", "bad token", title="Unauthorized"),
             {},
             AuthenticationError,
             "unauthorized",
@@ -65,17 +74,25 @@ def _envelope(
         ),
         (
             403,
-            _envelope("forbidden", "no access"),
+            _problem("forbidden", "no access", title="Forbidden"),
             {},
             PermissionDeniedError,
             "forbidden",
             {},
             False,
         ),
-        (404, _envelope("not_found", "gone"), {}, NotFoundError, "not_found", {}, False),
+        (
+            404,
+            _problem("not_found", "gone", title="Not Found"),
+            {},
+            NotFoundError,
+            "not_found",
+            {},
+            False,
+        ),
         (
             409,
-            _envelope("version_conflict", "stale"),
+            _problem("version_conflict", "stale", title="Conflict"),
             {},
             VersionConflictError,
             "version_conflict",
@@ -84,17 +101,30 @@ def _envelope(
         ),
         (
             409,
-            _envelope("idempotency_in_progress", "wait"),
+            _problem("idempotency_in_progress", "wait", title="Conflict"),
             {},
             IdempotencyInProgressError,
             "idempotency_in_progress",
             {},
             False,
         ),
-        (409, _envelope("conflict", "other"), {}, DispatchClientError, "conflict", {}, False),
+        (
+            409,
+            _problem("conflict", "other", title="Conflict"),
+            {},
+            DispatchClientError,
+            "conflict",
+            {},
+            False,
+        ),
         (
             400,
-            _envelope("invalid_request", "bad body", {"title": ["Field required"]}),
+            _problem(
+                "invalid_request",
+                "bad body",
+                title="Bad Request",
+                errors=[{"field": "title", "code": "missing", "detail": "Field required"}],
+            ),
             {},
             ValidationFailedError,
             "invalid_request",
@@ -103,7 +133,12 @@ def _envelope(
         ),
         (
             422,
-            _envelope("validation_error", "bad body", {"limit": ["must be positive"]}),
+            _problem(
+                "validation_error",
+                "bad body",
+                title="Unprocessable Content",
+                errors=[{"field": "limit", "code": "invalid", "detail": "must be positive"}],
+            ),
             {},
             ValidationFailedError,
             "validation_error",
@@ -112,18 +147,58 @@ def _envelope(
         ),
         (
             429,
-            _envelope("rate_limited", "slow down"),
+            _problem("rate_limited", "slow down", title="Too Many Requests"),
             {},
             RateLimitedError,
             "rate_limited",
             {},
             True,
         ),
-        (500, _envelope("internal_error", "oops"), {}, ServerError, "internal_error", {}, False),
-        (502, _envelope("bad_gateway", "oops"), {}, ServerError, "bad_gateway", {}, True),
-        (503, _envelope("unavailable", "oops"), {}, ServerError, "unavailable", {}, True),
-        (504, _envelope("gateway_timeout", "oops"), {}, ServerError, "gateway_timeout", {}, True),
-        (418, _envelope("teapot", "short and stout"), {}, DispatchClientError, "teapot", {}, False),
+        (
+            500,
+            _problem("internal_error", "oops", title="Internal Server Error"),
+            {},
+            ServerError,
+            "internal_error",
+            {},
+            False,
+        ),
+        (
+            502,
+            _problem("bad_gateway", "oops", title="Bad Gateway"),
+            {},
+            ServerError,
+            "bad_gateway",
+            {},
+            True,
+        ),
+        (
+            503,
+            _problem("unavailable", "oops", title="Service Unavailable"),
+            {},
+            ServerError,
+            "unavailable",
+            {},
+            True,
+        ),
+        (
+            504,
+            _problem("gateway_timeout", "oops", title="Gateway Timeout"),
+            {},
+            ServerError,
+            "gateway_timeout",
+            {},
+            True,
+        ),
+        (
+            418,
+            _problem("teapot", "short and stout", title="I'm a Teapot"),
+            {},
+            DispatchClientError,
+            "teapot",
+            {},
+            False,
+        ),
     ],
 )
 def test_status_envelope_mapping(
@@ -148,7 +223,7 @@ def test_status_envelope_mapping(
 
 
 def test_other_409_is_not_a_known_conflict_subclass() -> None:
-    error = error_from_response(status=409, content=_envelope("conflict"), request_id=REQUEST_ID)
+    error = error_from_response(status=409, content=_problem("conflict"), request_id=REQUEST_ID)
 
     assert type(error) is DispatchClientError
     assert not isinstance(error, (VersionConflictError, IdempotencyInProgressError))
@@ -162,13 +237,10 @@ def test_other_409_is_not_a_known_conflict_subclass() -> None:
         (401, b"not json"),
         (404, b""),
         (400, b"[1, 2, 3]"),
-        (400, _body({"detail": "nope"})),
-        (422, _body({"code": 1, "message": "x"})),
-        (422, _body({"code": "", "message": "x"})),
-        (422, _body({"code": "x", "message": None})),
-        (422, _body({"code": "x", "message": "y", "fields": {"a": "b"}})),
-        (422, _body({"code": "x", "message": "y", "fields": {"a": [1]}})),
-        (422, _body({"code": "x", "message": "y", "fields": []})),
+        (400, _body({"detail": "no code"})),
+        (422, _body({"code": 1, "detail": "x"})),
+        (422, _body({"code": "", "detail": "x"})),
+        (422, _body({"code": None, "detail": "x"})),
     ],
 )
 def test_unparseable_envelope_is_a_protocol_error(status: int, content: bytes) -> None:
@@ -181,18 +253,11 @@ def test_unparseable_envelope_is_a_protocol_error(status: int, content: bytes) -
     assert error.retryable is (status in {429, 502, 503, 504})
 
 
-def test_fields_are_copied_not_aliased() -> None:
-    source = {"title": ["Field required"]}
-    error = DispatchClientError("bad", fields=source)
-
-    source["title"].append("mutated")
-
-    assert error.fields == {"title": ["Field required"]}
-
-
-def test_message_and_str_context() -> None:
+def test_detail_is_the_message() -> None:
     error = error_from_response(
-        status=404, content=_envelope("not_found", "task missing"), request_id="req-9"
+        status=404,
+        content=_problem("not_found", "task missing", title="Not Found"),
+        request_id="req-9",
     )
 
     assert error.message == "task missing"
@@ -203,10 +268,110 @@ def test_message_and_str_context() -> None:
     assert "req-9" in rendered
 
 
+def test_title_is_the_fallback_when_detail_is_missing() -> None:
+    error = error_from_response(status=404, content=_problem("not_found", None, title="Not Found"))
+
+    assert error.message == "Not Found"
+
+
+def test_http_status_is_the_fallback_when_detail_and_title_are_missing() -> None:
+    error = error_from_response(status=422, content=_problem("validation_error", None))
+
+    assert error.message == "HTTP 422"
+
+
+@pytest.mark.parametrize("detail", ["", 1, ["x"], {"x": 1}, None])
+def test_invalid_detail_is_treated_as_absent(detail: Any) -> None:
+    error = error_from_response(
+        status=400, content=_problem("invalid_request", detail, title="Bad Request")
+    )
+
+    assert error.message == "Bad Request"
+
+
+def test_missing_errors_is_an_empty_fields_view() -> None:
+    error = error_from_response(status=422, content=_problem("validation_error", "bad"))
+
+    assert error.fields == {}
+
+
+@pytest.mark.parametrize(
+    "errors",
+    [
+        {},
+        "not a list",
+        [1, "junk", None],
+        [{"field": 1, "detail": "x"}],
+        [{"field": "", "detail": "x"}],
+        [{"field": "title"}],
+        [{"field": "title", "detail": 2}],
+    ],
+)
+def test_invalid_errors_entries_are_ignored(errors: Any) -> None:
+    error = error_from_response(
+        status=422, content=_problem("validation_error", "bad", errors=errors)
+    )
+
+    assert error.fields == {}
+
+
+def test_errors_are_grouped_per_field_and_deduplicated() -> None:
+    errors = [
+        {"field": "title", "code": "missing", "detail": "Field required"},
+        {"field": "title", "code": "missing", "detail": "Field required"},
+        {"field": "title", "code": "invalid", "detail": "Too long"},
+        {"field": "limit", "code": "invalid", "detail": "must be positive"},
+        {"field": "", "code": "invalid", "detail": "ignored"},
+        "junk",
+    ]
+    error = error_from_response(
+        status=422, content=_problem("validation_error", "bad", errors=errors)
+    )
+
+    assert error.fields == {
+        "title": ["Field required", "Too long"],
+        "limit": ["must be positive"],
+    }
+
+
+def test_legacy_message_and_fields_are_ignored() -> None:
+    content = _body(
+        {
+            "code": "validation_error",
+            "detail": "canonical detail",
+            "message": "legacy detail",
+            "fields": {"legacy": ["ignored"]},
+            "errors": [{"field": "title", "code": "missing", "detail": "Field required"}],
+        }
+    )
+    error = error_from_response(status=422, content=content)
+
+    assert error.message == "canonical detail"
+    assert error.fields == {"title": ["Field required"]}
+
+
+def test_legacy_message_and_fields_are_not_required() -> None:
+    content = _body({"code": "legacy", "message": "legacy detail", "fields": {"a": ["b"]}})
+    error = error_from_response(status=400, content=content)
+
+    assert type(error) is ValidationFailedError
+    assert error.message == "HTTP 400"
+    assert error.fields == {}
+
+
+def test_fields_are_copied_not_aliased() -> None:
+    source = {"title": ["Field required"]}
+    error = DispatchClientError("bad", fields=source)
+
+    source["title"].append("mutated")
+
+    assert error.fields == {"title": ["Field required"]}
+
+
 def test_rate_limited_retry_after() -> None:
     error = error_from_response(
         status=429,
-        content=_envelope("rate_limited"),
+        content=_problem("rate_limited"),
         headers={"Retry-After": "12.5"},
         request_id=REQUEST_ID,
     )
@@ -215,13 +380,13 @@ def test_rate_limited_retry_after() -> None:
 
     invalid = error_from_response(
         status=429,
-        content=_envelope("rate_limited"),
+        content=_problem("rate_limited"),
         headers={"retry-after": "soon"},
     )
     assert isinstance(invalid, RateLimitedError)
     assert invalid.retry_after is None
 
-    missing = error_from_response(status=429, content=_envelope("rate_limited"))
+    missing = error_from_response(status=429, content=_problem("rate_limited"))
     assert isinstance(missing, RateLimitedError)
     assert missing.retry_after is None
 

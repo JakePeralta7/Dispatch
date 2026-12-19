@@ -1,9 +1,9 @@
 """Errors raised by dispatch-client.
 
-Dispatch reports failures as ``{"code": ..., "message": ..., "fields": ...}``.
-The client parses that envelope exactly once, in :func:`error_from_response`,
-and maps it onto the hierarchy below; nothing else in the package re-parses an
-error body.
+Dispatch reports failures as RFC 9457 ``application/problem+json`` objects
+with the ``code``, ``request_id`` and ``errors`` extensions. The client parses
+that envelope exactly once, in :func:`error_from_response`, and maps it onto
+the hierarchy below; nothing else in the package re-parses an error body.
 """
 
 from __future__ import annotations
@@ -39,9 +39,10 @@ RETRYABLE_STATUSES: frozenset[int] = frozenset({429, 502, 503, 504})
 class DispatchClientError(Exception):
     """Base class for every error raised by dispatch-client.
 
-    Attributes mirror Dispatch's error envelope plus the HTTP context:
-    ``code``, ``message``, ``status``, ``fields``, ``request_id`` and
-    ``retryable``.
+    Attributes mirror Dispatch's problem envelope plus the HTTP context:
+    ``code``, ``message`` (the canonical ``detail`` string), ``status``,
+    ``fields`` (a client-side view derived from the canonical ``errors``
+    array), ``request_id`` and ``retryable``.
     """
 
     default_code: ClassVar[str] = "dispatch_client_error"
@@ -182,13 +183,17 @@ def error_from_response(
 ) -> DispatchClientError:
     """Map one Dispatch HTTP error response onto the typed hierarchy.
 
-    The ``{code, message, fields?}`` envelope is parsed once here. A body that
-    is not that envelope (non-JSON, a bare list, wrong field types) becomes a
-    :class:`ProtocolError` that still carries the request id and the status.
+    The canonical ``{code, detail, title?, errors?}`` problem envelope is
+    parsed once here: ``message`` is ``detail`` (falling back to ``title`` and
+    then ``HTTP <status>``) and ``fields`` is the client-side view derived
+    from the ``errors`` array. The legacy ``message``/``fields`` members are
+    ignored. A body that is not an envelope (non-JSON, a bare list, missing
+    ``code``) becomes a :class:`ProtocolError` that still carries the request id
+    and the status.
     """
     response_headers = headers or {}
     retryable = status in RETRYABLE_STATUSES
-    envelope = _parse_envelope(content)
+    envelope = _parse_envelope(content, status)
     if envelope is None:
         return ProtocolError(
             f"Dispatch returned a non-JSON or malformed error response (HTTP {status}).",
@@ -224,7 +229,14 @@ def error_from_response(
     return DispatchClientError(message, retryable=retryable, **common)
 
 
-def _parse_envelope(content: bytes) -> tuple[str, str, dict[str, list[str]]] | None:
+def _parse_envelope(content: bytes, status: int) -> tuple[str, str, dict[str, list[str]]] | None:
+    """Parse the canonical problem envelope into (code, message, fields).
+
+    ``code`` is required; ``detail`` (then ``title``, then ``HTTP <status>``)
+    supplies the message. Malformed ``errors`` entries are skipped rather than
+    failing the whole response, and the legacy ``message``/``fields`` members
+    are never read.
+    """
     if not content:
         return None
     try:
@@ -234,21 +246,37 @@ def _parse_envelope(content: bytes) -> tuple[str, str, dict[str, list[str]]] | N
     if not isinstance(payload, dict):
         return None
     code = payload.get("code")
-    message = payload.get("message")
-    if not isinstance(code, str) or not code or not isinstance(message, str):
+    if not isinstance(code, str) or not code:
         return None
-    raw_fields = payload.get("fields")
+    return code, _message(payload, status), _fields(payload.get("errors"))
+
+
+def _message(payload: Mapping[str, Any], status: int) -> str:
+    for key in ("detail", "title"):
+        value = payload.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return f"HTTP {status}"
+
+
+def _fields(raw_errors: Any) -> dict[str, list[str]]:
+    """Group the canonical ``errors`` array into the ``fields`` view."""
     fields: dict[str, list[str]] = {}
-    if raw_fields is not None:
-        if not isinstance(raw_fields, dict):
-            return None
-        for key, value in raw_fields.items():
-            if not isinstance(key, str):
-                return None
-            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-                return None
-            fields[key] = list(value)
-    return code, message, fields
+    if not isinstance(raw_errors, list):
+        return fields
+    for entry in raw_errors:
+        if not isinstance(entry, dict):
+            continue
+        field = entry.get("field")
+        detail = entry.get("detail")
+        if not isinstance(field, str) or not field:
+            continue
+        if not isinstance(detail, str) or not detail:
+            continue
+        messages = fields.setdefault(field, [])
+        if detail not in messages:
+            messages.append(detail)
+    return fields
 
 
 def _retry_after(headers: Mapping[str, str]) -> float | None:
