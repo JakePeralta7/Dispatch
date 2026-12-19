@@ -26,6 +26,10 @@ dependencies = [
   # collectors on a custom registry at /metrics (see app/metrics.py).
   "prometheus-client>=0.26.0,<1",
   "joserfc>=1.8.0,<2",
+  # OIDC protocol mechanics (discovery/token/JWKS/id_token/userinfo in
+  # app/auth/oidc.py) come from Authlib, exact-pinned like Plogger's EAB-4
+  # migration; Dispatch keeps only its state-cookie/session/provisioning glue.
+  "authlib==1.9.12",
   # OIDC provider calls (discovery/token/JWKS/userinfo in app/auth/oidc.py)
   # require httpx in shipped --no-dev images; tests also use it.
   "httpx>=0.28.1,<1",
@@ -66,3 +70,7 @@ ignore = ["B008"]
 python_version = "3.14"
 check_untyped_defs = true
 warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = "authlib.*"
+ignore_missing_imports = true

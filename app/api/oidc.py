@@ -181,13 +181,11 @@ async def oidc_callback(
         raise AppError("oidc_token_invalid", "Single sign-on failed.", 502)
 
     try:
-        jwks = await oidc.fetch_jwks(doc)
-        claims = oidc.validate_id_token(
+        claims = await oidc.validate_id_token(
             id_token,
-            jwks=jwks,
-            issuer_url=settings.oidc_issuer_url,
-            audience=settings.oidc_client_id,
-            expected_nonce=nonce,
+            doc,
+            nonce=nonce,
+            client_id=settings.oidc_client_id,
             now=time.time(),
         )
     except oidc.OidcTokenError as exc:
