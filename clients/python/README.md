@@ -5,7 +5,8 @@ Python client for the Dispatch task-board REST API (`/api/v1`), maintained in
 repository.
 
 The client is layered: a transport layer (httpx behind injectable protocols),
-an error hierarchy mapped to Dispatch's `{code, message, fields?}` envelope, a
+an error hierarchy mapped to Dispatch's RFC 9457 problem envelope
+(`detail`, `code`, `errors`), a
 retry policy and pagination helpers, a declarative operation registry, an
 ordered plugin chain, an executor that owns retries and error mapping, typed
 resources and the `DispatchClient`/`AsyncDispatchClient` facades.

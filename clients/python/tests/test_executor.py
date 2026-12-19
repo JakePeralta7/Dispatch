@@ -276,7 +276,7 @@ def test_maps_the_error_envelope_with_request_context() -> None:
             RawResponse(
                 404,
                 {"content-type": "application/json"},
-                b'{"code": "not_found", "message": "no such task"}',
+                b'{"code": "not_found", "detail": "no such task"}',
                 "req-404",
             )
         ]
@@ -295,8 +295,9 @@ def test_maps_a_validation_failure_with_fields() -> None:
                 422,
                 {},
                 (
-                    b'{"code": "validation_error", "message": "bad",'
-                    b' "fields": {"title": ["required"]}}'
+                    b'{"code": "validation_error", "detail": "bad",'
+                    b' "errors": [{"field": "title", "code": "missing",'
+                    b' "detail": "required"}]}'
                 ),
                 None,
             )
@@ -330,7 +331,7 @@ def test_error_messages_are_redacted_before_raising() -> None:
             RawResponse(
                 404,
                 {},
-                b'{"code": "not_found", "message": "' + message.encode() + b'"}',
+                b'{"code": "not_found", "detail": "' + message.encode() + b'"}',
                 "req-1",
             )
         ]
@@ -352,7 +353,7 @@ def test_error_details_are_attached_as_notes() -> None:
         def on_error(self, ctx: ErrorContext) -> None:
             ctx.add_detail("hint", "check the task id")
 
-    transport = FakeTransport([make_response(404, {"code": "not_found", "message": "gone"})])
+    transport = FakeTransport([make_response(404, {"code": "not_found", "detail": "gone"})])
     with pytest.raises(NotFoundError) as excinfo:
         make_client(transport, plugins=[HintPlugin()]).execute(
             "tasks.get", path_params={"task_id": 1}

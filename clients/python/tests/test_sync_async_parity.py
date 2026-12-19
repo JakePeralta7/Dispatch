@@ -46,7 +46,7 @@ class AsyncFakeTransport:
 def _limited() -> RawResponse:
     return make_response(
         429,
-        {"code": "rate_limited", "message": "slow down"},
+        {"code": "rate_limited", "detail": "slow down"},
         headers={"Retry-After": "0"},
     )
 
@@ -78,7 +78,7 @@ SCENARIOS = [
     pytest.param(
         "tasks.update",
         {"path_params": {"task_id": 1}, "body": TaskPatch(title="x"), "request_id": "fixed-rid"},
-        lambda: [make_response(409, {"code": "version_conflict", "message": "stale"})],
+        lambda: [make_response(409, {"code": "version_conflict", "detail": "stale"})],
         id="update-conflict",
     ),
     pytest.param(

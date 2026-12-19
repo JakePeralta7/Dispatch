@@ -259,13 +259,13 @@ def test_defaults() -> None:
     ) == (3, 30.0, 0.5, 8.0, 60.0)
 
 
-# -- the executor retry matrix (v4 §9.5) ---------------------------------------
+# -- the executor retry matrix (v4 Â§9.5) ---------------------------------------
 
 
 def test_executor_retries_get_503_then_200() -> None:
     transport = FakeTransport(
         [
-            make_response(503, {"code": "server_error", "message": "down"}),
+            make_response(503, {"code": "server_error", "detail": "down"}),
             make_response(200, task_detail_payload()),
         ]
     )
@@ -293,7 +293,7 @@ def test_executor_does_not_retry_post_create_timeout() -> None:
 
 def test_executor_does_not_retry_patch_conflict() -> None:
     transport = FakeTransport(
-        [make_response(409, {"code": "version_conflict", "message": "stale version"})]
+        [make_response(409, {"code": "version_conflict", "detail": "stale version"})]
     )
     with pytest.raises(DispatchClientError):
         make_executor(transport).execute(
@@ -304,7 +304,7 @@ def test_executor_does_not_retry_patch_conflict() -> None:
 
 @pytest.mark.parametrize("status", [401, 403, 404, 422])
 def test_executor_does_not_retry_deterministic_statuses(status: int) -> None:
-    transport = FakeTransport([make_response(status, {"code": "nope", "message": "no"})])
+    transport = FakeTransport([make_response(status, {"code": "nope", "detail": "no"})])
     with pytest.raises(DispatchClientError):
         make_executor(transport).execute("tasks.get", path_params={"task_id": 1})
     assert len(transport.requests) == 1
@@ -316,7 +316,7 @@ def test_executor_429_honours_retry_after() -> None:
         [
             make_response(
                 429,
-                {"code": "rate_limited", "message": "slow down"},
+                {"code": "rate_limited", "detail": "slow down"},
                 headers={"Retry-After": "3"},
             ),
             make_response(200, {"items": []}),
@@ -332,7 +332,7 @@ def test_executor_429_honours_retry_after() -> None:
 def test_executor_respects_the_total_budget() -> None:
     clock = FakeClock()
     limited = make_response(
-        429, {"code": "rate_limited", "message": "slow"}, headers={"Retry-After": "0.4"}
+        429, {"code": "rate_limited", "detail": "slow"}, headers={"Retry-After": "0.4"}
     )
     transport = FakeTransport([limited, limited, limited])
     policy = RetryPolicy(max_attempts=5, max_elapsed=1.0)
@@ -357,7 +357,7 @@ def _open_breaker(executor: SyncExecutor, breaker: CircuitBreaker) -> None:
 def test_circuit_opens_after_five_5xx_failures_and_short_circuits() -> None:
     clock = FakeClock()
     breaker = CircuitBreaker(clock=clock)
-    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 5)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "detail": "down"})] * 5)
     executor = make_executor(
         transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
     )
@@ -383,7 +383,7 @@ def test_circuit_opens_after_five_transport_failures() -> None:
 def test_circuit_half_opens_after_cooldown_and_closes_on_success() -> None:
     clock = FakeClock()
     breaker = CircuitBreaker(clock=clock)
-    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 5)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "detail": "down"})] * 5)
     executor = make_executor(
         transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
     )
@@ -400,7 +400,7 @@ def test_circuit_half_opens_after_cooldown_and_closes_on_success() -> None:
 def test_circuit_reopens_when_the_half_open_probe_fails() -> None:
     clock = FakeClock()
     breaker = CircuitBreaker(clock=clock)
-    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 6)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "detail": "down"})] * 6)
     executor = make_executor(
         transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
     )
@@ -415,9 +415,9 @@ def test_circuit_ignores_4xx_and_resets_on_one() -> None:
     clock = FakeClock()
     breaker = CircuitBreaker(clock=clock)
     transport = FakeTransport(
-        [make_response(503, {"code": "server_error", "message": "down"})] * 4
-        + [make_response(404, {"code": "not_found", "message": "gone"})]
-        + [make_response(503, {"code": "server_error", "message": "down"})]
+        [make_response(503, {"code": "server_error", "detail": "down"})] * 4
+        + [make_response(404, {"code": "not_found", "detail": "gone"})]
+        + [make_response(503, {"code": "server_error", "detail": "down"})]
     )
     executor = make_executor(
         transport, retry=RetryPolicy(max_attempts=1), clock=clock, breaker=breaker
@@ -434,7 +434,7 @@ def test_circuit_ignores_4xx_and_resets_on_one() -> None:
 
 def test_circuit_is_per_client_instance() -> None:
     first_transport = FakeTransport(
-        [make_response(503, {"code": "server_error", "message": "down"})] * 5
+        [make_response(503, {"code": "server_error", "detail": "down"})] * 5
     )
     first = make_client(first_transport, retry=RetryPolicy(max_attempts=1))
     for _ in range(5):
@@ -470,7 +470,7 @@ async def test_async_half_open_probe_cancellation_releases_breaker() -> None:
     clock = FakeClock()
     breaker = CircuitBreaker(clock=clock)
     transport = _BlockingAsyncTransport(
-        [make_response(503, {"code": "server_error", "message": "down"})] * 5
+        [make_response(503, {"code": "server_error", "detail": "down"})] * 5
         + [make_response(200, task_detail_payload())]
     )
     executor = AsyncExecutor(
@@ -524,7 +524,7 @@ def test_circuit_open_short_circuit_runs_error_hooks_and_telemetry() -> None:
 
     recorder = ErrorRecorder()
     metrics: list[RequestMetric] = []
-    transport = FakeTransport([make_response(503, {"code": "server_error", "message": "down"})] * 5)
+    transport = FakeTransport([make_response(503, {"code": "server_error", "detail": "down"})] * 5)
     client = make_client(
         transport,
         retry=RetryPolicy(max_attempts=1),
