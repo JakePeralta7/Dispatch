@@ -28,7 +28,14 @@ GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 TOOLS_GOLDEN = GOLDEN_DIR / "tools.json"
 ERRORS_GOLDEN = GOLDEN_DIR / "error_codes.json"
 
-ERROR_BODY = {"code": "demo_code", "message": "demo message", "fields": {"name": ["bad"]}}
+ERROR_BODY = {
+    "type": "about:blank",
+    "title": "Demo problem",
+    "detail": "demo message",
+    "code": "demo_code",
+    "request_id": "req-demo",
+    "errors": [{"field": "name", "code": "invalid", "detail": "bad"}],
+}
 STATUSES = (400, 401, 403, 404, 409, 418, 422, 429, 500, 502, 503, 504)
 URL = "https://dispatch.invalid"
 
