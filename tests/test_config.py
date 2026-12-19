@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +9,7 @@ from pydantic import SecretStr, ValidationError
 
 from app.config import Settings
 from app.db import (
+    DEFAULT_DATABASE_URL,
     DEFAULT_MAX_OVERFLOW,
     DEFAULT_POOL_RECYCLE_SECONDS,
     DEFAULT_POOL_SIZE,
@@ -39,6 +41,48 @@ def test_defaults() -> None:
     assert settings.db_pool_timeout_seconds == DEFAULT_POOL_TIMEOUT_SECONDS
     assert settings.db_pool_recycle_seconds == DEFAULT_POOL_RECYCLE_SECONDS
     assert settings.db_statement_timeout_ms == DEFAULT_STATEMENT_TIMEOUT_MS
+
+
+def _imported_modules(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    return imported
+
+
+def test_database_url_default_is_the_shared_literal() -> None:
+    # One DSN literal: Settings' local-development default is app.defaults'
+    # DEFAULT_DATABASE_URL, never a second copy that could drift.
+    assert _settings().database_url == DEFAULT_DATABASE_URL
+
+
+def test_default_dsn_literal_lives_only_in_app_defaults() -> None:
+    app_dir = Path(__file__).parents[1] / "app"
+    literal = "postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch"
+    hits = sorted(
+        path.relative_to(app_dir).as_posix()
+        for path in app_dir.rglob("*.py")
+        if literal in path.read_text(encoding="utf-8")
+    )
+    assert hits == ["defaults.py"]
+
+
+def test_config_stays_free_of_http_and_db_imports() -> None:
+    # The no-http-imports-below-api contract only sees direct imports, so pin
+    # app.config here too: it must not regain FastAPI/SQLAlchemy (or app.db)
+    # through any import, direct or re-exported.
+    imported = _imported_modules(Path(__file__).parents[1] / "app" / "config.py")
+    assert imported.isdisjoint({"fastapi", "starlette", "sqlalchemy", "app.db"})
+    assert "app.defaults" in imported
+
+
+def test_defaults_module_is_dependency_free() -> None:
+    imported = _imported_modules(Path(__file__).parents[1] / "app" / "defaults.py")
+    assert imported - {"__future__"} == set()
 
 
 def test_pool_defaults_match_app_db_constants() -> None:

@@ -30,6 +30,12 @@ from sqlalchemy.orm import DeclarativeBase
 
 from alembic import command
 
+# Fallback DSN for transports that never run the FastAPI lifespan (tests,
+# embedded apps), shared with ``app.config.Settings``: the single literal
+# lives in :mod:`app.defaults`. Production always receives the deployment
+# URL on ``app.state.settings``.
+from app.defaults import DEFAULT_DATABASE_URL
+
 logger = logging.getLogger("dispatch.db")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -76,11 +82,6 @@ DEFAULT_MAX_OVERFLOW = 5
 DEFAULT_POOL_TIMEOUT_SECONDS = 30
 DEFAULT_POOL_RECYCLE_SECONDS = 3600
 DEFAULT_STATEMENT_TIMEOUT_MS = 60_000
-
-#: Fallback DSN for transports that never run the FastAPI lifespan (tests,
-#: embedded apps). Production always receives the deployment URL on
-#: ``app.state.settings``; this is the last-resort default only.
-DEFAULT_DATABASE_URL = "postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch"
 
 
 def create_engine(
