@@ -234,7 +234,7 @@ async def test_owner_self_change_is_refused_and_last_owner_is_removal_protected(
 async def test_duplicate_workspace_slug_at_flush_maps_to_409(
     authed_client, db_session, monkeypatch
 ) -> None:
-    from app.api import workspaces as workspaces_api
+    from app.services import workspaces as workspaces_service
 
     alice = await create_user(db_session, "alice")
     await create_workspace(db_session, name="Taken", slug="taken")
@@ -242,7 +242,7 @@ async def test_duplicate_workspace_slug_at_flush_maps_to_409(
     async def _not_taken(db, slug: str) -> bool:  # noqa: ANN001 - test double
         return False
 
-    monkeypatch.setattr(workspaces_api, "workspace_slug_taken", _not_taken)
+    monkeypatch.setattr(workspaces_service, "workspace_slug_taken", _not_taken)
     async with authed_client(alice) as client:
         response = await client.post(
             "/api/v1/workspaces", json={"name": "Taken Again", "slug": "taken"}

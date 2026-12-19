@@ -89,6 +89,27 @@ async def test_cli_refuses_when_instance_admin_exists(
         assert await db.scalar(select(User).where(User.username == "another-admin")) is None
 
 
+async def test_cli_refuses_duplicate_email(
+    database_url: str, db_session: AsyncSession, session_factory
+) -> None:
+    await create_real_user(db_session, "email-owner", email="taken@example.com")
+    result = await _run_cli(
+        database_url,
+        "create-admin",
+        "--username",
+        "cli-admin",
+        "--display-name",
+        "CLI Admin",
+        "--email",
+        "taken@example.com",
+    )
+    assert result.returncode == 2
+    assert "email is already in use" in result.stderr
+    assert STRONG_PASSWORD not in result.stdout and STRONG_PASSWORD not in result.stderr
+    async with session_factory() as db:
+        assert await db.scalar(select(User).where(User.username == "cli-admin")) is None
+
+
 async def test_cli_refuses_without_password_when_non_interactive(
     database_url: str, session_factory
 ) -> None:

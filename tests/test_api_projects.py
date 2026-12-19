@@ -453,7 +453,7 @@ async def test_writes_against_soft_deleted_project_are_404(authed_client, db_ses
 async def test_duplicate_project_slug_at_flush_maps_to_409(
     authed_client, db_session, monkeypatch
 ) -> None:
-    from app.api import projects as projects_api
+    from app.services import projects as projects_service
 
     owner = await create_user(db_session, "owner")
     workspace = await create_workspace(db_session, name="Project Slugs")
@@ -463,7 +463,7 @@ async def test_duplicate_project_slug_at_flush_maps_to_409(
     async def _not_taken(db, workspace_id: int, slug: str) -> bool:  # noqa: ANN001
         return False
 
-    monkeypatch.setattr(projects_api, "project_slug_taken", _not_taken)
+    monkeypatch.setattr(projects_service, "project_slug_taken", _not_taken)
     async with authed_client(owner) as client:
         response = await client.post(
             f"/api/v1/workspaces/{workspace.id}/projects",

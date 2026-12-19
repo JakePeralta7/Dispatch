@@ -136,7 +136,10 @@ def _sessions(fake: _FakeSession) -> list[Session]:
 
 @pytest.fixture(autouse=True)
 def _fast_hash(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(setup_service, "hash_password", lambda password: f"hashed:{password}")
+    # The one account-provisioning path lives in app.services.users now.
+    from app.services import users as users_service
+
+    monkeypatch.setattr(users_service, "hash_password", lambda password: f"hashed:{password}")
 
 
 # --- status read --------------------------------------------------------------

@@ -6,8 +6,8 @@ module owns the transaction and returns domain results.
 Domain errors are deliberately HTTP-free: the router owns the
 setup_completed, invalid_setup_token, username_taken and email_taken error
 codes and their statuses, so the admin error-code literals never appear below
-the API layer. A password-policy violation is not wrapped here:
-validate_password_policy raises its own password_policy AppError, which
+the API layer. A password-policy violation is not wrapped here: the shared
+account-provisioning path raises its own password_policy AppError, which
 reaches the router unchanged.
 """
 
@@ -15,11 +15,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import create_session
 from app.auth.setup import (
     SETUP_STATE_ID,
@@ -35,6 +33,7 @@ from app.auth.setup import (
 from app.auth.setup import needs_admin as needs_admin_query
 from app.models import SetupState, User, utcnow
 from app.schemas.setup import BootstrapCreate, SetupStatusRead
+from app.services import users as user_service
 
 
 class SetupCompletedError(Exception):
@@ -45,12 +44,10 @@ class InvalidSetupTokenError(Exception):
     """The presented setup token does not match the current per-boot token."""
 
 
-class UsernameTakenError(Exception):
-    """The requested username is already in use."""
-
-
-class EmailTakenError(Exception):
-    """The requested email is already in use."""
+#: The one account-provisioning path owns these identity conflicts; the
+#: names stay importable here so the setup router's mapping is unchanged.
+UsernameTakenError = user_service.UsernameTakenError
+EmailTakenError = user_service.EmailTakenError
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,31 +93,25 @@ async def claim_bootstrap(db: AsyncSession, payload: BootstrapCreate) -> Bootstr
         await db.commit()
         raise InvalidSetupTokenError from None
 
-    validate_password_policy(payload.password, username=payload.username, email=payload.email)
-    if await db.scalar(select(User.id).where(User.username == payload.username)) is not None:
-        await db.rollback()
-        raise UsernameTakenError from None
-    if payload.email is not None and (
-        await db.scalar(select(User.id).where(User.email == payload.email)) is not None
-    ):
-        await db.rollback()
-        raise EmailTakenError from None
-
     # Completion re-check immediately before creating, under the lock.
     if await instance_admin_exists(db):
         await db.rollback()
         raise SetupCompletedError from None
 
-    user = User(
-        username=payload.username,
-        email=payload.email,
-        display_name=payload.display_name,
-        password_hash=hash_password(payload.password),
-        is_instance_admin=True,
-        is_disabled=False,
-        last_login_at=utcnow(),
-    )
-    db.add(user)
+    try:
+        user = await user_service.create_user(
+            db,
+            username=payload.username,
+            display_name=payload.display_name,
+            email=payload.email,
+            password=payload.password,
+            is_instance_admin=True,
+            last_login_at=utcnow(),
+        )
+    except UsernameTakenError, EmailTakenError:
+        await db.rollback()
+        raise
+
     try:
         await db.flush()
         _session_row, raw_token = await create_session(db, user)

@@ -13,6 +13,7 @@ no HTTP framework types.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -25,6 +26,14 @@ from app.models import User
 
 class UserProvisioningError(Exception):
     """A new account could not be provisioned; the caller maps it to its surface."""
+
+
+class UsernameTakenError(Exception):
+    """The requested username is already in use."""
+
+
+class EmailTakenError(Exception):
+    """The requested email is already in use."""
 
 
 def _claim_text(claims: Mapping[str, Any], key: str) -> str:
@@ -40,6 +49,47 @@ async def username_taken(db: AsyncSession, username: str) -> bool:
 async def email_taken(db: AsyncSession, email: str) -> bool:
     found = await db.scalar(select(User.id).where(User.email == email))
     return found is not None
+
+
+async def create_user(
+    db: AsyncSession,
+    *,
+    username: str,
+    display_name: str,
+    email: str | None = None,
+    password: str | None = None,
+    oidc_subject: str | None = None,
+    is_instance_admin: bool = False,
+    last_login_at: datetime | None = None,
+) -> User:
+    """The one new-account path: uniqueness checks, construction and add.
+
+    The admin API, first-access setup and CLI all go through here, so the
+    username/email rules -- including the email check the CLI used to miss
+    -- cannot drift; OIDC's subject-keyed find-or-create shares the same
+    build_user constructor below. The password policy runs before the
+    uniqueness queries, matching the admin surface's historical order.
+    The caller owns the transaction and maps UsernameTakenError /
+    EmailTakenError / the password policy AppError to its own surface.
+    """
+    if password is not None:
+        validate_password_policy(password, username=username, email=email)
+    if await username_taken(db, username):
+        raise UsernameTakenError
+    if email is not None and await email_taken(db, email):
+        raise EmailTakenError
+    user = build_user(
+        username=username,
+        display_name=display_name,
+        email=email,
+        password=password,
+        oidc_subject=oidc_subject,
+        is_instance_admin=is_instance_admin,
+    )
+    if last_login_at is not None:
+        user.last_login_at = last_login_at
+    db.add(user)
+    return user
 
 
 async def _unique_username(db: AsyncSession, base: str, sub: str) -> str:
