@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
-import secrets
 from datetime import timedelta
 
+from quoin_auth import hash_session_token, new_session_token
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,17 +19,13 @@ IDLE_EXPIRY = timedelta(hours=12)
 IDLE_REFRESH_INTERVAL = timedelta(hours=1)
 
 
-def hash_session_token(raw_token: str) -> str:
-    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-
-
 async def create_session(db: AsyncSession, user: User) -> tuple[Session, str]:
     """Create a session row for *user*; returns (row, raw id for the cookie).
 
     The caller owns the transaction: flush here, commit by the caller.
     """
     now = utcnow()
-    raw_token = secrets.token_urlsafe(32)
+    raw_token = new_session_token()
     row = Session(
         user_id=user.id,
         token_hash=hash_session_token(raw_token),

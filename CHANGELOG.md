@@ -133,3 +133,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key input.
 - Final-review fixwave items addressing ASCII guards, the `azp` guard, unlock
   masking, and the pool floor.
+- Auth primitives (constant-time compare, signed CSRF codec, cookie
+  attribute args, session-token hashing, setup-token policy) now come from
+  the exact-pinned `quoin-auth==0.1.0`; Dispatch keeps its cookie
+  names/flags, per-process CSRF secret, session storage and database setup
+  adapter. **Deploy note:** the CSRF MAC format changed, so outstanding
+  `dispatch_csrf` tokens are rejected once on upgrade; clients recover by
+  fetching a fresh token from `GET /api/v1/auth/csrf` (the existing
+  `csrf_invalid` retry path).
