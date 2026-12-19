@@ -38,6 +38,8 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from app.defaults import DEFAULT_DATABASE_URL
+
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 
 #: Runtime setting keys moved to the database/UI. Their environment
@@ -144,9 +146,11 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DISPATCH_BIND_PORT", "BIND_PORT"),
     )
     # Local-development default only; Compose always assembles DATABASE_URL
-    # from the discrete DATABASE_* variables (with a required password).
+    # from the discrete DATABASE_* variables (with a required password). The
+    # literal lives once in app/defaults.py (DEFAULT_DATABASE_URL) so settings
+    # and the lifespan-free fallback can never drift.
     database_url: str = Field(
-        default="postgresql+asyncpg://dispatch:dispatch@localhost:5432/dispatch",
+        default=DEFAULT_DATABASE_URL,
         validation_alias=AliasChoices("DATABASE_URL", "DISPATCH_DATABASE_URL"),
     )
     # Connection-pool budget (deployment plumbing; see README "Database
