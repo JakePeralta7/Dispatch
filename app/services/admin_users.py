@@ -26,6 +26,7 @@ from app.models import User
 from app.schemas.admin_users import AdminResetPasswordCreate, AdminUserCreate, AdminUserPatch
 from app.schemas.common import Items
 from app.schemas.users import UserRead, user_read
+from app.services import users as user_service
 
 
 def effective_admin(*, is_instance_admin: bool, is_disabled: bool) -> bool:
@@ -79,22 +80,19 @@ async def list_users(db: AsyncSession) -> Items[UserRead]:
 
 
 async def create_user(db: AsyncSession, payload: AdminUserCreate) -> UserRead:
-    validate_password_policy(payload.password, username=payload.username, email=payload.email)
-    if await db.scalar(select(User.id).where(User.username == payload.username)) is not None:
-        raise conflict("username_taken", "That username is already in use.")
-    if payload.email is not None and (
-        await db.scalar(select(User.id).where(User.email == payload.email)) is not None
-    ):
-        raise conflict("email_taken", "That email is already in use.")
-    user = User(
-        username=payload.username,
-        email=payload.email,
-        display_name=payload.display_name,
-        password_hash=hash_password(payload.password),
-        is_instance_admin=payload.is_instance_admin,
-        is_disabled=False,
-    )
-    db.add(user)
+    try:
+        user = await user_service.create_user(
+            db,
+            username=payload.username,
+            display_name=payload.display_name,
+            email=payload.email,
+            password=payload.password,
+            is_instance_admin=payload.is_instance_admin,
+        )
+    except user_service.UsernameTakenError:
+        raise conflict("username_taken", "That username is already in use.") from None
+    except user_service.EmailTakenError:
+        raise conflict("email_taken", "That email is already in use.") from None
     try:
         await db.commit()
     except IntegrityError:

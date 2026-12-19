@@ -37,13 +37,14 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.activity import record_activity
-from app.auth.passwords import hash_password, password_policy_reasons
+from app.auth.passwords import password_policy_reasons
 from app.auth.setup import SETUP_STATE_ID, acquire_setup_lock, get_setup_state, mark_setup_complete
 from app.backup import run_backup
 from app.config import Settings
 from app.db import create_engine, create_engine_from_settings, create_session_factory, init_db
 from app.logging_config import configure_logging
 from app.models import Attachment, SetupState, User
+from app.services import users as user_service
 from app.storage import iter_stored_entries, resolve_storage_key
 
 
@@ -89,19 +90,23 @@ async def _create_admin(
                 for reason in reasons:
                     print(f"Password rejected: {reason}", file=sys.stderr)
                 return 2
-            if await db.scalar(select(User.id).where(User.username == username)) is not None:
+            try:
+                await user_service.create_user(
+                    db,
+                    username=username,
+                    display_name=display_name,
+                    email=email,
+                    password=password,
+                    is_instance_admin=True,
+                )
+            except user_service.UsernameTakenError:
                 await db.rollback()
                 print("Refusing to create admin: that username is already in use.", file=sys.stderr)
                 return 2
-            user = User(
-                username=username,
-                email=email,
-                display_name=display_name,
-                password_hash=hash_password(password),
-                is_instance_admin=True,
-                is_disabled=False,
-            )
-            db.add(user)
+            except user_service.EmailTakenError:
+                await db.rollback()
+                print("Refusing to create admin: that email is already in use.", file=sys.stderr)
+                return 2
             await db.flush()
             state = await get_setup_state(db)
             if state is None:

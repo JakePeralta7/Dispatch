@@ -228,3 +228,67 @@ def test_user_service_stays_below_http() -> None:
     text = (ROOT / "app" / "services" / "users.py").read_text(encoding="utf-8")
     assert "fastapi" not in text
     assert "starlette" not in text
+
+
+# --- the one account-provisioning path ---------------------------------------
+
+
+async def test_create_user_checks_identity_and_adds_the_built_row() -> None:
+    fake = FakeSession([None, None])
+    user = await users_service.create_user(
+        _as_session(fake),
+        username="ada",
+        display_name="Ada",
+        email="ada@example.com",
+        password=VALID_PASSWORD,
+    )
+    assert fake.added == [user]
+    assert user.username == "ada"
+    assert user.email == "ada@example.com"
+    assert verify_password(user.password_hash, VALID_PASSWORD) is True
+
+
+async def test_create_user_rejects_a_taken_username() -> None:
+    fake = FakeSession([1])
+    with pytest.raises(users_service.UsernameTakenError):
+        await users_service.create_user(_as_session(fake), username="ada", display_name="Ada")
+    assert fake.added == []
+
+
+async def test_create_user_rejects_a_taken_email() -> None:
+    fake = FakeSession([None, 1])
+    with pytest.raises(users_service.EmailTakenError):
+        await users_service.create_user(
+            _as_session(fake),
+            username="ada",
+            display_name="Ada",
+            email="ada@example.com",
+        )
+    assert fake.added == []
+
+
+def test_only_the_user_service_constructs_user_rows() -> None:
+    import ast
+
+    offenders: list[str] = []
+    for path in (ROOT / "app").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "User"
+                and path != ROOT / "app" / "services" / "users.py"
+            ):
+                offenders.append(str(path.relative_to(ROOT)))
+    assert offenders == []
+
+
+def test_account_surfaces_share_the_one_creation_path() -> None:
+    for relative in (
+        "app/services/admin_users.py",
+        "app/services/setup.py",
+        "app/cli.py",
+    ):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        assert "user_service.create_user(" in text, relative
