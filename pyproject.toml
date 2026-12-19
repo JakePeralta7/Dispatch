@@ -33,6 +33,11 @@ dependencies = [
   # OIDC provider calls (discovery/token/JWKS/userinfo in app/auth/oidc.py)
   # require httpx in shipped --no-dev images; tests also use it.
   "httpx>=0.28.1,<1",
+  # Shared framework-free auth primitives (signed CSRF codec, cookie
+  # attribute args, session-token hashing, setup-token policy) from the
+  # ecosystem package, exact-pinned like authlib; Dispatch keeps its cookie
+  # names/flags, per-process secret, session storage and DB setup adapter.
+  "quoin-auth==0.1.0",
   # Fernet encryption for UI-owned secrets in the settings store
   # (DISPATCH_SETTINGS_KEY-derived key; same 50.x line as Plogger).
   "cryptography>=51.0.1,<52",
