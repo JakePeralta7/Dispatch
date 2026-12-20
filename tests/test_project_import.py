@@ -10,6 +10,7 @@ matrix, rollback, tag reuse, relation de-duplication, attachment metadata
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import datetime
 
@@ -21,6 +22,7 @@ from app import __version__
 from app.models import (
     ActivityEvent,
     Attachment,
+    Board,
     Comment,
     Project,
     ProjectTaskSequence,
@@ -210,6 +212,7 @@ async def test_dry_run_writes_nothing_then_same_workspace_round_trip(
         assert report["valid"] is True
         assert report["project"] is None
         assert report["errors"] == []
+        assert "project_access_not_granted" in {warning["code"] for warning in report["warnings"]}
         assert report["counts"] == {
             "statuses": 3,
             "boards": 1,
@@ -402,7 +405,7 @@ async def test_malformed_json_size_cap_and_user_map_validation(authed_client, db
         assert malformed.status_code == 422
         assert malformed.json()["code"] == "import_invalid_json"
 
-        oversized = b"{" + b" " * (10 * 1024 * 1024)
+        oversized = b"{" + b" " * import_service.MAX_IMPORT_BYTES
         too_big = await _do_import(client, env["workspace"].id, oversized)
         assert too_big.status_code == 413
         assert too_big.json()["code"] == "file_too_large"
@@ -589,3 +592,367 @@ async def test_import_preserves_timestamps_and_relation_dedupe(authed_client, db
     )
     assert imported_comment is not None
     assert imported_comment.created_at == datetime.fromisoformat(source_comment["created_at"])
+
+
+# --- review fixes: relations, duplicates, bounds and caps -----------------------
+
+
+def _task_with_attachment(archive: dict) -> dict:
+    return next(task for task in archive["tasks"] if task["attachments"])
+
+
+async def test_blocks_relation_is_stored_blocker_to_blocked_in_both_orders(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        blocked = next(task for task in archive["tasks"] if task["title"] == "Other task")
+        blocker = next(task for task in archive["tasks"] if task["title"] == "Parent task")
+        # Only the inverse direction survives, and the blocked task is planned
+        # first: the stored row must still be blocker -> blocked.
+        blocker["relations"] = [
+            relation for relation in blocker["relations"] if relation["direction"] != "blocks"
+        ]
+        archive["tasks"] = [blocked, blocker] + [
+            task for task in archive["tasks"] if task not in (blocked, blocker)
+        ]
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        project_id = response.json()["project"]["id"]
+    tasks = {
+        task.title: task
+        for task in (
+            await db_session.scalars(select(Task).where(Task.project_id == project_id))
+        ).all()
+    }
+    relations = (
+        await db_session.scalars(
+            select(TaskRelation).where(
+                TaskRelation.task_id.in_([task.id for task in tasks.values()])
+            )
+        )
+    ).all()
+    assert [(row.task_id, row.related_task_id) for row in relations] == [
+        (tasks["Parent task"].id, tasks["Other task"].id)
+    ]
+
+
+async def test_mutual_blocks_relations_import_without_conflict(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        blocked = next(task for task in archive["tasks"] if task["title"] == "Other task")
+        blocker = next(task for task in archive["tasks"] if task["title"] == "Parent task")
+        blocker["relations"].append(
+            {
+                "id": 900_001,
+                "direction": "blocked_by",
+                "other_task_id": blocked["id"],
+                "other_key": blocked["key"],
+                "other_title": blocked["title"],
+            }
+        )
+        blocked["relations"].append(
+            {
+                "id": 900_002,
+                "direction": "blocks",
+                "other_task_id": blocker["id"],
+                "other_key": blocker["key"],
+                "other_title": blocker["title"],
+            }
+        )
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        project_id = response.json()["project"]["id"]
+    tasks = {
+        task.title: task
+        for task in (
+            await db_session.scalars(select(Task).where(Task.project_id == project_id))
+        ).all()
+    }
+    relations = (
+        await db_session.scalars(
+            select(TaskRelation).where(
+                TaskRelation.task_id.in_([task.id for task in tasks.values()])
+            )
+        )
+    ).all()
+    assert {(row.task_id, row.related_task_id) for row in relations} == {
+        (tasks["Parent task"].id, tasks["Other task"].id),
+        (tasks["Other task"].id, tasks["Parent task"].id),
+    }
+
+
+async def test_duplicate_status_and_board_ids_are_rejected(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        archive["statuses"].append({**archive["statuses"][0], "name": "Duplicate status"})
+        archive["boards"].append({**archive["boards"][0], "name": "Duplicate board"})
+        preview = await _do_import(client, env["workspace"].id, archive, dry_run=True)
+        assert preview.status_code == 200, preview.text
+        report = preview.json()
+        assert report["valid"] is False
+        codes = {error["code"] for error in report["errors"]}
+        assert {"duplicate_status_id", "duplicate_board_id"} <= codes
+        real = await _do_import(client, env["workspace"].id, archive)
+        assert real.status_code == 422, real.text
+
+
+async def test_deeply_nested_editor_json_is_a_422_not_a_500(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        node: dict = {"type": "text", "text": "deep"}
+        for _ in range(import_service.MAX_ARCHIVE_DEPTH + 50):
+            node = {"type": "paragraph", "children": [node]}
+        archive["tasks"][0]["description_json"] = {"root": {"type": "root", "children": [node]}}
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] == "import_invalid"
+
+
+def _set_attachment_size(archive: dict, value: int) -> None:
+    _task_with_attachment(archive)["attachments"][0]["size_bytes"] = value
+
+
+_INTEGER_CASES = [
+    (
+        "task_number",
+        lambda archive: archive["tasks"][0].__setitem__("task_number", 2**40),
+        "invalid_task_number",
+    ),
+    (
+        "estimate",
+        lambda archive: archive["tasks"][0].__setitem__("estimate", 2**40),
+        "invalid_task_estimate",
+    ),
+    (
+        "version",
+        lambda archive: archive["tasks"][0].__setitem__("version", 2**40),
+        "invalid_task_version",
+    ),
+    (
+        "wip_limit",
+        lambda archive: archive["statuses"][0].__setitem__("wip_limit", 2**40),
+        "invalid_status_wip_limit",
+    ),
+    ("size_bytes", lambda archive: _set_attachment_size(archive, 2**70), "invalid_attachment_size"),
+]
+
+
+@pytest.mark.parametrize(
+    ("_label", "mutate", "code"),
+    _INTEGER_CASES,
+    ids=[case[0] for case in _INTEGER_CASES],
+)
+async def test_out_of_range_integers_are_plan_errors(
+    authed_client, db_session, _label, mutate, code
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        mutate(archive)
+        before = await _project_count(db_session)
+        preview = await _do_import(client, env["workspace"].id, archive, dry_run=True)
+        assert preview.status_code == 200, preview.text
+        report = preview.json()
+        assert report["valid"] is False
+        assert code in {error["code"] for error in report["errors"]}
+        real = await _do_import(client, env["workspace"].id, archive)
+        assert real.status_code == 422, real.text
+        assert await _project_count(db_session) == before
+
+
+_UNSTORABLE_CASES = [
+    ("nan", lambda archive: archive["tasks"][0].update(custom_fields={"x": float("nan")})),
+    ("infinity", lambda archive: archive["tasks"][0].update(custom_fields={"x": float("inf")})),
+    ("nul", lambda archive: archive["tasks"][0].update(title=f"bad{chr(0)}title")),
+    ("surrogate", lambda archive: archive["tasks"][0].update(title=f"bad{chr(0xD800)}title")),
+]
+
+
+@pytest.mark.parametrize(
+    ("_label", "mutate"),
+    _UNSTORABLE_CASES,
+    ids=[case[0] for case in _UNSTORABLE_CASES],
+)
+async def test_unstorable_json_values_are_rejected_before_insert(
+    authed_client, db_session, _label, mutate
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        mutate(archive)
+        before = await _project_count(db_session)
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] in {"import_invalid_json", "import_invalid"}
+        assert await _project_count(db_session) == before
+
+
+async def test_item_caps_count_distinct_tags_not_references(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+    payload = import_service.ProjectImportFile.model_validate(archive)
+    tagged = next(task for task in payload.tasks if task.tags)
+    payload.tasks = [
+        tagged.model_copy(update={"id": index + 1, "task_number": index + 1})
+        for index in range(import_service.MAX_TAGS + 1_000)
+    ]
+    assert import_service._check_item_caps(import_service.ImportPlan(payload=payload)) is True
+    payload.tasks = [
+        tagged.model_copy(
+            update={
+                "id": index + 1,
+                "task_number": index + 1,
+                "tags": [tagged.tags[0].model_copy(update={"id": 100_000 + index})],
+            }
+        )
+        for index in range(import_service.MAX_TAGS + 1)
+    ]
+    plan = import_service.ImportPlan(payload=payload)
+    assert import_service._check_item_caps(plan) is False
+    assert "import_too_large" in {error.code for error in plan.errors}
+
+
+async def test_attachment_task_and_per_task_limit_are_validated(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        owner = _task_with_attachment(archive)
+        other = next(task for task in archive["tasks"] if task["id"] != owner["id"])
+
+        mismatched = copy.deepcopy(archive)
+        _task_with_attachment(mismatched)["attachments"][0]["task_id"] = other["id"]
+        preview = await _do_import(client, env["workspace"].id, mismatched, dry_run=True)
+        assert preview.status_code == 200, preview.text
+        assert "attachment_task_mismatch" in {error["code"] for error in preview.json()["errors"]}
+
+        crowded = copy.deepcopy(archive)
+        target = _task_with_attachment(crowded)
+        template = target["attachments"][0]
+        target["attachments"] = [
+            {**template, "id": 500_000 + index, "comment_id": None}
+            for index in range(import_service.MAX_ATTACHMENTS_PER_TASK + 1)
+        ]
+        preview = await _do_import(client, env["workspace"].id, crowded, dry_run=True)
+        assert preview.status_code == 200, preview.text
+        assert "attachment_limit" in {error["code"] for error in preview.json()["errors"]}
+
+
+async def test_boardless_task_is_repaired_to_the_default_board(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        archive["tasks"][0]["board_id"] = None
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        report = response.json()
+        assert "board_missing_repaired" in {warning["code"] for warning in report["warnings"]}
+        project_id = report["project"]["id"]
+    board = await db_session.scalar(select(Board).where(Board.project_id == project_id))
+    assert board is not None
+    tasks = (await db_session.scalars(select(Task).where(Task.project_id == project_id))).all()
+    assert all(task.board_id == board.id for task in tasks)
+
+
+async def test_names_and_titles_are_trimmed_before_validation_and_storage(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        archive["statuses"][0]["name"] = f"  {archive['statuses'][0]['name']}  "
+        archive["boards"][0]["name"] = f"  {archive['boards'][0]['name']}  "
+        archive["tasks"][0]["title"] = f"  {archive['tasks'][0]['title']}  "
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        project_id = response.json()["project"]["id"]
+    status = await db_session.scalar(
+        select(TaskStatus).where(TaskStatus.project_id == project_id, TaskStatus.name == "Todo")
+    )
+    assert status is not None
+    board = await db_session.scalar(select(Board).where(Board.project_id == project_id))
+    assert board is not None and board.name == "Board"
+    titles = (
+        await db_session.scalars(select(Task.title).where(Task.project_id == project_id))
+    ).all()
+    assert all(title == title.strip() for title in titles)
+
+
+async def test_pydantic_error_list_is_bounded(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        archive = await _export(client, env["project"].id)
+        archive["tasks"] = [{"id": index} for index in range(300)]
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 422, response.text
+        problem = response.json()
+        assert problem["code"] == "import_invalid"
+        assert len(problem["errors"]) <= import_service.MAX_ERRORS + 1
+        assert any("omitted" in error["detail"] for error in problem["errors"])
+
+
+async def test_newer_major_archive_with_changed_shape_keeps_the_version_code(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        archive = await _export(client, env["project"].id)
+        archive["format_version"] = "2.0.0"
+        archive["tasks"] = [{"id": 1}]
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] == "format_version_unsupported"
+
+
+async def test_format_version_invalid_and_missing_statuses_are_reported(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        archive = await _export(client, env["project"].id)
+        invalid = await _do_import(
+            client, env["workspace"].id, dict(archive, format_version="banana"), dry_run=True
+        )
+        assert invalid.status_code == 200, invalid.text
+        assert "format_version_invalid" in {error["code"] for error in invalid.json()["errors"]}
+        no_statuses = await _do_import(
+            client, env["workspace"].id, dict(archive, statuses=[]), dry_run=True
+        )
+        assert no_statuses.status_code == 200, no_statuses.text
+        assert "missing_statuses" in {error["code"] for error in no_statuses.json()["errors"]}
+
+
+async def test_project_imported_activity_is_published_after_commit(
+    authed_client, db_session, monkeypatch
+) -> None:
+    env = await _env(db_session)
+    published: list = []
+
+    async def record(_db, row):
+        published.append(row)
+
+    monkeypatch.setattr(import_service, "publish_activity_row", record)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        project_id = response.json()["project"]["id"]
+    assert [row.verb for row in published] == ["project.imported"]
+    assert published[0].project_id == project_id
+    assert await db_session.get(Project, project_id) is not None
