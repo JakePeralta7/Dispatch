@@ -45,13 +45,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import hashlib
 import io
-import json
-import os
-import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -60,10 +55,25 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote
 
+from quoin_backup import (
+    BackupError,
+    BackupStaging,
+    DatabaseFacts,
+    FileDigest,
+    ManifestEnvelope,
+    SeparateCustodyItem,
+    build_manifest,
+    build_parser,
+    check_pg_dump_major,
+    manifest_json,
+    pg_dump_argv,
+    pg_dump_env,
+    redact_secret,
+)
+from quoin_backup import resolve_output_dir as _resolve_output_dir
+from quoin_backup import resolve_pg_dump as _resolve_pg_dump
 from sqlalchemy import text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import __version__
@@ -75,11 +85,6 @@ _MANIFEST_FORMAT_VERSION = 1
 _METHOD = "pg_dump -Fc + attachments tar.gz (live producer)"
 _PG_DUMP_ENV_VAR = "DISPATCH_PG_DUMP_BIN"
 _BACKUP_DIR_ENV_VAR = "DISPATCH_BACKUP_DIR"
-_PG_DUMP_VERSION_RE = re.compile(r"pg_dump \(PostgreSQL\) (\d+)")
-
-
-class BackupError(Exception):
-    """A backup run failed; no complete backup set was produced."""
 
 
 @dataclass(frozen=True)
@@ -119,45 +124,16 @@ def resolve_pg_dump(explicit: str | None) -> str:
     can point DISPATCH_PG_DUMP_BIN (or --pg-dump-bin) at any compatible
     binary.
     """
-    candidate = explicit or os.environ.get(_PG_DUMP_ENV_VAR) or "pg_dump"
-    resolved = shutil.which(candidate)
-    if resolved is None:
-        raise BackupError(
-            f"pg_dump binary not found: {candidate!r}. Install a postgresql-client "
-            f"matching the server major, or set {_PG_DUMP_ENV_VAR} "
-            "(or --pg-dump-bin) to a pg_dump binary."
-        )
-    return resolved
+    return _resolve_pg_dump(explicit, env_var=_PG_DUMP_ENV_VAR)
 
 
 def resolve_output_dir(explicit: Path | None) -> Path:
     """Where backup sets are written: CLI argument, then
     DISPATCH_BACKUP_DIR, then <cwd>/data/backups (all operator
     configured; no path is baked into the application)."""
-    if explicit is not None:
-        return explicit
-    configured = os.environ.get(_BACKUP_DIR_ENV_VAR)
-    if configured:
-        return Path(configured)
-    return Path.cwd() / "data" / "backups"
-
-
-def _redact(text_value: str, *secrets: str | None) -> str:
-    """Scrub credentials out of error text before it reaches logs/stderr.
-
-    Covers the raw password and its percent-encoded form (the shape it
-    takes inside a DATABASE_URL), longest first so a shorter form can
-    never partially eat a longer match.
-    """
-    forms: set[str] = set()
-    for secret in secrets:
-        if not secret:
-            continue
-        forms.add(secret)
-        forms.add(quote(secret, safe=""))
-    for form in sorted(forms, key=len, reverse=True):
-        text_value = text_value.replace(form, "***")
-    return text_value
+    return _resolve_output_dir(
+        explicit, env_var=_BACKUP_DIR_ENV_VAR, default=Path.cwd() / "data" / "backups"
+    )
 
 
 async def _read_database_facts_async(
@@ -180,7 +156,7 @@ async def _read_database_facts_async(
                 raise BackupError(
                     "could not read alembic_version from the database "
                     f"(is this an initialized Dispatch database?): "
-                    f"{_redact(str(exc), password)}"
+                    f"{redact_secret(str(exc), password)}"
                 ) from exc
             if len(rows) != 1:
                 raise BackupError(
@@ -196,14 +172,14 @@ async def _read_database_facts_async(
             except SQLAlchemyError as exc:
                 raise BackupError(
                     "could not read the server version from the database: "
-                    f"{_redact(str(exc), password)}"
+                    f"{redact_secret(str(exc), password)}"
                 ) from exc
             return alembic_version, int(str(version_num))
     except BackupError:
         raise
     except SQLAlchemyError as exc:
         raise BackupError(
-            f"could not read database facts for the manifest: {_redact(str(exc), password)}"
+            f"could not read database facts for the manifest: {redact_secret(str(exc), password)}"
         ) from exc
     finally:
         await engine.dispose()
@@ -224,29 +200,6 @@ def _read_database_facts(database_url: str, *, password: str | None = None) -> t
     return asyncio.run(_read_database_facts_async(database_url, password=password))
 
 
-def _pg_dump_major(binary: str, *, password: str | None = None) -> int:
-    """Major version of the pg_dump binary, parsed from ``--version``."""
-    try:
-        completed = subprocess.run(
-            [binary, "--version"], capture_output=True, text=True, check=False
-        )
-    except OSError as exc:
-        raise BackupError(f"could not run pg_dump ({binary}): {exc}") from exc
-    if completed.returncode != 0:
-        detail = _redact((completed.stderr or completed.stdout).strip(), password)
-        raise BackupError(
-            f"pg_dump --version failed with exit code {completed.returncode}"
-            + (f": {detail}" if detail else "")
-        )
-    match = _PG_DUMP_VERSION_RE.search(completed.stdout) or _PG_DUMP_VERSION_RE.search(
-        completed.stderr
-    )
-    if match is None:
-        shown = _redact(completed.stdout.strip(), password)
-        raise BackupError(f"could not parse pg_dump version from --version output: {shown!r}")
-    return int(match.group(1))
-
-
 def _check_pg_dump_major(
     binary: str, server_version_num: int, *, password: str | None = None
 ) -> int:
@@ -257,16 +210,13 @@ def _check_pg_dump_major(
     before anything is published, instead of a mid-run dump failure.
     A newer pg_dump may dump an older server, so only lagging fails.
     """
-    server_major = server_version_num // 10000
-    dump_major = _pg_dump_major(binary, password=password)
-    if dump_major < server_major:
-        raise BackupError(
-            f"pg_dump major version {dump_major} cannot dump server major "
-            f"{server_major} (pg_dump major must be >= the server major). "
-            f"Point --pg-dump-bin (or {_PG_DUMP_ENV_VAR}) at a pg_dump "
-            f"{server_major} or newer, or run the producer where one is installed."
-        )
-    return dump_major
+    return check_pg_dump_major(
+        binary,
+        server_version_num,
+        env_var=_PG_DUMP_ENV_VAR,
+        secret=password,
+        runner=subprocess.run,
+    )
 
 
 class _HashingReader(io.RawIOBase):
@@ -383,41 +333,12 @@ def _stage_attachments_tar(
     return tuple(entries), part_count, symlink_count, vanished_count, present
 
 
-def _pg_dump_argv(
-    binary: str,
-    staged_path: Path,
-    *,
-    host: str | None,
-    port: int | None,
-    username: str | None,
-    database_name: str,
-) -> list[str]:
-    """Build the pg_dump argv. Credentials ride in PGPASSWORD (the
-    environment), never in argv, so ps output and error messages that
-    echo the command cannot leak the database password."""
-    argv = [binary, "-Fc"]
-    if host:
-        argv += ["-h", host]
-    if port is not None:
-        argv += ["-p", str(port)]
-    if username:
-        argv += ["-U", username]
-    argv += ["-d", database_name, "-f", str(staged_path)]
-    return argv
-
-
-def _hash_file(path: Path) -> tuple[str, int]:
-    """SHA-256 hex digest and byte size of an already-closed file."""
-    digest = hashlib.sha256()
-    size = 0
+def _publish(staging: BackupStaging, staged: Path, final: Path) -> FileDigest:
+    """Publish one staged artifact, keeping Dispatch's error prefix."""
     try:
-        with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(chunk)
-                size += len(chunk)
-    except OSError as exc:
-        raise BackupError(f"could not read backup file {path.name}: {exc}") from exc
-    return digest.hexdigest(), size
+        return staging.publish(staged, final)
+    except BackupError as exc:
+        raise BackupError(f"backup failed: {exc}") from exc
 
 
 def create_backup(
@@ -452,14 +373,10 @@ def create_backup(
 
     binary = resolve_pg_dump(pg_dump_bin)
     try:
-        url = make_url(url_text)
-    except Exception as exc:
-        raise BackupError(
-            f"could not parse the configured DATABASE_URL: {_redact(str(exc), url_text)}"
-        ) from exc
-    db_name = url.database
-    if not db_name:
-        raise BackupError("the configured DATABASE_URL names no database; refusing to back up")
+        facts = DatabaseFacts.from_dsn(url_text)
+    except BackupError as exc:
+        raise BackupError(f"could not parse the configured DATABASE_URL: {exc}") from exc
+    db_name = facts.database
     # The output directory must not live inside the tree being archived:
     # staged and previous sets there would be swept into the tarball.
     try:
@@ -474,16 +391,12 @@ def create_backup(
             "backup output directory must not be inside the attachments "
             f"directory ({attachments_root}); staged sets would be archived"
         )
-    db_password = url.password
+    db_password = facts.password
     alembic_version, server_version_num = _read_database_facts(url_text, password=db_password)
     pg_dump_major = _check_pg_dump_major(binary, server_version_num, password=db_password)
 
-    try:
-        output_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise BackupError(f"could not create backup output directory {output_dir}: {exc}") from exc
-    if not output_dir.is_dir():
-        raise BackupError(f"backup output path is not a directory: {output_dir}")
+    staging = BackupStaging(output_dir)
+    output_dir = staging.output_dir
 
     stamp = created.strftime("%Y%m%dT%H%M%S-%fZ")
     # A re-run inside the same microsecond (or a forced now) must never
@@ -501,11 +414,9 @@ def create_backup(
     dump_path = output_dir / f"{run_stamp}-dispatch.dump"
     attachments_path = output_dir / f"{run_stamp}-attachments.tar.gz"
     manifest_path = output_dir / f"{run_stamp}-manifest.json"
-    staged_dump = output_dir / f".{dump_path.name}.tmp"
-    staged_attachments = output_dir / f".{attachments_path.name}.tmp"
-    staged_manifest = output_dir / f".{manifest_path.name}.tmp"
-    staged: list[Path] = [staged_dump, staged_attachments, staged_manifest]
-    published: list[Path] = []
+    staged_dump = staging.stage(dump_path.name)
+    staged_attachments = staging.stage(attachments_path.name)
+    staged_manifest = staging.stage(manifest_path.name)
     entries: tuple[AttachmentEntry, ...] = ()
     dump_digest = ""
     dump_size = 0
@@ -523,95 +434,83 @@ def create_backup(
             vanished_count,
             source_present,
         ) = _stage_attachments_tar(attachments_root, staged_attachments)
-        attachments_digest, attachments_size = _hash_file(staged_attachments)
-
-        argv = _pg_dump_argv(
-            binary,
-            staged_dump,
-            host=url.host,
-            port=url.port,
-            username=url.username,
-            database_name=db_name,
-        )
-        env = dict(os.environ)
-        if db_password:
-            env["PGPASSWORD"] = db_password
+        argv = pg_dump_argv(binary, staged_dump, facts)
+        env = pg_dump_env(facts)
         try:
             completed = subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
         except OSError as exc:
             raise BackupError(f"could not run pg_dump ({binary}): {exc}") from exc
         if completed.returncode != 0:
-            detail = _redact(completed.stderr.strip(), db_password)
+            detail = redact_secret(completed.stderr.strip(), db_password)
             raise BackupError(
                 f"pg_dump failed with exit code {completed.returncode}"
                 + (f": {detail}" if detail else "")
             )
         if not staged_dump.is_file():
             raise BackupError("pg_dump exited 0 but produced no dump file")
-        dump_digest, dump_size = _hash_file(staged_dump)
+
+        dump_file = _publish(staging, staged_dump, dump_path)
+        dump_digest, dump_size = dump_file.sha256, dump_file.size_bytes
         if dump_size == 0:
             raise BackupError("pg_dump produced an empty dump file")
+        attachments_file = _publish(staging, staged_attachments, attachments_path)
+        attachments_digest = attachments_file.sha256
+        attachments_size = attachments_file.size_bytes
 
-        os.replace(staged_dump, dump_path)
-        published.append(dump_path)
-        os.replace(staged_attachments, attachments_path)
-        published.append(attachments_path)
-
-        manifest = {
-            "format_version": _MANIFEST_FORMAT_VERSION,
-            "app_version": __version__,
-            "created_at": created.isoformat(timespec="microseconds").replace("+00:00", "Z"),
-            "method": _METHOD,
-            "database": {"name": db_name, "alembic_version": alembic_version},
-            "dump": {
-                "file": dump_path.name,
-                "sha256": dump_digest,
-                "size_bytes": dump_size,
-            },
-            "attachments": {
-                "file": attachments_path.name,
-                "sha256": attachments_digest,
-                "size_bytes": attachments_size,
-                "source_present": source_present,
-                "file_count": len(entries),
-                "excluded_part_files": part_count,
-                "skipped_symlinks": symlink_count,
-                "skipped_vanished_files": vanished_count,
-                "files": [
-                    {
-                        "path": entry.path,
-                        "sha256": entry.sha256,
-                        "size_bytes": entry.size_bytes,
-                    }
-                    for entry in entries
-                ],
-            },
-            "separate_custody": [
-                {
-                    "name": "DATABASE_URL",
-                    "kind": "environment-variable",
-                    "note": (
-                        "Back up separately from the backup set; its contents "
-                        "are never written to backup output by the producer. "
-                        "The restored instance needs its own database "
-                        "credentials (DATABASE_URL, or the discrete "
-                        "DATABASE_* variables the deployment assembles it "
-                        "from) before it can connect to the restored database."
+        manifest = build_manifest(
+            ManifestEnvelope(
+                app_version=__version__,
+                method=_METHOD,
+                format_version=_MANIFEST_FORMAT_VERSION,
+                separate_custody=(
+                    SeparateCustodyItem(
+                        name="DATABASE_URL",
+                        kind="environment-variable",
+                        note=(
+                            "Back up separately from the backup set; its contents "
+                            "are never written to backup output by the producer. "
+                            "The restored instance needs its own database "
+                            "credentials (DATABASE_URL, or the discrete "
+                            "DATABASE_* variables the deployment assembles it "
+                            "from) before it can connect to the restored database."
+                        ),
                     ),
-                }
-            ],
-        }
-        with staged_manifest.open("w", encoding="utf-8") as handle:
-            json.dump(manifest, handle, indent=2)
-            handle.write("\n")
-        os.replace(staged_manifest, manifest_path)
-        published.append(manifest_path)
+                ),
+            ),
+            created_at=created,
+            entries={
+                "database": {"name": db_name, "alembic_version": alembic_version},
+                "dump": {
+                    "file": dump_path.name,
+                    "sha256": dump_digest,
+                    "size_bytes": dump_size,
+                },
+                "attachments": {
+                    "file": attachments_path.name,
+                    "sha256": attachments_digest,
+                    "size_bytes": attachments_size,
+                    "source_present": source_present,
+                    "file_count": len(entries),
+                    "excluded_part_files": part_count,
+                    "skipped_symlinks": symlink_count,
+                    "skipped_vanished_files": vanished_count,
+                    "files": [
+                        {
+                            "path": entry.path,
+                            "sha256": entry.sha256,
+                            "size_bytes": entry.size_bytes,
+                        }
+                        for entry in entries
+                    ],
+                },
+            },
+        )
+        staged_manifest.write_text(manifest_json(manifest), encoding="utf-8")
+        _publish(staging, staged_manifest, manifest_path)
     except BaseException as exc:
         # Manifest-last + this cleanup: a failed run leaves nothing behind
         # that could be mistaken for a complete backup.
-        for partial in [*staged, *published]:
-            with contextlib.suppress(OSError):
-                partial.unlink(missing_ok=True)
+        staging.cleanup()
         if isinstance(exc, BackupError):
             raise
         if isinstance(exc, OSError):
@@ -669,7 +568,7 @@ def run_backup(
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = build_parser(
         prog="python -m app.backup",
         description=(
             "Write a consistent pg_dump -Fc dump of the configured Dispatch "
@@ -678,20 +577,8 @@ def _parser() -> argparse.ArgumentParser:
             "encryption and off-host shipping of the finished set are "
             "operator tooling."
         ),
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=None,
-        help=(f"backup output directory (default: {_BACKUP_DIR_ENV_VAR}, else <cwd>/data/backups)"),
-    )
-    parser.add_argument(
-        "--pg-dump-bin",
-        default=None,
-        help=(
-            f"pg_dump binary to run (default: {_PG_DUMP_ENV_VAR}, "
-            "else pg_dump on PATH; major must be >= the server major)"
-        ),
+        pg_dump_env_var=_PG_DUMP_ENV_VAR,
+        backup_dir_env_var=_BACKUP_DIR_ENV_VAR,
     )
     parser.add_argument(
         "--attachments-dir",

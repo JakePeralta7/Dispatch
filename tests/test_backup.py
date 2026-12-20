@@ -25,6 +25,16 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from quoin_backup import (
+    ENVELOPE_FIELDS,
+    DatabaseFacts,
+    ManifestEnvelope,
+    SeparateCustodyItem,
+    hash_file,
+    manifest_json,
+)
+from quoin_backup import create_backup as quoin_create_backup
+from quoin_backup import discovery as quoin_discovery
 from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 
@@ -67,6 +77,7 @@ def _install_stub_pg_dump(
         capture_output: bool | None = None,
         text: bool | None = None,
         check: bool | None = None,
+        **kwargs: object,
     ) -> subprocess.CompletedProcess[str]:
         if len(argv) > 1 and argv[1] == "--version":
             captured["version_argv"] = list(argv)
@@ -86,7 +97,7 @@ def _install_stub_pg_dump(
             else "",
         )
 
-    monkeypatch.setattr(backup_mod.shutil, "which", lambda _name: "/fake/pg_dump")
+    monkeypatch.setattr(quoin_discovery.shutil, "which", lambda _name: "/fake/pg_dump")
     monkeypatch.setattr(backup_mod.subprocess, "run", fake_run)
     return captured
 
@@ -148,6 +159,119 @@ def _run_producer(
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def test_quoin_backup_adopted_helpers_are_the_package_symbols() -> None:
+    import quoin_backup
+
+    assert backup_mod.BackupError is quoin_backup.BackupError
+    assert backup_mod.BackupStaging is quoin_backup.BackupStaging
+    assert backup_mod.DatabaseFacts is quoin_backup.DatabaseFacts
+    assert backup_mod.redact_secret is quoin_backup.redact_secret
+
+
+def test_manifest_envelope_and_dump_hash_match_quoin_backup_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_stub_pg_dump(monkeypatch)
+    _stub_facts(monkeypatch)
+    result = _run_producer(tmp_path)
+
+    manifest_text = result.manifest_path.read_text(encoding="utf-8")
+    manifest = json.loads(manifest_text)
+    custody_note = manifest["separate_custody"][0]["note"]
+    expected_envelope = ManifestEnvelope(
+        app_version=__version__,
+        method=backup_mod._METHOD,
+        format_version=backup_mod._MANIFEST_FORMAT_VERSION,
+        separate_custody=(
+            SeparateCustodyItem("DATABASE_URL", "environment-variable", custody_note),
+        ),
+    ).as_dict(_NOW)
+    assert {key: manifest[key] for key in ENVELOPE_FIELDS} == expected_envelope
+    assert list(manifest)[: len(ENVELOPE_FIELDS)] == list(ENVELOPE_FIELDS)
+    assert manifest_text == manifest_json(manifest)
+
+    dump_digest = hash_file(result.manifest_path.parent / result.dump_file_name)
+    assert manifest["dump"] == {
+        "file": result.dump_file_name,
+        "sha256": dump_digest.sha256,
+        "size_bytes": dump_digest.size_bytes,
+    }
+    assert manifest["dump"]["sha256"] == _sha256(_PAYLOAD)
+
+
+def test_dispatch_manifest_matches_quoin_backup_producer_for_same_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_stub_pg_dump(monkeypatch)
+    _stub_facts(monkeypatch)
+    dispatch_result = _run_producer(tmp_path / "dispatch")
+    dispatch_manifest = json.loads(dispatch_result.manifest_path.read_text(encoding="utf-8"))
+
+    def package_runner(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if argv[1:] == ["--version"]:
+            return subprocess.CompletedProcess(
+                argv, 0, stdout="pg_dump (PostgreSQL) 18.7)\n", stderr=""
+            )
+        Path(argv[argv.index("-f") + 1]).write_bytes(_PAYLOAD)
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    package_result = quoin_create_backup(
+        tmp_path / "package",
+        facts=DatabaseFacts.from_dsn(_DATABASE_URL),
+        app_version=__version__,
+        method=backup_mod._METHOD,
+        pg_dump_bin="pg_dump",
+        server_version_num=_SERVER_VERSION_NUM,
+        dump_name="dispatch.dump",
+        separate_custody=(
+            SeparateCustodyItem(
+                "DATABASE_URL",
+                "environment-variable",
+                dispatch_manifest["separate_custody"][0]["note"],
+            ),
+        ),
+        manifest_extras=lambda context: {"attachments": {"file_count": 1}},
+        now=_NOW,
+        environ={},
+        runner=package_runner,
+    )
+    package_manifest = json.loads(package_result.manifest_path.read_text(encoding="utf-8"))
+    assert {key: dispatch_manifest[key] for key in ENVELOPE_FIELDS} == {
+        key: package_manifest[key] for key in ENVELOPE_FIELDS
+    }
+    assert dispatch_manifest["dump"]["sha256"] == package_manifest["dump"]["sha256"]
+
+
+def test_dsn_facts_match_quoin_backup_contract() -> None:
+    facts = DatabaseFacts.from_dsn(_DATABASE_URL)
+    assert facts.database == "backupdb"
+    assert facts.host == "db.invalid"
+    assert facts.port == 5544
+    assert facts.username == "backupuser"
+    assert facts.password == _PASSWORD
+    assert _PASSWORD not in repr(facts)
+    assert _PASSWORD not in facts.safe_dsn
+
+
+def test_redaction_matches_quoin_backup_contract() -> None:
+    encoded = quote(_PASSWORD, safe="")
+    mixed = re.sub(
+        r"%([0-9A-Fa-f]{2})",
+        lambda match: (
+            "%"
+            + "".join(
+                char.lower() if index % 2 else char.upper()
+                for index, char in enumerate(match.group(1))
+            )
+        ),
+        encoded,
+    )
+    redacted = backup_mod.redact_secret(f"raw={_PASSWORD} enc={encoded} mixed={mixed}", _PASSWORD)
+    assert _PASSWORD not in redacted
+    assert encoded not in redacted
+    assert mixed not in redacted
 
 
 def test_success_manifest_hashes_and_contents(
@@ -274,7 +398,7 @@ def test_manifest_publish_failure_cleans_published_files(
 def test_missing_binary_clear_error_and_cli_exit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(backup_mod.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(quoin_discovery.shutil, "which", lambda _name: None)
     out_dir = tmp_path / "out"
     with pytest.raises(BackupError, match="pg_dump binary not found"):
         create_backup(out_dir, pg_dump_bin="pg_dump", database_url=_DATABASE_URL)
@@ -286,7 +410,7 @@ def test_missing_binary_clear_error_and_cli_exit(
 
 
 def test_resolve_pg_dump_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(backup_mod.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(quoin_discovery.shutil, "which", lambda name: f"/bin/{name}")
     monkeypatch.delenv("DISPATCH_PG_DUMP_BIN", raising=False)
     assert resolve_pg_dump("explicit-bin") == "/bin/explicit-bin"
     assert resolve_pg_dump(None) == "/bin/pg_dump"
