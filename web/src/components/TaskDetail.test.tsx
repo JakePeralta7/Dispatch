@@ -582,9 +582,7 @@ describe('TaskDetail', () => {
     });
     // Lexical emits onChange asynchronously in jsdom; wait for the draft to
     // land before clicking or the button can still be disabled (flake).
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Post comment' })).toBeEnabled(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Post comment' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Post comment' }));
 
     await waitFor(() => expect(captured.commentPost).toBeDefined());

@@ -1498,28 +1498,32 @@ async def _apply_import(
             )
         )
 
-    # Parents before replies: a reply's parent_comment_id needs the parent row.
-    ordered_comments = [comment for comment in plan.comments if comment.parent is None] + [
-        comment for comment in plan.comments if comment.parent is not None
-    ]
-    for comment in ordered_comments:
-        assert comment.task.row is not None
-        parent_row = comment.parent.row if comment.parent is not None else None
-        comment_row = Comment(
-            task_id=comment.task.row.id,
-            author_id=comment.author_id,
-            parent_comment_id=parent_row.id if parent_row is not None else None,
-            body_json=comment.source.body_json,
-            body_text=comment.body_text,
-            edited_at=comment.source.edited_at,
-            resolved_at=comment.resolved_at,
-            resolved_by_id=comment.resolved_by_id,
-            created_at=comment.source.created_at,
-            updated_at=comment.source.updated_at,
-        )
-        db.add(comment_row)
-        comment.row = comment_row
-    await db.flush()
+    # Parents before replies, flushing between the two groups: a reply's
+    # parent_comment_id needs the parent row's generated id, which only exists
+    # after its INSERT.
+    comment_groups = (
+        [comment for comment in plan.comments if comment.parent is None],
+        [comment for comment in plan.comments if comment.parent is not None],
+    )
+    for group in comment_groups:
+        for comment in group:
+            assert comment.task.row is not None
+            parent_row = comment.parent.row if comment.parent is not None else None
+            comment_row = Comment(
+                task_id=comment.task.row.id,
+                author_id=comment.author_id,
+                parent_comment_id=parent_row.id if parent_row is not None else None,
+                body_json=comment.source.body_json,
+                body_text=comment.body_text,
+                edited_at=comment.source.edited_at,
+                resolved_at=comment.resolved_at,
+                resolved_by_id=comment.resolved_by_id,
+                created_at=comment.source.created_at,
+                updated_at=comment.source.updated_at,
+            )
+            db.add(comment_row)
+            comment.row = comment_row
+        await db.flush()
 
     for comment in plan.comments:
         assert comment.row is not None
