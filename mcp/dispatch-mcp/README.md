@@ -245,7 +245,7 @@ Read tools (all `READ_ONLY`):
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
-| `export_workspace` | `GET /workspaces/{workspace_id}/projects` then one `GET /projects/{project_id}/export?format=json` per project (combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped) |
+| `export_workspace` | `GET /workspaces/{workspace_id}` (admin check), `GET /workspaces/{workspace_id}/projects`, then one `GET /projects/{project_id}/export?format=json` per project (project archives only -- the REST NDJSON stream also carries workspace metadata and activity; combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped; viewer-only projects are reported in `skipped`) |
 
 
 Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools are WRITE_DESTRUCTIVE and accept `dry_run`/`plan_token` plus `confirm=true`, the rest are WRITE_SAFE). Optional fields left as None are omitted from the request body:

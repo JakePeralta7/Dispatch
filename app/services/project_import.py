@@ -1,5 +1,9 @@
 """Project import service: parse, validate, map and apply an archive.
 
+External exports (CSV/XLSX/Trello JSON) arrive here already translated into
+the same archive envelope by ``app.services.import_sources``; this module
+therefore owns one pipeline for every source.
+
 The import endpoint is a thin HTTP adapter; this module owns the whole
 workflow:
 

@@ -1788,7 +1788,7 @@
       "open_world_hint": true,
       "read_only_hint": true
     },
-    "description": "Export every project in a workspace (row-capped, truncated flag).",
+    "description": "Export every project archive in a workspace (row-capped, truncated flag).",
     "input_schema": {
       "properties": {
         "workspace_id": {

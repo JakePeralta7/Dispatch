@@ -52,12 +52,19 @@ def export_project(project_id: ProjectId) -> dict[str, Any]:
 def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, Any]:
     # The workspace NDJSON stream is not a JSON body the shared client can
     # validate, so the MCP composes the same data from the project-export
-    # endpoint: list the workspace projects, export each one, and keep the
-    # whole result within DISPATCH_MAX_ROWS (tasks + comments across
-    # projects) with an explicit truncated flag.
+    # endpoint. The REST workspace export requires workspace admin+, so this
+    # tool checks the same role first, then exports every listed project and
+    # skips (reports) projects where the caller only has viewer access.
+    workspace = one(client, "GET", f"/workspaces/{workspace_id}")
+    if workspace.get("role") not in {"owner", "admin"}:
+        raise runtime.DispatchMcpError(
+            "FORBIDDEN",
+            "export_workspace requires the owner or admin role in the workspace",
+        )
     cap = runtime.get_max_rows()
     listing = paged_all(client, "GET", f"/workspaces/{workspace_id}/projects", page=1, limit=cap)
     projects: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
     remaining = cap
     truncated = bool(listing["has_more"])
     for row in listing["items"]:
@@ -67,7 +74,13 @@ def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, 
         if remaining <= 0:
             truncated = True
             break
-        archive = do_export_project(client, project_id)
+        try:
+            archive = do_export_project(client, project_id)
+        except runtime.DispatchMcpError as exc:
+            if exc.code not in {"FORBIDDEN", "NOT_FOUND"}:
+                raise
+            skipped.append({"project_id": project_id, "code": exc.code, "message": exc.message})
+            continue
         tasks = archive.get("tasks")
         comments = archive.get("comments")
         task_rows = tasks if isinstance(tasks, list) else []
@@ -84,13 +97,14 @@ def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, 
     return {
         "workspace_id": workspace_id,
         "projects": projects,
+        "skipped": skipped,
         "truncated": truncated,
     }
 
 
 @runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
 def export_workspace(workspace_id: WorkspaceId) -> dict[str, Any]:
-    """Export every project in a workspace (row-capped, truncated flag)."""
+    """Export every project archive in a workspace (row-capped, truncated flag)."""
     return do_export_workspace(runtime.get_client(), workspace_id)
 
 
@@ -188,6 +202,22 @@ def _source_file(file_text: str, source: str) -> tuple[str, bytes, str]:
     return "import.csv", file_text.encode("utf-8"), "text/csv"
 
 
+def _default_project_name(source: str) -> str:
+    """A useful project name when the caller did not pass one.
+
+    Without this the server derives the name from the multipart filename
+    ("import.csv"), which would create a project literally called "import".
+    """
+    labels = {
+        "asana": "Asana import",
+        "monday": "Monday import",
+        "trello": "Trello import",
+        "jira": "Jira import",
+        "csv": "CSV import",
+    }
+    return labels.get(source, "Imported tasks")
+
+
 @runtime.dispatch_errors
 def do_import_tasks(
     client: DispatchClient,
@@ -214,11 +244,10 @@ def do_import_tasks(
             "workspace_id": str(workspace_id),
             "dry_run": "true" if dry_run else "false",
             "source": source,
+            "project_name": (project_name or "").strip() or _default_project_name(source),
         }
         if column_map is not None:
             fields["column_map"] = json.dumps(column_map, sort_keys=True, separators=(",", ":"))
-        if project_name:
-            fields["project_name"] = project_name
         if user_map is not None:
             fields["user_map"] = json.dumps(user_map, sort_keys=True, separators=(",", ":"))
         body = encode_multipart(

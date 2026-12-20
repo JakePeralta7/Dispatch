@@ -9,6 +9,7 @@ from xml.sax.saxutils import escape
 
 import pytest
 
+import app.services.import_sources as import_sources
 from app.editor_text import derive_text
 from app.errors import AppError
 from app.models import User
@@ -45,6 +46,14 @@ def test_generic_dispatch_csv_round_trips_its_export_columns() -> None:
     assert result.mapping["parent_key"] == "parent_key"
 
 
+def test_assignee_username_column_wins_over_the_display_name() -> None:
+    body = "Title,Assignee,Assignee username\nTask,Alice Smith,alice\n"
+    result = parse("csv", body)
+    users = {user.username for user in result.payload.users}
+    assert users == {"importer", "alice"}
+    assert result.payload.tasks[0].assignee_id == 2
+
+
 def test_asana_csv_maps_sections_completion_assignee_and_custom_fields() -> None:
     body = (
         "Task ID,Created At,Completed At,Name,Section/Column,Assignee,"
@@ -62,6 +71,15 @@ def test_asana_csv_maps_sections_completion_assignee_and_custom_fields() -> None
     assert [tag.name for tag in tasks[0].tags] == ["infra", "docs"]
     assert tasks[0].custom_fields == {"Budget": "42"}
     assert tasks[1].completed_at is not None
+
+
+def test_done_status_without_a_date_gets_a_completion_stamp() -> None:
+    body = "Title,Status\nFinished,Done\nOpen,Todo\n"
+    result = parse("csv", body)
+    done = result.payload.tasks[0]
+    assert done.status.category == "done"
+    assert done.completed_at is not None
+    assert result.payload.tasks[1].completed_at is None
 
 
 def test_jira_csv_maps_issue_fields_and_custom_fields() -> None:
@@ -107,6 +125,86 @@ def test_monday_xlsx_is_read_with_the_standard_library() -> None:
     assert result.errors == []
     assert result.payload.tasks[0].title == "From Excel"
     assert result.payload.boards[0].name == "Sprint"
+
+
+def test_monday_xlsx_reads_shared_strings() -> None:
+    content = _xlsx_xml(
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData>"
+        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>3</v></c></row>'
+        '<row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2" t="s"><v>2</v></c></row>'
+        "</sheetData></worksheet>",
+        shared=["Name", "Shared task", "Done", "Status"],
+    )
+    result = parse("monday", content)
+    assert result.errors == []
+    assert result.payload.tasks[0].title == "Shared task"
+    assert result.payload.tasks[0].status.name == "Done"
+
+
+def test_xlsx_with_entity_declaration_is_rejected() -> None:
+    bomb = (
+        '<!DOCTYPE worksheet [<!ENTITY a "aaaaaaaaaa">]>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData>"
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>&a;</t></is></c></row>'
+        "</sheetData></worksheet>"
+    )
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml(bomb))
+    assert caught.value.code == "import_invalid"
+    assert "DTD or entity" in caught.value.message
+
+
+def test_malformed_xlsx_xml_is_a_problem_not_a_500() -> None:
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml("<worksheet><row"))
+    assert caught.value.code == "import_invalid"
+    assert "not valid XML" in caught.value.message
+
+
+def test_malformed_xlsx_zip_is_a_problem_not_a_500() -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("xl/worksheets/sheet1.xml", "<worksheet/>")
+    data = bytearray(buffer.getvalue())
+    # Corrupt the compressed payload while keeping the central directory.
+    data[30] ^= 0xFF
+    with pytest.raises(AppError) as caught:
+        parse("monday", bytes(data))
+    assert caught.value.code == "import_invalid"
+
+
+def test_xlsx_compression_ratio_is_bounded() -> None:
+    inflated = "<worksheet>" + (" " * (2 * 1024 * 1024)) + "<sheetData/></worksheet>"
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml(inflated))
+    assert caught.value.code == "import_invalid"
+    assert "compression ratio" in caught.value.message
+
+
+def test_xlsx_entry_count_is_bounded() -> None:
+    extras = {f"xl/media/file{index}.bin": b"x" for index in range(import_sources.MAX_XLSX_ENTRIES)}
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml("<worksheet><sheetData/></worksheet>", extra_entries=extras))
+    assert caught.value.code == "import_invalid"
+    assert "zip entries" in caught.value.message
+
+
+def test_xlsx_uncompressed_entry_size_is_bounded(monkeypatch) -> None:
+    monkeypatch.setattr(import_sources, "MAX_XLSX_ENTRY_BYTES", 10)
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml("<worksheet><sheetData/></worksheet>"))
+    assert caught.value.code == "import_invalid"
+    assert "supported size" in caught.value.message
+
+
+def test_xlsx_row_cap_stops_parsing(monkeypatch) -> None:
+    monkeypatch.setattr(import_sources, "MAX_SOURCE_ROWS", 2)
+    content = _xlsx(["Name"], [["one"], ["two"], ["three"]])
+    result = parse("monday", content)
+    assert len(result.payload.tasks) == 2
+    assert "too_many_rows" in {message.code for message in result.errors}
 
 
 def test_trello_json_maps_lists_labels_members_comments_and_checklists() -> None:
@@ -165,6 +263,16 @@ def test_trello_json_maps_lists_labels_members_comments_and_checklists() -> None
     assert result.warnings and result.warnings[0].code == "attachments_not_imported"
 
 
+def test_trello_type_confused_action_data_is_ignored() -> None:
+    payload = {
+        "cards": [{"id": "c1", "name": "One", "idList": "l1"}],
+        "actions": [{"type": "commentCard", "data": [1, 2]}],
+    }
+    result = parse("trello", json.dumps(payload))
+    assert result.errors == []
+    assert len(result.payload.tasks) == 1
+
+
 def test_explicit_column_map_overrides_detection_and_custom_fields() -> None:
     body = "Task,State,My Column\nHello,Doing,x\n"
     result = parse(
@@ -194,6 +302,16 @@ def test_malformed_rows_are_reported_with_row_numbers() -> None:
     assert ("row_invalid_date", 4) in warning_codes
     assert ("row_unknown_priority", 4) in warning_codes
     assert len(result.payload.tasks) == 2
+
+
+def test_duplicate_source_key_is_a_warning_after_renaming() -> None:
+    body = "Title,Task key\nOne,DUP-1\nTwo,DUP-1\n"
+    result = parse("csv", body)
+    assert result.errors == []
+    assert [(message.code, message.row) for message in result.warnings] == [
+        ("row_duplicate_key", 3)
+    ]
+    assert [task.key for task in result.payload.tasks] == ["DUP-1", "DUP-1#3"]
 
 
 def test_missing_parent_warns_and_flattens_the_task() -> None:
@@ -246,6 +364,32 @@ def test_description_documents_derive_plain_text() -> None:
     assert derive_text(task.description_json) == "Line one\nLine two"
 
 
+def test_xlsx_duplicate_headers_are_rejected() -> None:
+    worksheet = (
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="1">'
+        '<c r="A1" t="inlineStr"><is><t>Name</t></is></c>'
+        '<c r="B1" t="inlineStr"><is><t>name</t></is></c>'
+        "</row></sheetData></worksheet>"
+    )
+    with pytest.raises(AppError):
+        parse("monday", _xlsx_xml(worksheet))
+
+
+def test_deeply_nested_json_inputs_are_problems_not_recursion_errors() -> None:
+    with pytest.raises(AppError):
+        parse("csv", "Title\nA\n", column_map="[" * 20000 + "]" * 20000)
+    with pytest.raises(AppError):
+        parse("trello", "[" * 20000 + "]" * 20000)
+
+
+def test_utf16_csv_export_is_decoded() -> None:
+    body = "Title,Status\r\nUnicode,Doing\r\n".encode("utf-16")
+    result = parse("csv", body)
+    assert result.payload.tasks[0].title == "Unicode"
+    assert result.payload.tasks[0].status.name == "Doing"
+
+
 def _xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
     def column(index: int) -> str:
         name = ""
@@ -268,7 +412,25 @@ def _xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         f"<sheetData>{''.join(sheet_rows)}</sheetData></worksheet>"
     )
+    return _xlsx_xml(worksheet)
+
+
+def _xlsx_xml(
+    worksheet: str,
+    *,
+    shared: list[str] | None = None,
+    extra_entries: dict[str, bytes] | None = None,
+) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("xl/worksheets/sheet1.xml", worksheet)
+        if shared is not None:
+            items = "".join(f"<si><t>{escape(item)}</t></si>" for item in shared)
+            archive.writestr(
+                "xl/sharedStrings.xml",
+                '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f"{items}</sst>",
+            )
+        for name, data in (extra_entries or {}).items():
+            archive.writestr(name, data)
     return buffer.getvalue()

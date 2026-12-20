@@ -63,16 +63,17 @@ def test_render_csv_bom_header_assignee_and_parent_key() -> None:
         task_row(assignee_id=7),
         task_row(id=2, key="DSP-2", task_number=2, parent_task_id=1, title="Child"),
     ]
-    body = render_csv(rows, {7: "Alice"})
+    body = render_csv(rows, {7: ("Alice Smith", "alice")})
     assert body.startswith(
-        "\ufeffkey,title,status,priority,assignee,due,created,updated,parent_key\r\n"
+        "\ufeffkey,title,status,priority,assignee,due,created,updated,parent_key,"
+        "assignee_username\r\n"
     )
     assert (
-        "DSP-1,First task,Todo,medium,Alice,,2026-01-02T03:04:05+00:00,2026-01-02T03:04:05+00:00,"
-        in body
+        "DSP-1,First task,Todo,medium,Alice Smith,,2026-01-02T03:04:05+00:00,"
+        "2026-01-02T03:04:05+00:00,,alice" in body
     )
     assert (
-        "DSP-2,Child,Todo,medium,,,2026-01-02T03:04:05+00:00,2026-01-02T03:04:05+00:00,DSP-1"
+        "DSP-2,Child,Todo,medium,,,2026-01-02T03:04:05+00:00,2026-01-02T03:04:05+00:00,DSP-1,"
         in body
     )
 

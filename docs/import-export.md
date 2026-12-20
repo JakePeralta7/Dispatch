@@ -59,9 +59,10 @@ optional `row`), `id_map`, `source` and the resolved `mapping`.
 ```
 
 Supported targets: `title`, `description`, `status`, `priority`, `assignee`,
-`assignee_email`, `creator`, `due_date`, `start_date`, `estimate`, `tags`,
-`parent_key`, `task_key`, `section`, `comment`, `created_at`, `updated_at`,
-`completed_at`, and the nested `custom_fields`.
+`assignee_email`, `assignee_username`, `creator`, `due_date`, `start_date`,
+`estimate`, `tags`, `parent_key`, `task_key`, `section`, `comment`,
+`created_at`, `updated_at`, `completed_at`, and the nested `custom_fields`.
+When both `assignee` and `assignee_username` are mapped, the username wins.
 
 Without an explicit map, headers are matched case-insensitively (spaces and
 underscores are interchangeable) against common names: `Title`/`Name`/
@@ -81,9 +82,10 @@ every unmapped Monday column becomes one (Monday columns are user-defined).
 Row-level problems are reported, not raised: each message carries the 1-based
 data row (`row`, header is row 1) and appears in the dry-run report. A bad value
 in an optional field (date, estimate, priority, unknown tag) is a warning and
-the field is skipped; a row that cannot become a task (empty title) or a
-duplicate task key is an error and the row is skipped. A parent that is not in
-the file is flattened with a warning. A file with any error is invalid: the dry
+the field is skipped; a row that cannot become a task (empty title) is an
+error and the row is skipped. A duplicate task key is renamed and reported as
+a warning (parent references keep resolving to the first row); a parent that
+is not in the file is flattened with a warning. A file with any error is invalid: the dry
 run says so and a real import answers `422 import_invalid` without writing.
 
 ## Source fidelity
@@ -98,7 +100,7 @@ run says so and a real import answers `422 import_invalid` without writing.
 | Boards | One board | Group per board | One board | Sprint per board |
 | Assignee | Assignee / email | Owner/Person | First card member | Assignee |
 | Watchers | No | No | Remaining card members | No |
-| Comments | No | No | `commentCard` actions | Comment column |
+| Comments | No | `Updates` column | `commentCard` actions | Comment column |
 | Tags/labels | Tags | Tags column | Labels | Labels + Issue Type + Components |
 | Custom fields | `Custom Field: X` columns | Every unmapped column | `customFieldItems` | `Custom field (X)` columns |
 | Attachments | No | No | Metadata skipped (warning) | No |
@@ -151,17 +153,25 @@ Record types, in order:
 {"type":"footer","complete":true,"counts":{"workspaces":1,"projects":2,"tasks":10,"comments":3,"attachments":1,"activity":25}}
 ```
 
-- A workspace export contains one `workspace` record; an instance export repeats
-  the `workspace` record for every live workspace, one workspace section at a
-  time.
+- A workspace export contains one `workspace` record and its activity after
+  the project records. An instance export repeats the `workspace` record for
+  every live workspace, then streams all activity once at the end (the activity
+  table has no workspace index, so per-workspace scans would be quadratic).
 - Each `project` record embeds exactly the archive `POST /projects/import`
   accepts, so a consumer can extract `archive` and re-import that project.
 - Attachment records inside the archive are metadata only
   (`download_available: false`); binaries are not part of any export.
-- Activity is bounded by the highest id at the start of the workspace section,
-  so concurrent writes cannot extend a stream indefinitely.
+- Activity is bounded by the highest id captured when the export starts, so
+  concurrent writes cannot extend a stream indefinitely.
+- A stream without the final `{"type":"footer","complete":true,...}` line is
+  incomplete: the response is already `200` when a mid-stream failure happens,
+  and the missing footer is the signal (there is no terminal error record).
 - The stream is export-only; importing a whole workspace/instance is not
   supported (import one project archive at a time).
+- Streaming holds one pooled database connection for the whole transfer
+  (the request session stays open until the response completes). That is
+  acceptable for a single-replica admin operation; do not run many exports
+  concurrently against a small connection pool.
 
 ## Archive compatibility
 
@@ -176,15 +186,26 @@ the export stream:
   rather than a Pydantic field dump.
 
 The CSV export (`key,title,status,priority,assignee,due,created,updated,
-parent_key`, BOM-prefixed, formula-injection neutralised) is unchanged and
+parent_key,assignee_username`, BOM-prefixed, formula-injection neutralised)
 round-trips through the generic CSV importer: `key` becomes `task_key`,
-`parent_key` reconnects subtasks, and `assignee` is matched by username/email.
+`parent_key` reconnects subtasks, and `assignee_username` (appended, so older
+readers keep their column positions) is preferred over the display name in
+`assignee` when identifying the user.
 
 ## Limits
 
 - Import upload: 64 MiB (`MAX_IMPORT_BYTES`), then the archive item caps
   (10,000 tasks, 50,000 comments, 50,000 attachments, 5,000 tags, 10,000 users,
   100 statuses, 100 boards).
-- External sources: 10,000 data rows (`MAX_SOURCE_ROWS`).
+- External sources: 10,000 data rows (`MAX_SOURCE_ROWS`), including Trello
+  cards.
+- XLSX uploads are additionally bounded before decompression: at most 128 zip
+  entries, 32 MiB per entry, 64 MiB uncompressed in total and a 100:1
+  compression ratio above 1 MiB. XML carrying a DTD/entity declaration is
+  rejected, the first worksheet is parsed incrementally, and parsing stops at
+  the row cap. Malformed zips or XML are `422 import_invalid`.
 - Reports are bounded (200 warnings, 200 errors) with explicit truncation
   messages.
+- Import is **not idempotent**: there is no `Idempotency-Key` for
+  `POST /projects/import` (only task creation has one), so a retry after a lost
+  response creates a second project. Check the workspace before retrying.

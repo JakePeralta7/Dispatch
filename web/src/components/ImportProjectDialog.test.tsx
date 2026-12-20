@@ -495,6 +495,19 @@ describe('CSV import mapping', () => {
     expect(form.get('project_name')).toBe('CSV Project');
   });
 
+  it('does not let an explicit "Not mapped" title bypass the guard', async () => {
+    installFetchStub({ '/projects/import': () => ({ body: previewBody() }) });
+    renderDialog();
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'csv' } });
+    selectFile(csvFile());
+    const title = await screen.findByLabelText('Title (required)');
+    expect(title).toHaveValue('Task');
+    fireEvent.change(title, { target: { value: '' } });
+
+    expect(screen.getByText('Map a column to Title before previewing.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  });
+
   it('requires a title mapping before previewing', async () => {
     const fetchMock = installFetchStub({ '/projects/import': () => ({ body: previewBody() }) });
     renderDialog();

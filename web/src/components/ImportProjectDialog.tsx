@@ -340,9 +340,12 @@ export function ImportProjectDialog({
   const importing = pending && importMutation.variables?.dryRun === false;
   const hasInputs = file !== null && selectedWorkspace !== '';
   const isCsv = source !== 'dispatch' && source !== 'trello';
+  const mappingPayload = useMemo(() => columnMapPayload(mapping), [mapping]);
+  const mappingKey = JSON.stringify(mappingPayload);
   // XLSX headers are only readable server-side, so an empty header list
   // (XLSX, or a CSV still being read) lets the server auto-map.
-  const mappingReady = !isCsv || headers.length === 0 || mapping.title !== undefined;
+  const mappingReady =
+    !isCsv || headers.length === 0 || mappingPayload.title !== undefined;
   const canPreview = hasInputs && mappingReady && !pending;
   const canImport =
     hasInputs &&
@@ -351,9 +354,6 @@ export function ImportProjectDialog({
     (preview === null || (preview.valid && preview.errors.length === 0));
   const sourceOption =
     SOURCE_OPTIONS.find((option) => option.value === source) ?? SOURCE_OPTIONS[0];
-
-  const mappingPayload = useMemo(() => columnMapPayload(mapping), [mapping]);
-  const mappingKey = JSON.stringify(mappingPayload);
 
   // Reset a preview that no longer belongs to the current inputs, including
   // when a workspaces refetch drops the selected workspace (the select then
@@ -623,7 +623,7 @@ export function ImportProjectDialog({
                 </div>
               </fieldset>
             ) : null}
-            {isCsv && headers.length > 0 && mapping.title === undefined ? (
+            {isCsv && headers.length > 0 && mappingPayload.title === undefined ? (
               <Alert variant="warning" role="status">
                 Map a column to Title before previewing.
               </Alert>

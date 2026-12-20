@@ -26,6 +26,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -57,6 +58,20 @@ CSV_SOURCES = ("csv", "asana", "monday", "jira")
 #: stops parsing and reports one error instead of building an unbounded plan.
 MAX_SOURCE_ROWS = 10_000
 
+#: XLSX is a zip of XML uploaded by a workspace member: bound the archive
+#: before decompressing anything (zip bomb defence) and cap each entry.
+MAX_XLSX_ENTRIES = 128
+MAX_XLSX_ENTRY_BYTES = 32 * 1024 * 1024
+MAX_XLSX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
+MAX_XLSX_COMPRESSED_BYTES = 64 * 1024 * 1024
+MAX_XLSX_COMPRESSION_RATIO = 100
+#: Ratios below this absolute size are noise (a tiny XML compresses well).
+_XLSX_RATIO_FLOOR_BYTES = 1024 * 1024
+
+#: XML declarations that enable entity expansion. XLSX producers never emit
+#: a DTD, so rejecting it outright is safe and closes the billion-laughs path.
+_FORBIDDEN_XML = (b"<!doctype", b"<!entity")
+
 _MAX_TITLE = 500
 _MAX_STATUS_NAME = 100
 _MAX_BOARD_NAME = 150
@@ -70,6 +85,7 @@ MAPPING_TARGETS = (
     "priority",
     "assignee",
     "assignee_email",
+    "assignee_username",
     "creator",
     "due_date",
     "start_date",
@@ -92,6 +108,7 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "status": ("status", "state", "stage", "column", "list"),
     "priority": ("priority", "importance"),
     "assignee_email": ("assignee email", "email"),
+    "assignee_username": ("assignee username", "assignee user", "assignee handle"),
     "assignee": (
         "assignee",
         "owner",
@@ -116,7 +133,7 @@ _ALIASES: dict[str, tuple[str, ...]] = {
         "epic",
         "epic link",
     ),
-    "task_key": ("key", "task id", "issue key", "issue id", "id", "card id"),
+    "task_key": ("key", "task key", "task id", "issue key", "issue id", "id", "card id"),
     "section": ("section", "section/column", "group", "sprint", "milestone"),
     "comment": ("comment", "comments", "updates", "latest comment"),
     "created_at": ("created at", "created", "created date", "date created"),
@@ -425,7 +442,7 @@ class _ArchiveBuilder:
         number = self._task_number
         key = (source_key or f"ROW-{number}").strip()[:200] or f"ROW-{number}"
         if key in self._task_by_key:
-            self.fail(
+            self.warn(
                 "row_duplicate_key",
                 f"Task key {key!r} appears more than once; the duplicate "
                 "was renamed and parent references to it resolve to the first row.",
@@ -437,6 +454,12 @@ class _ArchiveBuilder:
             self.warn("row_title_truncated", "The title was truncated.", row)
             title = title[:_MAX_TITLE]
         text = description or ""
+        if status.category == "done":
+            # The status owner stamps completed_at for done categories; an
+            # external export often has a Done column but no completion date.
+            completed_at = completed_at or updated_at or created_at or self.now
+        else:
+            completed_at = None
         entry = _TaskEntry(
             row=row,
             parent_key=(parent_key or "").strip() or None,
@@ -725,6 +748,14 @@ def _split_tags(value: str) -> list[str]:
 
 
 def _decode_text(content: bytes, builder: _ArchiveBuilder) -> str:
+    # Excel's "Unicode Text" export is UTF-16 with a BOM; decoding it as
+    # cp1252 would silently produce mojibake headers.
+    if content[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        builder.warn(
+            "encoding_fallback",
+            "The file is UTF-16 with a byte-order mark; it was decoded as UTF-16.",
+        )
+        return content.decode("utf-16")
     for encoding in ("utf-8-sig", "utf-8"):
         try:
             return content.decode(encoding)
@@ -769,6 +800,12 @@ def _read_csv_rows(
         for values in reader:
             if not any(cell.strip() for cell in values):
                 continue
+            if len(rows) >= MAX_SOURCE_ROWS:
+                builder.fail(
+                    "too_many_rows",
+                    f"The file has more than {MAX_SOURCE_ROWS} data rows; the rest were ignored.",
+                )
+                break
             rows.append(
                 {
                     header: (values[index] if index < len(values) else "")
@@ -776,74 +813,186 @@ def _read_csv_rows(
                     if header
                 }
             )
-            if len(rows) > MAX_SOURCE_ROWS:
-                builder.fail(
-                    "too_many_rows",
-                    f"The file has more than {MAX_SOURCE_ROWS} data rows; the rest were ignored.",
-                )
-                break
     except csv.Error as exc:
         raise _invalid(f"The CSV could not be parsed: {exc}", "Fix the malformed CSV.") from None
     return [header for header in headers if header], rows
 
 
+class _GuardedXmlReader:
+    """File wrapper that rejects DTD/entity declarations while streaming."""
+
+    def __init__(self, stream: Any) -> None:
+        self._stream = stream
+        self._tail = b""
+
+    def _check(self, chunk: bytes) -> bytes:
+        window = self._tail + chunk.lower()
+        for marker in _FORBIDDEN_XML:
+            if marker in window:
+                raise _invalid(
+                    "The Excel file contains an XML DTD or entity declaration.",
+                    "Re-export the sheet as CSV or a plain XLSX.",
+                )
+        longest = max(len(marker) for marker in _FORBIDDEN_XML)
+        self._tail = window[-(longest - 1) :]
+        return chunk
+
+    def read(self, size: int = -1) -> bytes:
+        return self._check(self._stream.read(size))
+
+    def readinto(self, buffer: Any) -> int:
+        data = self.read(len(buffer))
+        buffer[: len(data)] = data
+        return len(data)
+
+    def close(self) -> None:
+        self._stream.close()
+
+
+def _validate_xlsx_entries(archive: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
+    """Bound entry count, uncompressed size and compression ratio up front."""
+    infos = archive.infolist()
+    if len(infos) > MAX_XLSX_ENTRIES:
+        raise _invalid(
+            f"The Excel file has more than {MAX_XLSX_ENTRIES} zip entries.",
+            "Re-export a normal single-sheet XLSX or use CSV.",
+        )
+    entries: dict[str, zipfile.ZipInfo] = {}
+    total = 0
+    compressed = 0
+    for info in infos:
+        if info.is_dir():
+            continue
+        if info.flag_bits & 0x1:
+            raise _invalid("The Excel file is encrypted.", "Decrypt it or export the sheet as CSV.")
+        total += info.file_size
+        compressed += info.compress_size
+        if compressed > MAX_XLSX_COMPRESSED_BYTES:
+            raise _invalid(
+                "The Excel file is larger than the supported upload.",
+                f"Keep the workbook under {MAX_XLSX_COMPRESSED_BYTES // (1024 * 1024)} MiB.",
+            )
+        if info.file_size > MAX_XLSX_ENTRY_BYTES or total > MAX_XLSX_UNCOMPRESSED_BYTES:
+            raise _invalid(
+                "The Excel file expands beyond the supported size.",
+                "Keep the uncompressed workbook under "
+                f"{MAX_XLSX_UNCOMPRESSED_BYTES // (1024 * 1024)} MiB.",
+            )
+        if (
+            info.file_size > _XLSX_RATIO_FLOOR_BYTES
+            and info.file_size > max(info.compress_size, 1) * MAX_XLSX_COMPRESSION_RATIO
+        ):
+            raise _invalid(
+                "The Excel file has a suspicious compression ratio.",
+                "Re-export the sheet as CSV or a plain XLSX.",
+            )
+        entries[info.filename] = info
+    return entries
+
+
+def _xlsx_row_values(row: ElementTree.Element, shared: list[str]) -> list[str]:
+    values: dict[int, str] = {}
+    for cell in _elements(row, "c"):
+        reference = cell.get("r") or ""
+        match = re.match(r"([A-Za-z]+)", reference)
+        if match is None:
+            continue
+        values[_column_index(match.group(1).upper())] = _cell_text(cell, shared)
+    width = max(values) + 1 if values else 0
+    return [values.get(index, "") for index in range(width)]
+
+
 def _read_xlsx_rows(
     content: bytes, builder: _ArchiveBuilder
 ) -> tuple[list[str], list[dict[str, str]]]:
-    """Read the first worksheet of an XLSX file with the standard library only."""
+    """Read the first worksheet of an XLSX file with the standard library only.
+
+    Zip entries are bounded (count, uncompressed size, ratio) before anything
+    is decompressed, XML carrying a DTD/entity declaration is rejected, and the
+    worksheet is parsed incrementally with ``iterparse`` so it is never
+    materialised: parsing stops at ``MAX_SOURCE_ROWS``.
+    """
     try:
         archive = zipfile.ZipFile(io.BytesIO(content))
     except zipfile.BadZipFile:
         raise _invalid(
             "The Excel file is not a valid .xlsx archive.", "Re-export it as CSV or XLSX."
         ) from None
-    shared: list[str] = []
     with archive:
-        names = set(archive.namelist())
-        if "xl/sharedStrings.xml" in names:
-            root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
-            for item in _elements(root, "si"):
-                shared.append("".join(node.text or "" for node in _elements(item, "t")))
-        worksheets = sorted(
-            (name for name in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)),
-            key=_sheet_number,
-        )
-        if not worksheets:
-            raise _invalid("The Excel file has no worksheet.", "Export a sheet with a header row.")
-        root = ElementTree.fromstring(archive.read(worksheets[0]))
-    table: list[list[str]] = []
-    for row in _elements(root, "row"):
-        values: dict[int, str] = {}
-        for cell in _elements(row, "c"):
-            reference = cell.get("r") or ""
-            match = re.match(r"([A-Za-z]+)", reference)
-            if match is None:
-                continue
-            values[_column_index(match.group(1).upper())] = _cell_text(cell, shared)
-        width = max(values) + 1 if values else 0
-        table.append([values.get(index, "") for index in range(width)])
-    while table and not any(cell.strip() for cell in table[0]):
-        table.pop(0)
-    if not table:
-        raise _invalid("The Excel sheet is empty.", "Export a sheet with a header row.")
-    headers = [cell.strip() for cell in table[0]]
-    rows: list[dict[str, str]] = []
-    for row_values in table[1:]:
-        if not any(cell.strip() for cell in row_values):
-            continue
-        rows.append(
-            {
-                header: (row_values[index] if index < len(row_values) else "")
-                for index, header in enumerate(headers)
-                if header
-            }
-        )
-        if len(rows) > MAX_SOURCE_ROWS:
-            builder.fail(
-                "too_many_rows",
-                f"The file has more than {MAX_SOURCE_ROWS} data rows; the rest were ignored.",
+        try:
+            entries = _validate_xlsx_entries(archive)
+            shared: list[str] = []
+            if "xl/sharedStrings.xml" in entries:
+                with archive.open("xl/sharedStrings.xml") as raw:
+                    data = _GuardedXmlReader(raw).read(MAX_XLSX_ENTRY_BYTES + 1)
+                if len(data) > MAX_XLSX_ENTRY_BYTES:
+                    raise _invalid(
+                        "The Excel shared strings exceed the supported size.",
+                        "Re-export the sheet as CSV.",
+                    )
+                root = ElementTree.fromstring(data)
+                for item in _elements(root, "si"):
+                    shared.append("".join(node.text or "" for node in _elements(item, "t")))
+            worksheets = sorted(
+                (name for name in entries if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)),
+                key=_sheet_number,
             )
-            break
+            if not worksheets:
+                raise _invalid(
+                    "The Excel file has no worksheet.", "Export a sheet with a header row."
+                )
+            headers: list[str] = []
+            rows: list[dict[str, str]] = []
+            with archive.open(worksheets[0]) as raw:
+                for _event, element in ElementTree.iterparse(
+                    _GuardedXmlReader(raw), events=("end",)
+                ):
+                    if element.tag.rsplit("}", 1)[-1] != "row":
+                        continue
+                    values = _xlsx_row_values(element, shared)
+                    element.clear()
+                    if not headers:
+                        if not any(cell.strip() for cell in values):
+                            continue
+                        headers = [cell.strip() for cell in values]
+                        seen: set[str] = set()
+                        for header in headers:
+                            normalised = _normalise_header(header)
+                            if not normalised:
+                                continue
+                            if normalised in seen:
+                                raise _invalid(
+                                    f"The Excel header {header!r} appears more than once.",
+                                    "Rename duplicate columns so every mapping is unambiguous.",
+                                )
+                            seen.add(normalised)
+                        continue
+                    if not any(cell.strip() for cell in values):
+                        continue
+                    if len(rows) >= MAX_SOURCE_ROWS:
+                        builder.fail(
+                            "too_many_rows",
+                            f"The file has more than {MAX_SOURCE_ROWS} data rows; "
+                            "the rest were ignored.",
+                        )
+                        break
+                    rows.append(
+                        {
+                            header: (values[index] if index < len(values) else "")
+                            for index, header in enumerate(headers)
+                            if header
+                        }
+                    )
+            if not headers:
+                raise _invalid("The Excel sheet is empty.", "Export a sheet with a header row.")
+        except ElementTree.ParseError as exc:
+            raise _invalid(
+                f"The Excel sheet is not valid XML: {exc}", "Re-export it as CSV or XLSX."
+            ) from None
+        except (zipfile.BadZipFile, zlib.error, OSError, EOFError, RuntimeError, ValueError) as exc:
+            raise _invalid(
+                f"The Excel file could not be read: {exc}", "Re-export it as CSV or XLSX."
+            ) from None
     return [header for header in headers if header], rows
 
 
@@ -893,7 +1042,7 @@ def _parse_column_map(raw: str | None) -> tuple[dict[str, str], dict[str, str]]:
         return {}, {}
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, RecursionError:
         raise _invalid(
             "column_map is not valid JSON.",
             'Send a JSON object such as {"title": "Task Name", "status": "State"}.',
@@ -1063,7 +1212,9 @@ def _translate_table(
         board = builder.board(section) if section else None
 
         assignee_email = _cell(row, get("assignee_email")).strip() or None
-        assignee_name = _cell(row, get("assignee")).strip()
+        assignee_name = (
+            _cell(row, get("assignee_username")).strip() or _cell(row, get("assignee")).strip()
+        )
         assignee_id = (
             builder.assignee(assignee_name, assignee_email)
             if (assignee_name or assignee_email)
@@ -1180,8 +1331,10 @@ def _translate_trello(
     for action in payload.get("actions") or []:
         if not isinstance(action, dict):
             continue
-        data = action.get("data") or {}
-        card = data.get("card") or {}
+        data = action.get("data")
+        if not isinstance(data, dict):
+            continue
+        card = data.get("card")
         card_id = str(card.get("id")) if isinstance(card, dict) else ""
         when = _try_datetime(str(action.get("date") or ""))
         if action.get("type") == "createCard" and card_id and when is not None:
@@ -1207,6 +1360,12 @@ def _translate_trello(
         builder.fail("empty_source", "The Trello export has no cards.")
     attachment_total = 0
     for index, card in enumerate(cards, start=2):
+        if len(builder.tasks) >= MAX_SOURCE_ROWS:
+            builder.fail(
+                "too_many_rows",
+                f"The Trello export has more than {MAX_SOURCE_ROWS} cards; the rest were ignored.",
+            )
+            break
         title = str(card.get("name") or "").strip()
         if not title:
             builder.fail(
@@ -1325,7 +1484,7 @@ def _detect_source(file_name: str | None, content: bytes) -> str:
     if suffix == ".json" or content.lstrip()[:1] in (b"{", b"["):
         try:
             data = json.loads(content.decode("utf-8-sig"))
-        except ValueError, UnicodeDecodeError:
+        except ValueError, UnicodeDecodeError, RecursionError:
             return "dispatch"
         if isinstance(data, dict) and ("cards" in data or "lists" in data):
             return "trello"
@@ -1372,7 +1531,7 @@ def parse_import_source(
     if chosen == "trello":
         try:
             data = json.loads(content.decode("utf-8-sig"))
-        except ValueError, UnicodeDecodeError:
+        except ValueError, UnicodeDecodeError, RecursionError:
             raise _invalid(
                 "The Trello export is not valid UTF-8 JSON.",
                 "Upload the board JSON downloaded from Trello.",

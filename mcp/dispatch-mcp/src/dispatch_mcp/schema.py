@@ -229,8 +229,8 @@ ColumnMap = Annotated[
 __all__ = [
     "AttachmentId",
     "BoardId",
-    "CommentId",
     "ColumnMap",
+    "CommentId",
     "Confirm",
     "DestructiveDryRun",
     "DryRun",

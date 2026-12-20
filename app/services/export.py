@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import date, datetime
 from typing import cast
 
@@ -64,6 +64,10 @@ _CSV_FIELDS = (
     "created",
     "updated",
     "parent_key",
+    # Stable assignee identifier appended (not inserted) so existing CSV
+    # consumers keep their column positions; the importer prefers it over the
+    # display name in ``assignee``.
+    "assignee_username",
 )
 
 
@@ -353,13 +357,23 @@ def _csv_cell(value: str) -> str:
     return value
 
 
-def render_csv(rows: Sequence[ExportTaskRead], assignee_names: dict[int, str]) -> str:
+def render_csv(rows: Sequence[ExportTaskRead], assignees: Mapping[int, tuple[str, str]]) -> str:
+    """Render flat task rows.
+
+    ``assignees`` maps a user id to ``(display name, username)``; the display
+    name stays in ``assignee`` (the historical column) while the username goes
+    into the appended ``assignee_username`` so a re-import can identify the
+    user even when the two differ.
+    """
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=_CSV_FIELDS)
     writer.writeheader()
     by_id = {row.id: row for row in rows}
     for row in rows:
         parent = by_id.get(row.parent_task_id) if row.parent_task_id is not None else None
+        display, username = (
+            assignees.get(row.assignee_id, ("", "")) if row.assignee_id else ("", "")
+        )
         writer.writerow(
             {
                 field: _csv_cell(value)
@@ -368,11 +382,12 @@ def render_csv(rows: Sequence[ExportTaskRead], assignee_names: dict[int, str]) -
                     "title": row.title,
                     "status": row.status.name,
                     "priority": row.priority,
-                    "assignee": assignee_names.get(row.assignee_id, "") if row.assignee_id else "",
+                    "assignee": display,
                     "due": row.due_date.isoformat() if isinstance(row.due_date, date) else "",
                     "created": _iso(row.created_at),
                     "updated": _iso(row.updated_at),
                     "parent_key": parent.key if parent is not None else "",
+                    "assignee_username": username,
                 }.items()
             }
         )
@@ -383,13 +398,18 @@ def _iso(value: datetime) -> str:
     return value.isoformat()
 
 
-async def assignee_names(db: AsyncSession, rows: Sequence[ExportTaskRead]) -> dict[int, str]:
+async def assignee_identities(
+    db: AsyncSession, rows: Sequence[ExportTaskRead]
+) -> dict[int, tuple[str, str]]:
+    """``(display name, username)`` for every assignee referenced by *rows*."""
     assignee_ids = {row.assignee_id for row in rows if row.assignee_id is not None}
-    names: dict[int, str] = {}
+    identities: dict[int, tuple[str, str]] = {}
     if assignee_ids:
         users = (await db.scalars(select(User).where(User.id.in_(assignee_ids)))).all()
-        names = {user.id: user.display_name or user.username for user in users}
-    return names
+        identities = {
+            user.id: (user.display_name or user.username, user.username) for user in users
+        }
+    return identities
 
 
 async def project_export(
@@ -513,9 +533,18 @@ def _activity_record(event: ActivityEvent) -> dict[str, object]:
 
 
 async def _workspace_section(
-    db: AsyncSession, workspace: Workspace, counts: dict[str, int]
+    db: AsyncSession,
+    workspace: Workspace,
+    counts: dict[str, int],
+    *,
+    include_activity: bool = True,
 ) -> AsyncIterator[str]:
-    """Workspace metadata, every project archive, then its activity stream."""
+    """Workspace metadata, every project archive, then its activity stream.
+
+    An instance export passes ``include_activity=False`` and streams activity
+    once at the end: ``activity_event`` has no workspace index, so repeating a
+    workspace-filtered scan per workspace would be O(workspaces x activity).
+    """
     counts["workspaces"] += 1
     yield _line(await _workspace_record(db, workspace))
     project_ids = list(
@@ -543,6 +572,8 @@ async def _workspace_section(
                 "archive": archive.model_dump(mode="json"),
             }
         )
+    if not include_activity:
+        return
     high_water = await _activity_high_water(db, workspace.id)
     async for event in _iter_activity(db, workspace_id=workspace.id, high_water=high_water):
         counts["activity"] += 1
@@ -585,7 +616,13 @@ async def iter_workspace_export(db: AsyncSession, workspace: Workspace) -> Async
 
 
 async def iter_instance_export(db: AsyncSession) -> AsyncIterator[str]:
-    """Stream every workspace on the instance as NDJSON (instance admin)."""
+    """Stream every workspace on the instance as NDJSON (instance admin).
+
+    Workspace sections come first (metadata plus project archives), then one
+    global activity pass: the activity table has no workspace index, so this
+    keeps the export linear in the number of events instead of scanning the
+    table once per workspace.
+    """
     counts = {
         "workspaces": 0,
         "projects": 0,
@@ -594,6 +631,8 @@ async def iter_instance_export(db: AsyncSession) -> AsyncIterator[str]:
         "attachments": 0,
         "activity": 0,
     }
+    # Captured before streaming so concurrent writes cannot extend the export.
+    high_water = await _activity_high_water(db, None)
     yield _line(_header("instance"))
     workspace_ids = list(
         (
@@ -606,6 +645,9 @@ async def iter_instance_export(db: AsyncSession) -> AsyncIterator[str]:
         workspace = await db.get(Workspace, workspace_id)
         if workspace is None:  # pragma: no cover - deleted between the two queries
             continue
-        async for line in _workspace_section(db, workspace, counts):
+        async for line in _workspace_section(db, workspace, counts, include_activity=False):
             yield line
+    async for event in _iter_activity(db, workspace_id=None, high_water=high_water):
+        counts["activity"] += 1
+        yield _line(_activity_record(event))
     yield _line(_footer(counts))

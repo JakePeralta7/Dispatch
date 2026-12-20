@@ -92,6 +92,7 @@ class TestExportWorkspace:
         runtime.set_max_rows(3)
         client = FakeClient(
             [
+                make_response({"id": 5, "role": "admin"}),
                 make_response({"items": [{"id": 11}, {"id": 12}]}),
                 make_response({**_payload(2, 0), "project": {"id": 11}}),
                 make_response({**_payload(2, 2), "project": {"id": 12}}),
@@ -107,6 +108,7 @@ class TestExportWorkspace:
         assert result["projects"][1]["truncated"] is True
         assert result["truncated"] is True
         assert [(call.method, call.path) for call in client.calls] == [
+            ("GET", "/workspaces/5"),
             ("GET", "/workspaces/5/projects"),
             ("GET", "/projects/11/export"),
             ("GET", "/projects/12/export"),
@@ -116,6 +118,7 @@ class TestExportWorkspace:
         runtime.set_max_rows(1)
         client = FakeClient(
             [
+                make_response({"id": 5, "role": "owner"}),
                 make_response({"items": [{"id": 11}, {"id": 12}]}),
                 make_response(_payload(0, 0)),
             ]
@@ -123,6 +126,39 @@ class TestExportWorkspace:
         result = do_export_workspace(client, 5)
         assert result["truncated"] is True
         assert len(result["projects"]) == 1
+
+    def test_non_admin_workspace_is_forbidden_before_listing(self):
+        client = FakeClient([make_response({"id": 5, "role": "member"})])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_export_workspace(client, 5)
+        assert caught.value.code == "FORBIDDEN"
+        assert [(call.method, call.path) for call in client.calls] == [("GET", "/workspaces/5")]
+
+    def test_viewer_project_is_skipped_and_reported(self):
+        forbidden = make_response(
+            {
+                "type": "about:blank",
+                "title": "Forbidden",
+                "status": 403,
+                "detail": "insufficient role",
+                "code": "forbidden",
+            },
+            status=403,
+        )
+        client = FakeClient(
+            [
+                make_response({"id": 5, "role": "admin"}),
+                make_response({"items": [{"id": 11}, {"id": 12}]}),
+                forbidden,
+                make_response({**_payload(1, 0), "project": {"id": 12}}),
+            ]
+        )
+        result = do_export_workspace(client, 5)
+        assert [project["project"]["id"] for project in result["projects"]] == [12]
+        assert [(item["project_id"], item["code"]) for item in result["skipped"]] == [
+            (11, "FORBIDDEN")
+        ]
+        assert "insufficient role" in result["skipped"][0]["message"]
 
 
 class TestImportProject:
@@ -240,6 +276,7 @@ class TestImportTasks:
         assert b'filename="import.json"' in body
         assert b"Content-Type: application/json" in body
         assert b'name="dry_run"\r\n\r\ntrue\r\n' in body
+        assert b'name="project_name"\r\n\r\nTrello import\r\n' in body
 
     def test_empty_text_fails_before_the_request(self):
         client = FakeClient([make_response(_REPORT)])

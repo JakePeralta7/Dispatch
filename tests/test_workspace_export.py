@@ -150,9 +150,40 @@ async def test_instance_export_requires_instance_admin_and_streams_every_workspa
     assert records[0]["type"] == "header"
     assert records[0]["kind"] == "instance"
     assert records[-1]["type"] == "footer"
-    assert records[-1]["counts"]["workspaces"] >= 1
+    # Nothing in this test writes activity, and the DB fixture truncates every
+    # table, so the counts are exact rather than "at least one".
+    assert records[-1]["counts"] == {
+        "workspaces": 1,
+        "projects": 1,
+        "tasks": 0,
+        "comments": 0,
+        "attachments": 0,
+        "activity": 0,
+    }
     assert any(record["type"] == "workspace" for record in records)
     assert any(record["type"] == "project" for record in records)
+
+
+async def test_workspace_export_does_not_leak_another_workspace(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    other_workspace = await create_workspace(db_session, name="Other Workspace")
+    await add_workspace_member(db_session, other_workspace, env["admin"], "admin")
+    other_project, _board, _todo, _doing, _done = await create_seeded_project(
+        db_session, other_workspace, name="Other Project", key_prefix="OTH"
+    )
+    async with authed_client(env["admin"]) as client:
+        created = await client.post(
+            f"/api/v1/projects/{other_project.id}/tasks", json={"title": "Other task"}
+        )
+        assert created.status_code == 201, created.text
+        response = await client.get(f"/api/v1/workspaces/{env['workspace'].id}/export")
+        assert response.status_code == 200, response.text
+        records = _records(response.text)
+    assert "Other task" not in response.text
+    project_records = [record for record in records if record["type"] == "project"]
+    assert [record["workspace_id"] for record in project_records] == [env["workspace"].id]
+    activity = [record for record in records if record["type"] == "activity"]
+    assert all(record["workspace_id"] == env["workspace"].id for record in activity)
 
 
 async def test_workspace_export_visibility_matrix(authed_client, db_session) -> None:

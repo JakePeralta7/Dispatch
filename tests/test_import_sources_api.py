@@ -25,11 +25,11 @@ _ASANA_CSV = (
 
 
 async def _env(db_session):
-    # Display name == username so the CSV export (which writes display
-    # names) round-trips assignees through the username matcher.
-    owner = await create_user(db_session, "csv-owner", display_name="csv-owner")
-    viewer = await create_user(db_session, "csv-viewer", display_name="csv-viewer")
-    outsider = await create_user(db_session, "csv-outsider", display_name="csv-outsider")
+    # Display names deliberately differ from usernames: the CSV export
+    # writes both and the importer must prefer the stable username.
+    owner = await create_user(db_session, "csv-owner", display_name="CSV Owner")
+    viewer = await create_user(db_session, "csv-viewer", display_name="CSV Viewer")
+    outsider = await create_user(db_session, "csv-outsider", display_name="CSV Outsider")
     workspace = await create_workspace(db_session, name="CSV Workspace")
     for user, role in ((owner, "owner"), (viewer, "viewer")):
         await add_workspace_member(db_session, workspace, user, role)
@@ -167,6 +167,25 @@ async def test_explicit_column_map_and_invalid_map(authed_client, db_session) ->
         assert unknown.status_code == 422, unknown.text
 
 
+async def test_auto_source_and_archive_only_options(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        detected = await _import(
+            client, env["workspace"].id, "Title,Status\nAuto,Todo\n", source="auto", dry_run=True
+        )
+        assert detected.status_code == 200, detected.text
+        assert detected.json()["source"] == "csv"
+        rejected = await _import(
+            client,
+            env["workspace"].id,
+            b'{"format_version": "1.0.0"}',
+            source="dispatch",
+            column_map={"title": "Title"},
+        )
+        assert rejected.status_code == 422, rejected.text
+        assert rejected.json()["code"] == "import_invalid_source_options"
+
+
 async def test_csv_import_authorization_matrix(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["viewer"]) as viewer:
@@ -225,8 +244,11 @@ async def test_dispatch_csv_export_round_trips_through_csv_import(
             select(Task).where(Task.project_id == new_project_id).order_by(Task.task_number)
         )
     ).all()
-    assert [task.title for task in tasks] == ["Parent", "Child"]
-    assert tasks[0].priority == "high"
-    assert tasks[0].assignee_id == env["owner"].id
-    assert tasks[1].parent_task_id == tasks[0].id
-    assert tasks[0].status_id != tasks[1].status_id
+    # CSV rows follow status order, so task numbers need not follow source order;
+    # parent_key is what reconnects the subtask.
+    by_title = {task.title: task for task in tasks}
+    assert set(by_title) == {"Parent", "Child"}
+    assert by_title["Parent"].priority == "high"
+    assert by_title["Parent"].assignee_id == env["owner"].id
+    assert by_title["Child"].parent_task_id == by_title["Parent"].id
+    assert by_title["Parent"].status_id != by_title["Child"].status_id

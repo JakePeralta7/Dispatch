@@ -15,7 +15,7 @@ from app.api.deps import Caller, DbSession, InstanceAdminCaller
 from app.api.errors import validation_error
 from app.services.authz import require_workspace_role
 from app.services.export import (
-    assignee_names,
+    assignee_identities,
     iter_instance_export,
     iter_workspace_export,
     project_export,
@@ -42,8 +42,8 @@ async def export_project(
         )
     project, _role, export = await project_export(db, current.user, project_id)
     if format == "csv":
-        names = await assignee_names(db, export.tasks)
-        body = render_csv(export.tasks, names)
+        identities = await assignee_identities(db, export.tasks)
+        body = render_csv(export.tasks, identities)
         return Response(
             content=body,
             media_type="text/csv; charset=utf-8",
