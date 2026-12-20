@@ -309,9 +309,7 @@ def test_setup_uv_action_pin_is_canonical_plus_exact_debt() -> None:
     stale = sorted(set(exceptions) - set(pins))
     assert not stale, f"docs/toolchain.md: setup-uv exception rows for absent jobs: {stale!r}"
     debt = sorted(job for job in pins if job in exceptions)
-    assert debt == ["dispatch-client"], (
-        f"docs/toolchain.md: setup-uv debt ledger {debt!r} != ['dispatch-client']"
-    )
+    assert not debt, f"docs/toolchain.md: unexpected setup-uv debt {debt!r}"
 
 
 def test_postgres_image_matches_compose_and_documentation() -> None:

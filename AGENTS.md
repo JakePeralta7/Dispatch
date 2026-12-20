@@ -170,10 +170,6 @@ apply only if this repo migrates.
 
 Exceptions from the ecosystem baseline:
 
-- `setup-uv action`: the `dispatch-client` job pins
-  `v9.0.0@c771a70e6277c0a99b617c7a806ffedaca235ff9` instead of the canonical
-  `v10.4.2@36300bab3f61b84e19f32b6bd26b7897f3c7e951` (the exception row in
-  `docs/toolchain.md`).
 - `Python floor`: `requires-python = ">=3.14"` while CI and the image run
   3.15.
 

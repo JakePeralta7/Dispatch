@@ -25,8 +25,7 @@ ruff tracks the floor (`py314`) rather than the runtime.
 
 ## Exceptions
 
-| Tool | Pin | Why | Retires when |
-| --- | --- | --- | --- |
-| `dispatch-client` | `v9.0.0@c771a70e6277c0a99b617c7a806ffedaca235ff9` | Pin alignment to the canonical setup-uv action version is pending; the job only runs client/subproject gates. | the job moves to the canonical setup-uv pin |
+None. The `dispatch-client` setup-uv pin was aligned with the canonical
+baseline, so the ledger is empty.
 
 Per-app exceptions live here until `AGENTS.md` is free again.
