@@ -8,6 +8,6 @@ minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeIgnoreMissingTime: false
 minimumReleaseAgeExclude:
   - "@hookform/resolvers@7.0.20"
-  - "@jakeperalta7/ui-components@1.1.0"
+  - "@jakeperalta7/ui-components@1.2.0"
 
 trustPolicy: no-downgrade
