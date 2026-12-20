@@ -140,9 +140,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("role", sa.String(length=16), nullable=False),
         *_timestamps(),
-        sa.CheckConstraint(
-            "role IN ('owner', 'admin', 'member', 'viewer')", name="role"
-        ),
+        sa.CheckConstraint("role IN ('owner', 'admin', 'member', 'viewer')", name="role"),
         sa.ForeignKeyConstraint(["workspace_id"], ["workspace.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["user_id"], ["user.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("workspace_id", "user_id"),
@@ -160,14 +158,10 @@ def upgrade() -> None:
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
         *_timestamps(),
         sa.CheckConstraint(f"key_prefix ~ '{_KEY_PREFIX_PATTERN}'", name="key_prefix"),
-        sa.ForeignKeyConstraint(
-            ["workspace_id"], ["workspace.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspace.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("workspace_id", "slug", name="uq_project_workspace_slug"),
-        sa.UniqueConstraint(
-            "workspace_id", "key_prefix", name="uq_project_workspace_key_prefix"
-        ),
+        sa.UniqueConstraint("workspace_id", "key_prefix", name="uq_project_workspace_key_prefix"),
     )
     op.create_index("ix_project_workspace_id", "project", ["workspace_id"], unique=False)
 
@@ -177,9 +171,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("role", sa.String(length=16), nullable=False),
         *_timestamps(),
-        sa.CheckConstraint(
-            "role IN ('owner', 'admin', 'member', 'viewer')", name="role"
-        ),
+        sa.CheckConstraint("role IN ('owner', 'admin', 'member', 'viewer')", name="role"),
         sa.ForeignKeyConstraint(["project_id"], ["project.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["user_id"], ["user.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("project_id", "user_id"),
@@ -208,9 +200,7 @@ def upgrade() -> None:
         sa.Column("wip_limit", sa.Integer(), nullable=True),
         sa.Column("is_default", sa.Boolean(), server_default=sa.false(), nullable=False),
         *_timestamps(),
-        sa.CheckConstraint(
-            "category IN ('todo', 'in_progress', 'done')", name="category"
-        ),
+        sa.CheckConstraint("category IN ('todo', 'in_progress', 'done')", name="category"),
         sa.ForeignKeyConstraint(["project_id"], ["project.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -289,9 +279,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=50), nullable=False),
         sa.Column("color", sa.String(length=20), nullable=True),
         *_timestamps(),
-        sa.ForeignKeyConstraint(
-            ["workspace_id"], ["workspace.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspace.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("workspace_id", "name", name="uq_tag_workspace_name"),
     )
@@ -399,9 +387,7 @@ def upgrade() -> None:
         ["project_id", "id"],
         unique=False,
     )
-    op.create_index(
-        "ix_activity_task_id_id", "activity_event", ["task_id", "id"], unique=False
-    )
+    op.create_index("ix_activity_task_id_id", "activity_event", ["task_id", "id"], unique=False)
 
     op.create_table(
         "inbox_read",
@@ -409,14 +395,10 @@ def upgrade() -> None:
         sa.Column("activity_id", sa.Integer(), nullable=False),
         *_timestamps(),
         sa.ForeignKeyConstraint(["user_id"], ["user.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(
-            ["activity_id"], ["activity_event.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["activity_id"], ["activity_event.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_id", "activity_id"),
     )
-    op.create_index(
-        "ix_inbox_read_activity_id", "inbox_read", ["activity_id"], unique=False
-    )
+    op.create_index("ix_inbox_read_activity_id", "inbox_read", ["activity_id"], unique=False)
 
 
 def downgrade() -> None:

@@ -50,7 +50,9 @@ def upgrade() -> None:
     # (accounts, not content), startup migrates before serving in the
     # single-process deployment, so a plain in-transaction build on it
     # is brief and safe.
-    # migration-lint: waive MIG009 -- concurrent build deadlocks against the concurrent-starter advisory lock; user table is operator-scale and startup migrates before serving
+    # migration-lint: waive MIG009 -- concurrent build deadlocks against the
+    # concurrent-starter advisory lock; user table is operator-scale and
+    # startup migrates before serving
     op.create_index(
         "uq_user_oidc_subject",
         "user",
