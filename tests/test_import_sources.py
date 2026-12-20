@@ -156,6 +156,21 @@ def test_xlsx_with_entity_declaration_is_rejected() -> None:
     assert "DTD or entity" in caught.value.message
 
 
+def test_utf16_xlsx_xml_cannot_hide_a_dtd() -> None:
+    # Byte-oriented declaration scanning is blind to UTF-16; the reader
+    # rejects the encoding instead of letting a hidden DTD expand entities.
+    bomb = (
+        '<!DOCTYPE worksheet [<!ENTITY a "aaaaaaaaaa">]>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&a;</t></is></c>'
+        "</row></sheetData></worksheet>"
+    )
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml(bomb.encode("utf-16")))
+    assert caught.value.code == "import_invalid"
+    assert "UTF-8" in caught.value.message
+
+
 def test_malformed_xlsx_xml_is_a_problem_not_a_500() -> None:
     with pytest.raises(AppError) as caught:
         parse("monday", _xlsx_xml("<worksheet><row"))
@@ -390,6 +405,26 @@ def test_utf16_csv_export_is_decoded() -> None:
     assert result.payload.tasks[0].status.name == "Doing"
 
 
+def test_malformed_utf16_csv_is_a_problem_not_a_500() -> None:
+    with pytest.raises(AppError) as caught:
+        parse("csv", b"\xff\xfeA")
+    assert caught.value.code == "import_invalid"
+    assert "UTF-16" in caught.value.message
+
+
+def test_trello_row_cap_stops_parsing(monkeypatch) -> None:
+    monkeypatch.setattr(import_sources, "MAX_SOURCE_ROWS", 1)
+    payload = {
+        "cards": [
+            {"id": "c1", "name": "One", "idList": "l1"},
+            {"id": "c2", "name": "Two", "idList": "l1"},
+        ]
+    }
+    result = parse("trello", json.dumps(payload))
+    assert len(result.payload.tasks) == 1
+    assert "too_many_rows" in {message.code for message in result.errors}
+
+
 def _xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
     def column(index: int) -> str:
         name = ""
@@ -416,7 +451,7 @@ def _xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
 
 
 def _xlsx_xml(
-    worksheet: str,
+    worksheet: str | bytes,
     *,
     shared: list[str] | None = None,
     extra_entries: dict[str, bytes] | None = None,

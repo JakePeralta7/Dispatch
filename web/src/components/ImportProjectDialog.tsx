@@ -344,8 +344,7 @@ export function ImportProjectDialog({
   const mappingKey = JSON.stringify(mappingPayload);
   // XLSX headers are only readable server-side, so an empty header list
   // (XLSX, or a CSV still being read) lets the server auto-map.
-  const mappingReady =
-    !isCsv || headers.length === 0 || mappingPayload.title !== undefined;
+  const mappingReady = !isCsv || headers.length === 0 || mappingPayload.title !== undefined;
   const canPreview = hasInputs && mappingReady && !pending;
   const canImport =
     hasInputs &&

@@ -239,13 +239,20 @@ def do_import_tasks(
             raise runtime.DispatchMcpError(
                 "INVALID_INPUT", "file_text is empty; paste the CSV or JSON export"
             )
+        if source == "auto" and project_name is not None and project_name.strip():
+            # auto may resolve to a Dispatch archive, where project_name is an
+            # invalid option; require an explicit source when naming the project.
+            raise runtime.DispatchMcpError(
+                "INVALID_INPUT", "project_name requires an explicit source (not auto)"
+            )
         filename, payload, content_type = _source_file(file_text, source)
         fields = {
             "workspace_id": str(workspace_id),
             "dry_run": "true" if dry_run else "false",
             "source": source,
-            "project_name": (project_name or "").strip() or _default_project_name(source),
         }
+        if source != "auto":
+            fields["project_name"] = (project_name or "").strip() or _default_project_name(source)
         if column_map is not None:
             fields["column_map"] = json.dumps(column_map, sort_keys=True, separators=(",", ":"))
         if user_map is not None:

@@ -92,6 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /api/v1/projects/import` accepts optional `source`, `column_map` and
   `project_name` form fields (the default stays the native archive); the import
   report adds `source`/`mapping` and each import message an optional `row`.
+- The project CSV export appends an `assignee_username` column (existing
+  columns keep their positions) so a CSV re-import can identify the assignee
+  when the display name differs from the username.
 
 - HTTP RED instrumentation now comes from `quoin-metrics==0.1.1`:
   the runtime collector bootstrap, the `dispatch_http_requests_total` /

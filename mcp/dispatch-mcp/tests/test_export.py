@@ -278,6 +278,20 @@ class TestImportTasks:
         assert b'name="dry_run"\r\n\r\ntrue\r\n' in body
         assert b'name="project_name"\r\n\r\nTrello import\r\n' in body
 
+    def test_auto_source_omits_project_name(self):
+        client = FakeClient([make_response(_REPORT)])
+        do_import_tasks(client, 7, '{"format_version": "1.0.0"}', source="auto")
+        body = client.calls[0].content or b""
+        assert b"project_name" not in body
+        assert b'name="source"\r\n\r\nauto\r\n' in body
+
+    def test_auto_source_rejects_an_explicit_project_name(self):
+        client = FakeClient([])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_import_tasks(client, 7, "Title\nA\n", source="auto", project_name="Named")
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
     def test_empty_text_fails_before_the_request(self):
         client = FakeClient([make_response(_REPORT)])
         with pytest.raises(DispatchMcpError) as caught:

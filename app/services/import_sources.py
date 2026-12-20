@@ -755,7 +755,13 @@ def _decode_text(content: bytes, builder: _ArchiveBuilder) -> str:
             "encoding_fallback",
             "The file is UTF-16 with a byte-order mark; it was decoded as UTF-16.",
         )
-        return content.decode("utf-16")
+        try:
+            return content.decode("utf-16")
+        except UnicodeDecodeError:
+            raise _invalid(
+                "The UTF-16 file is malformed (truncated or odd-length).",
+                "Re-export it as UTF-8 CSV.",
+            ) from None
     for encoding in ("utf-8-sig", "utf-8"):
         try:
             return content.decode(encoding)
@@ -826,6 +832,19 @@ class _GuardedXmlReader:
         self._tail = b""
 
     def _check(self, chunk: bytes) -> bytes:
+        if not self._tail and chunk:
+            # The declaration scan is byte-oriented, so a UTF-16 document
+            # (with or without a BOM) could hide a DTD between NUL bytes.
+            # XLSX producers emit UTF-8 XML; reject the alternate encodings
+            # instead of trying to normalise them.
+            if chunk[:2] in (b"\xff\xfe", b"\xfe\xff") or chunk[:4] in (
+                b"<\x00?\x00",
+                b"\x00<\x00?",
+            ):
+                raise _invalid(
+                    "The Excel XML is not UTF-8 encoded.",
+                    "Re-export the sheet as CSV or a plain UTF-8 XLSX.",
+                )
         window = self._tail + chunk.lower()
         for marker in _FORBIDDEN_XML:
             if marker in window:

@@ -108,6 +108,9 @@ run says so and a real import answers `422 import_invalid` without writing.
 | Activity history | No | No | No | No |
 | Archived/closed items | Completed tasks keep Done | No | Closed cards -> Done | No |
 
+The Dispatch CSV export additionally appends `assignee_username` (see
+"Archive compatibility"); it is not part of the external source formats.
+
 Limitations that follow from the source exports, not from Dispatch:
 
 - **Attachments are never imported from external sources.** CSV/JSON exports
@@ -161,8 +164,11 @@ Record types, in order:
   accepts, so a consumer can extract `archive` and re-import that project.
 - Attachment records inside the archive are metadata only
   (`download_available: false`); binaries are not part of any export.
-- Activity is bounded by the highest id captured when the export starts, so
-  concurrent writes cannot extend a stream indefinitely.
+- Activity is bounded by a high-water mark: captured when an instance export
+  starts, and after the workspace's project records for a workspace export.
+  Concurrent writes cannot extend a stream indefinitely. An instance export's
+  activity pass is global, so an activity record's `workspace_id` may name a
+  soft-deleted workspace that has no `workspace` record in the stream.
 - A stream without the final `{"type":"footer","complete":true,...}` line is
   incomplete: the response is already `200` when a mid-stream failure happens,
   and the missing footer is the signal (there is no terminal error record).
