@@ -117,7 +117,9 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["subscription_id"], ["webhook_subscription.id"], ondelete="CASCADE"
         ),
-        sa.ForeignKeyConstraint(["replay_of_id"], ["webhook_delivery.id"], ondelete="SET NULL"),
+        # CASCADE so deleting an original delivery cannot SET NULL its
+        # replays into a dedupe-index collision (see the model comment).
+        sa.ForeignKeyConstraint(["replay_of_id"], ["webhook_delivery.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(
@@ -132,6 +134,14 @@ def upgrade() -> None:
         ["status", "next_attempt_at"],
         unique=False,
     )
+    # The retention age sweep filters finished rows by created_at.
+    op.create_index(
+        "ix_webhook_delivery_finished_created_at",
+        "webhook_delivery",
+        ["created_at"],
+        unique=False,
+        postgresql_where=sa.text("status <> 'pending'"),
+    )
     # Dedupe backstop: one outbox row per activity/subscription; replays and
     # NULL-activity test deliveries are outside the predicate.
     op.create_index(
@@ -144,6 +154,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "ix_webhook_delivery_finished_created_at", table_name="webhook_delivery"
+    )
     op.drop_index(
         "uq_webhook_delivery_subscription_activity", table_name="webhook_delivery"
     )

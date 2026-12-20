@@ -427,6 +427,7 @@ async def _seed_webhook_delivery(
     created_at: datetime,
     status: str = "succeeded",
     activity_id: int | None = None,
+    replay_of_id: int | None = None,
 ) -> WebhookDelivery:
     row = WebhookDelivery(
         subscription_id=subscription.id,
@@ -437,6 +438,7 @@ async def _seed_webhook_delivery(
         attempt_count=1,
         next_attempt_at=created_at,
         response_status=200,
+        replay_of_id=replay_of_id,
         created_at=created_at,
         updated_at=created_at,
     )
@@ -554,3 +556,45 @@ async def test_webhook_delivery_retention_zero_disables_both_bounds(
 
     assert result.webhook_deliveries_deleted == 0
     assert len(await _delivery_statuses(session_factory)) == 3
+
+
+async def test_webhook_delivery_retention_prunes_an_original_with_two_replays(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    """M3 regression: ON DELETE SET NULL + the dedupe index used to wedge this.
+
+    A replay copies its original's (subscription_id, activity_id); deleting the
+    original nulled every replay's replay_of_id and the second one collided on
+    the partial unique index. With ON DELETE CASCADE the whole replay group
+    goes atomically and the sweep completes.
+    """
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    original = await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="succeeded", activity_id=300
+    )
+    for _index in range(2):
+        await _seed_webhook_delivery(
+            db_session,
+            subscription,
+            created_at=_OLD,
+            status="succeeded",
+            activity_id=300,
+            replay_of_id=original.id,
+        )
+
+    # batch_size=1 forces a second sweep round after the cascading delete.
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=1,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+
+    assert result.webhook_deliveries_deleted == 1
+    assert await _delivery_statuses(session_factory) == []

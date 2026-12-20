@@ -30,7 +30,7 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 | `comment.created` / `comment.updated` / `comment.deleted` | comment activity |
 | `comment.mentioned` / `comment.resolved` / `comment.unresolved` | the matching collaboration activity (on main after this branch was cut; mapped already) |
 | `attachment.created` / `attachment.deleted` | attachment activity |
-| `project.updated` / `project.archived` / `project.deleted` | project mutations |
+| `project.updated` / `project.archived` | project mutations (a PATCH that archives emits `project.archived`) |
 | `project.imported` | archive import |
 | `status.created` / `status.updated` / `status.deleted` | status mutations |
 | `webhook.test` | the "Send test" action only |
@@ -45,7 +45,11 @@ double publish from duplicating a delivery.
 `project.imported` is recorded on the newly created project, but a
 subscription cannot pre-exist for a project that does not exist yet, so it is
 not deliverable in practice; the event stays in the catalogue for a future
-workspace-level subscription. With `DISPATCH_WEBHOOKS_ENABLED=false` the
+workspace-level subscription. Project deletion is deliberately *not* a
+webhook event: the project's subscriptions are deleted with it (and workspace
+deletion removes every project subscription in it), so nothing could receive
+it -- the activity log still records the deletion. Use `project.archived` for
+end-of-life integrations. With `DISPATCH_WEBHOOKS_ENABLED=false` the
 outbox subscriber is not registered at all (no rows accumulate), while
 subscriptions remain manageable and queued test/replay rows wait for a
 restart with the flag enabled. The payload is
@@ -102,10 +106,13 @@ def verify(secret: str, timestamp: str, body: bytes, signature: str) -> bool:
 
 ## Delivery, retries and dead letters
 
-- The dispatcher is an in-process lifespan loop (like the retention sweep)
-  that takes a Postgres transaction-scoped advisory lock per tick
-  (`pg_try_advisory_xact_lock(0, "WHKS")`), so a second replica skips rather
-  than double-sending.
+- The dispatcher is an in-process lifespan loop (like the retention sweep).
+  A Postgres transaction-scoped advisory lock per tick
+  (`pg_try_advisory_xact_lock(0, "WHKS")`) serialises the housekeeping pass
+  and claim coordination; the actual no-double-send guarantee after the
+  restructure is the short lease transaction with `FOR UPDATE SKIP LOCKED`,
+  since the HTTP send happens outside any lock. Multi-replica is still not a
+  supported deployment (the event bus is in-process).
 - A 2xx response marks the delivery `succeeded`. 5xx, timeouts, transport
   errors **and transient DNS/resolution failures** retry with exponential
   backoff (`webhook_retry_base_seconds` doubling, capped at
@@ -141,7 +148,10 @@ retention sweep:
 
 Pending rows are the outbox and are never pruned. The sweep is bounded by
 `retention_batch_size` / `retention_max_per_run` like the other tables, and
-deleting a subscription still cascades its entire log immediately.
+deleting a subscription still cascades its entire log immediately. Deleting an
+original delivery cascades its replay group (`replay_of_id` is
+`ON DELETE CASCADE`), so pruning can never collide with the outbox dedupe
+index.
 
 ## SSRF policy
 
@@ -163,11 +173,17 @@ There remains a small DNS-rebinding window between validation and connect;
 keep the dispatcher on a network where that matters only for explicitly
 trusted operators, or allowlist exact hosts.
 
+Delivery HTTP deliberately runs with `trust_env=False`: `HTTP_PROXY`,
+`HTTPS_PROXY` and netrc environment variables are ignored so a proxy cannot
+resolve/connect on the dispatcher's behalf and bypass the SSRF check. Custom
+CA bundles are still honoured explicitly through `SSL_CERT_FILE` /
+`SSL_CERT_DIR` (otherwise httpx's default verification applies).
+
 ## Configuration (bootstrap environment)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DISPATCH_WEBHOOKS_ENABLED` | `true` | Start the dispatcher loop. |
+| `DISPATCH_WEBHOOKS_ENABLED` | `true` | Register the outbox subscriber and start the dispatcher loop. `false` disables both; subscriptions stay manageable and queued rows wait for a restart with it enabled. |
 | `DISPATCH_WEBHOOK_DISPATCH_INTERVAL_SECONDS` | `5` | Tick interval. |
 | `DISPATCH_WEBHOOK_TIMEOUT_SECONDS` | `10` | Per-request HTTP timeout. |
 | `DISPATCH_WEBHOOK_MAX_ATTEMPTS` | `8` | Attempts before a dead letter. |

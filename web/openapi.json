@@ -5740,7 +5740,6 @@
                 "attachment.deleted",
                 "project.updated",
                 "project.archived",
-                "project.deleted",
                 "project.imported",
                 "status.created",
                 "status.updated",
@@ -5749,7 +5748,7 @@
               ],
               "type": "string"
             },
-            "maxItems": 21,
+            "maxItems": 20,
             "minItems": 1,
             "title": "Event Types",
             "type": "array"
@@ -5810,7 +5809,6 @@
                 "attachment.deleted",
                 "project.updated",
                 "project.archived",
-                "project.deleted",
                 "project.imported",
                 "status.created",
                 "status.updated",
@@ -5889,7 +5887,6 @@
                     "attachment.deleted",
                     "project.updated",
                     "project.archived",
-                    "project.deleted",
                     "project.imported",
                     "status.created",
                     "status.updated",
@@ -5898,7 +5895,7 @@
                   ],
                   "type": "string"
                 },
-                "maxItems": 21,
+                "maxItems": 20,
                 "minItems": 1,
                 "type": "array"
               },
@@ -5972,7 +5969,6 @@
                 "attachment.deleted",
                 "project.updated",
                 "project.archived",
-                "project.deleted",
                 "project.imported",
                 "status.created",
                 "status.updated",

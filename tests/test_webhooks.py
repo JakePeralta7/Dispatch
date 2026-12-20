@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import socket
+import ssl
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -18,12 +20,19 @@ from app.config import Settings
 from app.events import ActivityEvent
 from app.main import create_app
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
+from app.services import projects as project_service
+from app.services import workspaces as workspace_service
 from app.services.settings_crypto import encrypt_secret
-from app.services.webhooks import WebhookOutbox, enqueue_activity_deliveries
+from app.services.webhooks import (
+    WebhookOutbox,
+    enqueue_activity_deliveries,
+    event_type_for_verb,
+)
 from app.vocabularies import WEBHOOK_EVENT_TYPES
 from app.webhook_delivery import (
     DELIVERY_HEADER,
     EVENT_HEADER,
+    RESOLVE_TIMEOUT_SECONDS,
     RESPONSE_BODY_LIMIT,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
@@ -32,6 +41,7 @@ from app.webhook_delivery import (
     run_dispatch_tick,
     sign_body,
     validate_webhook_url,
+    webhook_ssl_verify,
 )
 from tests.api_helpers import (
     add_project_member,
@@ -741,3 +751,90 @@ def test_web_event_catalogue_matches_the_backend() -> None:
     mirrored = re.findall(r"'([a-z_]+\.[a-z_]+)'", source)
     assert set(mirrored) == set(WEBHOOK_EVENT_TYPES)
     assert len(mirrored) == len(WEBHOOK_EVENT_TYPES)
+
+
+async def test_resolver_is_bounded_to_five_seconds(monkeypatch) -> None:
+    import app.webhook_delivery as delivery_module
+
+    captured: dict[str, object] = {}
+
+    async def fake_wait_for(awaitable, **kwargs):
+        captured["timeout"] = kwargs["timeout"]
+        awaitable.close()
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80))]
+
+    monkeypatch.setattr(delivery_module.asyncio, "wait_for", fake_wait_for)
+    await delivery_module._resolve("example.invalid", 80)
+    assert RESOLVE_TIMEOUT_SECONDS == 5.0
+    assert captured["timeout"] == 5.0
+
+
+async def test_resolver_timeout_is_transient(monkeypatch) -> None:
+    import app.webhook_delivery as delivery_module
+
+    async def timing_out(awaitable, **kwargs):
+        awaitable.close()
+        raise TimeoutError
+
+    monkeypatch.setattr(delivery_module.asyncio, "wait_for", timing_out)
+    with pytest.raises(WebhookUrlError) as caught:
+        await validate_webhook_url(PRIVATE_URL)
+    assert caught.value.transient is True
+
+
+def test_webhook_tls_verification_honours_ca_env(monkeypatch) -> None:
+    import certifi
+
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    monkeypatch.setenv("SSL_CERT_FILE", certifi.where())
+    context = webhook_ssl_verify()
+    assert isinstance(context, ssl.SSLContext)
+    monkeypatch.delenv("SSL_CERT_FILE")
+    assert webhook_ssl_verify() is True
+
+
+def test_project_deleted_is_not_advertised_as_a_webhook_event() -> None:
+    # The project's subscriptions are deleted with it, so the event could
+    # never be delivered; the activity log still records the deletion.
+    assert event_type_for_verb("project.deleted") is None
+    assert event_type_for_verb("project.imported") == "project.imported"
+
+
+async def test_deleting_a_project_removes_its_webhook_subscriptions(db_session) -> None:
+    env = await _env(db_session)
+    subscription = WebhookSubscription(
+        project_id=env["project"].id,
+        url=PRIVATE_URL,
+        secret_ciphertext=encrypt_secret("delete-me", SETTINGS_KEY),
+        event_types=["task.created"],
+        is_active=True,
+        created_by_id=env["owner"].id,
+    )
+    db_session.add(subscription)
+    await db_session.commit()
+    subscription_id = subscription.id
+
+    await project_service.delete_project(db_session, env["owner"], env["project"].id)
+
+    assert await db_session.get(WebhookSubscription, subscription_id) is None
+
+
+async def test_deleting_a_workspace_removes_project_webhook_subscriptions(
+    db_session,
+) -> None:
+    env = await _env(db_session)
+    subscription = WebhookSubscription(
+        project_id=env["project"].id,
+        url=PRIVATE_URL,
+        secret_ciphertext=encrypt_secret("delete-me", SETTINGS_KEY),
+        event_types=["task.created"],
+        is_active=True,
+        created_by_id=env["owner"].id,
+    )
+    db_session.add(subscription)
+    await db_session.commit()
+    subscription_id = subscription.id
+
+    await workspace_service.delete_workspace(db_session, env["owner"], env["workspace"].id)
+
+    assert await db_session.get(WebhookSubscription, subscription_id) is None

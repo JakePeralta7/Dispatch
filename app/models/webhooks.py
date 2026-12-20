@@ -88,14 +88,26 @@ class WebhookDelivery(TimestampMixin, Base):
     response_status: Mapped[int | None] = mapped_column(Integer)
     response_body: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
+    # CASCADE, not SET NULL: a replay mirrors its original's activity id, and
+    # nulling it on original deletion would collide with the partial unique
+    # index on (subscription_id, activity_id) as soon as one original has two
+    # replays -- wedging retention. Deleting the original deletes its replay
+    # group atomically instead.
     replay_of_id: Mapped[int | None] = mapped_column(
-        ForeignKey("webhook_delivery.id", ondelete="SET NULL")
+        ForeignKey("webhook_delivery.id", ondelete="CASCADE")
     )
 
     __table_args__ = (
         CheckConstraint(enum_check("status", WEBHOOK_DELIVERY_STATUSES), name="status"),
         Index("ix_webhook_delivery_subscription_id_id", "subscription_id", "id"),
         Index("ix_webhook_delivery_due", "status", "next_attempt_at"),
+        # Supports the retention age sweep's exact predicate
+        # (status <> 'pending' AND created_at < cutoff).
+        Index(
+            "ix_webhook_delivery_finished_created_at",
+            "created_at",
+            postgresql_where=text("status <> 'pending'"),
+        ),
         # One outbox row per committed activity and subscription. Replays
         # intentionally duplicate the payload, so they are excluded, and
         # NULL activity ids (test deliveries) never collide.

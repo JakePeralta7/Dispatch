@@ -857,7 +857,6 @@ class EventType(StrEnum):
     attachment_deleted = "attachment.deleted"
     project_updated = "project.updated"
     project_archived = "project.archived"
-    project_deleted = "project.deleted"
     project_imported = "project.imported"
     status_created = "status.created"
     status_updated = "status.updated"
@@ -866,7 +865,7 @@ class EventType(StrEnum):
 
 
 class WebhookSubscriptionCreate(BaseModel):
-    event_types: Annotated[list[EventType], Field(max_length=21, min_length=1, title="Event Types")]
+    event_types: Annotated[list[EventType], Field(max_length=20, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -885,7 +884,7 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-    root: Annotated[list[EventType], Field(max_length=21, min_length=1, title="Event Types")]
+    root: Annotated[list[EventType], Field(max_length=20, min_length=1, title="Event Types")]
 
 
 class Url(RootModel[str]):

@@ -22,7 +22,8 @@ from datetime import datetime
 from typing import cast
 
 from pydantic import SecretStr
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.errors import AppError, conflict, not_found, validation_error
@@ -97,7 +98,8 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     "attachment.deleted": "attachment.deleted",
     "project.updated": "project.updated",
     "project.archived": "project.archived",
-    "project.deleted": "project.deleted",
+    # project.deleted is deliberately unmapped: the subscriptions are removed
+    # with the project, so no subscription could receive the event.
     "project.imported": "project.imported",
     "status.created": "status.created",
     "status.updated": "status.updated",
@@ -483,34 +485,37 @@ async def enqueue_activity_deliveries(db: AsyncSession, event: ActivityEvent) ->
     activity = await db.get(ActivityEventRow, event.activity_id)
     payload = _payload_for(event, activity, event_type)
     now = utcnow()
-    inserted = 0
-    for subscription in matching:
-        # Backstop against a double publish: the partial unique index
-        # (subscription_id, activity_id) also enforces this in the database.
-        duplicate = await db.scalar(
-            select(WebhookDelivery.id)
-            .where(
-                WebhookDelivery.subscription_id == subscription.id,
-                WebhookDelivery.activity_id == event.activity_id,
-                WebhookDelivery.replay_of_id.is_(None),
-            )
-            .limit(1)
+    # One statement, no per-subscription pre-check round trips, and a
+    # concurrent double publish loses the conflict per row instead of
+    # rolling back the whole enqueue batch (the outbox swallows errors, so a
+    # rollback would silently lose every delivery for this event).
+    statement = (
+        pg_insert(WebhookDelivery)
+        .values(
+            [
+                {
+                    "subscription_id": subscription.id,
+                    "activity_id": event.activity_id,
+                    "event_type": event_type,
+                    "payload": dict(payload),
+                    "status": "pending",
+                    "attempt_count": 0,
+                    "next_attempt_at": now,
+                }
+                for subscription in matching
+            ]
         )
-        if duplicate is not None:
-            continue
-        db.add(
-            WebhookDelivery(
-                subscription_id=subscription.id,
-                activity_id=event.activity_id,
-                event_type=event_type,
-                payload=dict(payload),
-                status="pending",
-                attempt_count=0,
-                next_attempt_at=now,
-            )
+        .on_conflict_do_nothing(
+            index_elements=[
+                WebhookDelivery.subscription_id,
+                WebhookDelivery.activity_id,
+            ],
+            index_where=text("activity_id IS NOT NULL AND replay_of_id IS NULL"),
         )
-        inserted += 1
-    return inserted
+        .returning(WebhookDelivery.id)
+    )
+    inserted_ids = (await db.scalars(statement)).all()
+    return len(inserted_ids)
 
 
 class WebhookOutbox:

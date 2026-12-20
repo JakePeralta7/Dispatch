@@ -48,7 +48,6 @@ WebhookEventType = Literal[
     "attachment.deleted",
     "project.updated",
     "project.archived",
-    "project.deleted",
     "project.imported",
     "status.created",
     "status.updated",

@@ -34,7 +34,9 @@ import hmac
 import ipaddress
 import json
 import logging
+import os
 import socket
+import ssl
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -65,6 +67,7 @@ __all__ = [
     "signature_headers",
     "start_dispatcher",
     "validate_webhook_url",
+    "webhook_ssl_verify",
 ]
 
 #: Two-int advisory-lock namespace. (0, *) is the non-row namespace; "MIGR" is
@@ -303,6 +306,22 @@ class _SendOutcome:
     retry_after_seconds: int | None
 
 
+def webhook_ssl_verify() -> ssl.SSLContext | bool:
+    """TLS verification for deliveries.
+
+    `trust_env=False` keeps proxy/netrc environment variables from
+    bypassing the SSRF guard, but it also disables httpx's own CA env
+    handling. Custom-CA deployments still expect `SSL_CERT_FILE` /
+    `SSL_CERT_DIR` to work, so build the context explicitly when either is
+    set; otherwise keep httpx's default verification.
+    """
+    cafile = os.environ.get("SSL_CERT_FILE") or None
+    capath = os.environ.get("SSL_CERT_DIR") or None
+    if cafile or capath:
+        return ssl.create_default_context(cafile=cafile, capath=capath)
+    return True
+
+
 async def _send(
     url: str,
     body: bytes,
@@ -321,9 +340,11 @@ async def _send(
         async with httpx.AsyncClient(
             timeout=float(timeout_seconds),
             follow_redirects=False,
-            # Ignore HTTP(S)_PROXY: the SSRF guard validates the target, and
-            # a proxy would resolve/connect on our behalf behind its back.
+            # Ignore HTTP(S)_PROXY/netrc: the SSRF guard validates the target,
+            # and a proxy would resolve/connect on our behalf behind its back.
+            # CA env vars are honoured explicitly by webhook_ssl_verify().
             trust_env=False,
+            verify=webhook_ssl_verify(),
             transport=transport,
         ) as client:
             async with client.stream("POST", url, content=body, headers=headers) as response:
