@@ -15,14 +15,15 @@
  * block and the draft state live in ./task-detail/* so each has one owner.
  */
 
-import { Alert, Badge, Button, ConflictPanel, ErrorState, Skeleton, Slideover } from '@ui';
-import { useState } from 'react';
+import { Alert, Badge, ErrorState, Skeleton, Slideover } from '@ui';
+import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import {
   type PatchTaskVariables,
   type ProjectMemberRead,
   type StatusSummary,
+  type TaskDetailRead,
   type TaskPatchPayload,
   useMe,
   usePatchTask,
@@ -31,6 +32,7 @@ import {
 import type { AttachmentUploader } from '../api/upload';
 import { normalizeEditorJson } from './RichTextEditor';
 import { TaskAttachments } from './TaskAttachments';
+import { TaskConflictPanel } from './task-detail/TaskConflictPanel';
 import { TaskDetailActivity } from './task-detail/TaskDetailActivity';
 import { TaskDetailComments } from './task-detail/TaskDetailComments';
 import { TaskDetailDescription } from './task-detail/TaskDetailDescription';
@@ -55,6 +57,8 @@ export interface TaskDetailProps {
   onOpenTask: (taskId: number) => void;
   /** Injectable attachment uploader seam (tests); defaults to XHR. */
   attachmentUploader?: AttachmentUploader;
+  /** Optional extra controls rendered under the header (page-owned). */
+  actions?: (task: TaskDetailRead) => ReactNode;
 }
 
 export function TaskDetail({
@@ -67,6 +71,7 @@ export function TaskDetail({
   onClose,
   onOpenTask,
   attachmentUploader,
+  actions,
 }: TaskDetailProps) {
   const me = useMe();
   const meId = me.data?.id ?? null;
@@ -175,21 +180,7 @@ export function TaskDetail({
               </Alert>
             ) : null}
 
-            {conflictMessage !== null ? (
-              <ConflictPanel>
-                <span className="flex flex-wrap items-center gap-3">
-                  <span>{conflictMessage}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={confirmations.requestReload}
-                  >
-                    Reload
-                  </Button>
-                </span>
-              </ConflictPanel>
-            ) : null}
+            <TaskConflictPanel message={conflictMessage} onReload={confirmations.requestReload} />
 
             <TaskDetailHeader
               projectId={projectId}
@@ -201,6 +192,8 @@ export function TaskDetail({
               drafts={drafts}
               patchDetail={patchDetail}
             />
+
+            {actions?.(detail)}
 
             <TaskDetailDescription
               taskId={taskId}

@@ -13,15 +13,21 @@ import {
   Skeleton,
   Tabs,
 } from '@ui';
-import { ChevronDown, Download, Settings, Settings2, Upload } from 'lucide-react';
+import { CheckSquare, ChevronDown, Download, Settings, Settings2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import { errorMessage } from '../api/errors';
 import {
+  type BulkTaskOperationPayload,
+  type BulkTaskUpdateFieldsPayload,
+  type TaskDetailRead,
   type TaskRead,
   useBoardColumns,
+  useBulkTasks,
+  useDeleteTask,
+  useDuplicateTask,
   useMe,
   useMoveTask,
   useProject,
@@ -29,17 +35,27 @@ import {
   useProjectCustomFields,
   useProjectMembers,
   useProjectTasks,
+  useRestoreTask,
   useWorkspaces,
+  useWorkspaceTags,
 } from '../api/hooks';
 import { BoardView } from '../components/board/BoardView';
 import { NewTaskDialog } from '../components/board/NewTaskDialog';
 import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
+import { BulkActionBar } from '../components/bulk/BulkActionBar';
 import { ProjectFieldsDialog } from '../components/custom-fields/ProjectFieldsDialog';
 import { ImportProjectDialog } from '../components/ImportProjectDialog';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
+import { TaskDetailActions } from '../components/task-detail/TaskDetailActions';
 import type { TaskMovePayload } from '../features/board/board';
+import {
+  buildUndoPayload,
+  bulkFailureDetail,
+  bulkOutcomeMessage,
+  failedTaskIds,
+} from '../features/bulk/bulk';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
@@ -207,10 +223,19 @@ export function ProjectPage() {
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  // Multi-select is page state: one mode spans both views, the set holds task
+  // ids, and only ids still visible in the loaded data are acted on.
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<ReadonlySet<number>>(new Set());
   // Import is workspace-scoped: the workspaces list both feeds the dialog
   // and decides whether the Import affordance applies to this project's
   // workspace, so it is fetched with the page.
   const workspaces = useWorkspaces(projectId !== null);
+  const workspaceTags = useWorkspaceTags(project.data?.workspace_id ?? null);
+  const bulkTasks = useBulkTasks(projectId ?? -1);
+  const deleteTask = useDeleteTask(projectId ?? -1);
+  const restoreTask = useRestoreTask(projectId ?? -1);
+  const duplicateTask = useDuplicateTask(projectId ?? -1);
 
   const projectData = project.data;
   const isArchived = projectData?.is_archived === true;
@@ -271,6 +296,162 @@ export function ProjectPage() {
   const boardReadOnlyReason = filtersActive
     ? 'Clear the active filters to rearrange tasks on the board.'
     : readOnlyReason;
+
+  // Only tasks the active view actually shows count as selected: the board
+  // prunes against its visible columns (filters can hide cards), the list
+  // against its server-filtered page. A hidden id can never reach a bulk call.
+  const visibleSelectionIds = useMemo(() => {
+    const ids = new Set<number>();
+    if (view === 'board') {
+      for (const column of visibleColumns) {
+        for (const task of column.tasks) ids.add(task.id);
+      }
+    } else {
+      for (const task of filteredTasks) ids.add(task.id);
+    }
+    return ids;
+  }, [view, visibleColumns, filteredTasks]);
+
+  const listVisibleIds = useMemo(
+    () => new Set(filteredTasks.map((task) => task.id)),
+    [filteredTasks],
+  );
+
+  const selectedTasks = useMemo(() => {
+    const byId = new Map<number, TaskRead>();
+    for (const task of filteredTasks) byId.set(task.id, task);
+    for (const column of columns.data?.columns ?? []) {
+      for (const task of column.tasks) byId.set(task.id, task);
+    }
+    return [...selectedTaskIds].flatMap((id) => {
+      if (!visibleSelectionIds.has(id)) return [];
+      const task = byId.get(id);
+      return task ? [task] : [];
+    });
+  }, [selectedTaskIds, filteredTasks, columns.data, visibleSelectionIds]);
+  const effectiveSelectedIds = useMemo(
+    () => new Set(selectedTasks.map((task) => task.id)),
+    [selectedTasks],
+  );
+
+  const exitSelection = () => {
+    setSelectionMode(false);
+    setSelectedTaskIds(new Set());
+  };
+
+  const toggleTaskSelection = (taskId: number) => {
+    setSelectedTaskIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  };
+
+  const runBulk = (payload: BulkTaskOperationPayload, verb: string) => {
+    if (payload.items.length > 100) {
+      toast.warning('Apply bulk actions to at most 100 tasks at a time.');
+      return;
+    }
+    bulkTasks.mutate(payload, {
+      onSuccess: (result) => {
+        const undo = buildUndoPayload(result);
+        // Keep anything selected meanwhile, drop succeeded items and keep
+        // failed ones selected for a retry.
+        setSelectedTaskIds((current) => {
+          const next = new Set(current);
+          for (const item of result.results) {
+            if (item.outcome === 'success') next.delete(item.task_id);
+          }
+          for (const taskId of failedTaskIds(result)) next.add(taskId);
+          return next;
+        });
+        const failureDetail = bulkFailureDetail(
+          result,
+          new Map(selectedTasks.map((task) => [task.id, task.key])),
+        );
+        const options = {
+          ...(failureDetail ? { description: failureDetail } : {}),
+          ...(undo ? { action: { label: 'Undo', onClick: () => runBulk(undo, 'reverted') } } : {}),
+        };
+        const message = bulkOutcomeMessage(result, verb);
+        if (result.conflicts > 0 || result.failed > 0) toast.warning(message, options);
+        else toast.success(message, options);
+      },
+      onError: (error) => toast.error(errorMessage(error, 'Could not apply the bulk action.')),
+    });
+  };
+
+  // Every bulk write carries the selected task's loaded version, so a stale
+  // selection reports a per-item conflict instead of overwriting a change
+  // made elsewhere.
+  const bulkUpdate = (fields: BulkTaskUpdateFieldsPayload) =>
+    runBulk(
+      {
+        operation: 'update',
+        fields,
+        items: selectedTasks.map((task) => ({
+          task_id: task.id,
+          expected_version: task.version,
+        })),
+      },
+      'updated',
+    );
+
+  const bulkMove = (statusId: number) =>
+    runBulk(
+      {
+        operation: 'move',
+        items: selectedTasks.map((task) => ({
+          task_id: task.id,
+          status_id: statusId,
+          expected_version: task.version,
+        })),
+      },
+      'moved',
+    );
+
+  const bulkDelete = () =>
+    runBulk(
+      {
+        operation: 'delete',
+        items: selectedTasks.map((task) => ({
+          task_id: task.id,
+          expected_version: task.version,
+        })),
+      },
+      'deleted',
+    );
+
+  const handleDeleteTask = (task: TaskDetailRead) => {
+    deleteTask.mutate(task.id, {
+      onSuccess: () => {
+        closeTaskDetail();
+        toast.success('Task ' + task.key + ' deleted.', {
+          action: {
+            label: 'Undo',
+            onClick: () =>
+              restoreTask.mutate(task.id, {
+                onSuccess: () => toast.success('Task ' + task.key + ' restored.'),
+                onError: (error) => toast.error(errorMessage(error, 'Could not restore the task.')),
+              }),
+          },
+        });
+      },
+      onError: (error) => toast.error(errorMessage(error, 'Could not delete the task.')),
+    });
+  };
+
+  const handleDuplicateTask = (task: TaskDetailRead) => {
+    duplicateTask.mutate(task.id, {
+      onSuccess: (copy) => {
+        toast.success('Task duplicated as ' + copy.key + '.', {
+          action: { label: 'Open', onClick: () => openTaskDetail(copy.id) },
+        });
+      },
+      onError: (error) => toast.error(errorMessage(error, 'Could not duplicate the task.')),
+    });
+  };
 
   const handleMoveRequest = (task: TaskRead, payload: TaskMovePayload) => {
     setConflictMessage(null);
@@ -445,6 +626,20 @@ export function ProjectPage() {
               </MenuContent>
             </Menu>
           ) : null}
+          {!readOnly ? (
+            <Button
+              type="button"
+              variant={selectionMode ? 'primary' : 'secondary'}
+              aria-pressed={selectionMode}
+              onClick={() => {
+                if (selectionMode) exitSelection();
+                else setSelectionMode(true);
+              }}
+            >
+              <CheckSquare size={16} aria-hidden="true" />
+              Select
+            </Button>
+          ) : null}
           <Button
             type="button"
             disabled={readOnly}
@@ -521,6 +716,18 @@ export function ProjectPage() {
           </ConflictPanel>
         ) : null}
 
+        <BulkActionBar
+          selectedCount={selectedTasks.length}
+          statuses={statuses}
+          members={memberItems}
+          tags={workspaceTags.data?.items ?? []}
+          busy={bulkTasks.isPending}
+          onUpdate={bulkUpdate}
+          onMove={bulkMove}
+          onDelete={bulkDelete}
+          onClear={exitSelection}
+        />
+
         {columns.isLoading ? (
           <Skeleton lines={3} />
         ) : columns.isError ? (
@@ -551,6 +758,9 @@ export function ProjectPage() {
                 highlightStatusId={null}
                 onMoveRequest={handleMoveRequest}
                 onOpenTask={openTaskDetail}
+                selectionMode={selectionMode}
+                selectedTaskIds={effectiveSelectedIds}
+                onToggleTaskSelection={toggleTaskSelection}
               />
             )
           ) : (
@@ -568,6 +778,19 @@ export function ProjectPage() {
               fields={customFieldItems}
               groupByField={groupByField}
               onGroupByChange={handleGroupByChange}
+              {...(selectionMode
+                ? {
+                    selectedTaskIds: effectiveSelectedIds,
+                    // DataTable reports the full next set for its visible
+                    // rows; ids outside the list (a board selection) survive.
+                    onSelectionChange: (ids: Set<number>) =>
+                      setSelectedTaskIds((current) => {
+                        const next = new Set([...current].filter((id) => !listVisibleIds.has(id)));
+                        for (const id of ids) next.add(id);
+                        return next;
+                      }),
+                  }
+                : {})}
             />
           )
         ) : (
@@ -588,6 +811,16 @@ export function ProjectPage() {
           readOnlyReason={readOnlyReason}
           onClose={closeTaskDetail}
           onOpenTask={openTaskDetail}
+          actions={(task) => (
+            <TaskDetailActions
+              task={task}
+              readOnly={readOnly}
+              deleting={deleteTask.isPending}
+              duplicating={duplicateTask.isPending}
+              onDelete={() => handleDeleteTask(task)}
+              onDuplicate={() => handleDuplicateTask(task)}
+            />
+          )}
         />
       ) : null}
       {importOpen ? (

@@ -51,6 +51,8 @@
   "create_status",
   "update_status",
   "delete_status",
+  "bulk_delete_tasks",
+  "bulk_update_tasks",
   "create_task",
   "update_task",
   "move_task",

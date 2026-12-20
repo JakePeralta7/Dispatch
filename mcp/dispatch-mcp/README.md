@@ -288,6 +288,8 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `move_task` | `POST /tasks/{id}/move` |
 | `restore_task` | `POST /tasks/{id}/restore` |
 | `duplicate_task` | `POST /tasks/{id}/duplicate` |
+| `bulk_update_tasks` | `POST /projects/{project_id}/tasks/bulk` (operation update; per-item success/conflict/error results) |
+| `bulk_delete_tasks` | `POST /projects/{project_id}/tasks/bulk` (operation delete; destructive, confirm=true; per-item results) |
 | `delete_task` | `DELETE /tasks/{id} (destructive, confirm=true)` |
 | `add_task_tag` | `PUT /tasks/{id}/tags/{tag_id}` |
 | `remove_task_tag` | `DELETE /tasks/{id}/tags/{tag_id} (destructive, confirm=true)` |

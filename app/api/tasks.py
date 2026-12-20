@@ -20,6 +20,8 @@ from app.schemas.custom_fields import TaskFieldQuery
 from app.schemas.tasks import (
     ActivityRead,
     BoardColumnsRead,
+    BulkTaskOperation,
+    BulkTaskResult,
     RelationCreate,
     RelationRead,
     TagCreate,
@@ -171,6 +173,31 @@ async def list_tasks(
         limit=limit,
         offset=offset,
     )
+
+
+@router.post(
+    "/projects/{project_id}/tasks/bulk",
+    response_model=BulkTaskResult,
+    # A bulk field set is a patch: unset members stay absent from the
+    # response (undo descriptors included) instead of serializing as null,
+    # which would mean "clear this field". The schema itself stays fully
+    # typed for generated clients.
+    response_model_exclude_unset=True,
+)
+async def bulk_task_operation(
+    project_id: int, payload: BulkTaskOperation, db: DbSession, current: Caller
+) -> BulkTaskResult:
+    """Apply one operation to many tasks (member+) and answer per item.
+
+    Items are independent savepoints: each result is success, conflict
+    (version or state clash) or error (not found, validation, ...), and the
+    response counts every outcome -- a partial result is never silent.
+    expected_version is optional per item; when omitted the item applies
+    last-write-wins. Successful items carry an undo descriptor. Items apply
+    in payload order, so order-dependent requests (deleting a parent before
+    its subtask, move anchors) see the earlier items' effects.
+    """
+    return await task_service.bulk_tasks(db, current.user, project_id, payload)
 
 
 @router.get("/projects/{project_id}/tasks/key/{key}", response_model=TaskKeyRead)

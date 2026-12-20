@@ -3,7 +3,7 @@
 
 from datetime import date as date_aliased
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, RootModel
 
@@ -122,6 +122,68 @@ class BootstrapCreate(BaseModel):
     password: Annotated[str, Field(max_length=1024, title="Password")]
     setup_token: Annotated[str, Field(title="Setup Token")]
     username: Annotated[str, Field(max_length=150, min_length=1, title="Username")]
+
+
+class BulkTaskItem(BaseModel):
+    expected_version: Annotated[int | None, Field(title="Expected Version")] = None
+    task_id: Annotated[int, Field(title="Task Id")]
+
+
+class Outcome(StrEnum):
+    success = "success"
+    conflict = "conflict"
+    error = "error"
+
+
+class BulkTaskMoveItem(BaseModel):
+    after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
+    before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
+    expected_version: Annotated[int | None, Field(title="Expected Version")] = None
+    status_id: Annotated[int, Field(title="Status Id")]
+    task_id: Annotated[int, Field(title="Task Id")]
+
+
+class BulkTaskRestore(BaseModel):
+    items: Annotated[list[BulkTaskItem], Field(max_length=100, min_length=1, title="Items")]
+    operation: Annotated[Literal["restore"], Field(title="Operation")]
+
+
+class Operation(StrEnum):
+    update = "update"
+    delete = "delete"
+    restore = "restore"
+
+
+class AddTagIds(RootModel[list[int]]):
+    root: Annotated[list[int], Field(max_length=100, title="Add Tag Ids")]
+
+
+class Priority(StrEnum):
+    none = "none"
+    low = "low"
+    medium = "medium"
+    high = "high"
+    urgent = "urgent"
+
+
+class RemoveTagIds(RootModel[list[int]]):
+    root: Annotated[list[int], Field(max_length=100, title="Remove Tag Ids")]
+
+
+class BulkTaskUpdateFields(BaseModel):
+    add_tag_ids: Annotated[AddTagIds | None, Field(title="Add Tag Ids")] = None
+    assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
+    priority: Annotated[Priority | None, Field(title="Priority")] = None
+    remove_tag_ids: Annotated[RemoveTagIds | None, Field(title="Remove Tag Ids")] = None
+    start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
+    status_id: Annotated[int | None, Field(title="Status Id")] = None
+
+
+class BulkTaskUpdateItem(BaseModel):
+    expected_version: Annotated[int | None, Field(title="Expected Version")] = None
+    fields: BulkTaskUpdateFields | None = None
+    task_id: Annotated[int, Field(title="Task Id")]
 
 
 class ChangePasswordCreate(BaseModel):
@@ -647,14 +709,6 @@ class Estimate(RootModel[int]):
     root: Annotated[int, Field(ge=0, title="Estimate")]
 
 
-class Priority(StrEnum):
-    none = "none"
-    low = "low"
-    medium = "medium"
-    high = "high"
-    urgent = "urgent"
-
-
 class ReminderLeadMinutes(RootModel[int]):
     root: Annotated[int, Field(ge=0, le=10080, title="Reminder Lead Minutes")]
 
@@ -816,6 +870,29 @@ class AttachmentRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     uploaded_by: Annotated[int, Field(title="Uploaded By")]
     uploader: UserRef
+
+
+class BulkTaskDelete(BaseModel):
+    items: Annotated[list[BulkTaskItem], Field(max_length=100, min_length=1, title="Items")]
+    operation: Annotated[Literal["delete"], Field(title="Operation")]
+
+
+class BulkTaskMove(BaseModel):
+    items: Annotated[list[BulkTaskMoveItem], Field(max_length=100, min_length=1, title="Items")]
+    operation: Annotated[Literal["move"], Field(title="Operation")]
+
+
+class BulkTaskUndo(BaseModel):
+    expected_version: Annotated[int | None, Field(title="Expected Version")] = None
+    fields: BulkTaskUpdateFields | None = None
+    operation: Annotated[Operation, Field(title="Operation")]
+    task_id: Annotated[int, Field(title="Task Id")]
+
+
+class BulkTaskUpdate(BaseModel):
+    fields: BulkTaskUpdateFields | None = None
+    items: Annotated[list[BulkTaskUpdateItem], Field(max_length=100, min_length=1, title="Items")]
+    operation: Annotated[Literal["update"], Field(title="Operation")]
 
 
 class CommentRead(BaseModel):
@@ -1005,6 +1082,24 @@ class BoardColumnsRead(BaseModel):
     board_id: Annotated[int, Field(title="Board Id")]
     columns: Annotated[list[BoardColumnRead], Field(title="Columns")]
     project_id: Annotated[int, Field(title="Project Id")]
+
+
+class BulkTaskItemResult(BaseModel):
+    code: Annotated[str | None, Field(title="Code")] = None
+    current_version: Annotated[int | None, Field(title="Current Version")] = None
+    message: Annotated[str | None, Field(title="Message")] = None
+    outcome: Annotated[Outcome, Field(title="Outcome")]
+    task: TaskRead | None = None
+    task_id: Annotated[int, Field(title="Task Id")]
+    undo: BulkTaskUndo | None = None
+
+
+class BulkTaskResult(BaseModel):
+    conflicts: Annotated[int, Field(title="Conflicts")]
+    failed: Annotated[int, Field(title="Failed")]
+    operation: Annotated[str, Field(title="Operation")]
+    results: Annotated[list[BulkTaskItemResult], Field(title="Results")]
+    succeeded: Annotated[int, Field(title="Succeeded")]
 
 
 class ItemsTaskRead(BaseModel):

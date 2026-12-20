@@ -58,6 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   environment approval, SHA-pinned actions, no API token) plus CI jobs that
   gate `clients/python` and run `dispatch-mcp` against the locally built
   client wheel; `tools/verify.py` mirrors every new step.
+- Web task lifecycle and bulk operations (EAB-84): duplicate/delete with
+  confirmation, undo toasts (restore a delete or revert field changes),
+  multi-select in list and board, and `POST /projects/{project_id}/tasks/bulk`
+  (update/move/delete/restore with per-item success/conflict/error results,
+  optional per-item `expected_version` and undo descriptors) exposed as the
+  `bulk_update_tasks`/`bulk_delete_tasks` MCP tools.
 - Optional `Idempotency-Key` on task creation (migration `0006`,
   `task_idempotency`): atomic create + replay with
   `Idempotency-Replayed: true`, 422 key reuse, 409 in-progress and 400

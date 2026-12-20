@@ -7,6 +7,8 @@ import pytest
 from dispatch_mcp.helpers.tasks import (
     do_add_task_tag,
     do_add_task_watcher,
+    do_bulk_delete_tasks,
+    do_bulk_update_tasks,
     do_create_task,
     do_create_task_relation,
     do_delete_attachment,
@@ -227,6 +229,70 @@ class TestListTaskAttachments:
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/tasks/5/attachments")
         assert call.params is None
+
+
+class TestBulkTasks:
+    def test_bulk_update_builds_items_fields_and_expected_version(self):
+        payload = {
+            "operation": "update",
+            "results": [],
+            "succeeded": 0,
+            "conflicts": 0,
+            "failed": 0,
+        }
+        client = FakeClient([make_response(payload)])
+        assert do_bulk_update_tasks(client, 11, [1, 2], status_id=4, expected_version=3) == payload
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/projects/11/tasks/bulk")
+        assert call.json == {
+            "operation": "update",
+            "items": [
+                {"task_id": 1, "expected_version": 3},
+                {"task_id": 2, "expected_version": 3},
+            ],
+            "fields": {"status_id": 4},
+        }
+
+    def test_bulk_update_rejects_an_empty_field_set(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_bulk_update_tasks(client, 11, [1])
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
+    def test_bulk_delete_requires_confirm_then_sends_items(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_bulk_delete_tasks(client, 11, [1], confirm=False)
+        assert caught.value.code == "CONFIRMATION_REQUIRED"
+        assert client.calls == []
+
+        payload = {
+            "operation": "delete",
+            "results": [],
+            "succeeded": 0,
+            "conflicts": 0,
+            "failed": 0,
+        }
+        preview_client = FakeClient()
+        preview = do_bulk_delete_tasks(preview_client, 11, [1, 2], dry_run=True)
+        assert preview_client.calls == []
+        assert preview["dry_run"] is True
+        assert preview["plan"]["affected_count"] == 2
+        token = preview["plan"]["plan_token"]
+
+        with pytest.raises(DispatchMcpError) as mismatched:
+            do_bulk_delete_tasks(FakeClient(), 11, [1], confirm=True, plan_token=token)
+        assert mismatched.value.code == "CONFLICT"
+
+        confirmed = FakeClient([make_response(payload)])
+        assert (
+            do_bulk_delete_tasks(confirmed, 11, [1, 2], confirm=True, plan_token=token) == payload
+        )
+        assert confirmed.calls[0].json == {
+            "operation": "delete",
+            "items": [{"task_id": 1}, {"task_id": 2}],
+        }
 
 
 class TestCreateTask:

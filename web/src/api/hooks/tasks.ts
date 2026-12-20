@@ -17,6 +17,8 @@ import {
 } from '../queryKeys';
 import type {
   ActivityRead,
+  BulkTaskOperationPayload,
+  BulkTaskResult,
   Items,
   RecurrenceRead,
   RecurrenceUpsertPayload,
@@ -314,6 +316,70 @@ export function useDetachTaskTag(projectId: number) {
     mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
       await primeCsrf();
       await apiDelete<void>('/tasks/' + taskId + '/tags/' + tagId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Soft-delete a task (DELETE /tasks/{id}); the caller offers restore as undo. */
+export function useDeleteTask(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (taskId: number) => {
+      await primeCsrf();
+      await apiDelete<void>('/tasks/' + taskId);
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Restore a soft-deleted task (POST /tasks/{id}/restore). */
+export function useRestoreTask(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (taskId: number) => {
+      await primeCsrf();
+      return apiPost<TaskRead>('/tasks/' + taskId + '/restore');
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Duplicate a task's fields into a new task (POST /tasks/{id}/duplicate). */
+export function useDuplicateTask(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (taskId: number) => {
+      await primeCsrf();
+      return apiPost<TaskRead>('/tasks/' + taskId + '/duplicate');
+    },
+    onSuccess: () => {
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/**
+ * One bulk operation over many tasks (POST .../tasks/bulk): the server
+ * reports every item as success/conflict/error, so callers must surface
+ * the per-item outcome instead of assuming all-or-nothing.
+ */
+export function useBulkTasks(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: BulkTaskOperationPayload) => {
+      await primeCsrf();
+      return apiPost<BulkTaskResult>('/projects/' + projectId + '/tasks/bulk', payload);
     },
     onSuccess: () => {
       invalidateTaskDetails(queryClient);

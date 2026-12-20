@@ -96,6 +96,7 @@ class Operations:
     TAGS_LIST = "mcp.tags.list"
     TASKS_ACTIVITY_LIST = "mcp.tasks.activity.list"
     TASKS_ATTACHMENTS_LIST = "mcp.tasks.attachments.list"
+    TASKS_BULK = "mcp.tasks.bulk"
     TASKS_DUPLICATE = "mcp.tasks.duplicate"
     TASKS_GET_BY_KEY = "mcp.tasks.get_by_key"
     TASKS_RELATIONS_CREATE = "mcp.tasks.relations.create"
@@ -407,6 +408,7 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         "statuses",
     ),
     Route(Operations.TASKS_RESTORE, "POST", "/tasks/{task_id}/restore", "tasks"),
+    Route(Operations.TASKS_BULK, "POST", "/projects/{project_id}/tasks/bulk", "tasks"),
     Route(Operations.TASKS_DUPLICATE, "POST", "/tasks/{task_id}/duplicate", "tasks"),
     Route(Operations.TASKS_ACTIVITY_LIST, "GET", "/tasks/{task_id}/activity", "tasks"),
     Route(Operations.TASKS_ATTACHMENTS_LIST, "GET", "/tasks/{task_id}/attachments", "tasks"),

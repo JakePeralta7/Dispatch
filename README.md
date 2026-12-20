@@ -18,7 +18,12 @@ Compose file on your own machine.
   projects) appear on reload or the next refetch.
 - **Tasks** — rich-text (Lexical) descriptions, subtasks (one level deep),
   priorities, assignees, start/due dates, estimates, tags, watchers, and
-  relations (blocks / related). Soft-deleted tasks can be restored.
+  relations (blocks / related). Soft-deleted tasks can be restored. The web
+  UI duplicates or deletes a task (confirmation plus undo toast) and
+  multi-selects tasks in the list and board for bulk status, assignee,
+  priority, due date, tag, move and delete actions (start date is available
+  through the API); every bulk item reports success, conflict or error
+  instead of a silent partial success.
 - **Custom fields** — a workspace-level library of typed fields (text,
   number, date, single/multi-select, checkbox) enabled per project with
   required/default settings; typed task values are validated on write and
