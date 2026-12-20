@@ -425,6 +425,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Project
+         * @description Import a project archive into a workspace (member+).
+         *
+         *     With dry_run=true nothing is written: the report carries the planned
+         *     counts, warnings, errors and an id_map preview. A real import is
+         *     all-or-nothing and records a project.imported activity event.
+         */
+        post: operations["import_project_api_v1_projects_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -1543,6 +1567,23 @@ export interface components {
              */
             updated_at: string;
         };
+        /** Body_import_project_api_v1_projects_import_post */
+        Body_import_project_api_v1_projects_import_post: {
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** User Map */
+            user_map?: string | null;
+            /** Workspace Id */
+            workspace_id: number;
+        };
         /** Body_upload_attachment_api_v1_tasks__task_id__attachments_post */
         Body_upload_attachment_api_v1_tasks__task_id__attachments_post: {
             /** Comment Id */
@@ -1659,6 +1700,114 @@ export interface components {
             detail: string;
             /** Field */
             field: string;
+        };
+        /**
+         * ImportCounts
+         * @description How many entities an import created (or would create, on a dry run).
+         */
+        ImportCounts: {
+            /**
+             * Attachments
+             * @default 0
+             */
+            attachments: number;
+            /**
+             * Boards
+             * @default 0
+             */
+            boards: number;
+            /**
+             * Comments
+             * @default 0
+             */
+            comments: number;
+            /**
+             * Relations
+             * @default 0
+             */
+            relations: number;
+            /**
+             * Statuses
+             * @default 0
+             */
+            statuses: number;
+            /**
+             * Subtasks
+             * @default 0
+             */
+            subtasks: number;
+            /**
+             * Tags Created
+             * @default 0
+             */
+            tags_created: number;
+            /**
+             * Tags Reused
+             * @default 0
+             */
+            tags_reused: number;
+            /**
+             * Tasks
+             * @default 0
+             */
+            tasks: number;
+            /**
+             * Watchers
+             * @default 0
+             */
+            watchers: number;
+        };
+        /**
+         * ImportIdMap
+         * @description Source id -> target id for everything the import mapped.
+         *
+         *     On a dry run, entities that would be created map to `0` (they have no id
+         *     yet); existing rows (reused tags, matched users) carry their real id.
+         *     `task_keys` maps source task keys to the keys in the new project.
+         */
+        ImportIdMap: {
+            /** Attachments */
+            attachments?: {
+                [key: string]: number;
+            };
+            /** Boards */
+            boards?: {
+                [key: string]: number;
+            };
+            /** Comments */
+            comments?: {
+                [key: string]: number;
+            };
+            /** Statuses */
+            statuses?: {
+                [key: string]: number;
+            };
+            /** Tags */
+            tags?: {
+                [key: string]: number;
+            };
+            /** Task Keys */
+            task_keys?: {
+                [key: string]: string;
+            };
+            /** Tasks */
+            tasks?: {
+                [key: string]: number;
+            };
+            /** Users */
+            users?: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * ImportMessage
+         * @description One warning or error entry: a stable code plus a human message.
+         */
+        ImportMessage: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /** InboxEntryRead */
         InboxEntryRead: {
@@ -1810,6 +1959,23 @@ export interface components {
             name: string;
             /** Slug */
             slug?: string | null;
+        };
+        /**
+         * ProjectImportRead
+         * @description The import report: dry runs and real imports share this shape.
+         */
+        ProjectImportRead: {
+            counts?: components["schemas"]["ImportCounts"];
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors?: components["schemas"]["ImportMessage"][];
+            id_map?: components["schemas"]["ImportIdMap"];
+            project?: components["schemas"]["ProjectRead"] | null;
+            /** Valid */
+            valid: boolean;
+            /** Warnings */
+            warnings?: components["schemas"]["ImportMessage"][];
         };
         /** ProjectMemberCreate */
         ProjectMemberCreate: {
@@ -3544,6 +3710,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Items_ProjectRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_project_api_v1_projects_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_project_api_v1_projects_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectImportRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

@@ -98,6 +98,8 @@ interface StubOptions {
   move?: (init: RequestInit) => { status?: number; body: unknown };
   /** Effective project role in the `/projects/1` body (default member). */
   role?: string;
+  /** Effective workspace role in the `/workspaces` body (default member). */
+  workspaceRole?: string;
 }
 
 function stubProjectPage(options: StubOptions = {}) {
@@ -153,6 +155,21 @@ function stubProjectPage(options: StubOptions = {}) {
     '/auth/me': () => ({ body: makeUser() }),
     '/ws/tickets': () => ({ body: { ticket: 'ws-ticket', expires_in: 60 } }),
     '/activity': () => ({ body: { items: [] } }),
+    '/workspaces': () => ({
+      body: {
+        items: [
+          {
+            id: 1,
+            name: 'Alpha Workspace',
+            slug: 'alpha',
+            description: null,
+            role: options.workspaceRole ?? 'member',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      },
+    }),
     '/members': () => ({
       body: {
         items: [
@@ -736,6 +753,7 @@ describe('HomePage picker', () => {
   it('shows export options to members', async () => {
     stubProjectPage();
     renderAt('/projects/1');
+    expect(await screen.findByRole('button', { name: 'Import' })).toBeInTheDocument();
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Export' }), { button: 0 });
     const jsonLink = await screen.findByRole('menuitem', { name: 'Export JSON' });
     expect(jsonLink).toHaveAttribute('href', '/api/v1/projects/1/export?format=json');
@@ -745,10 +763,32 @@ describe('HomePage picker', () => {
     );
   });
 
-  it('hides export options from viewers', async () => {
+  it('opens the import dialog with the caller writable workspaces', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+    expect(await screen.findByRole('heading', { name: 'Import project' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Workspace')).toHaveValue('1');
+    expect(await screen.findByRole('option', { name: 'Alpha Workspace' })).toBeInTheDocument();
+  });
+
+  it('hides export from project viewers but keeps workspace-scoped import', async () => {
     stubProjectPage({ role: 'viewer' });
     renderAt('/projects/1');
     expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Import' })).toBeInTheDocument();
+  });
+
+  it('hides import when the workspace role is viewer', async () => {
+    stubProjectPage({ workspaceRole: 'viewer' });
+    renderAt('/projects/1');
+    expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument(),
+    );
   });
 });

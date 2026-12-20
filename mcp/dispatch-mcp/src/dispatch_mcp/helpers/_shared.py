@@ -232,6 +232,29 @@ def write(
     return {"success": True, "status": result.status}
 
 
+def upload(
+    client: DispatchClient,
+    method: str,
+    path: str,
+    *,
+    body: bytes,
+) -> dict[str, Any]:
+    """Execute one raw-body (multipart) route and return its JSON object payload."""
+    resolved = operations.resolve(method, path)
+    if resolved is None:
+        raise ValueError(f"undeclared route: {method.upper()} {path}")
+    payload = json_value(
+        client.execute(
+            resolved.operation_id,
+            path_params=resolved.path_params,
+            body=body,
+        ).data
+    )
+    if not isinstance(payload, dict):
+        raise ValueError("expected a JSON object from the Dispatch API")
+    return payload
+
+
 def deleted(
     client: DispatchClient,
     method: str,
@@ -266,5 +289,6 @@ __all__ = [
     "paged_cursor",
     "paged_offset",
     "success",
+    "upload",
     "write",
 ]

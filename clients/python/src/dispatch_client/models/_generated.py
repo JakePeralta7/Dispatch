@@ -95,6 +95,16 @@ class BoardRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
+class BodyImportProjectApiV1ProjectsImportPost(BaseModel):
+    dry_run: Annotated[bool | None, Field(title="Dry Run")] = False
+    file: Annotated[
+        bytes,
+        Field(json_schema_extra={"contentMediaType": "application/octet-stream"}, title="File"),
+    ]
+    user_map: Annotated[str | None, Field(title="User Map")] = None
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
 class BodyUploadAttachmentApiV1TasksTaskIdAttachmentsPost(BaseModel):
     comment_id: Annotated[int | None, Field(title="Comment Id")] = None
     file: Annotated[
@@ -132,6 +142,35 @@ class FieldError(BaseModel):
     code: Annotated[str, Field(title="Code")]
     detail: Annotated[str, Field(title="Detail")]
     field: Annotated[str, Field(title="Field")]
+
+
+class ImportCounts(BaseModel):
+    attachments: Annotated[int | None, Field(title="Attachments")] = 0
+    boards: Annotated[int | None, Field(title="Boards")] = 0
+    comments: Annotated[int | None, Field(title="Comments")] = 0
+    relations: Annotated[int | None, Field(title="Relations")] = 0
+    statuses: Annotated[int | None, Field(title="Statuses")] = 0
+    subtasks: Annotated[int | None, Field(title="Subtasks")] = 0
+    tags_created: Annotated[int | None, Field(title="Tags Created")] = 0
+    tags_reused: Annotated[int | None, Field(title="Tags Reused")] = 0
+    tasks: Annotated[int | None, Field(title="Tasks")] = 0
+    watchers: Annotated[int | None, Field(title="Watchers")] = 0
+
+
+class ImportIdMap(BaseModel):
+    attachments: Annotated[dict[str, int] | None, Field(title="Attachments")] = None
+    boards: Annotated[dict[str, int] | None, Field(title="Boards")] = None
+    comments: Annotated[dict[str, int] | None, Field(title="Comments")] = None
+    statuses: Annotated[dict[str, int] | None, Field(title="Statuses")] = None
+    tags: Annotated[dict[str, int] | None, Field(title="Tags")] = None
+    task_keys: Annotated[dict[str, str] | None, Field(title="Task Keys")] = None
+    tasks: Annotated[dict[str, int] | None, Field(title="Tasks")] = None
+    users: Annotated[dict[str, int] | None, Field(title="Users")] = None
+
+
+class ImportMessage(BaseModel):
+    code: Annotated[str, Field(title="Code")]
+    message: Annotated[str, Field(title="Message")]
 
 
 class InboxMarkRead(BaseModel):
@@ -648,6 +687,16 @@ class ItemsWorkspaceMemberRead(BaseModel):
 
 class ItemsWorkspaceRead(BaseModel):
     items: Annotated[list[WorkspaceRead], Field(title="Items")]
+
+
+class ProjectImportRead(BaseModel):
+    counts: ImportCounts | None = None
+    dry_run: Annotated[bool, Field(title="Dry Run")]
+    errors: Annotated[list[ImportMessage] | None, Field(title="Errors")] = None
+    id_map: ImportIdMap | None = None
+    project: ProjectRead | None = None
+    valid: Annotated[bool, Field(title="Valid")]
+    warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
 
 
 class SearchResultRead(BaseModel):

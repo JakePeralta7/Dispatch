@@ -187,7 +187,7 @@ Read tools (all `READ_ONLY`):
 | `list_inbox` | `GET /inbox` (`before_id` cursor walked to the page, `unread_only`) |
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
-| `export_project` | `GET /projects/{project_id}/export?format=json` (single JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
+| `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
 
 
 Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools are WRITE_DESTRUCTIVE and require confirm=true, the rest are WRITE_SAFE). Optional fields left as None are omitted from the request body:
@@ -201,6 +201,7 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `update_workspace_member` | `PATCH /workspaces/{id}/members/{user_id}` |
 | `remove_workspace_member` | `DELETE /workspaces/{id}/members/{user_id} (destructive, confirm=true)` |
 | `create_project` | `POST /workspaces/{workspace_id}/projects` |
+| `import_project` | `POST /projects/import` (multipart; `dry_run` defaults to `true` -- a validation preview with no writes; set `dry_run=false` to import) |
 | `update_project` | `PATCH /projects/{id}` |
 | `archive_project` | `POST /projects/{id}/archive` |
 | `delete_project` | `DELETE /projects/{id} (destructive, confirm=true)` |
@@ -234,6 +235,19 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `create_saved_filter` | `POST /saved-filters` |
 | `update_saved_filter` | `PATCH /saved-filters/{filter_id}` |
 | `delete_saved_filter` | `DELETE /saved-filters/{filter_id} (destructive, confirm=true)` |
+
+`import_project` takes the export document itself as the `export_document`
+JSON object (no local file path, so it works when the server runs in a
+container), an optional `user_map` object, and returns Dispatch's
+`ProjectImportRead` report (`dry_run`, `valid`, `project`, `counts`,
+`warnings`, `errors`, `id_map`). A dry run performs the full validation and
+mapping without writing; a real import is one atomic transaction.
+A document flagged `truncated: true` by `export_project` (its tasks/comments
+cap) is rejected with `INVALID_INPUT` instead of importing a partial project:
+raise `DISPATCH_MAX_ROWS` and re-export first. Large imports can exceed the
+default `DISPATCH_TIMEOUT` (30s); raise it for big archives. The import
+endpoint has no idempotency key, so a timed-out request may still have
+committed -- check the workspace before retrying.
 
 Endpoint pagination is not uniform, so list tools map `page`/`limit`
 onto whatever each endpoint accepts: task lists use server-side

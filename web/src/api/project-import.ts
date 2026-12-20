@@ -1,0 +1,92 @@
+/**
+ * Project import transport (EAB-55).
+ *
+ * Every HTTP shape here is an alias of the generated OpenAPI types in
+ * './schema' (pnpm run gen:api), following the types.ts convention, so the
+ * multipart field names and the report cannot drift from the server.
+ *
+ * The request is multipart/form-data: apiRequest deliberately leaves the
+ * Content-Type unset for FormData bodies (the browser adds the boundary)
+ * and still echoes the CSRF cookie for the mutating POST.
+ */
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiRequest } from './client';
+import { primeCsrf } from './hooks/common';
+import { myProjectsQueryKey, workspacesQueryKey } from './queryKeys';
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+
+export type ProjectImportIssue = Schemas['ImportMessage'];
+export type ProjectImportCounts = Schemas['ImportCounts'];
+export type ProjectImportIdMap = Schemas['ImportIdMap'];
+
+/**
+ * POST /api/v1/projects/import response (dry run and real import share it).
+ *
+ * The report fields are required here even though the generated type marks
+ * them optional: every one of them has a backend default (default_factory
+ * for counts/warnings/errors/id_map, None for project), and Pydantic always
+ * serializes defaulted fields. 'project' is null on a dry run.
+ */
+export type ProjectImportRead = Omit<
+  Schemas['ProjectImportRead'],
+  'counts' | 'warnings' | 'errors' | 'id_map' | 'project'
+> & {
+  project: Schemas['ProjectRead'] | null;
+  counts: ProjectImportCounts;
+  warnings: ProjectImportIssue[];
+  errors: ProjectImportIssue[];
+  id_map: ProjectImportIdMap;
+};
+
+export interface ProjectImportArgs {
+  file: File;
+  workspaceId: number;
+  dryRun: boolean;
+  /** Source identity -> target username/email; omitted when empty. */
+  userMap?: Record<string, string>;
+}
+
+/** Multipart body for POST /projects/import (field names are the contract). */
+export function buildProjectImportFormData({
+  file,
+  workspaceId,
+  dryRun,
+  userMap,
+}: ProjectImportArgs): FormData {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('workspace_id', String(workspaceId));
+  form.append('dry_run', String(dryRun));
+  if (userMap !== undefined && Object.keys(userMap).length > 0) {
+    form.append('user_map', JSON.stringify(userMap));
+  }
+  return form;
+}
+
+export async function importProject(args: ProjectImportArgs): Promise<ProjectImportRead> {
+  return apiRequest<ProjectImportRead>('/projects/import', {
+    method: 'POST',
+    body: buildProjectImportFormData(args),
+  });
+}
+
+/**
+ * Import mutation. A dry run never invalidates caches; a real import primes
+ * the projects and workspaces lists so the new project shows up everywhere.
+ */
+export function useImportProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: ProjectImportArgs) => {
+      await primeCsrf();
+      return importProject(args);
+    },
+    onSuccess: (result, args) => {
+      if (args.dryRun || result.project === null) return;
+      void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: workspacesQueryKey });
+    },
+  });
+}

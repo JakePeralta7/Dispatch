@@ -53,9 +53,13 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `OperationRegistry.extend(...)`. Every helper route maps to an operation id
   (`Operations.*`); `operations.resolve(method, path)` is how the facade and
   `_shared` find it.
-- `src/dispatch_mcp/plugins.py` — `ReadOnlyGuard`, the consumer plugin that
+- `src/dispatch_mcp/plugins.py` — the consumer plugins: `ReadOnlyGuard`
   blocks writes at the client seam (validated by
-  `PluginChain.build(required={"read_only_guard"})`).
+  `PluginChain.build(required={"read_only_guard"})`), and
+  `MultipartContentType` restores the multipart Content-Type/boundary for the
+  raw-body import request.
+- `src/dispatch_mcp/multipart.py` — dependency-free `multipart/form-data`
+  encoder used by the one multipart endpoint (`POST /projects/import`).
 - `src/dispatch_mcp/schema.py` — shared `Annotated` argument aliases
   (`WorkspaceId`, `ProjectId`, `BoardId`, `StatusId`, `TaskId`,
   `TaskKey`, `CommentId`, `TagId`, `UserId`, `Page`, `Limit`,
@@ -64,7 +68,7 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `SuccessResult` TypedDicts. Returning these gives the SDK a real
   `outputSchema`.
 - `src/dispatch_mcp/helpers/` — one module per domain plus `_shared.py`
-  (`paged`, `one`, `write`, `deleted`, `success`). `_shared` resolves each
+  (`paged`, `one`, `write`, `deleted`, `success`, `upload`). `_shared` resolves each
   route through `operations.resolve` and calls `client.execute(<operation
   id>, ...)`, so a domain helper executes an operation instead of building
   an HTTP request. Domain modules land incrementally;

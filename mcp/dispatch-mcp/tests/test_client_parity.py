@@ -95,7 +95,18 @@ class TestRouteTable:
             for method in ("GET", "POST", "PUT", "PATCH", "DELETE", "TRACE")
             if method not in taken
         )
-        assert operations.resolve(wrong, rendered) is None
+        wrong_resolved = operations.resolve(wrong, rendered)
+        # A static path is reserved for its own methods: a wrong method must
+        # never capture it as a path parameter (GET /projects/import is not
+        # GET /projects/{project_id}).
+        assert wrong_resolved is None
+
+    def test_static_paths_are_reserved_for_their_own_methods(self) -> None:
+        assert operations.resolve("GET", "/projects/import") is None
+        resolved = operations.resolve("POST", "/projects/import")
+        assert resolved is not None
+        assert resolved.operation_id == operations.Operations.PROJECTS_IMPORT
+        assert resolved.path_params == {}
 
 
 class TestRegistryParity:

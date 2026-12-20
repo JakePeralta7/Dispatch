@@ -565,7 +565,81 @@ class TestExecute:
     def test_consumer_plugins_include_the_read_only_guard(self):
         from dispatch_mcp.plugins import consumer_plugins
 
-        assert [plugin.id for plugin in consumer_plugins()] == ["read_only_guard"]
+        assert [plugin.id for plugin in consumer_plugins()] == [
+            "multipart_content_type",
+            "read_only_guard",
+        ]
+
+    def test_multipart_body_keeps_its_content_type_and_boundary(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        from dispatch_mcp.multipart import FilePart, encode_multipart
+
+        transport = FakeTransport([client_response(200, {"dry_run": True, "valid": True})])
+        client = make_client(transport=transport)
+        body = encode_multipart(
+            {"workspace_id": "7"},
+            [FilePart("file", "export.json", b"{}", "application/json")],
+            boundary="test-boundary",
+        )
+        client.execute(operations.Operations.PROJECTS_IMPORT, body=body)
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "multipart/form-data; boundary=test-boundary"
+        assert request.content == body
+        assert request.method == "POST"
+        assert request.url == f"{BASE}/projects/import"
+
+    def test_closing_only_multipart_body_gets_the_real_boundary(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        transport = FakeTransport([client_response(200, {"dry_run": True, "valid": True})])
+        client = make_client(transport=transport)
+        body = b"--empty--\r\n"
+        client.execute(operations.Operations.PROJECTS_IMPORT, body=body)
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "multipart/form-data; boundary=empty"
+        assert request.content == body
+
+    def test_non_multipart_bytes_body_keeps_the_default_content_type(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        transport = FakeTransport([client_response(200, {"dry_run": True, "valid": True})])
+        client = make_client(transport=transport)
+        body = b"--not-a-multipart-body\r\nbinary\x00payload"
+        client.execute(operations.Operations.PROJECTS_IMPORT, body=body)
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "application/json"
+        assert request.content == body
+
+    def test_json_body_keeps_application_json_with_the_multipart_plugin(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        transport = FakeTransport([client_response(201, {"id": 1})])
+        client = make_client(transport=transport)
+        client.execute(operations.Operations.WORKSPACES_CREATE, body={"name": "Ops"})
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "application/json"
+        assert request.content == b'{"name":"Ops"}'
+
+    def test_multipart_import_is_blocked_in_read_only_mode(self):
+        from dispatch_client.testing import FakeTransport
+
+        from dispatch_mcp.multipart import encode_multipart
+
+        transport = FakeTransport([])
+        client = make_client(transport=transport)
+        runtime.set_read_only(True)
+        with pytest.raises(DispatchMcpError) as caught:
+            client.execute(
+                operations.Operations.PROJECTS_IMPORT,
+                body=encode_multipart({"workspace_id": "7"}, boundary="b"),
+            )
+        assert caught.value.code == "READ_ONLY"
+        assert transport.requests == []
 
 
 class TestSharedWrappers:

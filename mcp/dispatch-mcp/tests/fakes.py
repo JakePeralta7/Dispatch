@@ -23,6 +23,7 @@ class RecordedCall:
     path: str
     params: dict[str, Any] | None = None
     json: dict[str, Any] | None = None
+    content: bytes | None = None
 
 
 def make_response(
@@ -63,10 +64,11 @@ class FakeClient:
         *,
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
+        content: bytes | None = None,
     ) -> httpx.Response:
         if method.upper() != "GET":
             runtime.ensure_writes_allowed()
-        self.calls.append(RecordedCall(method, path, params, json))
+        self.calls.append(RecordedCall(method, path, params, json, content))
         resp = self.responses.pop(0) if self.responses else make_response({})
         if resp.request is None:
             resp.request = httpx.Request(method, "https://dispatch.invalid/api/v1")
@@ -127,7 +129,10 @@ class FakeClient:
         path = operations.render_path(declared.path, path_params)
         params = None if not query else dict(query)
         payload = body if body is None or isinstance(body, dict) else None
-        resp = self.request_response(declared.method, path, params=params, json=payload)
+        raw = body if isinstance(body, bytes) else None
+        resp = self.request_response(
+            declared.method, path, params=params, json=payload, content=raw
+        )
         data = None if resp.status_code == 204 or not resp.content else resp.json()
         return ExecutionResult(
             operation_id=operation_id,

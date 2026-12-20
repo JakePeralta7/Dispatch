@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (Configured/Replace/Clear; encrypted at rest with bootstrap
   `DISPATCH_SETTINGS_KEY`), one-time legacy runtime env import, and
   `restart_required` post-save banner/badges.
+- `dispatch-mcp` project import: the `import_project` write tool uploads an
+  exported project as multipart with a dry-run preview by default, and a
+  truncated export (`truncated: true`, from the `export_project` row cap) is
+  refused instead of importing a partial project.
 
 ### Changed
 

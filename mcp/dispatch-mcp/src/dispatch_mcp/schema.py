@@ -7,7 +7,7 @@ integers; a task key is the human-readable form such as DSP-123.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -95,11 +95,45 @@ Confirm = Annotated[
     ),
 ]
 
+ExportDocument = Annotated[
+    dict[str, Any],
+    Field(
+        description=(
+            "Project export JSON document (the object returned by export_project), "
+            "including its versioned envelope. A document flagged truncated=true "
+            "(tasks/comments capped by the export) is rejected: raise "
+            "DISPATCH_MAX_ROWS and re-export."
+        ),
+    ),
+]
+
+DryRun = Annotated[
+    bool,
+    Field(
+        description=(
+            "Validate and map the import without writing (default true); "
+            "set false to perform the import."
+        ),
+    ),
+]
+
+UserMap = Annotated[
+    dict[str, str] | None,
+    Field(
+        description=(
+            "Optional map from source user (username, email or id) to target "
+            "username or email; unmapped optional references are dropped."
+        ),
+    ),
+]
+
 __all__ = [
     "AttachmentId",
     "BoardId",
     "CommentId",
     "Confirm",
+    "DryRun",
+    "ExportDocument",
     "Limit",
     "Page",
     "ProjectId",
@@ -110,5 +144,6 @@ __all__ = [
     "TaskId",
     "TaskKey",
     "UserId",
+    "UserMap",
     "WorkspaceId",
 ]
