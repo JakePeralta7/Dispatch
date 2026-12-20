@@ -70,8 +70,9 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.config import Settings
 from app.models import (
@@ -256,12 +257,21 @@ async def purge_webhook_deliveries(
         return 0
     _check_bounds(batch_size, max_per_run)
     deleted_total = 0
+    # Prune leaves only: a row with any replay child is left for a later
+    # sweep (bottom-up), so deleting an original can never cascade away a
+    # pending replay. The self-FK is ON DELETE CASCADE, and pending rows are
+    # never pruned by contract.
+    child = aliased(WebhookDelivery)
+    prunable = (
+        WebhookDelivery.status != "pending",
+        ~exists(select(child.id).where(child.replay_of_id == WebhookDelivery.id)),
+    )
 
     async def _delete_batch(ids: list[int], take: int) -> bool:
         result = await db.execute(
             delete(WebhookDelivery).where(
                 WebhookDelivery.id.in_(ids),
-                WebhookDelivery.status != "pending",
+                *prunable,
             )
         )
         await db.commit()
@@ -279,7 +289,7 @@ async def purge_webhook_deliveries(
                     await db.scalars(
                         select(WebhookDelivery.id)
                         .where(
-                            WebhookDelivery.status != "pending",
+                            *prunable,
                             WebhookDelivery.created_at < cutoff,
                         )
                         .order_by(WebhookDelivery.id)
@@ -301,7 +311,7 @@ async def purge_webhook_deliveries(
                 )
                 .label("rank"),
             )
-            .where(WebhookDelivery.status != "pending")
+            .where(*prunable)
             .subquery()
         )
         while deleted_total < max_per_run:

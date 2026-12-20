@@ -146,12 +146,14 @@ retention sweep:
 | Age | 30 days | `retention_webhook_delivery_days` (`0` keeps forever) |
 | Rows per subscription | 1000 newest finished | `retention_webhook_delivery_max_per_subscription` (`0` disables) |
 
-Pending rows are the outbox and are never pruned. The sweep is bounded by
+Pending rows are the outbox and are never pruned. Pruning is bottom-up: a
+delivery with replay children is left for a later sweep, so an original with a
+pending replay survives until that replay is terminal (the self-FK is
+`ON DELETE CASCADE`, but retention only deletes leaves and re-checks the
+predicate in the delete). The size cap is best-effort for such anchored replay
+groups; the age horizon is the ultimate bound. The sweep is bounded by
 `retention_batch_size` / `retention_max_per_run` like the other tables, and
-deleting a subscription still cascades its entire log immediately. Deleting an
-original delivery cascades its replay group (`replay_of_id` is
-`ON DELETE CASCADE`), so pruning can never collide with the outbox dedupe
-index.
+deleting a subscription still cascades its entire log immediately.
 
 ## SSRF policy
 

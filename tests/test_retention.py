@@ -596,5 +596,62 @@ async def test_webhook_delivery_retention_prunes_an_original_with_two_replays(
         now=_NOW,
     )
 
-    assert result.webhook_deliveries_deleted == 1
+    # Bottom-up leaf pruning: two replays, then the original, in separate
+    # batches -- no cascade from a non-leaf row, so a pending replay could
+    # never be swept away by its original.
+    assert result.webhook_deliveries_deleted == 3
+    assert await _delivery_statuses(session_factory) == []
+
+
+async def test_retention_never_prunes_an_original_with_a_pending_replay(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    """M4 regression: CASCADE must not let pruning delete a pending replay."""
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    original = await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="succeeded", activity_id=400
+    )
+    pending_replay = await _seed_webhook_delivery(
+        db_session,
+        subscription,
+        created_at=_OLD,
+        status="pending",
+        activity_id=400,
+        replay_of_id=original.id,
+    )
+
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=10,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+
+    assert result.webhook_deliveries_deleted == 0
+    await db_session.refresh(original)
+    await db_session.refresh(pending_replay)
+    assert original.status == "succeeded"
+    assert pending_replay.status == "pending"
+
+    # Once the replay is terminal the group is prunable bottom-up.
+    pending_replay.status = "succeeded"
+    await db_session.commit()
+    # batch_size=1 lets the bottom-up loop prune the replay and then the
+    # now-childless original in the same sweep.
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=1,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+    assert result.webhook_deliveries_deleted == 2
     assert await _delivery_statuses(session_factory) == []
