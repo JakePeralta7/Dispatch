@@ -28,6 +28,10 @@ bounded batches:
   discarded lazily by the next request that presents its key, so this
   sweep only keeps the table bounded. The activity retention horizon
   does not apply: the row's own expires_at is authoritative.
+* webhook_delivery rows that are finished (succeeded/dead_letter) and
+  older than the webhook delivery horizon (default 30 days), plus finished
+  rows beyond the per-subscription size cap (default 1000). Pending rows
+  are the outbox and are never pruned. See docs/webhooks.md.
 
 Resync-cursor rationale. activity_event.id is the monotonic cursor
 clients replay: the HTTP activity endpoints page by id greater-than
@@ -66,7 +70,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -76,6 +80,7 @@ from app.models import (
     SchedulerJob,
     Session,
     TaskIdempotency,
+    WebhookDelivery,
     utcnow,
 )
 
@@ -87,6 +92,7 @@ __all__ = [
     "purge_finished_scheduler_jobs",
     "purge_expired_sessions",
     "purge_old_activity",
+    "purge_webhook_deliveries",
     "retention_loop",
     "run_retention_sweep",
     "start_retention_task",
@@ -102,6 +108,7 @@ class RetentionResult:
     sessions_deleted: int = 0
     idempotency_deleted: int = 0
     scheduler_jobs_deleted: int = 0
+    webhook_deliveries_deleted: int = 0
 
 
 def _check_bounds(batch_size: int, max_per_run: int) -> None:
@@ -230,12 +237,98 @@ async def purge_expired_idempotency(
     return deleted_total
 
 
+async def purge_webhook_deliveries(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    max_per_subscription: int,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete finished webhook deliveries past the age or per-subscription cap.
+
+    Pending rows are the outbox and are never touched. Age and size share the
+    per-run bound; the oldest rows go first and each batch commits so a large
+    backlog drains over ticks. Returns the number of rows deleted.
+    """
+    if retention_days <= 0 and max_per_subscription <= 0:
+        return 0
+    _check_bounds(batch_size, max_per_run)
+    deleted_total = 0
+
+    async def _delete_batch(ids: list[int], take: int) -> bool:
+        result = await db.execute(
+            delete(WebhookDelivery).where(
+                WebhookDelivery.id.in_(ids),
+                WebhookDelivery.status != "pending",
+            )
+        )
+        await db.commit()
+        batch_deleted = int(getattr(result, "rowcount", 0) or 0)
+        nonlocal deleted_total
+        deleted_total += batch_deleted
+        return batch_deleted == take
+
+    if retention_days > 0:
+        cutoff = now - timedelta(days=retention_days)
+        while deleted_total < max_per_run:
+            take = min(batch_size, max_per_run - deleted_total)
+            ids = list(
+                (
+                    await db.scalars(
+                        select(WebhookDelivery.id)
+                        .where(
+                            WebhookDelivery.status != "pending",
+                            WebhookDelivery.created_at < cutoff,
+                        )
+                        .order_by(WebhookDelivery.id)
+                        .limit(take)
+                    )
+                ).all()
+            )
+            if not ids or not await _delete_batch(ids, take):
+                break
+
+    if max_per_subscription > 0 and deleted_total < max_per_run:
+        ranked = (
+            select(
+                WebhookDelivery.id.label("id"),
+                func.row_number()
+                .over(
+                    partition_by=WebhookDelivery.subscription_id,
+                    order_by=WebhookDelivery.id.desc(),
+                )
+                .label("rank"),
+            )
+            .where(WebhookDelivery.status != "pending")
+            .subquery()
+        )
+        while deleted_total < max_per_run:
+            take = min(batch_size, max_per_run - deleted_total)
+            ids = list(
+                (
+                    await db.scalars(
+                        select(ranked.c.id)
+                        .where(ranked.c.rank > max_per_subscription)
+                        .order_by(ranked.c.id)
+                        .limit(take)
+                    )
+                ).all()
+            )
+            if not ids or not await _delete_batch(ids, take):
+                break
+    return deleted_total
+
+
 async def run_retention_sweep(
     session_factory: async_sessionmaker[AsyncSession],
     *,
     retention_days: int = 90,
     batch_size: int = 500,
     max_per_run: int = 5000,
+    webhook_delivery_days: int = 30,
+    webhook_delivery_max_per_subscription: int = 1000,
     now: datetime | None = None,
 ) -> RetentionResult:
     """Run one bounded sweep of every eligible table."""
@@ -267,12 +360,21 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        webhook_deliveries_deleted = await purge_webhook_deliveries(
+            db,
+            now=moment,
+            retention_days=webhook_delivery_days,
+            max_per_subscription=webhook_delivery_max_per_subscription,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
     result = RetentionResult(
         activity_deleted=activity_deleted,
         inbox_read_deleted=receipts_deleted,
         sessions_deleted=sessions_deleted,
         idempotency_deleted=idempotency_deleted,
         scheduler_jobs_deleted=scheduler_jobs_deleted,
+        webhook_deliveries_deleted=webhook_deliveries_deleted,
     )
     if (
         activity_deleted
@@ -280,15 +382,17 @@ async def run_retention_sweep(
         or sessions_deleted
         or idempotency_deleted
         or scheduler_jobs_deleted
+        or webhook_deliveries_deleted
     ):
         logger.info(
             "retention sweep deleted activity=%s inbox_read=%s sessions=%s "
-            "idempotency=%s scheduler_jobs=%s",
+            "idempotency=%s scheduler_jobs=%s webhook_deliveries=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
             result.idempotency_deleted,
             result.scheduler_jobs_deleted,
+            result.webhook_deliveries_deleted,
         )
     return result
 
@@ -300,6 +404,8 @@ async def retention_loop(
     retention_days: int,
     batch_size: int,
     max_per_run: int,
+    webhook_delivery_days: int = 30,
+    webhook_delivery_max_per_subscription: int = 1000,
 ) -> None:
     """Sweep immediately, then every interval_seconds, forever.
 
@@ -313,6 +419,8 @@ async def retention_loop(
                 retention_days=retention_days,
                 batch_size=batch_size,
                 max_per_run=max_per_run,
+                webhook_delivery_days=webhook_delivery_days,
+                webhook_delivery_max_per_subscription=webhook_delivery_max_per_subscription,
             )
         except asyncio.CancelledError:
             raise
@@ -336,6 +444,10 @@ def start_retention_task(
             retention_days=settings.retention_activity_days,
             batch_size=settings.retention_batch_size,
             max_per_run=settings.retention_max_per_run,
+            webhook_delivery_days=settings.retention_webhook_delivery_days,
+            webhook_delivery_max_per_subscription=(
+                settings.retention_webhook_delivery_max_per_subscription
+            ),
         ),
         name="retention-sweep",
     )

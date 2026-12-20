@@ -96,4 +96,14 @@ class WebhookDelivery(TimestampMixin, Base):
         CheckConstraint(enum_check("status", WEBHOOK_DELIVERY_STATUSES), name="status"),
         Index("ix_webhook_delivery_subscription_id_id", "subscription_id", "id"),
         Index("ix_webhook_delivery_due", "status", "next_attempt_at"),
+        # One outbox row per committed activity and subscription. Replays
+        # intentionally duplicate the payload, so they are excluded, and
+        # NULL activity ids (test deliveries) never collide.
+        Index(
+            "uq_webhook_delivery_subscription_activity",
+            "subscription_id",
+            "activity_id",
+            unique=True,
+            postgresql_where=text("activity_id IS NOT NULL AND replay_of_id IS NULL"),
+        ),
     )

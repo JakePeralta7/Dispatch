@@ -322,7 +322,11 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     event_bus.subscribe(ws_manager.publish)
     # Durable webhook outbox: the same committed activity events that drive
     # the sockets are fanned out into `webhook_delivery` rows after commit.
-    event_bus.subscribe(WebhookOutbox(lambda: getattr(app.state, "session_factory", None)))
+    # With outbound webhooks disabled, nothing is enqueued either -- the flag
+    # turns the feature off, not just its dispatcher (subscriptions stay
+    # manageable, and rows queue again after a restart with it enabled).
+    if resolved.webhooks_enabled:
+        event_bus.subscribe(WebhookOutbox(lambda: getattr(app.state, "session_factory", None)))
     app.state.ws_manager = ws_manager
     app.state.storage = build_storage_backend(resolved.storage_backend, resolved.attachment_dir)
     app.state.csrf_secret = new_csrf_secret()

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,7 @@ from app.models import (
     ProjectTaskSequence,
     TaskStatus,
     User,
+    WebhookSubscription,
     Workspace,
     WorkspaceMember,
     utcnow,
@@ -234,23 +235,27 @@ async def update_project(
             raise validation_error(
                 "validation_error", "Request validation failed.", "name", "Input should be a string"
             )
-        project.name = data["name"]
-        changed["name"] = data["name"]
-    if "description" in data:
+        if data["name"] != project.name:
+            project.name = data["name"]
+            changed["name"] = data["name"]
+    if "description" in data and data["description"] != project.description:
         project.description = data["description"]
         changed["description"] = data["description"]
-    if "is_archived" in data:
+    if "is_archived" in data and bool(data["is_archived"]) != project.is_archived:
         project.is_archived = bool(data["is_archived"])
         changed["is_archived"] = project.is_archived
     row = None
     if changed:
+        # A PATCH that archives emits the same event as the archive route;
+        # unarchiving stays a generic project update.
+        verb = "project.archived" if changed.get("is_archived") is True else "project.updated"
         row = await record_activity(
             db,
             workspace_id=project.workspace_id,
             project_id=project.id,
             task_id=None,
             actor_id=user.id,
-            verb="project.updated",
+            verb=verb,
             changes=changed,
         )
     await db.commit()
@@ -262,6 +267,8 @@ async def update_project(
 async def archive_project(db: AsyncSession, user: User, project_id: int) -> ProjectRead:
     """Archive a project (effective admin+); unarchive via PATCH is_archived."""
     project, role = await require_project_role(db, user, project_id, "admin")
+    if project.is_archived:
+        return project_read(project, role)
     project.is_archived = True
     row = await record_activity(
         db,
@@ -288,6 +295,13 @@ async def delete_project(db: AsyncSession, user: User, project_id: int) -> None:
         task_id=None,
         actor_id=user.id,
         verb="project.deleted",
+    )
+    # Soft delete leaves the project row (and its history) in place, but
+    # webhook subscriptions are active outbound configuration: they would
+    # keep receiving project events the deleted project can no longer show
+    # anyone. Delete them (deliveries cascade) with the project.
+    await db.execute(
+        delete(WebhookSubscription).where(WebhookSubscription.project_id == project.id)
     )
     project.deleted_at = utcnow()
     await db.commit()

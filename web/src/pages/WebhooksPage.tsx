@@ -36,6 +36,8 @@ import { WEBHOOK_EVENT_TYPES } from '../features/webhooks';
 
 type PendingAction = { kind: 'delete' | 'rotate'; webhook: WebhookSubscriptionRead };
 
+const DELIVERY_PAGE_SIZE = 50;
+
 function DeliveryStatus({ delivery }: { delivery: WebhookDeliveryRead }) {
   if (delivery.status === 'succeeded') return <Badge variant="success">Delivered</Badge>;
   if (delivery.status === 'dead_letter') return <Badge variant="danger">Dead letter</Badge>;
@@ -53,7 +55,11 @@ export function WebhooksPage() {
   const parsedId = Number(params.projectId);
   const projectId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
   const project = useProject(projectId);
-  const webhooks = useWebhooks(projectId);
+  // Webhook routes are project-admin scoped: don't fire the queries (and a
+  // guaranteed 403/404) for roles that cannot use them.
+  const role = project.data?.role;
+  const canManage = role === 'owner' || role === 'admin';
+  const webhooks = useWebhooks(projectId, canManage);
   const createWebhook = useCreateWebhook(projectId ?? -1);
   const updateWebhook = useUpdateWebhook(projectId ?? -1);
   const rotateSecret = useRotateWebhookSecret(projectId ?? -1);
@@ -66,9 +72,14 @@ export function WebhooksPage() {
   const [editing, setEditing] = useState<WebhookSubscriptionRead | null>(null);
   const [secretShown, setSecretShown] = useState<{ secret: string; url: string } | null>(null);
   const [logWebhookId, setLogWebhookId] = useState<number | null>(null);
+  const [deliveryPage, setDeliveryPage] = useState(0);
   const [deliveryDetailId, setDeliveryDetailId] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const deliveries = useWebhookDeliveries(projectId ?? -1, logWebhookId);
+  const deliveries = useWebhookDeliveries(projectId ?? -1, logWebhookId, {
+    page: deliveryPage,
+    limit: DELIVERY_PAGE_SIZE,
+    enabled: canManage,
+  });
   const deliveryDetail = useWebhookDelivery(projectId ?? -1, logWebhookId, deliveryDetailId);
   const replayDelivery = useReplayWebhookDelivery(projectId ?? -1, logWebhookId ?? -1);
 
@@ -80,8 +91,17 @@ export function WebhooksPage() {
     );
   }
 
-  const role = project.data?.role;
-  const canManage = role === 'owner' || role === 'admin';
+  if (project.isError) {
+    return (
+      <PageLayout title="Webhooks">
+        <ErrorState
+          error={project.error}
+          title="Unable to load this project"
+          onRetry={() => void project.refetch()}
+        />
+      </PageLayout>
+    );
+  }
 
   const toggleEvent = (eventType: string) => {
     setSelectedEvents((current) => {
@@ -269,7 +289,7 @@ export function WebhooksPage() {
           </Alert>
         ) : null}
 
-        {webhooks.isLoading ? (
+        {!canManage ? null : webhooks.isLoading ? (
           <Skeleton lines={3} />
         ) : webhooks.isError ? (
           <ErrorState
@@ -326,6 +346,7 @@ export function WebhooksPage() {
                           onClick={() =>
                             testWebhook.mutate(webhook.id, {
                               onSuccess: () => {
+                                setDeliveryPage(0);
                                 setLogWebhookId(webhook.id);
                                 toast.success('Test delivery queued');
                               },
@@ -362,9 +383,11 @@ export function WebhooksPage() {
                       size="sm"
                       variant="ghost"
                       className="touch-target"
-                      onClick={() =>
-                        setLogWebhookId((current) => (current === webhook.id ? null : webhook.id))
-                      }
+                      onClick={() => {
+                        setDeliveryPage(0);
+                        setDeliveryDetailId(null);
+                        setLogWebhookId((current) => (current === webhook.id ? null : webhook.id));
+                      }}
                     >
                       {logWebhookId === webhook.id ? 'Hide deliveries' : 'Delivery log'}
                     </Button>
@@ -399,6 +422,7 @@ export function WebhooksPage() {
                               <th className="px-2 py-1">Status</th>
                               <th className="px-2 py-1">Attempts</th>
                               <th className="px-2 py-1">Response</th>
+                              <th className="px-2 py-1">Next attempt</th>
                               <th className="px-2 py-1">Created</th>
                               <th className="px-2 py-1">Actions</th>
                             </tr>
@@ -413,6 +437,11 @@ export function WebhooksPage() {
                                 <td className="px-2 py-1 tabular-nums">{delivery.attempt_count}</td>
                                 <td className="px-2 py-1">
                                   {delivery.response_status ?? delivery.error ?? '—'}
+                                </td>
+                                <td className="px-2 py-1 text-fg-muted">
+                                  {delivery.status === 'pending'
+                                    ? formatDateTime(delivery.next_attempt_at)
+                                    : '—'}
                                 </td>
                                 <td className="px-2 py-1 text-fg-muted">
                                   {formatDateTime(delivery.created_at)}
@@ -455,10 +484,58 @@ export function WebhooksPage() {
                       </div>
                     )}
                     {deliveryDetailId !== null && deliveryDetail.data ? (
-                      <pre className="mt-2 max-h-64 overflow-auto rounded bg-bg-surface p-2 text-caption">
-                        {JSON.stringify(deliveryDetail.data.payload, null, 2)}
-                      </pre>
+                      <div className="mt-2 space-y-2 rounded bg-bg-surface p-2">
+                        <p className="text-caption text-fg-muted">
+                          Status {deliveryDetail.data.status} · attempts{' '}
+                          {deliveryDetail.data.attempt_count} · next attempt{' '}
+                          {formatDateTime(deliveryDetail.data.next_attempt_at)}
+                          {deliveryDetail.data.error
+                            ? ` · error: ${deliveryDetail.data.error}`
+                            : ''}
+                        </p>
+                        {deliveryDetail.data.response_body ? (
+                          <div>
+                            <p className="text-caption font-medium text-fg">Response body</p>
+                            <pre className="max-h-32 overflow-auto text-caption">
+                              {deliveryDetail.data.response_body}
+                            </pre>
+                          </div>
+                        ) : null}
+                        <div>
+                          <p className="text-caption font-medium text-fg">Payload</p>
+                          <pre className="max-h-64 overflow-auto text-caption">
+                            {JSON.stringify(deliveryDetail.data.payload, null, 2)}
+                          </pre>
+                        </div>
+                      </div>
                     ) : null}
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={deliveryPage === 0}
+                        onClick={() => {
+                          setDeliveryDetailId(null);
+                          setDeliveryPage((page) => Math.max(0, page - 1));
+                        }}
+                      >
+                        Previous
+                      </Button>
+                      <span className="text-caption text-fg-muted">Page {deliveryPage + 1}</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={(deliveries.data?.items.length ?? 0) < DELIVERY_PAGE_SIZE}
+                        onClick={() => {
+                          setDeliveryDetailId(null);
+                          setDeliveryPage((page) => page + 1);
+                        }}
+                      >
+                        Next
+                      </Button>
+                    </div>
                   </div>
                 ) : null}
               </li>

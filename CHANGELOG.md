@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dead-lettering, a delivery log with replay/test actions, SSRF protection
   (private targets denied unless explicitly allowlisted), signed requests,
   project-admin API + web management UI, and MCP tools.
+- Webhook delivery retention in the existing sweep: finished deliveries age out after 30 days and are capped at 1000 per subscription (`retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription`; pending outbox rows are never pruned).
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that
@@ -189,6 +190,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+
+- Webhook delivery hardening: transient DNS/resolution failures now retry with backoff instead of dead-lettering, HTTP 410 dead-letters the subscription's other pending rows, test/replay refuse a disabled subscription, malformed IPv6 URLs return 422 instead of 500, response bodies are streamed with a 2 KiB cap, sends no longer hold a database transaction or row locks, no-op project/status patches emit no events, deleting a project removes its webhook subscriptions, and the outbox dedupes per activity/subscription.
 
 - Docker frontend build stage now copies `pnpm-workspace.yaml` (rebuild D1).
 - OIDC code now lazy-imports `httpx`, so `--no-dev` images boot with OIDC

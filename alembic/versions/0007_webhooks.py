@@ -132,9 +132,21 @@ def upgrade() -> None:
         ["status", "next_attempt_at"],
         unique=False,
     )
+    # Dedupe backstop: one outbox row per activity/subscription; replays and
+    # NULL-activity test deliveries are outside the predicate.
+    op.create_index(
+        "uq_webhook_delivery_subscription_activity",
+        "webhook_delivery",
+        ["subscription_id", "activity_id"],
+        unique=True,
+        postgresql_where=sa.text("activity_id IS NOT NULL AND replay_of_id IS NULL"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "uq_webhook_delivery_subscription_activity", table_name="webhook_delivery"
+    )
     op.drop_index("ix_webhook_delivery_due", table_name="webhook_delivery")
     op.drop_index("ix_webhook_delivery_subscription_id_id", table_name="webhook_delivery")
     op.drop_table("webhook_delivery")

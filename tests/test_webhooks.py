@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -13,11 +15,16 @@ from pydantic import SecretStr
 from sqlalchemy import select, text, update
 
 from app.config import Settings
+from app.events import ActivityEvent
+from app.main import create_app
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
 from app.services.settings_crypto import encrypt_secret
+from app.services.webhooks import WebhookOutbox, enqueue_activity_deliveries
+from app.vocabularies import WEBHOOK_EVENT_TYPES
 from app.webhook_delivery import (
     DELIVERY_HEADER,
     EVENT_HEADER,
+    RESPONSE_BODY_LIMIT,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
     WebhookUrlError,
@@ -209,6 +216,18 @@ async def test_subscription_crud_secret_once_and_visibility(app, authed_client, 
             f"/api/v1/projects/{env['project'].id}/webhooks/{webhook_id}"
         )
         assert deleted.status_code == 204, deleted.text
+
+
+async def test_create_rejects_malformed_ipv6_url(app, authed_client, db_session) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    async with authed_client(env["owner"]) as owner_client:
+        response = await owner_client.post(
+            f"/api/v1/projects/{env['project'].id}/webhooks",
+            json={"url": "http://[::1", "event_types": ["task.created"]},
+        )
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "invalid_webhook_url"
 
 
 async def test_create_requires_settings_key(app, authed_client, db_session) -> None:
@@ -527,3 +546,198 @@ async def test_subscription_row_never_exposes_ciphertext(app, authed_client, db_
     assert stored is not None
     assert stored.secret_ciphertext
     assert hook.json()["secret"] not in stored.secret_ciphertext
+
+
+# --- follow-up fixes (review) --------------------------------------------------
+
+
+async def test_transient_resolution_failure_is_classified_retryable(monkeypatch) -> None:
+    async def failing(host: str, port: int) -> list[tuple[int, str]]:
+        raise OSError("temporary DNS failure")
+
+    monkeypatch.setattr("app.webhook_delivery._resolve", failing)
+    with pytest.raises(WebhookUrlError) as caught:
+        await validate_webhook_url(PRIVATE_URL)
+    assert caught.value.transient is True
+
+
+async def test_permanent_policy_denial_is_not_transient() -> None:
+    with pytest.raises(WebhookUrlError) as caught:
+        await validate_webhook_url(PRIVATE_URL)
+    assert caught.value.transient is False
+
+
+async def test_dispatcher_retries_transient_resolution_failure(
+    db_session, session_factory, database_url, monkeypatch
+) -> None:
+    import app.webhook_delivery as delivery_module
+
+    env = await _env(db_session)
+    delivery_id, _secret = await _seed_delivery(db_session, env)
+    real_resolve = delivery_module._resolve
+
+    async def failing(host: str, port: int) -> list[tuple[int, str]]:
+        raise OSError("temporary DNS failure")
+
+    monkeypatch.setattr(delivery_module, "_resolve", failing)
+    settings = _delivery_settings(database_url)
+    result = await run_dispatch_tick(
+        session_factory,
+        settings,
+        transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+    )
+    assert result.retried == 1
+    row = await db_session.get(WebhookDelivery, delivery_id)
+    await db_session.refresh(row)
+    assert row.status == "pending"
+    assert row.attempt_count == 1
+    assert row.next_attempt_at > utcnow()
+
+    # Resolver recovers: the next due attempt succeeds instead of staying dead.
+    monkeypatch.setattr(delivery_module, "_resolve", real_resolve)
+    await db_session.execute(
+        update(WebhookDelivery)
+        .where(WebhookDelivery.id == delivery_id)
+        .values(next_attempt_at=utcnow() - timedelta(seconds=1))
+    )
+    await db_session.commit()
+    result = await run_dispatch_tick(
+        session_factory,
+        settings,
+        transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+    )
+    assert result.succeeded == 1
+    await db_session.refresh(row)
+    assert row.status == "succeeded"
+
+
+async def test_dispatcher_truncates_a_huge_response_body(
+    db_session, session_factory, database_url
+) -> None:
+    env = await _env(db_session)
+    delivery_id, _secret = await _seed_delivery(db_session, env)
+    huge = b"x" * (RESPONSE_BODY_LIMIT * 5)
+
+    result = await run_dispatch_tick(
+        session_factory,
+        _delivery_settings(database_url),
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=huge)),
+    )
+    assert result.succeeded == 1
+    row = await db_session.get(WebhookDelivery, delivery_id)
+    await db_session.refresh(row)
+    assert row.response_body is not None
+    assert row.response_body.endswith("...[truncated]")
+    assert len(row.response_body) <= RESPONSE_BODY_LIMIT + len("...[truncated]")
+
+
+async def test_dispatcher_410_dead_letters_sibling_deliveries(
+    db_session, session_factory, database_url
+) -> None:
+    env = await _env(db_session)
+    delivery_id, _secret = await _seed_delivery(db_session, env)
+    first = await db_session.get(WebhookDelivery, delivery_id)
+    sibling = WebhookDelivery(
+        subscription_id=first.subscription_id,
+        activity_id=(first.activity_id or 0) + 1000,
+        event_type="task.created",
+        payload={"event": "task.created", "sibling": True},
+        status="pending",
+        attempt_count=0,
+        next_attempt_at=utcnow(),
+    )
+    db_session.add(sibling)
+    await db_session.commit()
+
+    await run_dispatch_tick(
+        session_factory,
+        _delivery_settings(database_url),
+        transport=httpx.MockTransport(lambda request: httpx.Response(410)),
+    )
+    await db_session.refresh(first)
+    await db_session.refresh(sibling)
+    assert first.status == "dead_letter"
+    assert sibling.status == "dead_letter"
+    assert sibling.error == "subscription disabled after HTTP 410"
+    subscription = await db_session.get(WebhookSubscription, first.subscription_id)
+    await db_session.refresh(subscription)
+    assert subscription.is_active is False
+
+
+async def test_inactive_webhook_rejects_test_and_replay(app, authed_client, db_session) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    async with authed_client(env["owner"]) as owner_client:
+        hook = await owner_client.post(
+            f"/api/v1/projects/{env['project'].id}/webhooks",
+            json={"url": PRIVATE_URL, "event_types": ["task.created"]},
+        )
+        webhook_id = hook.json()["id"]
+        first = await owner_client.post(
+            f"/api/v1/projects/{env['project'].id}/webhooks/{webhook_id}/test"
+        )
+        delivery_id = first.json()["id"]
+        disabled = await owner_client.patch(
+            f"/api/v1/projects/{env['project'].id}/webhooks/{webhook_id}",
+            json={"is_active": False},
+        )
+        assert disabled.status_code == 200, disabled.text
+        tested = await owner_client.post(
+            f"/api/v1/projects/{env['project'].id}/webhooks/{webhook_id}/test"
+        )
+        replayed = await owner_client.post(
+            f"/api/v1/projects/{env['project'].id}/webhooks/{webhook_id}"
+            f"/deliveries/{delivery_id}/replay"
+        )
+    assert tested.status_code == 409, tested.text
+    assert tested.json()["code"] == "webhook_inactive"
+    assert replayed.status_code == 409, replayed.text
+
+
+async def test_outbox_dedupes_the_same_activity(db_session) -> None:
+    env = await _env(db_session)
+    subscription = WebhookSubscription(
+        project_id=env["project"].id,
+        url=PRIVATE_URL,
+        secret_ciphertext=encrypt_secret("dedupe-secret", SETTINGS_KEY),
+        event_types=["task.created"],
+        is_active=True,
+        created_by_id=env["owner"].id,
+    )
+    db_session.add(subscription)
+    await db_session.commit()
+    event = ActivityEvent(
+        activity_id=999_001,
+        verb="task.created",
+        workspace_id=env["workspace"].id,
+        project_id=env["project"].id,
+        task_id=None,
+    )
+    first = await enqueue_activity_deliveries(db_session, event)
+    second = await enqueue_activity_deliveries(db_session, event)
+    await db_session.commit()
+    rows = (
+        await db_session.scalars(
+            select(WebhookDelivery).where(WebhookDelivery.activity_id == event.activity_id)
+        )
+    ).all()
+    assert (first, second) == (1, 0)
+    assert len(rows) == 1
+
+
+async def test_disabled_webhooks_do_not_subscribe_the_outbox(database_url) -> None:
+    enabled_app = create_app(Settings(database_url=database_url))
+    disabled_app = create_app(Settings(database_url=database_url, webhooks_enabled=False))
+    enabled_subscribers = enabled_app.state.event_bus._subscribers
+    disabled_subscribers = disabled_app.state.event_bus._subscribers
+    assert any(isinstance(sub, WebhookOutbox) for sub in enabled_subscribers)
+    assert not any(isinstance(sub, WebhookOutbox) for sub in disabled_subscribers)
+
+
+def test_web_event_catalogue_matches_the_backend() -> None:
+    source = (
+        Path(__file__).resolve().parents[1] / "web" / "src" / "features" / "webhooks.ts"
+    ).read_text(encoding="utf-8")
+    mirrored = re.findall(r"'([a-z_]+\.[a-z_]+)'", source)
+    assert set(mirrored) == set(WEBHOOK_EVENT_TYPES)
+    assert len(mirrored) == len(WEBHOOK_EVENT_TYPES)

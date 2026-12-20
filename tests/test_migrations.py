@@ -44,6 +44,7 @@ _REQUIRED_INDEXES = {
     "ix_webhook_subscription_project_id",
     "ix_webhook_delivery_subscription_id_id",
     "ix_webhook_delivery_due",
+    "uq_webhook_delivery_subscription_activity",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {

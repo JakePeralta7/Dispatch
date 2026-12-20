@@ -311,3 +311,22 @@ def test_pool_must_fit_startup_migration_lock_connections() -> None:
     assert Settings(db_pool_size=1, db_max_overflow=1).db_pool_size == 1
     defaults = _settings()
     assert defaults.db_pool_size == 10 and defaults.db_max_overflow == 5
+
+
+def test_webhook_allowed_hosts_accepts_comma_separated_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DISPATCH_WEBHOOK_ALLOWED_HOSTS", "hooks.internal, 10.0.0.0/8 ,")
+    settings = _settings()
+    assert settings.webhook_allowed_hosts == ["hooks.internal", "10.0.0.0/8"]
+
+
+def test_webhook_retry_cap_must_not_be_below_the_base() -> None:
+    with pytest.raises(ValidationError):
+        Settings(webhook_retry_base_seconds=120, webhook_retry_max_seconds=60)
+
+
+def test_webhook_private_targets_are_denied_by_default() -> None:
+    settings = _settings()
+    assert settings.webhook_allow_private_targets is False
+    assert settings.webhook_allowed_hosts == []

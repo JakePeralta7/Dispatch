@@ -209,6 +209,8 @@ def test_section_and_field_metadata_snapshot() -> None:
         "reminder_due_soon_minutes",
         "reminder_overdue_enabled",
         "reminder_timezone",
+        "retention_webhook_delivery_days",
+        "retention_webhook_delivery_max_per_subscription",
     )
     assert {field.key: field.type for field in FIELDS} == {
         "log_level": "enum",
@@ -234,6 +236,8 @@ def test_section_and_field_metadata_snapshot() -> None:
         "reminder_due_soon_minutes": "integer",
         "reminder_overdue_enabled": "boolean",
         "reminder_timezone": "string",
+        "retention_webhook_delivery_days": "integer",
+        "retention_webhook_delivery_max_per_subscription": "integer",
     }
     assert SECRET_KEYS == ("oidc_client_secret",)
     assert sorted(READ_ONLY_SETTING_KEYS) == [

@@ -1,7 +1,12 @@
 /** Project webhook subscriptions and their delivery log (E10). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
-import { webhookDeliveriesQueryKey, webhookDeliveryQueryKey, webhooksQueryKey } from '../queryKeys';
+import {
+  webhookDeliveriesPrefixQueryKey,
+  webhookDeliveriesQueryKey,
+  webhookDeliveryQueryKey,
+  webhooksQueryKey,
+} from '../queryKeys';
 import type {
   Items,
   WebhookDeliveryDetail,
@@ -14,12 +19,12 @@ import type {
 import { primeCsrf } from './common';
 
 /** A project's webhook subscriptions (GET /projects/{id}/webhooks). */
-export function useWebhooks(projectId: number | null) {
+export function useWebhooks(projectId: number | null, enabled = true) {
   return useQuery({
     queryKey: webhooksQueryKey(projectId ?? -1),
     queryFn: ({ signal }) =>
       apiGet<Items<WebhookSubscriptionRead>>(`/projects/${projectId}/webhooks`, { signal }),
-    enabled: projectId !== null,
+    enabled: projectId !== null && enabled,
   });
 }
 
@@ -86,7 +91,7 @@ export function useTestWebhook(projectId: number) {
     },
     onSuccess: (_delivery, webhookId) => {
       void queryClient.invalidateQueries({
-        queryKey: webhookDeliveriesQueryKey(projectId, webhookId),
+        queryKey: webhookDeliveriesPrefixQueryKey(projectId, webhookId),
       });
     },
   });
@@ -107,15 +112,27 @@ export function useDeleteWebhook(projectId: number) {
 }
 
 /** Newest-first delivery log for one subscription. */
-export function useWebhookDeliveries(projectId: number, webhookId: number | null) {
+export function useWebhookDeliveries(
+  projectId: number,
+  webhookId: number | null,
+  {
+    page = 0,
+    limit = 50,
+    enabled = true,
+  }: { page?: number; limit?: number; enabled?: boolean } = {},
+) {
   return useQuery({
-    queryKey: webhookDeliveriesQueryKey(projectId, webhookId ?? -1),
+    queryKey: webhookDeliveriesQueryKey(projectId, webhookId ?? -1, page),
     queryFn: ({ signal }) =>
       apiGet<Items<WebhookDeliveryRead>>(
-        `/projects/${projectId}/webhooks/${webhookId}/deliveries`,
+        `/projects/${projectId}/webhooks/${webhookId}/deliveries?limit=${limit}&offset=${page * limit}`,
         { signal },
       ),
-    enabled: webhookId !== null,
+    enabled: webhookId !== null && enabled,
+    // Pending rows change without user action (dispatcher retries); poll
+    // only while something is actually in flight.
+    refetchInterval: (query) =>
+      query.state.data?.items.some((item) => item.status === 'pending') ? 5000 : false,
   });
 }
 
@@ -148,7 +165,7 @@ export function useReplayWebhookDelivery(projectId: number, webhookId: number) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: webhookDeliveriesQueryKey(projectId, webhookId),
+        queryKey: webhookDeliveriesPrefixQueryKey(projectId, webhookId),
       });
     },
   });

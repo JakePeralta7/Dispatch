@@ -850,6 +850,9 @@ class EventType(StrEnum):
     comment_created = "comment.created"
     comment_updated = "comment.updated"
     comment_deleted = "comment.deleted"
+    comment_mentioned = "comment.mentioned"
+    comment_resolved = "comment.resolved"
+    comment_unresolved = "comment.unresolved"
     attachment_created = "attachment.created"
     attachment_deleted = "attachment.deleted"
     project_updated = "project.updated"
@@ -863,7 +866,7 @@ class EventType(StrEnum):
 
 
 class WebhookSubscriptionCreate(BaseModel):
-    event_types: Annotated[list[EventType], Field(max_length=18, min_length=1, title="Event Types")]
+    event_types: Annotated[list[EventType], Field(max_length=21, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -882,7 +885,7 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-    root: Annotated[list[EventType], Field(max_length=18, min_length=1, title="Event Types")]
+    root: Annotated[list[EventType], Field(max_length=21, min_length=1, title="Event Types")]
 
 
 class Url(RootModel[str]):

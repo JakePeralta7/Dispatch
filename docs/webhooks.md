@@ -28,6 +28,7 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 | `task.moved` | `task.moved` |
 | `task.deleted` / `task.restored` | the matching task activity |
 | `comment.created` / `comment.updated` / `comment.deleted` | comment activity |
+| `comment.mentioned` / `comment.resolved` / `comment.unresolved` | the matching collaboration activity (on main after this branch was cut; mapped already) |
 | `attachment.created` / `attachment.deleted` | attachment activity |
 | `project.updated` / `project.archived` / `project.deleted` | project mutations |
 | `project.imported` | archive import |
@@ -37,7 +38,17 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 The outbox is fed from the existing in-process event bus after the activity
 transaction commits: for each committed event the subscriber maps the verb to
 an event type, matches active subscriptions for the project that selected that
-type and inserts one pending `webhook_delivery` row per match. The payload is
+type and inserts one pending `webhook_delivery` row per match. A partial
+unique index on `(subscription_id, activity_id)` (replays excluded) keeps a
+double publish from duplicating a delivery.
+
+`project.imported` is recorded on the newly created project, but a
+subscription cannot pre-exist for a project that does not exist yet, so it is
+not deliverable in practice; the event stays in the catalogue for a future
+workspace-level subscription. With `DISPATCH_WEBHOOKS_ENABLED=false` the
+outbox subscriber is not registered at all (no rows accumulate), while
+subscriptions remain manageable and queued test/replay rows wait for a
+restart with the flag enabled. The payload is
 stored at enqueue time so retries and replays deliver the exact same bytes:
 
 ```json
@@ -95,19 +106,42 @@ def verify(secret: str, timestamp: str, body: bytes, signature: str) -> bool:
   that takes a Postgres transaction-scoped advisory lock per tick
   (`pg_try_advisory_xact_lock(0, "WHKS")`), so a second replica skips rather
   than double-sending.
-- A 2xx response marks the delivery `succeeded`. 5xx, timeouts and transport
-  errors retry with exponential backoff (`webhook_retry_base_seconds`
-  doubling, capped at `webhook_retry_max_seconds`). 408/425/429 retry and
-  honour an integer `Retry-After`. Other 4xx responses dead-letter
-  immediately.
+- A 2xx response marks the delivery `succeeded`. 5xx, timeouts, transport
+  errors **and transient DNS/resolution failures** retry with exponential
+  backoff (`webhook_retry_base_seconds` doubling, capped at
+  `webhook_retry_max_seconds`). 408/425/429 retry and honour an integer
+  `Retry-After`. Other 4xx responses dead-letter immediately; a malformed URL
+  or a private/reserved target is a permanent policy denial and dead-letters
+  at once.
 - After `webhook_max_attempts` the row becomes `dead_letter`.
-- A 410 response disables the subscription (the receiver says it is gone).
+- A 410 response disables the subscription (the receiver says it is gone)
+  and dead-letters every other pending row for it.
+- `test` and `replay` refuse a disabled subscription with 409
+  `webhook_inactive`.
+- Claimed rows are leased in a short transaction; the HTTP send happens
+  outside it, so a slow receiver never holds row locks or a database
+  transaction open. Sends are serial within one dispatcher tick (head-of-line
+  blocking is an accepted single-replica limitation).
 - Delivery is at-least-once: a crash between the HTTP call and the database
   commit replays the row. Receivers should be idempotent on
   `X-Dispatch-Delivery`.
 - The delivery log stores the response status, a truncated response body
   (2 KiB), the last error and the attempt count. `replay` queues the stored
   payload as a fresh delivery.
+
+## Retention
+
+Finished deliveries (`succeeded` / `dead_letter`) are pruned by the existing
+retention sweep:
+
+| Bound | Default | Setting |
+| --- | --- | --- |
+| Age | 30 days | `retention_webhook_delivery_days` (`0` keeps forever) |
+| Rows per subscription | 1000 newest finished | `retention_webhook_delivery_max_per_subscription` (`0` disables) |
+
+Pending rows are the outbox and are never pruned. The sweep is bounded by
+`retention_batch_size` / `retention_max_per_run` like the other tables, and
+deleting a subscription still cascades its entire log immediately.
 
 ## SSRF policy
 
@@ -120,6 +154,7 @@ before every send:
   benchmark ranges are denied;
 - redirects are not followed, so a public target cannot bounce the
   dispatcher into a private network;
+- resolution failures (DNS hiccup, resolver timeout) are transient and retry with backoff; a resolved private/reserved address is a permanent denial;
 - operators can explicitly allow private targets with
   `DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS=true` or scope an allowlist of
   hostnames/CIDRs with `DISPATCH_WEBHOOK_ALLOWED_HOSTS` (comma-separated).

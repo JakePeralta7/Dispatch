@@ -38,11 +38,14 @@ const WEBHOOK = {
   updated_at: '2026-01-01T00:00:00Z',
 };
 
-function renderPage() {
-  const captured: { createBody?: Record<string, unknown> } = {};
+function renderPage(project: typeof PROJECT = PROJECT) {
+  const captured: { createBody?: Record<string, unknown>; webhookCalls: number } = {
+    webhookCalls: 0,
+  };
   installFetchStub({
     ...authRoutes(() => ({ body: makeUser() })),
     '/projects/1/webhooks': (init) => {
+      captured.webhookCalls += 1;
       if ((init.method ?? 'GET') === 'POST') {
         captured.createBody = parseBody(init);
         return {
@@ -52,7 +55,7 @@ function renderPage() {
       }
       return { body: { items: [WEBHOOK] } };
     },
-    '/projects/1': () => ({ body: PROJECT }),
+    '/projects/1': () => ({ body: project }),
   });
   render(
     <MemoryRouter initialEntries={['/projects/1/webhooks']}>
@@ -94,5 +97,13 @@ describe('WebhooksPage', () => {
     await waitFor(() => {
       expect(screen.queryByText('whsec_once_only')).not.toBeInTheDocument();
     });
+  });
+
+  it('does not query webhooks for a viewer', async () => {
+    const captured = renderPage({ ...PROJECT, role: 'viewer' });
+    expect(
+      await screen.findByText(/Project admins and owners manage webhooks/),
+    ).toBeInTheDocument();
+    expect(captured.webhookCalls).toBe(0);
   });
 });

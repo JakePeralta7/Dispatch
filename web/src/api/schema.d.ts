@@ -3876,7 +3876,7 @@ export interface components {
         /** WebhookSubscriptionCreate */
         WebhookSubscriptionCreate: {
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
             /**
              * Is Active
              * @default true
@@ -3898,7 +3898,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -3920,7 +3920,7 @@ export interface components {
         /** WebhookSubscriptionPatch */
         WebhookSubscriptionPatch: {
             /** Event Types */
-            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[] | null;
+            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Url */
@@ -3936,7 +3936,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.deleted" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
             /** Id */
             id: number;
             /** Is Active */

@@ -390,6 +390,31 @@ _RETENTION_FIELDS = (
         restart_required=True,
         min=1,
     ),
+    IntegerField(
+        key="retention_webhook_delivery_days",
+        section="retention",
+        label="Webhook delivery retention (days)",
+        description=(
+            "Age in days after which finished webhook deliveries "
+            "(succeeded/dead letter) are swept; 0 keeps them forever. "
+            f"Pending deliveries are never pruned. {_ETC}"
+        ),
+        default=30,
+        restart_required=True,
+        min=0,
+    ),
+    IntegerField(
+        key="retention_webhook_delivery_max_per_subscription",
+        section="retention",
+        label="Webhook deliveries kept per subscription",
+        description=(
+            "Size cap: only the newest finished deliveries per subscription are "
+            f"kept; 0 disables the cap. {_ETC}"
+        ),
+        default=1000,
+        restart_required=True,
+        min=0,
+    ),
 )
 
 _SCHEDULER_FIELDS = (

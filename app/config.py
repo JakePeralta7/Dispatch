@@ -69,6 +69,8 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
     "reminder_due_soon_minutes",
     "reminder_overdue_enabled",
     "reminder_timezone",
+    "retention_webhook_delivery_days",
+    "retention_webhook_delivery_max_per_subscription",
 )
 
 #: Every legacy env variable spelling for the moved runtime keys.
@@ -428,6 +430,138 @@ class Settings(BaseSettings):
         default="UTC",
         validation_alias=AliasChoices("DISPATCH_REMINDER_TIMEZONE", "REMINDER_TIMEZONE"),
     )
+    # Terminal webhook deliveries (succeeded/dead_letter) are pruned after
+    # this many days (0 keeps them forever) and beyond this many rows per
+    # subscription (0 disables the size cap). Pending rows are the outbox and
+    # are never pruned.
+    retention_webhook_delivery_days: int = Field(
+        default=30,
+        ge=0,
+        validation_alias=AliasChoices(
+            "DISPATCH_RETENTION_WEBHOOK_DELIVERY_DAYS", "RETENTION_WEBHOOK_DELIVERY_DAYS"
+        ),
+    )
+    retention_webhook_delivery_max_per_subscription: int = Field(
+        default=1000,
+        ge=0,
+        validation_alias=AliasChoices(
+            "DISPATCH_RETENTION_WEBHOOK_DELIVERY_MAX_PER_SUBSCRIPTION",
+            "RETENTION_WEBHOOK_DELIVERY_MAX_PER_SUBSCRIPTION",
+        ),
+    )
+
+    @property
+    def oidc_configured(self) -> bool:
+        """True only when SSO is switched on and fully wired.
+
+        The secret is deliberately not required here: a public client
+        (PKCE-only) has none, and a confidential issuer rejects exchanges
+        without one at token time. The pilot registers a confidential
+        client, so operators set it; the code sends it when present.
+        """
+        return bool(
+            self.oidc_enabled
+            and self.oidc_issuer_url.strip()
+            and self.oidc_client_id.strip()
+            and self.oidc_redirect_uri.strip()
+        )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _wrap_settings_key_input(cls, data: Any) -> Any:
+        """Wrap raw settings-key input in SecretStr before field validation.
+
+        Pydantic attaches the field's original input to validation errors;
+        wrapping here ensures a rejected short/oversized key is represented
+        only as SecretStr('**********') and never leaks raw key material
+        into error strings, tracebacks, or logs.
+        """
+        if not isinstance(data, dict):
+            return data
+        for key in ("settings_key", "DISPATCH_SETTINGS_KEY", "SETTINGS_KEY"):
+            if key in data and not isinstance(data[key], SecretStr):
+                data = dict(data)
+                data[key] = SecretStr(str(data[key] or ""))
+        return data
+
+    @field_validator("settings_key", mode="after")
+    @classmethod
+    def _validate_settings_key(cls, value: SecretStr) -> SecretStr:
+        """Allow unset (blank) or require a high-entropy >=32-char key."""
+        raw = value.get_secret_value().strip()
+        if raw and len(raw) < 32:
+            raise ValueError("DISPATCH_SETTINGS_KEY must be at least 32 characters when set")
+        return SecretStr(raw)
+
+    @field_validator("oidc_issuer_url", mode="before")
+    @classmethod
+    def _strip_oidc_issuer(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().rstrip("/")
+        return value
+
+    @field_validator("oidc_issuer_url", "oidc_redirect_uri")
+    @classmethod
+    def _validate_oidc_urls(cls, value: str) -> str:
+        if not value:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
+            raise ValueError("must be an absolute http(s) URL")
+        return value
+
+    @field_validator("oidc_client_id", "oidc_redirect_uri", mode="before")
+    @classmethod
+    def _strip_oidc_strings(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _lower_log_level(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.lower()
+        return value
+
+    @field_validator("storage_backend", "event_bus", mode="before")
+    @classmethod
+    def _lower_provider_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("trusted_proxies", "webhook_allowed_hosts", mode="before")
+    @classmethod
+    def _parse_comma_separated(cls, value: Any) -> Any:
+        """Accept a comma-separated string or a JSON array; blank means none."""
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def _webhook_backoff_bounds(self) -> Settings:
+        """The retry cap must not sit below the base delay."""
+        if self.webhook_retry_max_seconds < self.webhook_retry_base_seconds:
+            raise ValueError("webhook_retry_max_seconds must be >= webhook_retry_base_seconds")
+        return self
+
+    @model_validator(mode="after")
+    def _pool_fits_startup_migration_lock(self) -> Settings:
+        """Pool must hold the lock connection plus the migration connection.
+
+        Startup serialises migrations on a session advisory lock held on
+        its own pooled connection while Alembic runs on another
+        (app.db._upgrade_with_recovery); a 1-connection pool would
+        deadlock against itself waiting for the lock connection.
+        """
+        if self.db_pool_size + self.db_max_overflow < 2:
+            raise ValueError(
+                "db_pool_size + db_max_overflow must be at least 2: the startup "
+                "migration lock needs one connection for the lock and one for "
+                "the migration itself"
+            )
+        return sel (E10 follow-up: webhook hardening and delivery retention)
 
     @property
     def oidc_configured(self) -> bool:

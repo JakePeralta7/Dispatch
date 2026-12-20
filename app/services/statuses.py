@@ -129,6 +129,14 @@ async def update_status(
         raise not_found("Status")
     previous_category = status.category
     recurrence_rows: list[ActivityEventRow] = []
+    before = {
+        "position_key": status.position_key,
+        "name": status.name,
+        "category": status.category,
+        "color": status.color,
+        "wip_limit": status.wip_limit,
+        "is_default": status.is_default,
+    }
 
     data = payload.model_dump(exclude_unset=True)
     if "after_status_id" in data or "before_status_id" in data:
@@ -191,21 +199,35 @@ async def update_status(
                 "Make another status the default instead.",
             )
         status.is_default = bool(data["is_default"])
-    row = await record_activity(
-        db,
-        workspace_id=project.workspace_id,
-        project_id=project.id,
-        task_id=None,
-        actor_id=user.id,
-        verb="status.updated",
-        changes={"status_id": status.id, **{key: value for key, value in data.items()}},
-    )
+    after = {
+        "position_key": status.position_key,
+        "name": status.name,
+        "category": status.category,
+        "color": status.color,
+        "wip_limit": status.wip_limit,
+        "is_default": status.is_default,
+    }
+    changed = {key: value for key, value in after.items() if value != before[key]}
+    row = None
+    if changed:
+        # A no-op PATCH is not an event: webhook subscribers should only see
+        # real status changes (including a reorder or default switch).
+        row = await record_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            task_id=None,
+            actor_id=user.id,
+            verb="status.updated",
+            changes={"status_id": status.id, **changed},
+        )
     await db.commit()
     # Local import breaks the services <-> tasks-package cycle (see the
     # category-change branch above).
     from app.services.tasks.activity import publish_activity_row
 
-    await publish_activity_row(db, row)
+    if row is not None:
+        await publish_activity_row(db, row)
     for recurrence_row in recurrence_rows:
         await publish_activity_row(db, recurrence_row)
     return status_read(status)

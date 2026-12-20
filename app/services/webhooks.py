@@ -88,6 +88,11 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     "comment.added": "comment.created",
     "comment.edited": "comment.updated",
     "comment.deleted": "comment.deleted",
+    # Collaboration verbs added on main after this branch was cut. Mapped
+    # here so the outbox delivers them as soon as they appear.
+    "comment.mentioned": "comment.mentioned",
+    "comment.resolved": "comment.resolved",
+    "comment.unresolved": "comment.unresolved",
     "attachment.added": "attachment.created",
     "attachment.deleted": "attachment.deleted",
     "project.updated": "project.updated",
@@ -162,6 +167,13 @@ def _normalized_event_types(values: list[str]) -> list[WebhookEventType]:
             "Choose at least one event type.",
         )
     return seen
+
+
+def _inactive_webhook() -> AppError:
+    return conflict(
+        "webhook_inactive",
+        "This webhook is disabled; enable it before queueing deliveries.",
+    )
 
 
 async def _own_subscription(
@@ -367,6 +379,8 @@ async def replay_delivery(
     """Queue a fresh copy of a past delivery's exact payload."""
     await require_project_role(db, user, project_id, "admin")
     subscription = await _own_subscription(db, project_id, webhook_id)
+    if not subscription.is_active:
+        raise _inactive_webhook()
     original = await db.scalar(
         select(WebhookDelivery).where(
             WebhookDelivery.id == delivery_id,
@@ -397,6 +411,8 @@ async def create_test_delivery(
     """Queue a `webhook.test` delivery so an operator can verify a receiver."""
     await require_project_role(db, user, project_id, "admin")
     subscription = await _own_subscription(db, project_id, webhook_id)
+    if not subscription.is_active:
+        raise _inactive_webhook()
     now = utcnow()
     payload = {
         "event": "webhook.test",
@@ -467,7 +483,21 @@ async def enqueue_activity_deliveries(db: AsyncSession, event: ActivityEvent) ->
     activity = await db.get(ActivityEventRow, event.activity_id)
     payload = _payload_for(event, activity, event_type)
     now = utcnow()
+    inserted = 0
     for subscription in matching:
+        # Backstop against a double publish: the partial unique index
+        # (subscription_id, activity_id) also enforces this in the database.
+        duplicate = await db.scalar(
+            select(WebhookDelivery.id)
+            .where(
+                WebhookDelivery.subscription_id == subscription.id,
+                WebhookDelivery.activity_id == event.activity_id,
+                WebhookDelivery.replay_of_id.is_(None),
+            )
+            .limit(1)
+        )
+        if duplicate is not None:
+            continue
         db.add(
             WebhookDelivery(
                 subscription_id=subscription.id,
@@ -479,7 +509,8 @@ async def enqueue_activity_deliveries(db: AsyncSession, event: ActivityEvent) ->
                 next_attempt_at=now,
             )
         )
-    return len(matching)
+        inserted += 1
+    return inserted
 
 
 class WebhookOutbox:

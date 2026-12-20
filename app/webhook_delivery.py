@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import httpx
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -59,7 +59,6 @@ __all__ = [
     "WebhookUrlError",
     "backoff_seconds",
     "dispatch_loop",
-    "process_due_deliveries",
     "run_dispatch_tick",
     "serialize_payload",
     "sign_body",
@@ -101,7 +100,16 @@ _EXTRA_DENIED = tuple(
 
 
 class WebhookUrlError(ValueError):
-    """A webhook target is malformed or resolves to a denied address."""
+    """A webhook target is malformed or resolves to a denied address.
+
+    ``transient`` marks resolution failures (DNS hiccup, resolver timeout,
+    temporary network error) that deserve a retry with backoff; malformed
+    URLs and policy denials are permanent and dead-letter immediately.
+    """
+
+    def __init__(self, message: str, *, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,9 +173,16 @@ def _not_a_network(entry: str) -> bool:
     return False
 
 
+#: Bound on DNS resolution so a hanging resolver cannot stall a tick.
+RESOLVE_TIMEOUT_SECONDS = 5.0
+
+
 async def _resolve(host: str, port: int) -> list[tuple[int, str]]:
     loop = asyncio.get_running_loop()
-    infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    infos = await asyncio.wait_for(
+        loop.getaddrinfo(host, port, type=socket.SOCK_STREAM),
+        timeout=RESOLVE_TIMEOUT_SECONDS,
+    )
     return [(int(family), str(sockaddr[0])) for family, _type, _proto, _canon, sockaddr in infos]
 
 
@@ -188,7 +203,10 @@ async def validate_webhook_url(
     candidate = url.strip()
     if any(char.isspace() or ord(char) < 0x20 for char in candidate):
         raise WebhookUrlError("must not contain whitespace or control characters")
-    parts = urlsplit(candidate)
+    try:
+        parts = urlsplit(candidate)
+    except ValueError as exc:
+        raise WebhookUrlError("is not a valid URL") from exc
     if parts.scheme.lower() not in {"http", "https"}:
         raise WebhookUrlError("must be an absolute http(s) URL")
     if parts.username is not None or parts.password is not None:
@@ -207,11 +225,18 @@ async def validate_webhook_url(
     try:
         resolved = await _resolve(host, port)
     except OSError as exc:
-        raise WebhookUrlError("host could not be resolved") from exc
+        # gaierror, a resolver timeout (TimeoutError is an OSError) and
+        # temporary network errors are all retryable, not policy denials.
+        raise WebhookUrlError("host could not be resolved", transient=True) from exc
+    except (UnicodeError, ValueError) as exc:
+        raise WebhookUrlError("host is not valid") from exc
     if not resolved:
-        raise WebhookUrlError("host could not be resolved")
+        raise WebhookUrlError("host could not be resolved", transient=True)
     for _family, raw_ip in resolved:
-        address = _normalize_ip(ipaddress.ip_address(raw_ip))
+        try:
+            address = _normalize_ip(ipaddress.ip_address(raw_ip))
+        except ValueError as exc:
+            raise WebhookUrlError("host resolved to an invalid address") from exc
         if allow_private_targets or host_allowed:
             continue
         if is_public_address(address):
@@ -286,13 +311,39 @@ async def _send(
     timeout_seconds: int,
     transport: httpx.AsyncBaseTransport | None,
 ) -> _SendOutcome:
+    """POST one signed delivery, reading at most RESPONSE_BODY_LIMIT bytes.
+
+    The response is streamed: a hostile or broken receiver returning a
+    multi-gigabyte body cannot exhaust dispatcher memory just to fill a
+    2 KiB delivery-log field.
+    """
     try:
         async with httpx.AsyncClient(
             timeout=float(timeout_seconds),
             follow_redirects=False,
+            # Ignore HTTP(S)_PROXY: the SSRF guard validates the target, and
+            # a proxy would resolve/connect on our behalf behind its back.
+            trust_env=False,
             transport=transport,
         ) as client:
-            response = await client.post(url, content=body, headers=headers)
+            async with client.stream("POST", url, content=body, headers=headers) as response:
+                status = response.status_code
+                raw_retry_after = response.headers.get("Retry-After")
+                chunks: list[bytes] = []
+                captured = 0
+                truncated = False
+                async for chunk in response.aiter_bytes():
+                    if captured >= RESPONSE_BODY_LIMIT:
+                        truncated = True
+                        break
+                    remaining = RESPONSE_BODY_LIMIT - captured
+                    if len(chunk) > remaining:
+                        chunks.append(chunk[:remaining])
+                        captured += remaining
+                        truncated = True
+                        break
+                    chunks.append(chunk)
+                    captured += len(chunk)
     except Exception as exc:  # noqa: BLE001 - a failed attempt is data, not a crash
         return _SendOutcome(
             response_status=None,
@@ -301,55 +352,165 @@ async def _send(
             retry_after_seconds=None,
         )
     retry_after: int | None = None
-    raw_retry_after = response.headers.get("Retry-After")
     if raw_retry_after and raw_retry_after.strip().isdigit():
         retry_after = int(raw_retry_after.strip())
-    body_text = response.text if response.content else ""
+    body_text = b"".join(chunks).decode("utf-8", errors="replace")
+    if truncated:
+        body_text += "...[truncated]"
     return _SendOutcome(
-        response_status=response.status_code,
-        response_body=_truncate(body_text, RESPONSE_BODY_LIMIT) if body_text else None,
+        response_status=status,
+        response_body=body_text or None,
         error=None,
         retry_after_seconds=retry_after,
     )
 
 
-async def _attempt(
-    db: AsyncSession,
-    delivery: WebhookDelivery,
-    subscription: WebhookSubscription,
+@dataclass(frozen=True, slots=True)
+class _ClaimedDelivery:
+    """A delivery leased for one send attempt (detached from the session)."""
+
+    delivery_id: int
+    subscription_id: int
+    attempt_count: int
+    event_type: str
+    payload: dict[str, object]
+    url: str
+    secret_ciphertext: str
+
+
+@dataclass(frozen=True, slots=True)
+class _DeliveryOutcome:
+    status: str
+    response_status: int | None = None
+    response_body: str | None = None
+    error: str | None = None
+    next_attempt_at: datetime | None = None
+    disable_subscription: bool = False
+
+
+def _lease_seconds(settings: Settings) -> int:
+    """How long a claimed row stays invisible if the process dies mid-send."""
+    return max(settings.webhook_timeout_seconds * 2, 30)
+
+
+def _retry_outcome(
+    attempt_count: int,
+    settings: Settings,
+    now: datetime,
+    *,
+    error: str,
+    retry_after_seconds: int | None = None,
+) -> _DeliveryOutcome:
+    """Back off for another attempt, or dead-letter when attempts are spent."""
+    if attempt_count >= settings.webhook_max_attempts:
+        return _DeliveryOutcome(status="dead_letter", error=error)
+    delay = (
+        min(retry_after_seconds, settings.webhook_retry_max_seconds)
+        if retry_after_seconds is not None
+        else backoff_seconds(
+            attempt_count,
+            base_seconds=settings.webhook_retry_base_seconds,
+            max_seconds=settings.webhook_retry_max_seconds,
+        )
+    )
+    return _DeliveryOutcome(
+        status="pending",
+        error=error,
+        next_attempt_at=now + timedelta(seconds=delay),
+    )
+
+
+async def _claim_one(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    now: datetime,
+    lease_seconds: int,
+) -> _ClaimedDelivery | None:
+    """Lease the oldest due delivery in a short transaction.
+
+    The row lock and the lease write commit before any HTTP happens, so a
+    slow receiver never holds a database transaction or row lock open.
+    A crashed dispatcher leaves the row due again when the lease expires.
+    """
+    async with session_factory() as db:
+        row = (
+            await db.execute(
+                select(WebhookDelivery, WebhookSubscription)
+                .join(
+                    WebhookSubscription,
+                    WebhookSubscription.id == WebhookDelivery.subscription_id,
+                )
+                .where(
+                    WebhookDelivery.status == "pending",
+                    WebhookDelivery.next_attempt_at <= now,
+                    WebhookSubscription.is_active.is_(True),
+                )
+                .order_by(WebhookDelivery.id)
+                .limit(1)
+                .with_for_update(skip_locked=True, of=WebhookDelivery)
+            )
+        ).first()
+        if row is None:
+            await db.rollback()
+            return None
+        delivery, subscription = row
+        delivery.attempt_count += 1
+        delivery.last_attempt_at = now
+        delivery.next_attempt_at = now + timedelta(seconds=lease_seconds)
+        claimed = _ClaimedDelivery(
+            delivery_id=delivery.id,
+            subscription_id=subscription.id,
+            attempt_count=delivery.attempt_count,
+            event_type=delivery.event_type,
+            payload=dict(delivery.payload),
+            url=subscription.url,
+            secret_ciphertext=subscription.secret_ciphertext,
+        )
+        await db.commit()
+        return claimed
+
+
+async def _deliver(
+    claimed: _ClaimedDelivery,
     settings: Settings,
     *,
     transport: httpx.AsyncBaseTransport | None,
     now: datetime,
-) -> str:
-    """Send one delivery and persist its outcome; returns the new status."""
-    delivery.attempt_count += 1
-    delivery.last_attempt_at = now
+) -> _DeliveryOutcome:
+    """Perform one send attempt and classify the outcome (no DB writes)."""
     try:
-        secret = decrypt_secret(subscription.secret_ciphertext, settings.settings_key)
+        secret = decrypt_secret(claimed.secret_ciphertext, settings.settings_key)
     except SettingsCryptoError:
-        delivery.status = "dead_letter"
-        delivery.error = "subscription secret is unavailable (settings key missing or wrong)"
-        return delivery.status
+        return _DeliveryOutcome(
+            status="dead_letter",
+            error="subscription secret is unavailable (settings key missing or wrong)",
+        )
     try:
         url = await validate_webhook_url(
-            subscription.url,
+            claimed.url,
             allow_private_targets=settings.webhook_allow_private_targets,
             allowed_hosts=tuple(settings.webhook_allowed_hosts),
         )
     except WebhookUrlError as exc:
-        delivery.status = "dead_letter"
-        delivery.error = _truncate(f"blocked webhook target: {exc}", ERROR_LIMIT)
-        return delivery.status
+        if exc.transient:
+            return _retry_outcome(
+                claimed.attempt_count,
+                settings,
+                now,
+                error=_truncate(f"target resolution failed: {exc}", ERROR_LIMIT),
+            )
+        return _DeliveryOutcome(
+            status="dead_letter",
+            error=_truncate(f"blocked webhook target: {exc}", ERROR_LIMIT),
+        )
 
-    body = serialize_payload(dict(delivery.payload))
-    timestamp = int(now.timestamp())
+    body = serialize_payload(claimed.payload)
     headers = signature_headers(
         secret=secret,
-        timestamp=timestamp,
+        timestamp=int(now.timestamp()),
         body=body,
-        event_type=delivery.event_type,
-        delivery_id=delivery.id,
+        event_type=claimed.event_type,
+        delivery_id=claimed.delivery_id,
     )
     outcome = await _send(
         url,
@@ -358,85 +519,86 @@ async def _attempt(
         timeout_seconds=settings.webhook_timeout_seconds,
         transport=transport,
     )
-    delivery.response_status = outcome.response_status
-    delivery.response_body = outcome.response_body
-
     if outcome.response_status is not None and 200 <= outcome.response_status < 300:
-        delivery.status = "succeeded"
-        delivery.delivered_at = now
-        delivery.error = None
-        return delivery.status
+        return _DeliveryOutcome(
+            status="succeeded",
+            response_status=outcome.response_status,
+            response_body=outcome.response_body,
+        )
     if outcome.response_status == 410:
-        # The receiver says the endpoint is gone: stop queueing for it and
-        # close this delivery instead of leaving it pending forever.
-        subscription.is_active = False
-        delivery.status = "dead_letter"
-        delivery.error = "HTTP 410: receiver reports the endpoint is gone"
-        return delivery.status
-    delivery.error = outcome.error or _truncate(f"HTTP {outcome.response_status}", ERROR_LIMIT)
-    exhausted = delivery.attempt_count >= settings.webhook_max_attempts
-    non_retryable = (
-        outcome.response_status is not None
-        and not _retryable_status(outcome.response_status)
-        and outcome.response_status != 410
-    )
-    if exhausted or non_retryable:
-        delivery.status = "dead_letter"
-        return delivery.status
-    delay = (
-        min(outcome.retry_after_seconds, settings.webhook_retry_max_seconds)
-        if outcome.retry_after_seconds is not None
-        else None
-    )
-    if delay is None:
-        delay = backoff_seconds(
-            delivery.attempt_count,
-            base_seconds=settings.webhook_retry_base_seconds,
-            max_seconds=settings.webhook_retry_max_seconds,
+        return _DeliveryOutcome(
+            status="dead_letter",
+            response_status=410,
+            response_body=outcome.response_body,
+            error="HTTP 410: receiver reports the endpoint is gone",
+            disable_subscription=True,
         )
-    delivery.status = "pending"
-    delivery.next_attempt_at = now + timedelta(seconds=delay)
-    return delivery.status
+    error = outcome.error or _truncate(f"HTTP {outcome.response_status}", ERROR_LIMIT)
+    if outcome.response_status is not None and not _retryable_status(outcome.response_status):
+        return _DeliveryOutcome(
+            status="dead_letter",
+            response_status=outcome.response_status,
+            response_body=outcome.response_body,
+            error=error,
+        )
+    retry = _retry_outcome(
+        claimed.attempt_count,
+        settings,
+        now,
+        error=error,
+        retry_after_seconds=outcome.retry_after_seconds,
+    )
+    return _DeliveryOutcome(
+        status=retry.status,
+        response_status=outcome.response_status,
+        response_body=outcome.response_body,
+        error=retry.error,
+        next_attempt_at=retry.next_attempt_at,
+    )
 
 
-async def process_due_deliveries(
-    db: AsyncSession,
-    settings: Settings,
+async def _record_outcome(
+    session_factory: async_sessionmaker[AsyncSession],
+    claimed: _ClaimedDelivery,
+    outcome: _DeliveryOutcome,
     *,
-    transport: httpx.AsyncBaseTransport | None = None,
-    now: datetime | None = None,
-    limit: int = 20,
-) -> DispatchTickResult:
-    """Claim and send due pending deliveries in the caller's transaction."""
-    moment = now if now is not None else utcnow()
-    rows = (
-        await db.execute(
-            select(WebhookDelivery, WebhookSubscription)
-            .join(WebhookSubscription, WebhookSubscription.id == WebhookDelivery.subscription_id)
-            .where(
-                WebhookDelivery.status == "pending",
-                WebhookDelivery.next_attempt_at <= moment,
-                WebhookSubscription.is_active.is_(True),
+    now: datetime,
+) -> None:
+    """Persist one attempt's outcome in its own short transaction."""
+    async with session_factory() as db:
+        delivery = await db.get(WebhookDelivery, claimed.delivery_id, with_for_update=True)
+        if delivery is None:
+            # The subscription (and by cascade this row) was deleted while
+            # the request was in flight: nothing left to record.
+            await db.rollback()
+            return
+        delivery.status = outcome.status
+        delivery.response_status = outcome.response_status
+        delivery.response_body = outcome.response_body
+        delivery.error = outcome.error
+        if outcome.status == "succeeded":
+            delivery.delivered_at = now
+        if outcome.status == "pending":
+            delivery.next_attempt_at = outcome.next_attempt_at or now
+        if outcome.disable_subscription:
+            subscription = await db.get(WebhookSubscription, claimed.subscription_id)
+            if subscription is not None:
+                subscription.is_active = False
+            # A 410 disables the endpoint: every other queued row for it is
+            # a dead letter too, not an indefinitely stuck pending row.
+            await db.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.subscription_id == claimed.subscription_id,
+                    WebhookDelivery.status == "pending",
+                    WebhookDelivery.id != claimed.delivery_id,
+                )
+                .values(
+                    status="dead_letter",
+                    error="subscription disabled after HTTP 410",
+                )
             )
-            .order_by(WebhookDelivery.id)
-            .limit(limit)
-            .with_for_update(skip_locked=True, of=WebhookDelivery)
-        )
-    ).all()
-    succeeded = retried = dead = 0
-    for delivery, subscription in rows:
-        outcome = await _attempt(
-            db, delivery, subscription, settings, transport=transport, now=moment
-        )
-        if outcome == "succeeded":
-            succeeded += 1
-        elif outcome == "dead_letter":
-            dead += 1
-        else:
-            retried += 1
-    return DispatchTickResult(
-        claimed=len(rows), succeeded=succeeded, retried=retried, dead_lettered=dead
-    )
+        await db.commit()
 
 
 async def run_dispatch_tick(
@@ -447,7 +609,8 @@ async def run_dispatch_tick(
     now: datetime | None = None,
     limit: int = 20,
 ) -> DispatchTickResult:
-    """One dispatcher tick under the transaction-scoped advisory lock."""
+    """One dispatcher tick: advisory-locked housekeeping, then leased sends."""
+    moment = now if now is not None else utcnow()
     async with session_factory() as db:
         locked = await db.scalar(
             text("SELECT pg_try_advisory_xact_lock(:key1, :key2)"),
@@ -456,21 +619,46 @@ async def run_dispatch_tick(
         if not locked:
             await db.rollback()
             return DispatchTickResult(skipped_locked=True)
-        try:
-            result = await process_due_deliveries(
-                db, settings, transport=transport, now=now, limit=limit
+        # Race guard: an outbox insert that read is_active=true may commit
+        # after a deactivation's bulk update. Any pending row whose
+        # subscription is inactive is a dead letter, never a silent no-op.
+        await db.execute(
+            update(WebhookDelivery)
+            .where(
+                WebhookDelivery.status == "pending",
+                WebhookDelivery.subscription_id.in_(
+                    select(WebhookSubscription.id).where(WebhookSubscription.is_active.is_(False))
+                ),
             )
-            await db.commit()
-        except Exception:
-            await db.rollback()
-            raise
-    if result.claimed:
+            .values(status="dead_letter", error="subscription inactive")
+        )
+        await db.commit()
+
+    claimed = succeeded = retried = dead = 0
+    lease = _lease_seconds(settings)
+    for _ in range(limit):
+        attempt = await _claim_one(session_factory, now=moment, lease_seconds=lease)
+        if attempt is None:
+            break
+        claimed += 1
+        outcome = await _deliver(attempt, settings, transport=transport, now=moment)
+        await _record_outcome(session_factory, attempt, outcome, now=moment)
+        if outcome.status == "succeeded":
+            succeeded += 1
+        elif outcome.status == "dead_letter":
+            dead += 1
+        else:
+            retried += 1
+    result = DispatchTickResult(
+        claimed=claimed, succeeded=succeeded, retried=retried, dead_lettered=dead
+    )
+    if claimed:
         logger.info(
             "webhook dispatch claimed=%s succeeded=%s retried=%s dead=%s",
-            result.claimed,
-            result.succeeded,
-            result.retried,
-            result.dead_lettered,
+            claimed,
+            succeeded,
+            retried,
+            dead,
         )
     return result
 
