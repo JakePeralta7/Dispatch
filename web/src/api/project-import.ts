@@ -1,11 +1,9 @@
 /**
  * Project import transport (EAB-55).
  *
- * The backend contract is fixed but its generated types land with the
- * OpenAPI export owned by the backend workstream. Until then this module is
- * the single local mirror of ProjectImportRead, so switching to
- * Schemas['ProjectImportRead'] later is a one-line change here and nothing
- * in the dialog or tests has to move.
+ * Every HTTP shape here is an alias of the generated OpenAPI types in
+ * './schema' (pnpm run gen:api), following the types.ts convention, so the
+ * multipart field names and the report cannot drift from the server.
  *
  * The request is multipart/form-data: apiRequest deliberately leaves the
  * Content-Type unset for FormData bodies (the browser adds the boundary)
@@ -15,47 +13,32 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from './client';
 import { primeCsrf } from './hooks/common';
 import { myProjectsQueryKey, workspacesQueryKey } from './queryKeys';
-import type { ProjectRead } from './types';
+import type { components } from './schema';
 
-export interface ProjectImportIssue {
-  code: string;
-  message: string;
-}
+type Schemas = components['schemas'];
 
-export interface ProjectImportCounts {
-  statuses: number;
-  boards: number;
-  tasks: number;
-  subtasks: number;
-  tags_created: number;
-  tags_reused: number;
-  comments: number;
-  attachments: number;
-  relations: number;
-  watchers: number;
-}
+export type ProjectImportIssue = Schemas['ImportMessage'];
+export type ProjectImportCounts = Schemas['ImportCounts'];
+export type ProjectImportIdMap = Schemas['ImportIdMap'];
 
-export interface ProjectImportIdMap {
-  statuses: Record<string, number>;
-  boards: Record<string, number>;
-  tasks: Record<string, number>;
-  comments: Record<string, number>;
-  attachments: Record<string, number>;
-  tags: Record<string, number>;
-  users: Record<string, number>;
-  task_keys: Record<string, string>;
-}
-
-/** POST /api/v1/projects/import response (dry run and real import share it). */
-export interface ProjectImportRead {
-  dry_run: boolean;
-  valid: boolean;
-  project: ProjectRead | null;
+/**
+ * POST /api/v1/projects/import response (dry run and real import share it).
+ *
+ * The report fields are required here even though the generated type marks
+ * them optional: every one of them has a backend default (default_factory
+ * for counts/warnings/errors/id_map, None for project), and Pydantic always
+ * serializes defaulted fields. 'project' is null on a dry run.
+ */
+export type ProjectImportRead = Omit<
+  Schemas['ProjectImportRead'],
+  'counts' | 'warnings' | 'errors' | 'id_map' | 'project'
+> & {
+  project: Schemas['ProjectRead'] | null;
   counts: ProjectImportCounts;
   warnings: ProjectImportIssue[];
   errors: ProjectImportIssue[];
   id_map: ProjectImportIdMap;
-}
+};
 
 export interface ProjectImportArgs {
   file: File;
