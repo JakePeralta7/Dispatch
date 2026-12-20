@@ -265,6 +265,7 @@ function makeTask(id: number, statusId: number): TaskRead {
     due_date: null,
     start_date: null,
     estimate: null,
+    reminder_lead_minutes: null,
     completed_at: null,
     position_key: `p${id}`,
     version: 3,

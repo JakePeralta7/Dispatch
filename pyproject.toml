@@ -55,6 +55,10 @@ dependencies = [
   # Fernet encryption for UI-owned secrets in the settings store
   # (DISPATCH_SETTINGS_KEY-derived key; same 50.x line as Plogger).
   "cryptography>=51.0.1,<52",
+  # IANA timezone database for zoneinfo. Linux images ship the system copy;
+  # this data-only package is the portable fallback (Windows in particular
+  # has no system tzdata), required by recurrence/reminder scheduling.
+  "tzdata>=2025.2,<2027",
 ]
 
 [dependency-groups]

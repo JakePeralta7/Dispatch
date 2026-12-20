@@ -70,6 +70,17 @@ TaskSort = Literal[
     "assignee:asc",
     "assignee:desc",
 ]
+RecurrenceFrequency = Literal["daily", "weekly", "monthly", "yearly"]
+RruleText = Annotated[
+    str,
+    Field(
+        description=(
+            "RRULE subset: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional "
+            "INTERVAL, BYDAY, BYMONTHDAY and UNTIL."
+        ),
+        max_length=500,
+    ),
+]
 AfterId = Annotated[
     int,
     Field(
@@ -374,6 +385,12 @@ def _custom_field_value_rows(values: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+@runtime.tool(annotations=runtime.READ_ONLY)
+def get_task_recurrence(task_id: TaskId) -> dict[str, Any]:
+    """Get a task's recurrence rule (404 when it has none)."""
+    return do_get_task_recurrence(runtime.get_client(), task_id)
+
+
 @runtime.dispatch_errors
 def do_create_task(
     client: DispatchClient,
@@ -388,6 +405,7 @@ def do_create_task(
     due_date: str | None = None,
     start_date: str | None = None,
     estimate: int | None = None,
+    reminder_lead_minutes: int | None = None,
     custom_fields: dict[str, Any] | None = None,
     custom_field_values: dict[str, Any] | None = None,
     after_task_id: int | None = None,
@@ -415,6 +433,8 @@ def do_create_task(
         body["start_date"] = start_date
     if estimate is not None:
         body["estimate"] = estimate
+    if reminder_lead_minutes is not None:
+        body["reminder_lead_minutes"] = reminder_lead_minutes
     if custom_fields is not None:
         body["custom_fields"] = custom_fields
     if custom_field_values is not None:
@@ -497,6 +517,8 @@ def do_update_task(
     due_date: str | None = None,
     start_date: str | None = None,
     estimate: int | None = None,
+    reminder_lead_minutes: int | None = None,
+    clear_reminder_lead: bool = False,
     custom_fields: dict[str, Any] | None = None,
     custom_field_values: dict[str, Any] | None = None,
     status_id: int | None = None,
@@ -514,6 +536,8 @@ def do_update_task(
         due_date=due_date,
         start_date=start_date,
         estimate=estimate,
+        reminder_lead_minutes=reminder_lead_minutes,
+        clear_reminder_lead=clear_reminder_lead or None,
         custom_fields=custom_fields,
         custom_field_values=custom_field_values,
         status_id=status_id,
@@ -539,6 +563,10 @@ def do_update_task(
         body["start_date"] = start_date
     if estimate is not None:
         body["estimate"] = estimate
+    if clear_reminder_lead:
+        body["reminder_lead_minutes"] = None
+    elif reminder_lead_minutes is not None:
+        body["reminder_lead_minutes"] = reminder_lead_minutes
     if custom_fields is not None:
         body["custom_fields"] = custom_fields
     if custom_field_values is not None:
@@ -830,6 +858,85 @@ def do_delete_attachment(
     return deleted(client, "DELETE", f"/attachments/{attachment_id}")
 
 
+@runtime.dispatch_errors
+def do_get_task_recurrence(client: DispatchClient, task_id: int) -> dict[str, Any]:
+    return one(client, "GET", f"/tasks/{task_id}/recurrence")
+
+
+@runtime.dispatch_errors
+def do_set_task_recurrence(
+    client: DispatchClient,
+    task_id: int,
+    *,
+    rrule: str | None = None,
+    freq: str | None = None,
+    interval: int = 1,
+    weekdays: list[int] | None = None,
+    month_days: list[int] | None = None,
+    until_date: str | None = None,
+    timezone: str | None = None,
+    version: int | None = None,
+    expected_updated_at: str | None = None,
+) -> dict[str, Any]:
+    current = None
+    if expected_updated_at is not None:
+        current = one(client, "GET", f"/tasks/{task_id}")
+        check_updated_at(current, expected_updated_at, "task")
+    body: dict[str, Any] = {"version": _task_version(client, task_id, version, current)}
+    if rrule is not None:
+        body["rrule"] = rrule
+    if freq is not None:
+        body["freq"] = freq
+    if interval != 1:
+        body["interval"] = interval
+    if weekdays:
+        body["weekdays"] = weekdays
+    if month_days:
+        body["month_days"] = month_days
+    if until_date is not None:
+        body["until_date"] = until_date
+    if timezone is not None:
+        body["timezone"] = timezone
+    return write(client, "PUT", f"/tasks/{task_id}/recurrence", json=body)
+
+
+def _delete_task_recurrence_plan(client: DispatchClient, task_id: int) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    return safety.Plan(
+        tool="delete_task_recurrence",
+        action="remove task recurrence rule",
+        arguments={"task_id": task_id, "version": task.get("version")},
+        target=_task_plan_target(task),
+        note="The series stops; already generated occurrences are kept.",
+    )
+
+
+@runtime.dispatch_errors
+def do_delete_task_recurrence(
+    client: DispatchClient,
+    task_id: int,
+    version: int | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
+) -> DeletedResult:
+    gate = destructive_gate(
+        "delete_task_recurrence",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_task_recurrence_plan(client, task_id),
+    )
+    if gate is not None:
+        return gate
+    return deleted(
+        client,
+        "DELETE",
+        f"/tasks/{task_id}/recurrence",
+        params={"version": _task_version(client, task_id, version)},
+    )
+
+
 def _register_create_task() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_task(
@@ -844,6 +951,7 @@ def _register_create_task() -> None:
         due_date: str | None = None,
         start_date: str | None = None,
         estimate: int | None = None,
+        reminder_lead_minutes: int | None = None,
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
         after_task_id: TaskId | None = None,
@@ -864,6 +972,7 @@ def _register_create_task() -> None:
             due_date=due_date,
             start_date=start_date,
             estimate=estimate,
+            reminder_lead_minutes=reminder_lead_minutes,
             custom_fields=custom_fields,
             custom_field_values=custom_field_values,
             after_task_id=after_task_id,
@@ -883,6 +992,8 @@ def _register_update_task() -> None:
         due_date: str | None = None,
         start_date: str | None = None,
         estimate: int | None = None,
+        reminder_lead_minutes: int | None = None,
+        clear_reminder_lead: bool = False,
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
         status_id: StatusId | None = None,
@@ -902,6 +1013,8 @@ def _register_update_task() -> None:
             due_date=due_date,
             start_date=start_date,
             estimate=estimate,
+            reminder_lead_minutes=reminder_lead_minutes,
+            clear_reminder_lead=clear_reminder_lead,
             custom_fields=custom_fields,
             custom_field_values=custom_field_values,
             status_id=status_id,
@@ -1031,6 +1144,51 @@ def _register_delete_task_relation() -> None:
         )
 
 
+def _register_set_task_recurrence() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
+    def set_task_recurrence(
+        task_id: TaskId,
+        rrule: RruleText | None = None,
+        freq: RecurrenceFrequency | None = None,
+        interval: int = 1,
+        weekdays: list[int] | None = None,
+        month_days: list[int] | None = None,
+        until_date: str | None = None,
+        timezone: str | None = None,
+        version: int | None = None,
+        expected_updated_at: ExpectedUpdatedAt = None,
+    ) -> dict[str, Any]:
+        """Create or replace a task's recurrence rule (idempotent; version defaults to current)."""
+        return do_set_task_recurrence(
+            runtime.get_client(),
+            task_id,
+            rrule=rrule,
+            freq=freq,
+            interval=interval,
+            weekdays=weekdays,
+            month_days=month_days,
+            until_date=until_date,
+            timezone=timezone,
+            version=version,
+            expected_updated_at=expected_updated_at,
+        )
+
+
+def _register_delete_task_recurrence() -> None:
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_task_recurrence(
+        task_id: TaskId,
+        confirm: Confirm = False,
+        version: int | None = None,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Remove a task's recurrence rule; dry_run previews, confirm=true applies."""
+        return do_delete_task_recurrence(
+            runtime.get_client(), task_id, version, confirm, dry_run, plan_token
+        )
+
+
 def _register_delete_attachment() -> None:
     @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
     def delete_attachment(
@@ -1058,6 +1216,8 @@ _WRITE_REGISTRARS = (
     _register_remove_task_watcher,
     _register_create_task_relation,
     _register_delete_task_relation,
+    _register_set_task_recurrence,
+    _register_delete_task_recurrence,
     _register_delete_attachment,
 )
 
@@ -1077,10 +1237,12 @@ __all__ = [
     "do_create_task_relation",
     "do_delete_attachment",
     "do_delete_task",
+    "do_delete_task_recurrence",
     "do_delete_task_relation",
     "do_duplicate_task",
     "do_get_task",
     "do_get_task_by_key",
+    "do_get_task_recurrence",
     "do_list_project_activity",
     "do_list_tags",
     "do_list_task_activity",
@@ -1090,9 +1252,11 @@ __all__ = [
     "do_remove_task_tag",
     "do_remove_task_watcher",
     "do_restore_task",
+    "do_set_task_recurrence",
     "do_update_task",
     "get_task",
     "get_task_by_key",
+    "get_task_recurrence",
     "list_project_activity",
     "list_tags",
     "list_task_activity",

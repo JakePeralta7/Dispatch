@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError, conflict, not_found, validation_error
+from app.models import ActivityEvent as ActivityEventRow
 from app.models import Task, TaskStatus, User
 from app.ordering import initial_key, key_between
 from app.schemas.common import Items
@@ -109,6 +110,7 @@ async def update_status(
     if status is None or status.project_id != project.id:
         raise not_found("Status")
     previous_category = status.category
+    recurrence_rows: list[ActivityEventRow] = []
 
     data = payload.model_dump(exclude_unset=True)
     if "after_status_id" in data or "before_status_id" in data:
@@ -139,6 +141,16 @@ async def update_status(
                 previous_category=previous_category,
                 new_category=data["category"],
             )
+            if previous_category != "done" and data["category"] == "done":
+                # Local imports break the services <-> tasks-package cycle:
+                # importing app.services.tasks materializes its __init__,
+                # which imports recurrence materialization back.
+                from app.services.tasks.activity import publish_activity_row
+                from app.services.tasks.materialize import _materialize_status_recurrences
+
+                recurrence_rows = await _materialize_status_recurrences(
+                    db, user, status_id=status.id
+                )
     if "color" in data:
         status.color = data["color"]
     if "wip_limit" in data:
@@ -162,6 +174,10 @@ async def update_status(
             )
         status.is_default = bool(data["is_default"])
     await db.commit()
+    from app.services.tasks.activity import publish_activity_row
+
+    for recurrence_row in recurrence_rows:
+        await publish_activity_row(db, recurrence_row)
     return status_read(status)
 
 

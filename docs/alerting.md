@@ -111,8 +111,8 @@ wherever you publish these docs internally if your Alertmanager needs
 absolute URLs.
 
 There is deliberately no alert on `dispatch_realtime_connections`
-dropping to zero, no retention or backup-age rule, and no latency
-rule; all four are recorded as signal gaps (with manual checks) under
+dropping to zero, no retention, scheduler or backup-age rule, and no
+latency rule; all five are recorded as signal gaps (with manual checks) under
 [Known signal gaps](#known-signal-gaps) rather than papered over with
 invented series or thresholds.
 
@@ -356,6 +356,21 @@ of papered over with invented rules:
   log line and is a policy choice, not an incident. Legacy
   `DISPATCH_RETENTION_ENABLED` env is imported once at startup only and is
   not live configuration.
+
+- **No scheduler alert rule.** `/metrics` exports
+  `dispatch_scheduler_jobs{status}`, `dispatch_scheduler_last_tick_timestamp_seconds`
+  and `dispatch_scheduler_leader`, but job volume and acceptable queue age
+  depend on the deployment, so no threshold ships. Manual check instead:
+
+  ```bash
+  curl -fsS "$DISPATCH_URL/metrics" | grep -E '^dispatch_scheduler_'
+  ```
+
+  A `dead_letter` count that keeps growing, or a last-tick timestamp that
+  stops advancing while the app serves, means reminders are not being
+  delivered: inspect `/scheduler` in the admin UI, the `scheduler_job`
+  table and the `dispatch.scheduler` log lines (`scheduler tick failed`,
+  `scheduler job ... failed attempt`).
 
 - **No backup-age metric.** The backup producer (`python -m app.cli
   backup`) writes one timestamped set at a time (dump + attachments

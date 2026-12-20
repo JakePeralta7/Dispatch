@@ -19,6 +19,10 @@ bounded batches:
   7-day absolute expiry in app.auth.sessions). Revoked and idle-expired
   rows are deleted on the same predicate once the absolute expiry
   passes; a still-unexpired row is never touched.
+* succeeded scheduler_job rows older than the retention horizon. Failed
+  and dead-letter jobs are kept for admin inspection/requeue; the unique
+  idempotency key is safe to drop because the task_reminder ledger remains
+  the duplicate-delivery guard.
 * task_idempotency rows whose expires_at has passed. Replay entries
   live 7 days by contract (app.services.tasks); an expired row is also
   discarded lazily by the next request that presents its key, so this
@@ -66,13 +70,21 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.models import ActivityEvent, InboxRead, Session, TaskIdempotency, utcnow
+from app.models import (
+    ActivityEvent,
+    InboxRead,
+    SchedulerJob,
+    Session,
+    TaskIdempotency,
+    utcnow,
+)
 
 logger = logging.getLogger("dispatch.retention")
 
 __all__ = [
     "RetentionResult",
     "purge_expired_idempotency",
+    "purge_finished_scheduler_jobs",
     "purge_expired_sessions",
     "purge_old_activity",
     "retention_loop",
@@ -89,6 +101,7 @@ class RetentionResult:
     inbox_read_deleted: int = 0
     sessions_deleted: int = 0
     idempotency_deleted: int = 0
+    scheduler_jobs_deleted: int = 0
 
 
 def _check_bounds(batch_size: int, max_per_run: int) -> None:
@@ -247,19 +260,35 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        scheduler_jobs_deleted = await purge_finished_scheduler_jobs(
+            db,
+            now=moment,
+            retention_days=retention_days,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
     result = RetentionResult(
         activity_deleted=activity_deleted,
         inbox_read_deleted=receipts_deleted,
         sessions_deleted=sessions_deleted,
         idempotency_deleted=idempotency_deleted,
+        scheduler_jobs_deleted=scheduler_jobs_deleted,
     )
-    if activity_deleted or receipts_deleted or sessions_deleted or idempotency_deleted:
+    if (
+        activity_deleted
+        or receipts_deleted
+        or sessions_deleted
+        or idempotency_deleted
+        or scheduler_jobs_deleted
+    ):
         logger.info(
-            "retention sweep deleted activity=%s inbox_read=%s sessions=%s idempotency=%s",
+            "retention sweep deleted activity=%s inbox_read=%s sessions=%s "
+            "idempotency=%s scheduler_jobs=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
             result.idempotency_deleted,
+            result.scheduler_jobs_deleted,
         )
     return result
 
@@ -310,3 +339,48 @@ def start_retention_task(
         ),
         name="retention-sweep",
     )
+
+
+async def purge_finished_scheduler_jobs(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete succeeded scheduler jobs past the horizon (dead letters stay).
+
+    Succeeded jobs are history once their idempotency key and reminder
+    ledger have done their job; failed/dead-letter rows stay for admin
+    inspection and explicit requeue. Batched and bounded like every sweep.
+    """
+    if retention_days <= 0:
+        return 0
+    _check_bounds(batch_size, max_per_run)
+    cutoff = now - timedelta(days=retention_days)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        result = await db.scalars(
+            select(SchedulerJob.id)
+            .where(SchedulerJob.status == "succeeded", SchedulerJob.finished_at < cutoff)
+            .order_by(SchedulerJob.id)
+            .limit(take)
+        )
+        ids = list(result.all())
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(SchedulerJob).where(
+                SchedulerJob.id.in_(ids),
+                SchedulerJob.status == "succeeded",
+                SchedulerJob.finished_at < cutoff,
+            )
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total

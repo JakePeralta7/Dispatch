@@ -16,7 +16,9 @@ from app.api import (
     oidc,
     project_import,
     projects,
+    recurrence,
     saved_filters,
+    scheduler,
     search,
     settings,
     setup,
@@ -46,3 +48,5 @@ api_router.include_router(oidc.router)
 api_router.include_router(setup.router)
 api_router.include_router(admin_users.router)
 api_router.include_router(settings.router)
+api_router.include_router(recurrence.router)
+api_router.include_router(scheduler.router)

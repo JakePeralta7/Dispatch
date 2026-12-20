@@ -26,6 +26,7 @@ READ_TOOLS = {
     "get_saved_filter",
     "get_task",
     "get_task_by_key",
+    "get_task_recurrence",
     "get_workspace",
     "get_workspace_custom_field",
     "list_boards",
@@ -70,6 +71,7 @@ WRITE_TOOLS = {
     "delete_saved_filter",
     "delete_status",
     "delete_task",
+    "delete_task_recurrence",
     "delete_task_relation",
     "delete_workspace",
     "delete_workspace_custom_field",
@@ -88,6 +90,7 @@ WRITE_TOOLS = {
     "remove_comment_reaction",
     "restore_task",
     "resolve_comment",
+    "set_task_recurrence",
     "unresolve_comment",
     "update_board",
     "update_comment",
@@ -113,6 +116,7 @@ DESTRUCTIVE_TOOLS = {
     "delete_saved_filter",
     "delete_status",
     "delete_task",
+    "delete_task_recurrence",
     "delete_task_relation",
     "delete_workspace",
     "delete_workspace_custom_field",
@@ -132,6 +136,7 @@ DESTRUCTIVE_ARGS = {
     "delete_saved_filter": {"filter_id": 3},
     "delete_status": {"project_id": 11, "status_id": 31},
     "delete_task": {"task_id": 5},
+    "delete_task_recurrence": {"task_id": 5},
     "delete_task_relation": {"task_id": 5, "relation_id": 1},
     "delete_workspace": {"workspace_id": 7},
     "delete_workspace_custom_field": {"workspace_id": 7, "field_id": 4},
@@ -149,8 +154,8 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    assert len(READ_TOOLS) == 26
-    assert len(WRITE_TOOLS) == 52
+    assert len(READ_TOOLS) == 27
+    assert len(WRITE_TOOLS) == 54
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -187,7 +192,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 78
+    assert len(names) == 81
     assert helpers.writes_registered() is True
 
 
@@ -222,6 +227,7 @@ IDEMPOTENT_WRITES = {
     "add_task_watcher",
     "mark_all_inbox_read",
     "mark_inbox_read",
+    "set_task_recurrence",
 }
 IDEMPOTENT_DESTRUCTIVE = {"remove_task_tag", "remove_task_watcher"}
 

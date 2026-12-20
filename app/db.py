@@ -60,9 +60,9 @@ BASELINE_REVISION = "0001"
 
 # Session advisory-lock key pair serialising the startup migration sequence.
 # Dispatch's other advisory locks use the two-integer namespace: setup claims
-# (0, 0) and task column moves key on (project_id, status_id) with serial
-# project ids >= 1. Key 1 == 0 is reserved for non-row locks, so
-# (0, "MIGR") cannot collide with either lock.
+# (0, 0), the scheduler leadership lock uses (0, "SCHD") and task column moves
+# key on (project_id, status_id) with serial project ids >= 1. Key 1 == 0 is
+# reserved for non-row locks, so (0, "MIGR") cannot collide with any of them.
 MIGRATION_LOCK_KEY_1 = 0
 MIGRATION_LOCK_KEY_2 = 0x4D494752  # "MIGR"
 

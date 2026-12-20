@@ -6,7 +6,7 @@ import { type InboxEntryRead, useInbox, useMarkAllInboxRead, useMarkInboxRead } 
 import { formatDateTime } from '../features/shared/dates';
 
 function humanizeVerb(verb: string): string {
-  const words = verb.replaceAll('.', ' ');
+  const words = verb.replaceAll('.', ' ').replaceAll('_', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

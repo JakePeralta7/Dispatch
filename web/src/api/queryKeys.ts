@@ -37,6 +37,7 @@ export const taskCommentsQueryKey = (taskId: number, resolved?: boolean) =>
     ? (['task-comments', taskId] as const)
     : (['task-comments', taskId, resolved] as const);
 export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
+export const taskRecurrenceQueryKey = (taskId: number) => ['task-recurrence', taskId] as const;
 export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
 export const workspaceTagsQueryKey = (workspaceId: number) =>
   ['workspace-tags', workspaceId] as const;
@@ -55,3 +56,6 @@ export const savedFiltersQueryKey = ['saved-filters'] as const;
 export const inboxQueryKey = ['inbox'] as const;
 export const apiTokensQueryKey = ['api-tokens'] as const;
 export const settingsQueryKey = ['settings'] as const;
+export const schedulerStatusQueryKey = ['scheduler-status'] as const;
+export const schedulerJobsQueryKey = (filters = '') =>
+  filters === '' ? (['scheduler-jobs'] as const) : (['scheduler-jobs', filters] as const);

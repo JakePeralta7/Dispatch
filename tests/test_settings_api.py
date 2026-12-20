@@ -124,6 +124,13 @@ async def test_get_settings_metadata_values_and_admin_only(
             "retention_interval_seconds",
             "retention_batch_size",
             "retention_max_per_run",
+            "scheduler_enabled",
+            "scheduler_interval_seconds",
+            "scheduler_batch_size",
+            "scheduler_max_attempts",
+            "reminder_due_soon_minutes",
+            "reminder_overdue_enabled",
+            "reminder_timezone",
         }
         for field in fields.values():
             for key in (
@@ -155,6 +162,13 @@ async def test_get_settings_metadata_values_and_admin_only(
             "retention_interval_seconds",
             "retention_batch_size",
             "retention_max_per_run",
+            "scheduler_enabled",
+            "scheduler_interval_seconds",
+            "scheduler_batch_size",
+            "scheduler_max_attempts",
+            "reminder_due_soon_minutes",
+            "reminder_overdue_enabled",
+            "reminder_timezone",
         ):
             assert fields[restart_key]["restart_required"] is True, restart_key
         for live_key in (

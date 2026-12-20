@@ -44,7 +44,7 @@ def assert_invalid(registry: OperationRegistry, fragment: str) -> None:
 def test_default_registry_is_valid() -> None:
     registry = default_registry()
     registry.validate()
-    assert len(registry) == len(OPERATIONS) == 11
+    assert len(registry) == len(OPERATIONS) == 14
 
 
 def test_default_operation_ids() -> None:
@@ -55,6 +55,9 @@ def test_default_operation_ids() -> None:
         "tasks.move",
         "tasks.list",
         "tasks.delete",
+        "tasks.get_recurrence",
+        "tasks.set_recurrence",
+        "tasks.delete_recurrence",
         "statuses.list",
         "projects.get",
         "auth.me",
@@ -81,7 +84,7 @@ def test_tasks_delete_is_retry_safe_with_a_reason() -> None:
 
 def test_every_operation_declares_a_response_model_except_documented_204() -> None:
     for operation in default_registry():
-        if operation.id == "tasks.delete":
+        if operation.id in {"tasks.delete", "tasks.delete_recurrence"}:
             # Dispatch answers 204 No Content: there is no wire schema and the
             # executor returns data=None; documented in operations.py.
             assert operation.response_model is None
@@ -278,7 +281,7 @@ def test_cli_check_prints_the_table_and_validates(capsys: pytest.CaptureFixture[
     assert main(["--check"]) == 0
     out = capsys.readouterr()
     assert "tasks.create" in out.out
-    assert "registry OK: 11 operations" in out.out
+    assert "registry OK: 14 operations" in out.out
     assert out.err == ""
 
 

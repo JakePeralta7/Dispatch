@@ -40,6 +40,7 @@ from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
 from app.retention import start_retention_task
+from app.scheduler import SchedulerState, start_scheduler_task
 from app.services.settings import startup_load_settings
 from app.storage import build_storage_backend
 
@@ -256,9 +257,26 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         # compose pins one replica. Disabled settings start nothing.
         retention_task = start_retention_task(app.state.session_factory, effective)
         app.state.retention_task = retention_task
+        # The scheduler is the first long-running background component: it
+        # leads through a Postgres advisory lock, exposes state for the admin
+        # status endpoint and shuts down gracefully on lifespan cancellation.
+        scheduler_state = SchedulerState()
+        scheduler_task = start_scheduler_task(
+            engine, app.state.session_factory, effective, scheduler_state
+        )
+        app.state.scheduler_state = scheduler_state
+        app.state.scheduler_task = scheduler_task
         try:
             yield
         finally:
+            if scheduler_task is not None:
+                scheduler_task.cancel()
+                try:
+                    await scheduler_task
+                except asyncio.CancelledError:
+                    pass
+                except Exception:  # noqa: BLE001 - shutdown must still dispose the engine
+                    logger.exception("scheduler task failed during shutdown")
             if retention_task is not None:
                 retention_task.cancel()
                 try:

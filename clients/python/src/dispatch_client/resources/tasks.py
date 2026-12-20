@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..executor import OperationResult
-from ..models import TaskCreate, TaskMove, TaskPatch
+from ..models import RecurrenceUpsert, TaskCreate, TaskMove, TaskPatch
 
 __all__ = ["TasksResource"]
 
@@ -21,6 +21,9 @@ class TasksResource:
         "tasks.move",
         "tasks.list",
         "tasks.delete",
+        "tasks.get_recurrence",
+        "tasks.set_recurrence",
+        "tasks.delete_recurrence",
     )
 
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
@@ -60,3 +63,19 @@ class TasksResource:
     def delete(self, task_id: int) -> OperationResult:
         """Delete a task; the response is 204 with no body (``tasks.delete``)."""
         return self._execute("tasks.delete", path_params={"task_id": task_id})
+
+    def get_recurrence(self, task_id: int) -> OperationResult:
+        """Get a task's recurrence rule (``tasks.get_recurrence``)."""
+        return self._execute("tasks.get_recurrence", path_params={"task_id": task_id})
+
+    def set_recurrence(self, task_id: int, body: RecurrenceUpsert) -> OperationResult:
+        """Create or replace a recurrence rule (``tasks.set_recurrence``)."""
+        return self._execute("tasks.set_recurrence", path_params={"task_id": task_id}, body=body)
+
+    def delete_recurrence(self, task_id: int, *, version: int) -> OperationResult:
+        """Remove a recurrence rule; 204 with no body (``tasks.delete_recurrence``)."""
+        return self._execute(
+            "tasks.delete_recurrence",
+            path_params={"task_id": task_id},
+            query={"version": version},
+        )

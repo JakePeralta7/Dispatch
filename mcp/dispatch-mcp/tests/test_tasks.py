@@ -11,10 +11,12 @@ from dispatch_mcp.helpers.tasks import (
     do_create_task_relation,
     do_delete_attachment,
     do_delete_task,
+    do_delete_task_recurrence,
     do_delete_task_relation,
     do_duplicate_task,
     do_get_task,
     do_get_task_by_key,
+    do_get_task_recurrence,
     do_list_project_activity,
     do_list_tags,
     do_list_task_activity,
@@ -24,6 +26,7 @@ from dispatch_mcp.helpers.tasks import (
     do_remove_task_tag,
     do_remove_task_watcher,
     do_restore_task,
+    do_set_task_recurrence,
     do_update_task,
 )
 from dispatch_mcp.runtime import DispatchMcpError
@@ -435,3 +438,58 @@ class TestDeleteAttachment:
         assert client.calls == []
         do_delete_attachment(client, 44, confirm=True)
         assert (client.calls[0].method, client.calls[0].path) == ("DELETE", "/attachments/44")
+
+
+class TestTaskRecurrence:
+    def test_get_by_task_path(self):
+        payload = {"id": 1, "task_id": 5, "freq": "weekly", "rrule": "FREQ=WEEKLY"}
+        client = FakeClient([make_response(payload)])
+        assert do_get_task_recurrence(client, 5) == payload
+        assert (client.calls[0].method, client.calls[0].path) == ("GET", "/tasks/5/recurrence")
+
+    def test_set_sends_version_and_structured_parts(self):
+        client = FakeClient([make_response({"id": 1, "task_id": 5})])
+        do_set_task_recurrence(
+            client,
+            5,
+            freq="weekly",
+            weekdays=[1, 3],
+            timezone="Europe/Berlin",
+            version=4,
+        )
+        call = client.calls[0]
+        assert (call.method, call.path) == ("PUT", "/tasks/5/recurrence")
+        assert call.json == {
+            "version": 4,
+            "freq": "weekly",
+            "weekdays": [1, 3],
+            "timezone": "Europe/Berlin",
+        }
+
+    def test_set_rrule_fetches_version_when_omitted(self):
+        client = FakeClient([make_response({"id": 5, "version": 9}), make_response({"id": 1})])
+        do_set_task_recurrence(client, 5, rrule="FREQ=DAILY;INTERVAL=2")
+        assert (client.calls[0].method, client.calls[0].path) == ("GET", "/tasks/5")
+        assert client.calls[1].json == {"version": 9, "rrule": "FREQ=DAILY;INTERVAL=2"}
+
+    def test_delete_requires_confirm_and_sends_version(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_delete_task_recurrence(client, 5, 3)
+        assert client.calls == []
+        do_delete_task_recurrence(client, 5, 3, confirm=True)
+        call = client.calls[0]
+        assert (call.method, call.path) == ("DELETE", "/tasks/5/recurrence")
+        assert call.params == {"version": 3}
+
+    def test_update_can_clear_reminder_lead(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_update_task(client, 5, clear_reminder_lead=True, version=2)
+        assert client.calls[0].json == {"reminder_lead_minutes": None, "version": 2}
+
+    def test_create_and_update_forward_reminder_lead(self):
+        client = FakeClient([make_response({"id": 5}), make_response({"id": 5})])
+        do_create_task(client, 11, "T", reminder_lead_minutes=60)
+        assert client.calls[0].json["reminder_lead_minutes"] == 60
+        do_update_task(client, 5, reminder_lead_minutes=0, version=2)
+        assert client.calls[1].json["reminder_lead_minutes"] == 0

@@ -38,6 +38,11 @@ const AdminUsersPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
+const AdminSchedulerPage = lazy(() =>
+  import('./pages/AdminSchedulerPage').then((module) => ({
+    default: module.AdminSchedulerPage,
+  })),
+);
 
 /** Shared non-blocking fallback for every lazily loaded route. */
 function RouteFallback() {
@@ -98,6 +103,7 @@ export function AppRoutes() {
               <Route path="settings/tokens" element={withSuspense(<TokensPage />)} />
               <Route path="settings" element={withSuspense(<SettingsPage />)} />
               <Route path="users" element={withSuspense(<AdminUsersPage />)} />
+              <Route path="scheduler" element={withSuspense(<AdminSchedulerPage />)} />
             </Route>
           </Route>
         </Route>

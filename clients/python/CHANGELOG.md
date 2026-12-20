@@ -9,6 +9,9 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ### Added
 
+- Recurrence operations (`tasks.get_recurrence`, `tasks.set_recurrence`,
+  `tasks.delete_recurrence`) with typed resource methods, generated wire
+  models and registry coverage.
 - Independent `uv` project for `dispatch-client` under `clients/python`, with
   its own `pyproject.toml`, `uv.lock` and virtual environment (not a workspace).
 - Transport protocols (`SyncTransport`, `AsyncTransport`), httpx-backed

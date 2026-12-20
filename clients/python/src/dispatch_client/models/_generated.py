@@ -378,6 +378,63 @@ class ReadinessOut(BaseModel):
     version: Annotated[str | None, Field(title="Version")] = "0.1.0"
 
 
+class Freq(StrEnum):
+    daily = "daily"
+    weekly = "weekly"
+    monthly = "monthly"
+    yearly = "yearly"
+
+
+class MonthDay(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=31)]
+
+
+class Rrule(RootModel[str]):
+    root: Annotated[str, Field(max_length=500, title="Rrule")]
+
+
+class Weekday(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=7)]
+
+
+class RecurrenceInput(BaseModel):
+    freq: Annotated[Freq | None, Field(title="Freq")] = None
+    interval: Annotated[int | None, Field(ge=1, le=365, title="Interval")] = 1
+    month_days: Annotated[list[MonthDay] | None, Field(title="Month Days")] = None
+    rrule: Annotated[Rrule | None, Field(title="Rrule")] = None
+    timezone: Annotated[str | None, Field(max_length=64, min_length=1, title="Timezone")] = "UTC"
+    until_date: Annotated[date_aliased | None, Field(title="Until Date")] = None
+    weekdays: Annotated[list[Weekday] | None, Field(title="Weekdays")] = None
+
+
+class RecurrenceRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    freq: Annotated[Freq, Field(title="Freq")]
+    id: Annotated[int, Field(title="Id")]
+    interval: Annotated[int, Field(title="Interval")]
+    is_active: Annotated[bool, Field(title="Is Active")]
+    month_days: Annotated[list[int], Field(title="Month Days")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    rrule: Annotated[str, Field(title="Rrule")]
+    task_id: Annotated[int, Field(title="Task Id")]
+    timezone: Annotated[str, Field(title="Timezone")]
+    until_date: Annotated[date_aliased | None, Field(title="Until Date")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    weekdays: Annotated[list[int], Field(title="Weekdays")]
+
+
+class RecurrenceUpsert(BaseModel):
+    freq: Annotated[Freq | None, Field(title="Freq")] = None
+    interval: Annotated[int | None, Field(ge=1, le=365, title="Interval")] = 1
+    month_days: Annotated[list[MonthDay] | None, Field(title="Month Days")] = None
+    rrule: Annotated[Rrule | None, Field(title="Rrule")] = None
+    timezone: Annotated[str | None, Field(max_length=64, min_length=1, title="Timezone")] = "UTC"
+    until_date: Annotated[date_aliased | None, Field(title="Until Date")] = None
+    version: Annotated[int, Field(title="Version")]
+    weekdays: Annotated[list[Weekday] | None, Field(title="Weekdays")] = None
+
+
 class Relation(StrEnum):
     blocks = "blocks"
     related = "related"
@@ -425,6 +482,43 @@ class SavedFilterRead(BaseModel):
     name: Annotated[str, Field(title="Name")]
     project_id: Annotated[int | None, Field(title="Project Id")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+
+
+class Status1(StrEnum):
+    pending = "pending"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+    dead_letter = "dead_letter"
+
+
+class SchedulerJobRead(BaseModel):
+    attempts: Annotated[int, Field(title="Attempts")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    finished_at: Annotated[AwareDatetime | None, Field(title="Finished At")]
+    id: Annotated[int, Field(title="Id")]
+    idempotency_key: Annotated[str | None, Field(title="Idempotency Key")]
+    kind: Annotated[str, Field(title="Kind")]
+    last_error: Annotated[str | None, Field(title="Last Error")]
+    locked_at: Annotated[AwareDatetime | None, Field(title="Locked At")]
+    locked_by: Annotated[str | None, Field(title="Locked By")]
+    max_attempts: Annotated[int, Field(title="Max Attempts")]
+    payload: Annotated[dict[str, Any], Field(title="Payload")]
+    run_at: Annotated[AwareDatetime, Field(title="Run At")]
+    status: Annotated[Status1, Field(title="Status")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+
+
+class SchedulerStatusRead(BaseModel):
+    dead_letter: Annotated[int, Field(title="Dead Letter")]
+    enabled: Annotated[bool, Field(title="Enabled")]
+    failed: Annotated[int, Field(title="Failed")]
+    last_tick_at: Annotated[AwareDatetime | None, Field(title="Last Tick At")]
+    leader: Annotated[bool, Field(title="Leader")]
+    pending: Annotated[int, Field(title="Pending")]
+    running: Annotated[bool, Field(title="Running")]
+    running_jobs: Annotated[int, Field(title="Running Jobs")]
+    succeeded: Annotated[int, Field(title="Succeeded")]
 
 
 class MatchedIn(StrEnum):
@@ -561,6 +655,10 @@ class Priority(StrEnum):
     urgent = "urgent"
 
 
+class ReminderLeadMinutes(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=10080, title="Reminder Lead Minutes")]
+
+
 class TaskCreate(BaseModel):
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
@@ -575,6 +673,10 @@ class TaskCreate(BaseModel):
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
+    recurrence: RecurrenceInput | None = None
+    reminder_lead_minutes: Annotated[
+        ReminderLeadMinutes | None, Field(title="Reminder Lead Minutes")
+    ] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
     title: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
@@ -615,6 +717,9 @@ class TaskPatch(BaseModel):
     due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
+    reminder_lead_minutes: Annotated[
+        ReminderLeadMinutes | None, Field(title="Reminder Lead Minutes")
+    ] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
     title: Annotated[Title | None, Field(title="Title")] = None
@@ -799,6 +904,10 @@ class ItemsSavedFilterRead(BaseModel):
     items: Annotated[list[SavedFilterRead], Field(title="Items")]
 
 
+class ItemsSchedulerJobRead(BaseModel):
+    items: Annotated[list[SchedulerJobRead], Field(title="Items")]
+
+
 class ItemsStatusRead(BaseModel):
     items: Annotated[list[StatusRead], Field(title="Items")]
 
@@ -870,6 +979,7 @@ class TaskRead(BaseModel):
     position_key: Annotated[str, Field(title="Position Key")]
     priority: Annotated[Priority, Field(title="Priority")]
     project_id: Annotated[int, Field(title="Project Id")]
+    reminder_lead_minutes: Annotated[int | None, Field(title="Reminder Lead Minutes")]
     start_date: Annotated[date_aliased | None, Field(title="Start Date")]
     status: StatusSummary
     status_id: Annotated[int, Field(title="Status Id")]
@@ -929,6 +1039,7 @@ class TaskDetailRead(BaseModel):
     priority: Annotated[Priority, Field(title="Priority")]
     project_id: Annotated[int, Field(title="Project Id")]
     relations: Annotated[list[RelationRead], Field(title="Relations")]
+    reminder_lead_minutes: Annotated[int | None, Field(title="Reminder Lead Minutes")]
     start_date: Annotated[date_aliased | None, Field(title="Start Date")]
     status: StatusSummary
     status_id: Annotated[int, Field(title="Status Id")]

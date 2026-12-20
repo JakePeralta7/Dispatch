@@ -16,10 +16,19 @@ from datetime import UTC, datetime
 from sqlalchemy import DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.vocabularies import TASK_CATEGORIES, TASK_PRIORITIES
+from app.vocabularies import (
+    RECURRENCE_FREQUENCIES,
+    REMINDER_KINDS,
+    SCHEDULER_JOB_STATUSES,
+    TASK_CATEGORIES,
+    TASK_PRIORITIES,
+)
 
 __all__ = [
     "API_TOKEN_SCOPES",
+    "RECURRENCE_FREQUENCIES",
+    "REMINDER_KINDS",
+    "SCHEDULER_JOB_STATUSES",
     "SoftDeleteMixin",
     "TASK_CATEGORIES",
     "TASK_PRIORITIES",

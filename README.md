@@ -23,6 +23,12 @@ Compose file on your own machine.
   number, date, single/multi-select, checkbox) enabled per project with
   required/default settings; typed task values are validated on write and
   the task list filters, sorts and groups by them.
+- **Recurring tasks and reminders** — attach a daily/weekly/monthly/yearly
+  rule (or the supported RRULE subset) with its own timezone to a task;
+  completing the task creates exactly one successor with the next due date,
+  and due-soon/overdue reminders land in the existing inbox. A background
+  scheduler runs idempotent jobs with retry and dead-letter tracking, and
+  instance admins can inspect and requeue them at `/scheduler`.
 - **Comments and activity** — comment threads with author-only edits, plus an
   append-only activity log per project and task.
 - **File attachments** — streaming uploads (25 MiB default cap) stored on
@@ -334,6 +340,7 @@ them with "Restart required" badges.
 | Attachments | `attachment_max_bytes` (int >= 1) | `26214400` (25 MiB) | Request-scoped live: saved change caps the next upload. |
 | Custom fields | `custom_fields_per_project_limit` (int 1-1000) | `100` | Request-scoped live: the next enablement check uses the saved cap. |
 | Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run` | `true`, `90`, `900`, `500`, `5000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). |
+| Scheduler and reminders | `scheduler_enabled`, `scheduler_interval_seconds`, `scheduler_batch_size`, `scheduler_max_attempts`, `reminder_due_soon_minutes`, `reminder_overdue_enabled`, `reminder_timezone` | `true`, `15`, `50`, `5`, `1440`, `true`, `UTC` | **restart_required**: persisted immediately, applied after the app process restarts (the scheduler loop starts with the startup snapshot). `reminder_timezone` must be an IANA name; a task can override or disable its due-soon lead. |
 
 **Secrets are write-only.** `GET /api/v1/settings` returns non-secret values
 plus `<field>_configured` booleans (for example
@@ -374,8 +381,8 @@ migrations, if the database settings document has never recorded a legacy
 import, Dispatch imports values found in the **app process environment only**
 (names: both `DISPATCH_*` and unprefixed spellings for `trusted_proxies`,
 `cookie_secure`, the five `oidc_*` fields, `log_level`, `enable_docs`,
-`attachment_max_bytes`, `custom_fields_per_project_limit`, and the five
-`retention_*` fields) into PostgreSQL
+`attachment_max_bytes`, `custom_fields_per_project_limit`, the five
+`retention_*` fields, and the seven `scheduler_*`/`reminder_*` fields) into PostgreSQL
 for keys not already stored, logs a names-only warning (never values),
 records the import marker even when no variables are present, and ignores
 the variables on every later startup. It never overrides stored values.
@@ -680,6 +687,7 @@ bounded and metered basis:
 | --- | --- | --- |
 | `activity_event` (and its `inbox_read` receipts) | 90 days from `created_at` | Receipts are deleted with their activity, in the same batch. The inbox is derived from activity rows, so entries older than the horizon age out of the inbox whether read or unread. |
 | `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
+| `scheduler_job` (succeeded only) | 90 days from `finished_at` | Failed and dead-letter jobs stay for admin inspection/requeue; the `task_reminder` ledger remains the duplicate-delivery guard after a job row is swept. |
 
 Each tick deletes in batches of `retention_batch_size` rows
 per transaction (default 500), oldest first, up to `retention_max_per_run`
@@ -711,6 +719,53 @@ startup snapshot, so changes take effect after the app process restarts
 `DISPATCH_RETENTION_*` env values are imported once only (see
 "Legacy runtime env import" above).
 
+## Scheduler, recurring tasks and reminders
+
+A scheduler loop in the app process (like the retention sweep, started by
+the lifespan and stopped gracefully on shutdown) owns durable background
+work. Leadership is a PostgreSQL session advisory lock `(0, "SCHD")`: one
+process leads, a second stays a standby and retries instead of
+double-claiming jobs. The leadership connection commits right after taking
+the session lock, so it stays idle (no open transaction, no snapshot holding
+back vacuum), and a lost lock (killed backend, restart) is detected on the
+next tick and reacquired. Jobs live in the `scheduler_job` table with
+attempts, backoff, a unique idempotency key and a `dead_letter` state after
+`scheduler_max_attempts`; instance admins can inspect counts and history and
+requeue failed jobs at `/scheduler` (API: `/api/v1/admin/scheduler/*`).
+
+Reminders are enqueued by a bounded scan of unfinished tasks with due dates
+inside the reminder window, then delivered as system `activity_event` rows
+(`task.due_soon` / `task.overdue`) with a NULL actor -- exactly what the
+derived inbox already shows the assignee, creator and watchers. Email
+delivery is a later epic (E06); nothing is sent outside the app today. The
+scan is a page, not a starvation cap: (task, kind, due date) triples that
+already have a job or ledger row are excluded, so later tasks are reached
+even past the page size. Due dates are calendar dates, so a minute lead
+rounds up to whole days. The `task_reminder` ledger's unique (task, kind,
+due date) constraint plus the job idempotency key make delivery exactly-once
+even across retries.
+
+Recurrence rules (`task_recurrence`) support `daily`, `weekly` (with
+weekdays), `monthly` (with month days), `yearly`, an `interval`, an optional
+`until_date` and an IANA `timezone`. The API also accepts the supported
+RRULE subset (`FREQ`, `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `UNTIL`). When a
+recurring task enters a done status, the task is copied into the next
+occurrence with the rule's timezone-aware next due date; the rule moves to
+the successor and the `task_recurrence_occurrence` ledger's unique
+(recurrence, source task) pair guarantees exactly one successor even if the
+task is reopened and completed again. A completion later than the due date
+skips straight to the next future occurrence instead of backfilling. UNTIL
+deactivates the rule when no occurrence remains. A status category change to
+done also materialises successors for the recurring tasks it bulk-completes,
+through the same ledger. Status transitions still go through the single
+owner in `app.services.task_status`.
+
+Configure a rule per task in the task detail slideover ("Repeat & reminders")
+or with `PUT /api/v1/tasks/{task_id}/recurrence` (`version` is the task's
+optimistic version); `GET` returns the rule and `DELETE` removes it. The
+task's `reminder_lead_minutes` overrides the instance due-soon lead
+(`null` = default, `0` = disabled for that task).
+
 ## Database connection budget
 
 Postgres is provisioned with `max_connections=200` (`POSTGRES_INITDB_ARGS`
@@ -731,6 +786,9 @@ defaults:
 Worst case per app process is `pool_size + max_overflow` = **15**
 connections. The startup migration lock's pinned connection is drawn from
 the migration engine's pool, so it is inside that 15, not additive; the
+scheduler's advisory-lock leadership connection is likewise drawn from the
+web engine's pool for the life of the process (a standby process connects
+only for its retry probe), so it is inside that 15 too, not additive; the
 table still reserves headroom beyond the raw sum for admin/`psql` sessions
 and a concurrently running operator CLI (`create-admin` / `storage-sweep`,
 each its own short-lived process with the same pool settings):
@@ -783,6 +841,11 @@ disabled so an idle listener is never cancelled.
   rather than HTTP RED.
 - `dispatch_realtime_connections` — live realtime WebSocket connections
   in this process (no labels).
+- `dispatch_scheduler_jobs{status}` (bounded job-status labels),
+  `dispatch_scheduler_last_tick_timestamp_seconds` and
+  `dispatch_scheduler_leader` — scheduler queue depth, last completed
+  tick and whether this process holds the advisory lock.
+
 - Process/platform/GC collectors (`process_*`, `python_info`,
   `python_gc_*`) from the serving process itself. Dispatch runs as a
   single app process (compose pins one replica; realtime is in-process),
@@ -839,61 +902,3 @@ create/drop scratch databases (the guard's own tests do this).
 Startup runs `alembic upgrade head` with the baseline-stamp recovery in
 `app/db.py`. The whole check/restamp/upgrade sequence is serialised by a
 PostgreSQL session advisory lock keyed `(0, 0x4D494752)` (`"MIGR"`), released
-on both success and failure, so concurrent starters wait instead of racing.
-Key 1 `0` is reserved for non-row locks: setup uses `(0, 0)` and task column
-moves key on `(project_id, status_id)` with serial project ids >= 1, so the
-three lock families cannot collide.
-
-New revisions must also pass the static expand/contract migration lint
-(`scripts/migration_lint.py`, exercised service-free by
-`tests/test_migration_expand_contract.py` under `pytest` and runnable as
-`uv run python scripts/migration_lint.py`). It checks every `upgrade()`
-(and helpers it calls; `downgrade()` and raw `op.execute(...)` SQL are not
-parsed) for operations that are unsafe while old code is still serving:
-
-- `MIG001`-`MIG003`: `drop_column` / `drop_table` / `drop_constraint` are
-  contract-stage only -- remove the code path, ship a release, then drop.
-- `MIG004`-`MIG006`: in-place type changes and renames (`alter_column`
-  `type_`/`new_column_name`, `rename_table`) are forbidden; rename/retype
-  by add + backfill + switch + drop in a later release.
-- `MIG007`: tightening a column to NOT NULL is contract-stage only.
-- `MIG008`: `add_column` with `nullable=False` needs a `server_default`.
-- `MIG009`: `create_index` on a pre-existing table must pass
-  `postgresql_concurrently=True` inside
-  `with op.get_context().autocommit_block():`, or it blocks writes while
-  building. Tables created in the same revision are exempt (this is how the
-  whole-schema baseline passes by rule).
-- Aliased `op` bindings and `batch_alter_table` receivers are checked
-  under the same rules. A `get_columns`-derived existence-guarded
-  `drop_column` (MIG001 only) is exempt; guards never exempt MIG009.
-
-A future revision that truly needs a flagged operation carries a
-line-scoped waiver directly above or trailing the statement:
-`# migration-lint: waive MIG001 -- <specific reason>` (blank, placeholder,
-unknown-rule, malformed, and stale waivers all fail). Shipped revisions are
-never edited; their accepted hits live in
-`alembic/migration_lint_exemptions.toml` instead -- one entry per
-`(file, rule)` with a stated technical reason, and stale entries fail the
-lint, so an entry must be removed once its revision is superseded.
-
-Ruff (line-length 100, py314), mypy (`check_untyped_defs`), and pytest with
-pytest-asyncio in auto mode are configured in `pyproject.toml`. The frontend
-lives in `web/` (pnpm; see `web/package.json` for its scripts) and is served
-by the backend when built.
-
-## Status and architecture
-
-Local-only: this repository has **no remote**; everything is committed
-locally on `main`. `v1.0.0` is tagged at the v1 feature set described above.
-
-- `AGENTS.md` — layout, conventions, configuration rules, and documented
-  deviations for contributors (read this before changing code).
-- `app/` — the flat Python package (FastAPI backend, auth, realtime,
-  storage); `python -m app` is the entrypoint.
-- `web/` — the React SPA, served by the backend from `web/dist` when built.
-- `alembic/` — schema migrations (run automatically at app startup).
-- `compose.yaml` — the deployment entrypoint: `app` + Postgres 18 `db`,
-  named volumes `pgdata` and `attachments`, single app replica by design
-  (realtime events use an in-process bus).
-- `tools/verify.py` and `.github/workflows/ci.yml` mirror each other step for
-  step; `tests/test_ci_parity.py` fails when they drift.

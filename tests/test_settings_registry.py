@@ -183,6 +183,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "attachments",
         "custom_fields",
         "retention",
+        "scheduler",
     )
     assert tuple(field.key for field in FIELDS) == (
         "log_level",
@@ -201,6 +202,13 @@ def test_section_and_field_metadata_snapshot() -> None:
         "retention_interval_seconds",
         "retention_batch_size",
         "retention_max_per_run",
+        "scheduler_enabled",
+        "scheduler_interval_seconds",
+        "scheduler_batch_size",
+        "scheduler_max_attempts",
+        "reminder_due_soon_minutes",
+        "reminder_overdue_enabled",
+        "reminder_timezone",
     )
     assert {field.key: field.type for field in FIELDS} == {
         "log_level": "enum",
@@ -219,6 +227,13 @@ def test_section_and_field_metadata_snapshot() -> None:
         "retention_interval_seconds": "integer",
         "retention_batch_size": "integer",
         "retention_max_per_run": "integer",
+        "scheduler_enabled": "boolean",
+        "scheduler_interval_seconds": "integer",
+        "scheduler_batch_size": "integer",
+        "scheduler_max_attempts": "integer",
+        "reminder_due_soon_minutes": "integer",
+        "reminder_overdue_enabled": "boolean",
+        "reminder_timezone": "string",
     }
     assert SECRET_KEYS == ("oidc_client_secret",)
     assert sorted(READ_ONLY_SETTING_KEYS) == [

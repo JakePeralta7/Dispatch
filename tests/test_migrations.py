@@ -95,6 +95,9 @@ _REQUIRED_JSONB_COLUMNS = {
     ("saved_filter", "criteria"),
     ("app_settings", "values"),
     ("task_idempotency", "response_body"),
+    ("scheduler_job", "payload"),
+    ("task_recurrence", "weekdays"),
+    ("task_recurrence", "month_days"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

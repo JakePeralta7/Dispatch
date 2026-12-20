@@ -392,7 +392,7 @@ describe('TaskDetail sections', () => {
   beforeEach(() => setCsrfCookie(null));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('renders the six sections once each in document order', async () => {
+  it('renders the sections once each in document order', async () => {
     stubDetailApi();
     renderDetail();
     await screen.findByText('DSP-42');
@@ -406,6 +406,7 @@ describe('TaskDetail sections', () => {
     expect(headings).toEqual([
       'Description',
       'Fields',
+      'Repeat & reminders',
       'Attachments',
       'Subtasks',
       'Relations',
@@ -415,6 +416,7 @@ describe('TaskDetail sections', () => {
     expect(headings.filter((title) => title !== 'Attachments')).toEqual([
       'Description',
       'Fields',
+      'Repeat & reminders',
       'Subtasks',
       'Relations',
       'Comments',

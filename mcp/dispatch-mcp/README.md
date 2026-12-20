@@ -238,6 +238,7 @@ Read tools (all `READ_ONLY`):
 | `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`, custom-field `custom_field_id`/`custom_field_value`/`custom_field_empty`/`custom_sort`; `page` maps to `offset`) |
 | `get_task` | `GET /tasks/{task_id}` (TaskDetail) |
 | `get_task_by_key` | `GET /projects/{project_id}/tasks/key/{key}` |
+| `get_task_recurrence` | `GET /tasks/{task_id}/recurrence` |
 | `list_task_activity` | `GET /tasks/{task_id}/activity` (`after_id` cursor walked to the page) |
 | `list_project_activity` | `GET /projects/{project_id}/activity` (`after_id` cursor walked to the page) |
 | `list_tags` | `GET /workspaces/{workspace_id}/tags` |
@@ -294,6 +295,8 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `remove_task_watcher` | `DELETE /tasks/{id}/watchers/{user_id} (destructive, confirm=true)` |
 | `create_task_relation` | `POST /tasks/{id}/relations` |
 | `delete_task_relation` | `DELETE /tasks/{id}/relations/{relation_id} (destructive, confirm=true)` |
+| `set_task_recurrence` | `PUT /tasks/{id}/recurrence` (RRULE subset or structured parts; `version` defaults to current) |
+| `delete_task_recurrence` | `DELETE /tasks/{id}/recurrence?version=... (destructive, confirm=true)` |
 | `delete_attachment` | `DELETE /attachments/{attachment_id} (destructive, confirm=true; metadata only)` |
 | `create_comment` | `POST /tasks/{task_id}/comments` (`parent_comment_id` makes a one-level reply) |
 | `update_comment` | `PATCH /comments/{id}` |

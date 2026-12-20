@@ -84,6 +84,8 @@ export type CommentRead = Schemas['CommentRead'];
 export type CommentReactionRead = Schemas['CommentReactionRead'];
 export type CommentCreatePayload = Schemas['CommentCreate'];
 export type TaskPatchPayload = Schemas['TaskPatch'];
+export type RecurrenceRead = Schemas['RecurrenceRead'];
+export type RecurrenceUpsertPayload = Schemas['RecurrenceUpsert'];
 export type TagCreatePayload = Schemas['TagCreate'];
 export type RelationCreatePayload = Schemas['RelationCreate'];
 export type TaskKeyRead = Schemas['TaskKeyRead'];
@@ -142,6 +144,8 @@ export type SettingsRead = Schemas['SettingsRead'];
 export type SettingsSectionRead = Schemas['SettingsSectionRead'];
 export type SettingsUpdatePayload = Schemas['SettingsUpdate'];
 export type SettingsUpdateOut = Schemas['SettingsUpdateOut'];
+export type SchedulerJobRead = Schemas['SchedulerJobRead'];
+export type SchedulerStatusRead = Schemas['SchedulerStatusRead'];
 
 // --- errors ------------------------------------------------------------------
 

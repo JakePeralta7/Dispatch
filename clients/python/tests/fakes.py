@@ -63,6 +63,7 @@ def task_read_payload(**overrides: Any) -> dict[str, Any]:
         "description_text": "",
         "due_date": None,
         "estimate": None,
+        "reminder_lead_minutes": None,
         "id": 1,
         "key": "DSP-1",
         "parent_task_id": None,
