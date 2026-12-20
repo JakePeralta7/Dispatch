@@ -252,7 +252,7 @@ indexes for filtering and sorting, and exposed in the list endpoint as:
 `Task.custom_fields` remains for backward compatibility: unknown keys stay
 opaque, keys matching an enabled field name are validated as that field, and
 typed writes mirror a rendered value (option labels for selects) back into
-the object. Migration `0007` backfills definitions, project settings and
+the object. Migration `0009` backfills definitions, project settings and
 typed values from existing objects without rewriting the legacy column:
 boolean-only keys become checkbox, number-only keys number, ISO-date-only
 keys date, list-of-strings keys multi-select (options from the distinct

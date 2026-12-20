@@ -10,7 +10,6 @@ import {
   EMPTY_FILTERS,
   FILTER_PARAM_NAMES,
   filterBoardColumns,
-  filtersEqual,
   filtersFromCriteria,
   filtersFromSearchParams,
   isEmptyFilters,
@@ -498,17 +497,6 @@ describe('custom-field filter codec', () => {
     );
     expect(applied.toString()).toBe('');
     expect(criteriaFromFilters(EMPTY_FILTERS)).toEqual({});
-  });
-
-  it('filtersEqual compares pairs positionally', () => {
-    expect(filtersEqual(withCustom, { ...withCustom })).toBe(true);
-    expect(
-      filtersEqual(withCustom, {
-        ...withCustom,
-        customFieldFilters: [{ fieldId: 5, value: 'opt-b' }],
-      }),
-    ).toBe(false);
-    expect(filtersEqual(EMPTY_FILTERS, filters())).toBe(true);
   });
 });
 

@@ -515,6 +515,7 @@ def do_update_task(
         start_date=start_date,
         estimate=estimate,
         custom_fields=custom_fields,
+        custom_field_values=custom_field_values,
         status_id=status_id,
         after_task_id=after_task_id,
         before_task_id=before_task_id,

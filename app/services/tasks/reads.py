@@ -23,6 +23,7 @@ from app.models import (
     User,
 )
 from app.schemas.common import Items
+from app.schemas.custom_fields import TaskFieldQuery
 from app.schemas.statuses import status_summary
 from app.schemas.tasks import (
     BoardColumnRead,
@@ -40,7 +41,6 @@ from app.services.authz import (
     get_accessible_project,
     require_project_role,
 )
-from app.schemas.custom_fields import TaskFieldQuery
 from app.services.custom_fields import apply_task_field_query, task_values_map
 from app.services.pagination import MAX_PAGE_SIZE
 from app.services.task_queries import apply_task_list_filters, apply_task_sort

@@ -46,7 +46,6 @@ import {
   buildTaskSortQuery,
   EMPTY_FILTERS,
   filterBoardColumns,
-  filtersEqual,
   filtersFromSearchParams,
   isEmptyFilters,
   type ProjectTaskFilters,

@@ -197,8 +197,6 @@ describe('ProjectFilterBar saved filters', () => {
     });
   });
 
-  });
-
   it('has no serious axe violations', async () => {
     installFetchStub({
       '/saved-filters': () => ({ body: { items: [SAVED] } }),

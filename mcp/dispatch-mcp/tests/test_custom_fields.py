@@ -183,3 +183,75 @@ class TestDisableProjectCustomField:
             "DELETE",
             "/projects/11/custom-fields/4",
         )
+
+
+class TestHardenedWrites:
+    def test_delete_dry_run_returns_a_plan_without_deleting(self):
+        client = FakeClient([make_response({"items": [FIELD]})])
+        preview = do_delete_workspace_custom_field(client, 7, 4, dry_run=True)
+        assert preview["dry_run"] is True and preview["deleted"] is False
+        plan = preview["plan"]
+        assert plan["target"]["name"] == "Severity"
+        assert plan["plan_token"]
+        assert all(call.method == "GET" for call in client.calls)
+
+    def test_delete_plan_token_round_trip_verifies_then_deletes(self):
+        dry_client = FakeClient([make_response({"items": [FIELD]})])
+        preview = do_delete_workspace_custom_field(dry_client, 7, 4, dry_run=True)
+        token = preview["plan"]["plan_token"]
+        apply_client = FakeClient(
+            [make_response({"items": [FIELD]}), make_response(None, status=204)]
+        )
+        result = do_delete_workspace_custom_field(
+            apply_client, 7, 4, confirm=True, plan_token=token
+        )
+        assert result == {"deleted": True, "status": 204}
+        assert [call.method for call in apply_client.calls] == ["GET", "DELETE"]
+
+    def test_update_enforces_expected_updated_at(self):
+        field = {**FIELD, "updated_at": "2026-01-01T00:00:00Z"}
+        client = FakeClient([make_response({"items": [field]})])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_update_workspace_custom_field(
+                client, 7, 4, name="Renamed", expected_updated_at="2026-02-02T00:00:00Z"
+            )
+        assert caught.value.code == "CONFLICT"
+        assert all(call.method == "GET" for call in client.calls)
+
+        matching = FakeClient([make_response({"items": [field]}), make_response(field)])
+        assert (
+            do_update_workspace_custom_field(
+                matching, 7, 4, name="Renamed", expected_updated_at=field["updated_at"]
+            )["id"]
+            == 4
+        )
+        assert [call.method for call in matching.calls] == ["GET", "PATCH"]
+
+    def test_update_requires_at_least_one_mutable_field(self):
+        client = FakeClient([])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_update_project_custom_field(client, 11, 4)
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
+    def test_create_replays_under_the_same_idempotency_key(self):
+        client = FakeClient([make_response(FIELD, status=201)])
+        first = do_create_workspace_custom_field(
+            client, 7, "Severity", "single_select", idempotency_key="k1"
+        )
+        second = do_create_workspace_custom_field(
+            client, 7, "Severity", "single_select", idempotency_key="k1"
+        )
+        assert first["id"] == second["id"] == 4
+        assert second["idempotency_replayed"] is True
+        assert len([call for call in client.calls if call.method == "POST"]) == 1
+        with pytest.raises(DispatchMcpError) as caught:
+            do_create_workspace_custom_field(client, 7, "Other", "text", idempotency_key="k1")
+        assert caught.value.code == "INVALID_INPUT"
+
+    def test_disable_dry_run_targets_the_project_field(self):
+        client = FakeClient([make_response({"items": [PROJECT_FIELD]})])
+        preview = do_disable_project_custom_field(client, 11, 4, dry_run=True)
+        assert preview["plan"]["target"]["project_id"] == 11
+        assert preview["plan"]["target"]["name"] == "Severity"
+        assert all(call.method == "GET" for call in client.calls)

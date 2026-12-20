@@ -16,6 +16,7 @@ from fastapi import APIRouter, Header, Query, Response
 
 from app.api.deps import Caller, DbSession
 from app.schemas.common import Items
+from app.schemas.custom_fields import TaskFieldQuery
 from app.schemas.tasks import (
     ActivityRead,
     BoardColumnsRead,
@@ -132,10 +133,7 @@ async def list_tasks(
     watcher: str | None = None,
     completed: bool | None = None,
     sort: str | None = None,
-    custom_field_id: list[int] | None = Query(default=None),
-    custom_field_value: list[str] | None = Query(default=None),
-    custom_field_empty: list[int] | None = Query(default=None),
-    custom_sort: str | None = None,
+    field_query: Annotated[TaskFieldQuery, Query()] = TaskFieldQuery(),
     limit: int = Query(default=100, ge=1),
     offset: int = Query(default=0, ge=0),
 ) -> Items[TaskRead]:
@@ -169,10 +167,7 @@ async def list_tasks(
         watcher=watcher,
         completed=completed,
         sort=sort,
-        custom_field_id=custom_field_id,
-        custom_field_value=custom_field_value,
-        custom_field_empty=custom_field_empty,
-        custom_sort=custom_sort,
+        field_query=field_query,
         limit=limit,
         offset=offset,
     )

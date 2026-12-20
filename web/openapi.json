@@ -1070,6 +1070,235 @@
         "title": "CsrfRead",
         "type": "object"
       },
+      "CustomFieldCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "field_type": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "single_select",
+              "multi_select",
+              "checkbox"
+            ],
+            "title": "Field Type",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldOption"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "field_type"
+        ],
+        "title": "CustomFieldCreate",
+        "type": "object"
+      },
+      "CustomFieldOption": {
+        "description": "One selectable option of a single- or multi-select field.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "CustomFieldOption",
+        "type": "object"
+      },
+      "CustomFieldPatch": {
+        "description": "Mutable definition fields; the value type is deliberately immutable.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Archived"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CustomFieldOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          }
+        },
+        "title": "CustomFieldPatch",
+        "type": "object"
+      },
+      "CustomFieldRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "field_type": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "single_select",
+              "multi_select",
+              "checkbox"
+            ],
+            "title": "Field Type",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_archived": {
+            "title": "Is Archived",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "field_type",
+          "description",
+          "options",
+          "is_archived",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CustomFieldRead",
+        "type": "object"
+      },
+      "CustomFieldValueInput": {
+        "description": "One task field value write; null clears the value.",
+        "properties": {
+          "field_id": {
+            "title": "Field Id",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field_id"
+        ],
+        "title": "CustomFieldValueInput",
+        "type": "object"
+      },
       "ErrorResponse": {
         "description": "Canonical error body: RFC 9457 problem details + Dispatch extensions.\n\nDocumented on the API operations in the OpenAPI schema, so generated\nclients know the envelope. Field-level errors live in ``errors``.",
         "properties": {
@@ -1530,6 +1759,22 @@
         "title": "Items[CommentRead]",
         "type": "object"
       },
+      "Items_CustomFieldRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[CustomFieldRead]",
+        "type": "object"
+      },
       "Items_InboxEntryRead_": {
         "properties": {
           "items": {
@@ -1544,6 +1789,22 @@
           "items"
         ],
         "title": "Items[InboxEntryRead]",
+        "type": "object"
+      },
+      "Items_ProjectCustomFieldRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCustomFieldRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[ProjectCustomFieldRead]",
         "type": "object"
       },
       "Items_ProjectMemberRead_": {
@@ -1770,6 +2031,112 @@
           "key_prefix"
         ],
         "title": "ProjectCreate",
+        "type": "object"
+      },
+      "ProjectCustomFieldCreate": {
+        "properties": {
+          "default_value": {
+            "title": "Default Value"
+          },
+          "field_id": {
+            "title": "Field Id",
+            "type": "integer"
+          },
+          "is_required": {
+            "default": false,
+            "title": "Is Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field_id"
+        ],
+        "title": "ProjectCustomFieldCreate",
+        "type": "object"
+      },
+      "ProjectCustomFieldPatch": {
+        "description": "Project-local settings; explicit null clears the default value.\n\nPositioning uses stable field ids like status/task ordering: an explicit\nnull anchor means head (after_field_id) or tail (before_field_id), and\nsupplying both places the field between them.",
+        "properties": {
+          "after_field_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Field Id"
+          },
+          "before_field_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Field Id"
+          },
+          "default_value": {
+            "title": "Default Value"
+          },
+          "is_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Required"
+          }
+        },
+        "title": "ProjectCustomFieldPatch",
+        "type": "object"
+      },
+      "ProjectCustomFieldRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_value": {
+            "title": "Default Value"
+          },
+          "field": {
+            "$ref": "#/components/schemas/CustomFieldRead"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "position_key": {
+            "title": "Position Key",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "field",
+          "is_required",
+          "position_key",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProjectCustomFieldRead",
         "type": "object"
       },
       "ProjectImportRead": {
@@ -2976,6 +3343,20 @@
             ],
             "title": "Board Id"
           },
+          "custom_field_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CustomFieldValueInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field Values"
+          },
           "custom_fields": {
             "anyOf": [
               {
@@ -3083,6 +3464,22 @@
         "title": "TaskCreate",
         "type": "object"
       },
+      "TaskCustomFieldValueRead": {
+        "properties": {
+          "field_id": {
+            "title": "Field Id",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field_id"
+        ],
+        "title": "TaskCustomFieldValueRead",
+        "type": "object"
+      },
       "TaskDetailRead": {
         "properties": {
           "assignee": {
@@ -3141,6 +3538,13 @@
           "creator_id": {
             "title": "Creator Id",
             "type": "integer"
+          },
+          "custom_field_values": {
+            "items": {
+              "$ref": "#/components/schemas/TaskCustomFieldValueRead"
+            },
+            "title": "Custom Field Values",
+            "type": "array"
           },
           "custom_fields": {
             "anyOf": [
@@ -3476,6 +3880,20 @@
             ],
             "title": "Before Task Id"
           },
+          "custom_field_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CustomFieldValueInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field Values"
+          },
           "custom_fields": {
             "anyOf": [
               {
@@ -3651,6 +4069,13 @@
           "creator_id": {
             "title": "Creator Id",
             "type": "integer"
+          },
+          "custom_field_values": {
+            "items": {
+              "$ref": "#/components/schemas/TaskCustomFieldValueRead"
+            },
+            "title": "Custom Field Values",
+            "type": "array"
           },
           "custom_fields": {
             "anyOf": [
@@ -6307,6 +6732,245 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/custom-fields": {
+      "get": {
+        "description": "List a project's enabled fields in display order (project viewer+).",
+        "operationId": "list_project_custom_fields_api_v1_projects__project_id__custom_fields_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_ProjectCustomFieldRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Project Custom Fields",
+        "tags": [
+          "custom-fields"
+        ]
+      },
+      "post": {
+        "description": "Enable a workspace field on a project (project admin+).",
+        "operationId": "enable_project_custom_field_api_v1_projects__project_id__custom_fields_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCustomFieldCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCustomFieldRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Enable Project Custom Field",
+        "tags": [
+          "custom-fields"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/custom-fields/{field_id}": {
+      "delete": {
+        "description": "Disable a field on a project (project admin+); 409 while values exist.",
+        "operationId": "disable_project_custom_field_api_v1_projects__project_id__custom_fields__field_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Disable Project Custom Field",
+        "tags": [
+          "custom-fields"
+        ]
+      },
+      "patch": {
+        "description": "Update required/default settings for one enabled field (project admin+).",
+        "operationId": "update_project_custom_field_api_v1_projects__project_id__custom_fields__field_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCustomFieldPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCustomFieldRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Project Custom Field",
+        "tags": [
+          "custom-fields"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/export": {
       "get": {
         "description": "Export one visible project (member+) as JSON or flat CSV.",
@@ -6904,7 +7568,7 @@
     },
     "/api/v1/projects/{project_id}/tasks": {
       "get": {
-        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, and ``sort=field:direction`` with a stable\ntask-id tiebreak. The default order is unchanged.",
+        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, and ``sort=field:direction`` with a stable\ntask-id tiebreak. Custom-field filters pair ``custom_field_id`` with\n``custom_field_value``, ``custom_field_empty`` matches missing values and\n``custom_sort=<field_id>:asc|desc`` orders by one field. The default order\nis unchanged.",
         "operationId": "list_tasks_api_v1_projects__project_id__tasks_get",
         "parameters": [
           {
@@ -7190,6 +7854,61 @@
                 }
               ],
               "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_field_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Custom Field Id",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_field_value",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Custom Field Value",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_field_empty",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Custom Field Empty",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Sort"
             }
           },
           {
@@ -9328,6 +10047,317 @@
         "summary": "Update Workspace",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/custom-fields": {
+      "get": {
+        "description": "List the workspace custom-field library (workspace member, viewer+).",
+        "operationId": "list_workspace_custom_fields_api_v1_workspaces__workspace_id__custom_fields_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Include archived definitions in the library listing.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include archived definitions in the library listing.",
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_CustomFieldRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Workspace Custom Fields",
+        "tags": [
+          "custom-fields"
+        ]
+      },
+      "post": {
+        "description": "Create a library definition (workspace admin+).",
+        "operationId": "create_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Create Workspace Custom Field",
+        "tags": [
+          "custom-fields"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/custom-fields/{field_id}": {
+      "delete": {
+        "description": "Delete a definition (workspace admin+); 409 while a project uses it.",
+        "operationId": "delete_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Delete Workspace Custom Field",
+        "tags": [
+          "custom-fields"
+        ]
+      },
+      "get": {
+        "description": "Read one library definition (workspace member, viewer+).",
+        "operationId": "get_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Workspace Custom Field",
+        "tags": [
+          "custom-fields"
+        ]
+      },
+      "patch": {
+        "description": "Rename, relabel options or archive a definition (workspace admin+).",
+        "operationId": "update_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Workspace Custom Field",
+        "tags": [
+          "custom-fields"
         ]
       }
     },

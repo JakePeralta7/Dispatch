@@ -583,28 +583,35 @@ async def apply_task_field_query[Stmt](
     db: AsyncSession,
     project_id: int,
     stmt: Select[Stmt],
-    field_ids: list[int] | None = None,
-    values: list[str] | None = None,
-    empty_ids: list[int] | None = None,
-    sort: str | None = None,
+    query: TaskFieldQuery,
+    *,
+    default_sort: str | None = None,
 ) -> Select[Stmt]:
     """Apply the validated custom-field filters and sort to a task select.
 
-    The sort joins the value row for one field; callers append their stable
-    default ordering afterwards, so it is the tiebreak and not the reverse.
+    The sort joins the value row for one field; callers apply their stable
+    default ordering afterwards unless a custom sort replaced it. Supplying
+    both the generic sort and custom_sort is rejected as ambiguous.
     """
     conditions, sort_spec = await resolve_task_field_query(
         db,
         project_id,
-        field_ids=field_ids,
-        values=values,
-        empty_ids=empty_ids,
-        sort=sort,
+        field_ids=query.custom_field_id,
+        values=query.custom_field_value,
+        empty_ids=query.custom_field_empty,
+        sort=query.custom_sort,
     )
     for condition in conditions:
         stmt = stmt.where(condition)
     if sort_spec is None:
         return stmt
+    if default_sort is not None:
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "sort",
+            "sort and custom_sort are mutually exclusive.",
+        )
     value_alias = aliased(TaskCustomFieldValue)
     stmt = stmt.outerjoin(
         value_alias,
