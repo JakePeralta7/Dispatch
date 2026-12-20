@@ -55,6 +55,24 @@ async def _table_names(engine: AsyncEngine) -> set[str]:
         return await conn.run_sync(lambda sync_conn: set(inspect(sync_conn).get_table_names()))
 
 
+async def _restore_empty_database(database_url: str) -> None:
+    """Rebuild the scratch schema and migrate it back to head.
+
+    A failed concurrent-startup test can leave the shared database between
+    revisions (an interrupted upgrade, or a CONCURRENTLY build that committed
+    earlier DDL), which poisons every later test's TRUNCATE. This test owns an
+    empty database, so dropping and re-migrating it is safe.
+    """
+    engine = create_engine(database_url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP SCHEMA public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
+        await init_db(database_url, engine=engine)
+    finally:
+        await engine.dispose()
+
+
 async def _stamped_revisions(engine: AsyncEngine) -> list[str]:
     async with engine.connect() as conn:
 
@@ -216,6 +234,7 @@ async def test_concurrent_startup_migrations_serialise_on_advisory_lock(
     observer = create_engine(database_url)
     first: asyncio.Task[None] | None = None
     second: asyncio.Task[None] | None = None
+    succeeded = False
     try:
         first = asyncio.create_task(init_db(database_url, engine=engine_a), name="startup-first")
         await asyncio.wait_for(first_entered.wait(), timeout=5)
@@ -245,6 +264,7 @@ async def test_concurrent_startup_migrations_serialise_on_advisory_lock(
                 )
             ).scalar_one()
         assert remaining == 0
+        succeeded = True
     finally:
         release_first.set()
         for task in (first, second):
@@ -257,6 +277,8 @@ async def test_concurrent_startup_migrations_serialise_on_advisory_lock(
         await engine_a.dispose()
         await engine_b.dispose()
         await observer.dispose()
+        if not succeeded:
+            await _restore_empty_database(database_url)
 
 
 async def test_migration_lock_is_released_when_upgrade_fails(

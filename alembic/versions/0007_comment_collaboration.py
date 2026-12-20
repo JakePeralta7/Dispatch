@@ -47,14 +47,20 @@ def upgrade() -> None:
     op.create_foreign_key(
         "fk_comment_resolved_by_id", "comment", "user", ["resolved_by_id"], ["id"]
     )
-    with op.get_context().autocommit_block():
-        op.create_index(
-            op.f("ix_comment_parent_comment_id"),
-            "comment",
-            ["parent_comment_id"],
-            unique=False,
-            postgresql_concurrently=True,
-        )
+    # Deliberately NOT concurrent (waived MIG009), same constraint 0004
+    # documents: CREATE INDEX CONCURRENTLY waits for every older
+    # transaction's xmin horizon to advance, which deadlocks against a
+    # second concurrent starter blocked on the startup migration advisory
+    # lock (its lock-wait transaction never ends until this upgrade releases
+    # the lock). Startup migrates before serving in the single-process
+    # deployment, so the in-transaction build is brief and safe.
+    # migration-lint: waive MIG009 -- concurrent build deadlocks on the startup advisory lock
+    op.create_index(
+        op.f("ix_comment_parent_comment_id"),
+        "comment",
+        ["parent_comment_id"],
+        unique=False,
+    )
     op.create_table(
         "comment_reaction",
         sa.Column("id", sa.Integer(), nullable=False),
