@@ -28,7 +28,7 @@ def do_search(client: DispatchClient, q: str, page: int = 1, limit: int = 50) ->
     )
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def search(q: str, page: Page = 1, limit: Limit = 50) -> ListResult:
     """Search visible tasks by key/title/description/comments (paginated)."""
     return do_search(runtime.get_client(), q, page, limit)

@@ -26,6 +26,7 @@ from dispatch_mcp.client import DispatchClient
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 TOOLS_GOLDEN = GOLDEN_DIR / "tools.json"
+TOOL_ORDER_GOLDEN = GOLDEN_DIR / "tool_order.json"
 ERRORS_GOLDEN = GOLDEN_DIR / "error_codes.json"
 
 ERROR_BODY = {
@@ -59,6 +60,7 @@ def tool_snapshot() -> dict[str, Any]:
         dumped = tool.model_dump(mode="json")
         snapshot[tool.name] = _clean(
             {
+                "title": dumped.get("title"),
                 "description": dumped.get("description"),
                 "input_schema": dumped.get("input_schema"),
                 "output_schema": dumped.get("output_schema"),
@@ -66,6 +68,14 @@ def tool_snapshot() -> dict[str, Any]:
             }
         )
     return snapshot
+
+
+def tool_order() -> list[str]:
+    """Registration order of every tool (the order tools/list returns)."""
+    from dispatch_mcp import helpers
+
+    helpers.register_writes()
+    return [tool.name for tool in asyncio.run(runtime.mcp.list_tools())]
 
 
 def _facade(transport: Any) -> DispatchClient:
@@ -109,6 +119,13 @@ def test_tool_schemas_match_the_golden_snapshot() -> None:
     assert tool_snapshot() == golden
 
 
+def test_tool_order_matches_the_golden_snapshot() -> None:
+    golden = json.loads(TOOL_ORDER_GOLDEN.read_text(encoding="utf-8"))
+    assert tool_order() == golden
+    # Deterministic: a second listing returns the same order.
+    assert tool_order() == tool_order()
+
+
 @pytest.mark.parametrize("status", STATUSES)
 def test_error_code_for_status_matches_golden(status: int) -> None:
     assert _error_code(status) == _golden_errors()[str(status)]
@@ -146,4 +163,9 @@ if __name__ == "__main__":
         encoding="utf-8",
         newline="\n",
     )
-    print(f"wrote {TOOLS_GOLDEN}")
+    TOOL_ORDER_GOLDEN.write_text(
+        json.dumps(tool_order(), indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    print(f"wrote {TOOLS_GOLDEN} and {TOOL_ORDER_GOLDEN}")

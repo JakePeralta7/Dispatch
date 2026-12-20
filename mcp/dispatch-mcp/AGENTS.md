@@ -34,10 +34,23 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 
 - `src/dispatch_mcp/runtime.py` — the single `MCPServer`, the injected
   `DispatchClient`, the `ContextVar` correlation ID, tool annotations
-  (`READ_ONLY`, `WRITE_SAFE`, `WRITE_DESTRUCTIVE`), `DispatchMcpError`,
+  (`READ_ONLY`, `WRITE_SAFE`, `WRITE_SAFE_IDEMPOTENT`, `WRITE_DESTRUCTIVE`,
+  `WRITE_DESTRUCTIVE_IDEMPOTENT`), the `tool()` registration wrapper (title,
+  strict input schema, untrusted-content fencing), `DispatchMcpError`,
   `require_confirm`, `ensure_writes_allowed`, the log-safe argument/error
   helpers, and the `dispatch_errors` decorator. Helpers import this module;
   it imports no helpers, so there is no cycle.
+- `src/dispatch_mcp/trust.py` — untrusted-content delimiting
+  (`<untrusted-dispatch-content>`): the `tool()` wrapper fences plain-text
+  content fields (`title`/`task_title`/`other_title`, `description_text`,
+  `body_text`, `name`, `description`) and string leaves under
+  `changes`/`custom_fields`/`criteria`, and unfences tool arguments before a
+  write. Structured rich-text JSON fields are not rewritten.
+- `src/dispatch_mcp/safety.py` — dry-run `Plan` objects and HMAC `plan_token`
+  issue/verify for destructive tools (per-process secret, 10-minute TTL).
+- `src/dispatch_mcp/idempotency.py` — the bounded in-process replay cache
+  behind `idempotency_key` on create tools that have no API-side support
+  (`create_task` forwards the key to Dispatch instead).
 - `src/dispatch_mcp/server.py` — `load_settings(env)` -> frozen `Settings`
   -> `create_client` -> stderr logging -> `register_helpers(read_only)` ->
   `mcp.run(transport="stdio")`. `api_token` is `field(repr=False)`.
@@ -110,10 +123,26 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 
 ## Tool conventions
 
-- Every tool has annotations: `READ_ONLY` for reads, `WRITE_SAFE` for
-  non-destructive writes, `WRITE_DESTRUCTIVE` for deletes and similar.
-- Destructive tools take `confirm: bool = False` and call
-  `runtime.require_confirm(confirm, "<tool>")` before touching the client.
+- Register every tool with `@runtime.tool(annotations=...)`, never
+  `runtime.mcp.tool` directly: the wrapper adds the human `title`, the strict
+  input schema (`additionalProperties: false`) and the untrusted-content
+  fencing. Pass `untrusted=False` only for verbatim data exports that must
+  round-trip (`export_project`).
+- Annotations must be honest: `READ_ONLY` for reads,
+  `WRITE_SAFE`/`WRITE_SAFE_IDEMPOTENT` for non-destructive writes,
+  `WRITE_DESTRUCTIVE`/`WRITE_DESTRUCTIVE_IDEMPOTENT` for deletes and similar.
+  `open_world_hint` is false everywhere (one closed Dispatch instance).
+- Destructive tools take `confirm: bool = False`, `dry_run: bool = False` and
+  `plan_token: str | None = None`, and call
+  `_shared.destructive_gate(...)` before touching the client. `confirm` is a
+  second gate, never human approval: the dry run returns the plan + token.
+- Update tools call `_shared.require_mutable(...)` (a PATCH with no mutable
+  field is an error) and accept `expected_updated_at` where the resource
+  exposes it; tasks keep Dispatch's `version`.
+- Create-style tools accept `idempotency_key` (including
+  `import_project`/`duplicate_task`): `create_task` forwards it to the API,
+  the rest go through `idempotency.run(...)` (single-flight, bounded,
+  process-local).
 - Free-form update payloads use explicit keyword arguments, not `**kwargs`
   (which the SDK renders as one unusable string parameter).
 - Tool docstrings are one line; parameter descriptions come from `schema.py`.
@@ -163,12 +192,16 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - `tests/test_runtime.py` covers error codes, redaction, correlation IDs,
   the write/confirm gates, annotations and server metadata.
 - `tests/test_golden_parity.py` pins the MCP tool surface
-  (`tests/golden/tools.json`: input/output schema, annotations, description)
-  and the HTTP status -> error code mapping (`tests/golden/error_codes.json`).
-  Both files are deterministic (sorted keys, no timestamps).
-  Regenerate
-  `tools.json` only after an intentional tool-surface change:
-  `python tests/test_golden_parity.py`.
+  (`tests/golden/tools.json`: title, input/output schema, annotations,
+  description), the registration order (`tests/golden/tool_order.json`) and
+  the HTTP status -> error code mapping (`tests/golden/error_codes.json`).
+  All files are deterministic (sorted keys, no timestamps).
+  Regenerate the two tool files only after an intentional tool-surface
+  change: `python tests/test_golden_parity.py`.
+- `tests/test_hardening.py` covers the M1 safety behavior (dry-run previews
+  for every destructive tool, plan-token apply/conflict, trust fencing,
+  expected_updated_at, version-conflict state, idempotency replay);
+  `tests/test_safety.py` unit-tests the plan tokens and the replay cache.
 - `tests/test_integration.py` (marker `integration`, skipped unless
   `DISPATCH_INTEGRATION=1`) runs against the seeded live fixture from
   `evals/seed.py`, discovering rows by slug/key prefix — never hardcode IDs.

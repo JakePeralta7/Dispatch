@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import Any
 
-from dispatch_mcp import operations, runtime
+from dispatch_mcp import operations, runtime, safety
 from dispatch_mcp.client import DispatchClient, ExecutionResult, validate_page
 from dispatch_mcp.results import (
     DeletedResult,
@@ -22,6 +24,7 @@ def _execute_result(
     *,
     params: dict[str, Any] | None = None,
     json: dict[str, Any] | None = None,
+    idempotency_key: str | None = None,
 ) -> ExecutionResult:
     """Run one route through ``client.execute``.
 
@@ -36,6 +39,7 @@ def _execute_result(
             path_params=resolved.path_params,
             query=params,
             body=json,
+            idempotency_key=idempotency_key,
         )
     resp = client.request_response(method, path, params=params, json=json)
     data = None if resp.status_code == 204 or not resp.content else resp.json()
@@ -221,9 +225,12 @@ def write(
     *,
     json: dict[str, Any] | None = None,
     params: dict[str, Any] | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     """Perform a mutation and normalize an empty body into a success envelope."""
-    result = _execute_result(client, method, path, params=params, json=json)
+    result = _execute_result(
+        client, method, path, params=params, json=json, idempotency_key=idempotency_key
+    )
     payload = json_value(result.data)
     if isinstance(payload, dict):
         return payload
@@ -281,13 +288,104 @@ def success(
     return {"success": True, "status": result.status}
 
 
+def all_rows(
+    client: DispatchClient,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch a full unpaginated list as rows (for lookups, not for tools)."""
+    return _rows(_execute(client, method, path, params=params))
+
+
+def require_mutable(tool: str, **fields: Any) -> None:
+    """Reject an update call that changes nothing.
+
+    None/omitted means "unchanged" for every update tool, so a call with only
+    identifiers would silently issue a no-op PATCH; make it an explicit error
+    instead.
+    """
+    if any(value is not None for value in fields.values()):
+        return
+    names = ", ".join(fields)
+    raise runtime.DispatchMcpError(
+        "INVALID_INPUT",
+        f"{tool}: pass at least one mutable field ({names}); omitted/None fields are unchanged",
+    )
+
+
+def _parse_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _same_timestamp(left: Any, right: Any) -> bool:
+    parsed_left, parsed_right = _parse_timestamp(left), _parse_timestamp(right)
+    if parsed_left is not None and parsed_right is not None:
+        if (parsed_left.tzinfo is None) != (parsed_right.tzinfo is None):
+            return False
+        return parsed_left == parsed_right
+    return str(left) == str(right)
+
+
+def check_updated_at(current: Mapping[str, Any], expected: str | None, resource: str) -> None:
+    """Enforce an optional optimistic-concurrency precondition.
+
+    The check happens before the write; a concurrent change after the check
+    can still slip through, so the API's own version check remains the
+    authority where it exists (tasks).
+    """
+    if expected is None:
+        return
+    actual = current.get("updated_at")
+    if not _same_timestamp(actual, expected):
+        raise runtime.DispatchMcpError(
+            "CONFLICT",
+            f"{resource} changed since it was read: expected updated_at={expected!r}, "
+            f"current updated_at={actual!r} (id={current.get('id')!r}); re-read it and retry",
+        )
+
+
+def destructive_gate(
+    action: str,
+    *,
+    confirm: bool,
+    dry_run: bool,
+    plan_token: str | None,
+    plan: Callable[[], safety.Plan],
+) -> DeletedResult | None:
+    """Apply the shared preview/confirm/token gates for a destructive tool.
+
+    Returns the dry-run preview when `dry_run` is true; otherwise enforces
+    `confirm=true` (always) and, when a token is supplied, that the target
+    still matches the preview that issued it. A `None` return means the
+    caller may perform the delete.
+    """
+    if dry_run:
+        return plan().preview()
+    runtime.require_confirm(confirm, action)
+    if plan_token is not None:
+        plan().verify(plan_token)
+    return None
+
+
 __all__ = [
+    "all_rows",
+    "check_updated_at",
     "deleted",
+    "destructive_gate",
     "one",
     "paged",
     "paged_all",
     "paged_cursor",
     "paged_offset",
+    "require_mutable",
     "success",
     "upload",
     "write",

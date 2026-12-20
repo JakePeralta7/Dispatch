@@ -6,11 +6,28 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from dispatch_mcp import runtime
+from dispatch_mcp import idempotency, runtime, safety
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import deleted, one, paged_all, write
+from dispatch_mcp.helpers._shared import (
+    check_updated_at,
+    deleted,
+    destructive_gate,
+    one,
+    paged_all,
+    require_mutable,
+    write,
+)
 from dispatch_mcp.results import DeletedResult, ListResult
-from dispatch_mcp.schema import Confirm, Limit, Page, ProjectId
+from dispatch_mcp.schema import (
+    Confirm,
+    DestructiveDryRun,
+    ExpectedUpdatedAt,
+    IdempotencyKey,
+    Limit,
+    Page,
+    PlanToken,
+    ProjectId,
+)
 
 SavedFilterId = Annotated[
     int,
@@ -32,7 +49,7 @@ def do_get_saved_filter(client: DispatchClient, filter_id: int) -> dict[str, obj
     return one(client, "GET", f"/saved-filters/{filter_id}")
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_saved_filters(
     project_id: ProjectId | None = None, page: Page = 1, limit: Limit = 50
 ) -> ListResult:
@@ -40,7 +57,7 @@ def list_saved_filters(
     return do_list_saved_filters(runtime.get_client(), project_id, page, limit)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def get_saved_filter(filter_id: SavedFilterId) -> dict[str, object]:
     """Get one of the caller's saved filters by id (saved-filter object)."""
     return do_get_saved_filter(runtime.get_client(), filter_id)
@@ -52,11 +69,20 @@ def do_create_saved_filter(
     name: str,
     criteria: dict[str, Any],
     project_id: int | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"name": name, "criteria": criteria}
-    if project_id is not None:
-        body["project_id"] = project_id
-    return write(client, "POST", "/saved-filters", json=body)
+    def call() -> dict[str, Any]:
+        body: dict[str, Any] = {"name": name, "criteria": criteria}
+        if project_id is not None:
+            body["project_id"] = project_id
+        return write(client, "POST", "/saved-filters", json=body)
+
+    return idempotency.run(
+        "create_saved_filter",
+        idempotency_key,
+        {"name": name, "criteria": criteria, "project_id": project_id},
+        call,
+    )
 
 
 @runtime.dispatch_errors
@@ -66,7 +92,15 @@ def do_update_saved_filter(
     name: str | None = None,
     project_id: int | None = None,
     criteria: dict[str, Any] | None = None,
+    expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
+    require_mutable("update_saved_filter", name=name, project_id=project_id, criteria=criteria)
+    if expected_updated_at is not None:
+        check_updated_at(
+            one(client, "GET", f"/saved-filters/{filter_id}"),
+            expected_updated_at,
+            "saved filter",
+        )
     # None means omit, so an explicit-null rescope cannot be expressed here.
     body: dict[str, Any] = {}
     if name is not None:
@@ -78,44 +112,85 @@ def do_update_saved_filter(
     return write(client, "PATCH", f"/saved-filters/{filter_id}", json=body)
 
 
+def _delete_saved_filter_plan(client: DispatchClient, filter_id: int) -> safety.Plan:
+    saved = one(client, "GET", f"/saved-filters/{filter_id}")
+    target = {
+        key: saved[key]
+        for key in ("id", "name", "project_id", "updated_at")
+        if saved.get(key) is not None
+    }
+    return safety.Plan(
+        tool="delete_saved_filter",
+        action="delete saved filter",
+        arguments={"filter_id": filter_id},
+        target=target,
+    )
+
+
 @runtime.dispatch_errors
 def do_delete_saved_filter(
-    client: DispatchClient, filter_id: int, confirm: bool = False
+    client: DispatchClient,
+    filter_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "delete_saved_filter")
+    gate = destructive_gate(
+        "delete_saved_filter",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_saved_filter_plan(client, filter_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/saved-filters/{filter_id}")
 
 
 def _register_create_saved_filter() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_saved_filter(
         name: str,
         criteria: dict[str, Any],
         project_id: ProjectId | None = None,
+        idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
         """Save a filter for the caller (returns saved filter)."""
-        return do_create_saved_filter(runtime.get_client(), name, criteria, project_id)
+        return do_create_saved_filter(
+            runtime.get_client(), name, criteria, project_id, idempotency_key
+        )
 
 
 def _register_update_saved_filter() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def update_saved_filter(
         filter_id: SavedFilterId,
         name: str | None = None,
         project_id: ProjectId | None = None,
         criteria: dict[str, Any] | None = None,
+        expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Update a saved filter; omitted (None) fields unchanged."""
+        """Update a saved filter (>=1 field); omitted (None) fields unchanged."""
         return do_update_saved_filter(
-            runtime.get_client(), filter_id, name=name, project_id=project_id, criteria=criteria
+            runtime.get_client(),
+            filter_id,
+            name=name,
+            project_id=project_id,
+            criteria=criteria,
+            expected_updated_at=expected_updated_at,
         )
 
 
 def _register_delete_saved_filter() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
-    def delete_saved_filter(filter_id: SavedFilterId, confirm: Confirm = False) -> DeletedResult:
-        """Delete a saved filter (requires confirm=true)."""
-        return do_delete_saved_filter(runtime.get_client(), filter_id, confirm)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_saved_filter(
+        filter_id: SavedFilterId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Delete a saved filter; dry_run previews, confirm=true applies."""
+        return do_delete_saved_filter(runtime.get_client(), filter_id, confirm, dry_run, plan_token)
 
 
 _WRITE_REGISTRARS = (

@@ -196,11 +196,21 @@ def test_read_only_mode_skips_write_registration(monkeypatch: pytest.MonkeyPatch
     assert runtime.READ_ONLY_MODE is False
 
 
+IDEMPOTENT_WRITES = {
+    "add_task_tag",
+    "add_task_watcher",
+    "mark_all_inbox_read",
+    "mark_inbox_read",
+}
+IDEMPOTENT_DESTRUCTIVE = {"remove_task_tag", "remove_task_watcher"}
+
+
 def test_tool_annotations_match_their_category() -> None:
     for tool in _tools():
         annotations = tool.annotations
         assert annotations is not None, tool.name
-        assert annotations.open_world_hint is True, tool.name
+        # Dispatch is a closed instance, never an open world.
+        assert annotations.open_world_hint is False, tool.name
         if tool.name in READ_TOOLS:
             assert annotations.read_only_hint is True, tool.name
             assert annotations.destructive_hint is False, tool.name
@@ -208,12 +218,12 @@ def test_tool_annotations_match_their_category() -> None:
         elif tool.name in DESTRUCTIVE_TOOLS:
             assert annotations.read_only_hint is False, tool.name
             assert annotations.destructive_hint is True, tool.name
-            assert annotations.idempotent_hint is False, tool.name
+            assert annotations.idempotent_hint is (tool.name in IDEMPOTENT_DESTRUCTIVE), tool.name
         else:
             assert tool.name in WRITE_TOOLS, tool.name
             assert annotations.read_only_hint is False, tool.name
             assert annotations.destructive_hint is False, tool.name
-            assert annotations.idempotent_hint is False, tool.name
+            assert annotations.idempotent_hint is (tool.name in IDEMPOTENT_WRITES), tool.name
 
 
 def test_destructive_tools_require_confirm_parameter() -> None:
@@ -223,6 +233,70 @@ def test_destructive_tools_require_confirm_parameter() -> None:
             assert "confirm" in properties, tool.name
         else:
             assert "confirm" not in properties, tool.name
+
+
+def _object_schemas(schema: object):
+    if isinstance(schema, dict):
+        if schema.get("type") == "object":
+            yield schema
+        for value in schema.values():
+            yield from _object_schemas(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            yield from _object_schemas(item)
+
+
+def test_input_schemas_are_strict_json_schema_objects() -> None:
+    for tool in _tools():
+        schema = tool.input_schema or {}
+        assert schema.get("type") == "object", tool.name
+        assert isinstance(schema.get("properties"), dict), tool.name
+        assert schema.get("additionalProperties") is False, tool.name
+        for nested in _object_schemas(schema):
+            # Only closed shapes are strict; free-form dict arguments have
+            # no properties and keep their open additionalProperties.
+            if "properties" in nested:
+                assert nested.get("additionalProperties") is False, tool.name
+
+
+def test_every_tool_has_a_unique_human_title() -> None:
+    titles = [tool.title for tool in _tools()]
+    assert all(isinstance(title, str) and title for title in titles)
+    assert len(set(titles)) == len(titles)
+    assert "delete_task" in {tool.name for tool in _tools()}
+    by_name = {tool.name: tool.title for tool in _tools()}
+    assert by_name["delete_task"] == "Delete task"
+
+
+def test_destructive_tools_require_dry_run_and_plan_token_parameters() -> None:
+    for tool in _tools():
+        properties = (tool.input_schema or {}).get("properties", {})
+        if tool.name in DESTRUCTIVE_TOOLS:
+            assert "dry_run" in properties, tool.name
+            assert "plan_token" in properties, tool.name
+
+
+UPDATE_TOOLS_WITH_ONLY_IDS = {
+    "update_board": {"project_id": 11, "board_id": 22},
+    "update_comment": {"comment_id": 7},
+    "update_project": {"project_id": 11},
+    "update_saved_filter": {"filter_id": 3},
+    "update_status": {"project_id": 11, "status_id": 31},
+    "update_task": {"task_id": 5},
+    "update_workspace": {"workspace_id": 7},
+}
+
+
+@pytest.mark.parametrize("tool_name", sorted(UPDATE_TOOLS_WITH_ONLY_IDS))
+def test_update_tool_requires_at_least_one_mutable_field(tool_name: str) -> None:
+    _tools()
+    client = FakeClient()
+    runtime.set_client(client)  # type: ignore[arg-type]
+    with pytest.raises(Exception) as caught:  # noqa: B017 - ToolError text is the contract
+        call_tool(tool_name, dict(UPDATE_TOOLS_WITH_ONLY_IDS[tool_name]))
+    assert "INVALID_INPUT" in str(caught.value)
+    assert "at least one mutable field" in str(caught.value)
+    assert client.calls == []
 
 
 def test_tool_descriptions_are_one_line() -> None:

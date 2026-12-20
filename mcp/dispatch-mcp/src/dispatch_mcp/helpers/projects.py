@@ -4,12 +4,33 @@ from __future__ import annotations
 
 from typing import Any
 
-from dispatch_mcp import runtime
+from dispatch_mcp import idempotency, runtime, safety
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import deleted, paged_all, write
+from dispatch_mcp.helpers._shared import (
+    all_rows,
+    check_updated_at,
+    deleted,
+    destructive_gate,
+    one,
+    paged_all,
+    require_mutable,
+    write,
+)
 from dispatch_mcp.operations import Operations
 from dispatch_mcp.results import DeletedResult, ListResult, object_value
-from dispatch_mcp.schema import Confirm, Limit, Page, ProjectId, Role, UserId, WorkspaceId
+from dispatch_mcp.schema import (
+    Confirm,
+    DestructiveDryRun,
+    ExpectedUpdatedAt,
+    IdempotencyKey,
+    Limit,
+    Page,
+    PlanToken,
+    ProjectId,
+    Role,
+    UserId,
+    WorkspaceId,
+)
 
 
 @runtime.dispatch_errors
@@ -39,7 +60,7 @@ def do_list_project_members(
     return paged_all(client, "GET", f"/projects/{project_id}/members", page=page, limit=limit)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_projects(
     workspace_id: WorkspaceId | None = None, page: Page = 1, limit: Limit = 50
 ) -> ListResult:
@@ -47,13 +68,13 @@ def list_projects(
     return do_list_projects(runtime.get_client(), workspace_id, page, limit)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def get_project(project_id: ProjectId) -> dict[str, Any]:
     """Get one project by id (project object)."""
     return do_get_project(runtime.get_client(), project_id)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_project_members(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
     """List a project's members (paginated ListResult; sliced client-side)."""
     return do_list_project_members(runtime.get_client(), project_id, page, limit)
@@ -67,13 +88,28 @@ def do_create_project(
     key_prefix: str,
     slug: str | None = None,
     description: str | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"name": name, "key_prefix": key_prefix}
-    if slug is not None:
-        body["slug"] = slug
-    if description is not None:
-        body["description"] = description
-    return write(client, "POST", f"/workspaces/{workspace_id}/projects", json=body)
+    def call() -> dict[str, Any]:
+        body: dict[str, Any] = {"name": name, "key_prefix": key_prefix}
+        if slug is not None:
+            body["slug"] = slug
+        if description is not None:
+            body["description"] = description
+        return write(client, "POST", f"/workspaces/{workspace_id}/projects", json=body)
+
+    return idempotency.run(
+        "create_project",
+        idempotency_key,
+        {
+            "workspace_id": workspace_id,
+            "name": name,
+            "key_prefix": key_prefix,
+            "slug": slug,
+            "description": description,
+        },
+        call,
+    )
 
 
 @runtime.dispatch_errors
@@ -83,7 +119,13 @@ def do_update_project(
     name: str | None = None,
     description: str | None = None,
     is_archived: bool | None = None,
+    expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
+    require_mutable("update_project", name=name, description=description, is_archived=is_archived)
+    if expected_updated_at is not None:
+        check_updated_at(
+            one(client, "GET", f"/projects/{project_id}"), expected_updated_at, "project"
+        )
     body: dict[str, Any] = {}
     if name is not None:
         body["name"] = name
@@ -99,11 +141,50 @@ def do_archive_project(client: DispatchClient, project_id: int) -> dict[str, Any
     return write(client, "POST", f"/projects/{project_id}/archive")
 
 
+def _delete_project_plan(client: DispatchClient, project_id: int) -> safety.Plan:
+    project = one(client, "GET", f"/projects/{project_id}")
+    target = {
+        key: project[key]
+        for key in ("id", "name", "slug", "key_prefix", "is_archived", "updated_at")
+        if project.get(key) is not None
+    }
+    # Cheap impact counts; the task list has no total, so only presence is
+    # determinable without walking every page.
+    target["board_count"] = len(all_rows(client, "GET", f"/projects/{project_id}/boards"))
+    target["status_count"] = len(all_rows(client, "GET", f"/projects/{project_id}/statuses"))
+    target["member_count"] = len(all_rows(client, "GET", f"/projects/{project_id}/members"))
+    target["has_tasks"] = bool(
+        all_rows(client, "GET", f"/projects/{project_id}/tasks", params={"limit": 1})
+    )
+    return safety.Plan(
+        tool="delete_project",
+        action="soft-delete project",
+        arguments={"project_id": project_id},
+        target=target,
+        note=(
+            "Soft delete: the project and its boards, statuses, tasks and comments "
+            "become inaccessible; rows are kept."
+        ),
+    )
+
+
 @runtime.dispatch_errors
 def do_delete_project(
-    client: DispatchClient, project_id: int, confirm: bool = False
+    client: DispatchClient,
+    project_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "delete_project")
+    gate = destructive_gate(
+        "delete_project",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_project_plan(client, project_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/projects/{project_id}")
 
 
@@ -131,76 +212,140 @@ def do_update_project_member(
     )
 
 
+def _remove_project_member_plan(
+    client: DispatchClient, project_id: int, user_id: int
+) -> safety.Plan:
+    members = all_rows(client, "GET", f"/projects/{project_id}/members")
+    member = next((row for row in members if row.get("user_id") == user_id), None)
+    if member is None:
+        raise runtime.DispatchMcpError(
+            "NOT_FOUND", f"user {user_id} is not a member of project {project_id}"
+        )
+    target = {
+        "project_id": project_id,
+        "member": {
+            key: member[key]
+            for key in ("user_id", "username", "display_name", "role")
+            if member.get(key) is not None
+        },
+    }
+    return safety.Plan(
+        tool="remove_project_member",
+        action="remove project member",
+        arguments={"project_id": project_id, "user_id": user_id},
+        target=target,
+    )
+
+
 @runtime.dispatch_errors
 def do_remove_project_member(
-    client: DispatchClient, project_id: int, user_id: int, confirm: bool = False
+    client: DispatchClient,
+    project_id: int,
+    user_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "remove_project_member")
+    gate = destructive_gate(
+        "remove_project_member",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _remove_project_member_plan(client, project_id, user_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/projects/{project_id}/members/{user_id}")
 
 
 def _register_create_project() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_project(
         workspace_id: WorkspaceId,
         name: str,
         key_prefix: str,
         slug: str | None = None,
         description: str | None = None,
+        idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
         """Create a project in a workspace with default board/statuses (returns project)."""
         return do_create_project(
-            runtime.get_client(), workspace_id, name, key_prefix, slug, description
+            runtime.get_client(),
+            workspace_id,
+            name,
+            key_prefix,
+            slug,
+            description,
+            idempotency_key,
         )
 
 
 def _register_update_project() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def update_project(
         project_id: ProjectId,
         name: str | None = None,
         description: str | None = None,
         is_archived: bool | None = None,
+        expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Update a project name/description/archive flag; omitted fields unchanged."""
-        return do_update_project(runtime.get_client(), project_id, name, description, is_archived)
+        """Update a project (>=1 field); omitted fields are unchanged."""
+        return do_update_project(
+            runtime.get_client(),
+            project_id,
+            name,
+            description,
+            is_archived,
+            expected_updated_at,
+        )
 
 
 def _register_archive_project() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def archive_project(project_id: ProjectId) -> dict[str, Any]:
         """Archive a project (returns project; unarchive via update_project)."""
         return do_archive_project(runtime.get_client(), project_id)
 
 
 def _register_delete_project() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
-    def delete_project(project_id: ProjectId, confirm: Confirm = False) -> DeletedResult:
-        """Soft-delete a project (requires confirm=true)."""
-        return do_delete_project(runtime.get_client(), project_id, confirm)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_project(
+        project_id: ProjectId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Soft-delete a project; dry_run previews, confirm=true applies."""
+        return do_delete_project(runtime.get_client(), project_id, confirm, dry_run, plan_token)
 
 
 def _register_add_project_member() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def add_project_member(project_id: ProjectId, user_id: UserId, role: Role) -> dict[str, Any]:
         """Add a workspace member to a project with a role (returns member)."""
         return do_add_project_member(runtime.get_client(), project_id, user_id, role)
 
 
 def _register_update_project_member() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def update_project_member(project_id: ProjectId, user_id: UserId, role: Role) -> dict[str, Any]:
         """Change a project member's role (returns member)."""
         return do_update_project_member(runtime.get_client(), project_id, user_id, role)
 
 
 def _register_remove_project_member() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
     def remove_project_member(
-        project_id: ProjectId, user_id: UserId, confirm: Confirm = False
+        project_id: ProjectId,
+        user_id: UserId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Remove a project member (requires confirm=true)."""
-        return do_remove_project_member(runtime.get_client(), project_id, user_id, confirm)
+        """Remove a member; dry_run previews, confirm=true applies."""
+        return do_remove_project_member(
+            runtime.get_client(), project_id, user_id, confirm, dry_run, plan_token
+        )
 
 
 _WRITE_REGISTRARS = (

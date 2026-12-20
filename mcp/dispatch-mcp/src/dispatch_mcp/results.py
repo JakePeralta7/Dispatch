@@ -7,7 +7,7 @@ real outputSchema and validate structuredContent.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from pydantic import BaseModel
 
@@ -24,10 +24,17 @@ class ListResult(TypedDict):
 
 
 class DeletedResult(TypedDict):
-    """Envelope for delete operations."""
+    """Envelope for delete operations, including their dry-run previews.
+
+    A real delete returns `deleted`/`status`. A dry run returns
+    `deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the
+    affected target and its `plan_token`; nothing was deleted.
+    """
 
     deleted: bool
     status: int
+    dry_run: NotRequired[bool]
+    plan: NotRequired[dict[str, Any]]
 
 
 class SuccessResult(TypedDict):

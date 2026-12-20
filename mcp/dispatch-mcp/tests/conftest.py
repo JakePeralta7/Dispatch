@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dispatch_mcp import runtime
+from dispatch_mcp import idempotency, runtime
 
 
 @pytest.fixture(autouse=True)
@@ -13,7 +13,9 @@ def reset_runtime():
     runtime.set_client(None)
     runtime.set_read_only(False)
     runtime.set_max_rows(runtime.DEFAULT_MAX_ROWS)
+    idempotency.reset()
     yield
     runtime.set_client(None)
     runtime.set_read_only(False)
     runtime.set_max_rows(runtime.DEFAULT_MAX_ROWS)
+    idempotency.reset()
