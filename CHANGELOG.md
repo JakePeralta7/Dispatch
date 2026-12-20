@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > Note: this file was seeded with an `[Unreleased]` section summarising work
 > landed on `main` since the `v1.0.0` tag (the repository previously had no
 > root changelog). Entries are derived from the commit log for that range only.
-> The `dispatch-mcp` subpackage versions independently (currently `0.1.2`).
+> The `dispatch-mcp` subpackage versions independently (currently `0.1.3`).
 
 ## [Unreleased]
 
@@ -141,6 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `502 oidc_discovery_failed` with OIDC enabled).
 - Bumped `dispatch-mcp` to `0.1.1` so the immutable GHCR tag gate passes.
 - Bumped `dispatch-mcp` to `0.1.2` (canonical RFC 9457 error-envelope alignment, EAB-6) so the immutable GHCR tag gate can publish a fresh image.
+- Bumped `dispatch-mcp` to `0.1.3` (EAB-55 project import: `import_project` multipart upload with dry-run preview and truncated-export refusal) so the immutable GHCR tag gate can publish a fresh image.
 - Web and build fixes: drag overlay no longer flies back to its origin on drop;
   project-page layout, signal theme, and filter-bar redesign; editor focus-ring
   fixes; shared axe smoke tests for the filter bar and list view; narrow-width
@@ -151,6 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `dispatch-mcp` multipart encoding rejects CR, LF or NUL in field names, filenames and content types, and API paths are matched together with their method so a static import route cannot be captured as a path parameter.
 - API token creation now rejects naive or past `expires_at` values.
 - OIDC client secret is stored encrypted at rest in PostgreSQL and is
   write-only in the admin API/UI (never returned, logged, audited or echoed);
