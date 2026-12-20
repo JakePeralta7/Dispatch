@@ -14,9 +14,16 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-__all__ = ["FilePart", "encode_multipart"]
+__all__ = ["FilePart", "encode_multipart", "multipart_boundary"]
 
 _CRLF = b"\r\n"
+_CONTROL_CHARS = ("\r", "\n", "\0")
+_MULTIPART_PREFIX = b"--"
+_MAX_BOUNDARY_LENGTH = 70
+# RFC 2046 bchars: the characters allowed in a boundary parameter.
+_BOUNDARY_CHARS = frozenset(
+    b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'()+_,-./:=? "
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,9 +36,51 @@ class FilePart:
     content_type: str = "application/octet-stream"
 
 
+def _has_control_characters(value: str) -> bool:
+    """True when ``value`` could break out of a header line."""
+    return any(character in value for character in _CONTROL_CHARS)
+
+
 def _quote(value: str) -> str:
     """Escape a field name or filename for a Content-Disposition header."""
+    if _has_control_characters(value):
+        raise ValueError("multipart field names and filenames must not contain CR, LF or NUL")
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _valid_boundary(boundary: bytes) -> bool:
+    """RFC 2046 boundary: 1-70 bchars, no trailing space."""
+    return (
+        0 < len(boundary) <= _MAX_BOUNDARY_LENGTH
+        and boundary[-1:] != b" "
+        and all(character in _BOUNDARY_CHARS for character in boundary)
+    )
+
+
+def multipart_boundary(body: bytes) -> str | None:
+    """Return the boundary of a complete multipart body, else ``None``.
+
+    Detection follows the multipart grammar instead of a ``--`` prefix guess:
+    the first line must be an opening delimiter and the body must end with the
+    matching closing delimiter. Ordinary JSON and arbitrary bytes that merely
+    start with ``--`` therefore stay non-multipart.
+    """
+    if not body.startswith(_MULTIPART_PREFIX):
+        return None
+    first_line, separator, _ = body.partition(_CRLF)
+    if not separator:
+        return None
+    raw = first_line[len(_MULTIPART_PREFIX) :]
+    candidates = (
+        (raw, raw[: -len(_MULTIPART_PREFIX)]) if raw.endswith(_MULTIPART_PREFIX) else (raw,)
+    )
+    for boundary in candidates:
+        if not _valid_boundary(boundary):
+            continue
+        closing = _MULTIPART_PREFIX + boundary + _MULTIPART_PREFIX
+        if body.endswith((closing + _CRLF, closing)):
+            return boundary.decode("ascii")
+    return None
 
 
 def encode_multipart(
@@ -47,7 +96,7 @@ def encode_multipart(
     """
     if boundary is None:
         boundary = uuid.uuid4().hex
-    if not boundary or not boundary.isascii() or any(character in boundary for character in "\r\n"):
+    if not boundary or not boundary.isascii() or _has_control_characters(boundary):
         raise ValueError("boundary must be a non-empty ASCII single-line string")
     marker = f"--{boundary}".encode("ascii")
     chunks: list[bytes] = []
@@ -57,6 +106,8 @@ def encode_multipart(
         chunks.append(_CRLF)
         chunks.append(str(value).encode("utf-8") + _CRLF)
     for part in files:
+        if _has_control_characters(part.content_type):
+            raise ValueError("multipart content type must not contain CR, LF or NUL")
         chunks.append(marker + _CRLF)
         chunks.append(
             (

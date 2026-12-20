@@ -176,8 +176,27 @@ def match_path(template: str, path: str) -> dict[str, str] | None:
 
 
 def resolve(method: str, path: str) -> ResolvedRoute | None:
-    """Resolve a concrete method+path to a declared operation, if any."""
+    """Resolve a concrete method+path to a declared operation, if any.
+
+    Static paths are reserved for their own methods: when ``path`` is a
+    literal route, a different method returns ``None`` instead of capturing
+    the literal segment as a path parameter (GET /projects/import must not
+    resolve to GET /projects/{project_id}).
+    """
     wanted = method.upper()
+    static = tuple(
+        declared for declared in ROUTES if declared.path == path and not declared.path_params
+    )
+    if static:
+        for declared in static:
+            if declared.method == wanted:
+                return ResolvedRoute(
+                    operation_id=declared.operation_id,
+                    method=declared.method,
+                    path=declared.path,
+                    path_params={},
+                )
+        return None
     for declared in ROUTES:
         if declared.method != wanted:
             continue
@@ -260,6 +279,11 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         "/workspaces/{workspace_id}/projects",
         "projects",
     ),
+    # A large import can outlive the default 30s DISPATCH_TIMEOUT. The
+    # operation is deliberately not retry_safe (the backend has no
+    # idempotency key), so a timeout never replays it automatically; raise
+    # DISPATCH_TIMEOUT for big archives and check the workspace before a
+    # manual retry (README).
     Route(Operations.PROJECTS_IMPORT, "POST", "/projects/import", "projects"),
     Route(
         Operations.PROJECTS_MEMBERS_LIST,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dispatch_mcp.multipart import FilePart, encode_multipart
+from dispatch_mcp.multipart import FilePart, encode_multipart, multipart_boundary
 
 
 class TestEncodeMultipart:
@@ -63,3 +63,83 @@ class TestEncodeMultipart:
 
     def test_empty_body_is_just_the_closing_marker(self):
         assert encode_multipart(boundary="B") == b"--B--\r\n"
+
+    def test_empty_file_content_is_encoded_as_an_empty_part(self):
+        body = encode_multipart(
+            {},
+            [FilePart("file", "empty.json", b"", "application/json")],
+            boundary="B",
+        )
+        assert body == (
+            b"--B\r\n"
+            b'Content-Disposition: form-data; name="file"; filename="empty.json"\r\n'
+            b"Content-Type: application/json\r\n"
+            b"\r\n"
+            b"\r\n"
+            b"--B--\r\n"
+        )
+
+    def test_utf8_content_is_sent_verbatim(self):
+        content = '{"name":"Café ☕"}'.encode()
+        body = encode_multipart(
+            {},
+            [FilePart("file", "export.json", content, "application/json")],
+            boundary="B",
+        )
+        assert content in body
+        assert b"Caf\xc3\xa9 \xe2\x98\x95" in body
+
+    def test_binary_content_starting_with_dashes_is_not_rewritten(self):
+        content = b"--binary\x00\xff\r\npayload"
+        body = encode_multipart(
+            {},
+            [FilePart("file", "blob.bin", content, "application/octet-stream")],
+            boundary="B",
+        )
+        assert content + b"\r\n" in body
+
+    @pytest.mark.parametrize(
+        ("name", "filename", "content_type"),
+        [
+            ("na\rme", "f.json", "application/json"),
+            ("name", "f\n.json", "application/json"),
+            ("name", "f.json", "application/json\r\nX-Injected: 1"),
+            ("name", "f.json", "application/json\0"),
+        ],
+    )
+    def test_header_values_with_control_characters_are_rejected(
+        self, name: str, filename: str, content_type: str
+    ):
+        with pytest.raises(ValueError, match="must not contain"):
+            encode_multipart({name: "v"}, [FilePart("file", filename, b"x", content_type)])
+
+
+class TestMultipartBoundary:
+    def test_complete_body_returns_its_boundary(self):
+        body = encode_multipart({"a": "1"}, boundary="abc-123")
+        assert multipart_boundary(body) == "abc-123"
+
+    def test_closing_marker_only_returns_the_real_boundary(self):
+        assert multipart_boundary(b"--B--\r\n") == "B"
+
+    def test_boundary_ending_with_dashes_is_detected(self):
+        body = encode_multipart({"a": "1"}, boundary="odd--")
+        assert multipart_boundary(body) == "odd--"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            b"",
+            b"{}",
+            b'{"items": []}',
+            b"--",
+            b"--no-crlf",
+            b"--B\r\nnot closed",
+            b"--B\r\n\r\nx\r\n--C--\r\n",
+            b"--B\r\n\r\nx\r\n--B-",
+            b"--bad\x00boundary\r\n\r\n--bad\x00boundary--\r\n",
+            b"--B--\r\nextra",
+        ],
+    )
+    def test_non_multipart_or_malformed_bodies_return_none(self, body: bytes):
+        assert multipart_boundary(body) is None

@@ -242,6 +242,12 @@ container), an optional `user_map` object, and returns Dispatch's
 `ProjectImportRead` report (`dry_run`, `valid`, `project`, `counts`,
 `warnings`, `errors`, `id_map`). A dry run performs the full validation and
 mapping without writing; a real import is one atomic transaction.
+A document flagged `truncated: true` by `export_project` (its tasks/comments
+cap) is rejected with `INVALID_INPUT` instead of importing a partial project:
+raise `DISPATCH_MAX_ROWS` and re-export first. Large imports can exceed the
+default `DISPATCH_TIMEOUT` (30s); raise it for big archives. The import
+endpoint has no idempotency key, so a timed-out request may still have
+committed -- check the workspace before retrying.
 
 Endpoint pagination is not uniform, so list tools map `page`/`limit`
 onto whatever each endpoint accepts: task lists use server-side

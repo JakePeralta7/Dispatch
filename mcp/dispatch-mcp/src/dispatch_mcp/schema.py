@@ -100,7 +100,9 @@ ExportDocument = Annotated[
     Field(
         description=(
             "Project export JSON document (the object returned by export_project), "
-            "including its versioned envelope."
+            "including its versioned envelope. A document flagged truncated=true "
+            "(tasks/comments capped by the export) is rejected: raise "
+            "DISPATCH_MAX_ROWS and re-export."
         ),
     ),
 ]

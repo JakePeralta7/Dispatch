@@ -61,6 +61,15 @@ def do_import_project(
     # JSON file part, the options are text fields. The response is the
     # ProjectImportRead report (dry_run/valid/project/counts/warnings/errors/
     # id_map), returned as-is.
+    # export_project caps tasks/comments at DISPATCH_MAX_ROWS and flags the
+    # document with truncated=true: importing that would silently create a
+    # partial project, so refuse it and let the caller re-export in full.
+    if export_document.get("truncated") is True:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT",
+            "export document is truncated (tasks/comments exceeded DISPATCH_MAX_ROWS); "
+            "raise DISPATCH_MAX_ROWS, re-export the project and import the full document",
+        )
     fields = {
         "workspace_id": str(workspace_id),
         "dry_run": "true" if dry_run else "false",
