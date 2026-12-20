@@ -142,8 +142,9 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm check:icons` runs the shared ui-components icon check from
   `node_modules` with `--no-favicon`, the stricter public-dir rule.
   Frontend contract tests consume the shared ui-components fixtures and
-  suite (`@ui/test/errorEnvelopes`, `@ui/test/http-conformance`) instead
-  of local copies; host-specific policy cases stay in the host tests.
+  suite (`@jakeperalta7/ui-components/test/errorEnvelopes`,
+  `@jakeperalta7/ui-components/test/http-conformance`) instead of local
+  copies; host-specific policy cases stay in the host tests.
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on

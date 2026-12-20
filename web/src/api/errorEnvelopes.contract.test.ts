@@ -33,9 +33,19 @@ describe('canonical error envelope contract (shared fixture)', () => {
     }
     if (statusKey === '422') {
       // 422 carries the canonical errors array (and no fields map); the
-      // parser's fields view is derived from it.
+      // parser's fields view is derived from it, so derive the expectation
+      // from the shared fixture instead of hard-coding one host example.
       expect(envelope.errors?.length).toBeGreaterThan(0);
-      expect(error.fields).toEqual({ name: ['Name is required'] });
+      const derivedFields = (envelope.errors ?? []).reduce<Record<string, string[]>>(
+        (fields, { field, detail }) => {
+          const existing = fields[field];
+          if (existing) existing.push(detail);
+          else fields[field] = [detail];
+          return fields;
+        },
+        {},
+      );
+      expect(error.fields).toEqual(derivedFields);
     } else {
       expect(error.errors).toEqual([]);
       expect(error.fields).toEqual({});
