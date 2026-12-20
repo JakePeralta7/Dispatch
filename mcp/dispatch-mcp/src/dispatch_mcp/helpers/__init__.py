@@ -13,6 +13,7 @@ from __future__ import annotations
 from dispatch_mcp.helpers import (
     boards,
     comments,
+    custom_fields,
     export,
     inbox,
     projects,
@@ -28,6 +29,7 @@ _MODULES = (
     user,
     workspaces,
     projects,
+    custom_fields,
     boards,
     statuses,
     tasks,

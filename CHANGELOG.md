@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   streaming workspace/instance NDJSON export with tasks, comments, attachment
   metadata and activity; MCP `import_tasks` and `export_workspace` tools; see
   `docs/import-export.md` for the fidelity table.
+- Custom fields (E02): workspace-level typed field definitions (text, number,
+  date, single/multi-select, checkbox) with per-project enablement,
+  required/default settings and a runtime-configurable per-project cap
+  (default 100); typed task values validated on write and stored with indexed
+  projection columns; task-list filtering and sorting by field; migration
+  `0009` backfills existing `Task.custom_fields` JSONB with a documented
+  mapping while keeping the legacy column; web management/editors/list
+  columns; MCP tools and OpenAPI/TypeScript types.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

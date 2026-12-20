@@ -71,6 +71,10 @@ class Operations:
     PROJECTS_BOARDS_LIST = "mcp.projects.boards.list"
     PROJECTS_BOARDS_UPDATE = "mcp.projects.boards.update"
     PROJECTS_CREATE = "mcp.projects.create"
+    PROJECTS_CUSTOM_FIELDS_DISABLE = "mcp.projects.custom_fields.disable"
+    PROJECTS_CUSTOM_FIELDS_ENABLE = "mcp.projects.custom_fields.enable"
+    PROJECTS_CUSTOM_FIELDS_LIST = "mcp.projects.custom_fields.list"
+    PROJECTS_CUSTOM_FIELDS_UPDATE = "mcp.projects.custom_fields.update"
     PROJECTS_DELETE = "mcp.projects.delete"
     PROJECTS_IMPORT = "mcp.projects.import"
     PROJECTS_LIST = "mcp.projects.list"
@@ -102,6 +106,11 @@ class Operations:
     TASKS_WATCHERS_ADD = "mcp.tasks.watchers.add"
     TASKS_WATCHERS_REMOVE = "mcp.tasks.watchers.remove"
     WORKSPACES_CREATE = "mcp.workspaces.create"
+    WORKSPACES_CUSTOM_FIELDS_CREATE = "mcp.workspaces.custom_fields.create"
+    WORKSPACES_CUSTOM_FIELDS_DELETE = "mcp.workspaces.custom_fields.delete"
+    WORKSPACES_CUSTOM_FIELDS_GET = "mcp.workspaces.custom_fields.get"
+    WORKSPACES_CUSTOM_FIELDS_LIST = "mcp.workspaces.custom_fields.list"
+    WORKSPACES_CUSTOM_FIELDS_UPDATE = "mcp.workspaces.custom_fields.update"
     WORKSPACES_DELETE = "mcp.workspaces.delete"
     WORKSPACES_GET = "mcp.workspaces.get"
     WORKSPACES_LIST = "mcp.workspaces.list"
@@ -268,6 +277,36 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         "/workspaces/{workspace_id}/members/{user_id}",
         "workspaces",
     ),
+    Route(
+        Operations.WORKSPACES_CUSTOM_FIELDS_LIST,
+        "GET",
+        "/workspaces/{workspace_id}/custom-fields",
+        "custom_fields",
+    ),
+    Route(
+        Operations.WORKSPACES_CUSTOM_FIELDS_CREATE,
+        "POST",
+        "/workspaces/{workspace_id}/custom-fields",
+        "custom_fields",
+    ),
+    Route(
+        Operations.WORKSPACES_CUSTOM_FIELDS_GET,
+        "GET",
+        "/workspaces/{workspace_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    Route(
+        Operations.WORKSPACES_CUSTOM_FIELDS_UPDATE,
+        "PATCH",
+        "/workspaces/{workspace_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    Route(
+        Operations.WORKSPACES_CUSTOM_FIELDS_DELETE,
+        "DELETE",
+        "/workspaces/{workspace_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
     Route(Operations.PROJECTS_LIST, "GET", "/projects", "projects"),
     Route(Operations.PROJECTS_UPDATE, "PATCH", "/projects/{project_id}", "projects"),
     Route(Operations.PROJECTS_DELETE, "DELETE", "/projects/{project_id}", "projects"),
@@ -312,6 +351,30 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         "DELETE",
         "/projects/{project_id}/members/{user_id}",
         "projects",
+    ),
+    Route(
+        Operations.PROJECTS_CUSTOM_FIELDS_LIST,
+        "GET",
+        "/projects/{project_id}/custom-fields",
+        "custom_fields",
+    ),
+    Route(
+        Operations.PROJECTS_CUSTOM_FIELDS_ENABLE,
+        "POST",
+        "/projects/{project_id}/custom-fields",
+        "custom_fields",
+    ),
+    Route(
+        Operations.PROJECTS_CUSTOM_FIELDS_UPDATE,
+        "PATCH",
+        "/projects/{project_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    Route(
+        Operations.PROJECTS_CUSTOM_FIELDS_DISABLE,
+        "DELETE",
+        "/projects/{project_id}/custom-fields/{field_id}",
+        "custom_fields",
     ),
     Route(Operations.PROJECTS_ARCHIVE, "POST", "/projects/{project_id}/archive", "projects"),
     Route(Operations.PROJECTS_ACTIVITY_LIST, "GET", "/projects/{project_id}/activity", "projects"),

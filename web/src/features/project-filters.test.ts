@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StatusCategory, StatusSummary, TaskRead } from '../api/hooks';
+import type { CustomFieldRead, StatusCategory, StatusSummary, TaskRead } from '../api/hooks';
 import type { BoardColumn } from './board/board';
 import {
   applyFiltersToSearchParams,
@@ -68,6 +68,21 @@ function filters(patch: Partial<ProjectTaskFilters> = {}): ProjectTaskFilters {
   return { ...EMPTY_FILTERS, ...patch };
 }
 
+function customField(
+  overrides: Partial<CustomFieldRead> & Pick<CustomFieldRead, 'id' | 'field_type'>,
+): CustomFieldRead {
+  return {
+    workspace_id: 1,
+    name: 'Field',
+    description: null,
+    options: [],
+    is_archived: false,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
 describe('criteria round-trip', () => {
   it('serialises only non-empty criteria and parses them back', () => {
     const value = filters({
@@ -129,6 +144,9 @@ describe('URL search-param encoding (Task 47)', () => {
       tagIds: [5, 6],
       due: 'week',
       q: 'login',
+      customFieldFilters: [],
+      customFieldEmpty: [],
+      customSort: null,
     });
     expect(filtersFromSearchParams(new URLSearchParams('assignee_id=42')).assigneeId).toBe(42);
   });
@@ -219,6 +237,10 @@ describe('canonical filter codec', () => {
       'created_by',
       'watcher',
       'completed',
+      'custom_field_id',
+      'custom_field_value',
+      'custom_field_empty',
+      'custom_sort',
     ]);
   });
 
@@ -425,5 +447,131 @@ describe('filterBoardColumns', () => {
     expect(filtered[0]?.tasks.map((task) => task.id)).toEqual([1]);
     expect(filtered[0]?.task_count).toBe(1);
     expect(filtered[1]?.tasks.map((task) => task.id)).toEqual([3]);
+  });
+});
+
+describe('custom-field filter codec', () => {
+  const withCustom = filters({
+    customFieldFilters: [
+      { fieldId: 5, value: 'opt-a' },
+      { fieldId: 7, value: '42' },
+    ],
+    customFieldEmpty: [9],
+    customSort: '5:desc',
+  });
+
+  it('round-trips pairs, empty ids and the sort through URL, criteria and replay', () => {
+    const params = applyFiltersToSearchParams(new URLSearchParams('view=list&task=3'), withCustom);
+    expect(params.get('view')).toBe('list');
+    expect(params.get('task')).toBe('3');
+    expect(params.getAll('custom_field_id')).toEqual(['5', '7']);
+    expect(params.getAll('custom_field_value')).toEqual(['opt-a', '42']);
+    expect(params.getAll('custom_field_empty')).toEqual(['9']);
+    expect(params.get('custom_sort')).toBe('5:desc');
+    expect(filtersFromSearchParams(params)).toEqual(withCustom);
+    expect(filtersFromCriteria(criteriaFromFilters(withCustom))).toEqual(withCustom);
+    const replay = new URLSearchParams(buildTaskFilterQuery(withCustom).slice(1));
+    expect(replay.getAll('custom_field_id')).toEqual(['5', '7']);
+    expect(replay.getAll('custom_field_value')).toEqual(['opt-a', '42']);
+    expect(filtersFromSearchParams(replay)).toEqual(withCustom);
+  });
+
+  it('drops malformed pairs, duplicate pairs and invalid sorts', () => {
+    const parsed = filtersFromSearchParams(
+      new URLSearchParams(
+        'custom_field_id=oops&custom_field_value=x&custom_field_id=5&custom_field_value=a&custom_field_id=5&custom_field_value=a&custom_field_id=6&custom_field_value=b&custom_field_id=-1&custom_field_value=c&custom_field_empty=0&custom_field_empty=9&custom_field_empty=9&custom_sort=5:sideways',
+      ),
+    );
+    expect(parsed.customFieldFilters).toEqual([
+      { fieldId: 5, value: 'a' },
+      { fieldId: 6, value: 'b' },
+    ]);
+    expect(parsed.customFieldEmpty).toEqual([9]);
+    expect(parsed.customSort).toBeNull();
+  });
+
+  it('clearing writes no custom params and criteria stay omitted', () => {
+    const applied = applyFiltersToSearchParams(
+      new URLSearchParams('custom_field_id=5&custom_field_value=a&custom_sort=5:asc'),
+      EMPTY_FILTERS,
+    );
+    expect(applied.toString()).toBe('');
+    expect(criteriaFromFilters(EMPTY_FILTERS)).toEqual({});
+  });
+});
+
+describe('custom-field client matching', () => {
+  const today = '2026-01-15';
+  const fields = [
+    customField({
+      id: 5,
+      field_type: 'single_select',
+      options: [
+        { id: 'prod', label: 'Production', color: null },
+        { id: 'dev', label: 'Dev', color: null },
+      ],
+    }),
+    customField({ id: 7, field_type: 'number' }),
+    customField({
+      id: 8,
+      field_type: 'multi_select',
+      options: [
+        { id: 'a', label: 'A', color: null },
+        { id: 'b', label: 'B', color: null },
+      ],
+    }),
+  ];
+  const task = makeTask({
+    custom_field_values: [
+      { field_id: 5, value: 'prod' },
+      { field_id: 7, value: 12 },
+      { field_id: 8, value: ['a', 'b'] },
+    ],
+  });
+
+  it('matches option ids, numbers and multi values', () => {
+    expect(
+      taskMatchesFilters(
+        task,
+        filters({ customFieldFilters: [{ fieldId: 5, value: 'prod' }] }),
+        42,
+        today,
+        fields,
+      ),
+    ).toBe(true);
+    expect(
+      taskMatchesFilters(
+        task,
+        filters({ customFieldFilters: [{ fieldId: 5, value: 'dev' }] }),
+        42,
+        today,
+        fields,
+      ),
+    ).toBe(false);
+    expect(
+      taskMatchesFilters(
+        task,
+        filters({ customFieldFilters: [{ fieldId: 7, value: '12' }] }),
+        42,
+        today,
+        fields,
+      ),
+    ).toBe(true);
+    expect(
+      taskMatchesFilters(
+        task,
+        filters({ customFieldFilters: [{ fieldId: 8, value: 'b' }] }),
+        42,
+        today,
+        fields,
+      ),
+    ).toBe(true);
+  });
+
+  it('empty filters match unset values only', () => {
+    expect(taskMatchesFilters(task, filters({ customFieldEmpty: [8] }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(makeTask(), filters({ customFieldEmpty: [8] }), 42, today)).toBe(
+      true,
+    );
   });
 });

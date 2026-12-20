@@ -181,6 +181,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "oidc",
         "network",
         "attachments",
+        "custom_fields",
         "retention",
     )
     assert tuple(field.key for field in FIELDS) == (
@@ -194,6 +195,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "trusted_proxies",
         "cookie_secure",
         "attachment_max_bytes",
+        "custom_fields_per_project_limit",
         "retention_enabled",
         "retention_activity_days",
         "retention_interval_seconds",
@@ -211,6 +213,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "trusted_proxies": "list",
         "cookie_secure": "boolean",
         "attachment_max_bytes": "integer",
+        "custom_fields_per_project_limit": "integer",
         "retention_enabled": "boolean",
         "retention_activity_days": "integer",
         "retention_interval_seconds": "integer",

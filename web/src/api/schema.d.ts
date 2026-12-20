@@ -698,6 +698,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/custom-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Custom Fields
+         * @description List a project's enabled fields in display order (project viewer+).
+         */
+        get: operations["list_project_custom_fields_api_v1_projects__project_id__custom_fields_get"];
+        put?: never;
+        /**
+         * Enable Project Custom Field
+         * @description Enable a workspace field on a project (project admin+).
+         */
+        post: operations["enable_project_custom_field_api_v1_projects__project_id__custom_fields_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/custom-fields/{field_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disable Project Custom Field
+         * @description Disable a field on a project (project admin+); 409 while values exist.
+         */
+        delete: operations["disable_project_custom_field_api_v1_projects__project_id__custom_fields__field_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Project Custom Field
+         * @description Update required/default settings for one enabled field (project admin+).
+         */
+        patch: operations["update_project_custom_field_api_v1_projects__project_id__custom_fields__field_id__patch"];
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/export": {
         parameters: {
             query?: never;
@@ -832,7 +880,10 @@ export interface paths {
          *     Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
          *     ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
          *     ``me``), ``completed``, and ``sort=field:direction`` with a stable
-         *     task-id tiebreak. The default order is unchanged.
+         *     task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
+         *     ``custom_field_value``, ``custom_field_empty`` matches missing values and
+         *     ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
+         *     is unchanged.
          */
         get: operations["list_tasks_api_v1_projects__project_id__tasks_get"];
         put?: never;
@@ -1338,6 +1389,58 @@ export interface paths {
          * @description Rename/describe a workspace (admin+).
          */
         patch: operations["update_workspace_api_v1_workspaces__workspace_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/custom-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workspace Custom Fields
+         * @description List the workspace custom-field library (workspace member, viewer+).
+         */
+        get: operations["list_workspace_custom_fields_api_v1_workspaces__workspace_id__custom_fields_get"];
+        put?: never;
+        /**
+         * Create Workspace Custom Field
+         * @description Create a library definition (workspace admin+).
+         */
+        post: operations["create_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/custom-fields/{field_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Custom Field
+         * @description Read one library definition (workspace member, viewer+).
+         */
+        get: operations["get_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Workspace Custom Field
+         * @description Delete a definition (workspace admin+); 409 while a project uses it.
+         */
+        delete: operations["delete_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Workspace Custom Field
+         * @description Rename, relabel options or archive a definition (workspace admin+).
+         */
+        patch: operations["update_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__patch"];
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/export": {
@@ -1859,6 +1962,89 @@ export interface components {
             /** Csrf Token */
             csrf_token: string;
         };
+        /** CustomFieldCreate */
+        CustomFieldCreate: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Field Type
+             * @enum {string}
+             */
+            field_type: "text" | "number" | "date" | "single_select" | "multi_select" | "checkbox";
+            /** Name */
+            name: string;
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["CustomFieldOption"][];
+        };
+        /**
+         * CustomFieldOption
+         * @description One selectable option of a single- or multi-select field.
+         */
+        CustomFieldOption: {
+            /** Color */
+            color?: string | null;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * CustomFieldPatch
+         * @description Mutable definition fields; the value type is deliberately immutable.
+         */
+        CustomFieldPatch: {
+            /** Description */
+            description?: string | null;
+            /** Is Archived */
+            is_archived?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Options */
+            options?: components["schemas"]["CustomFieldOption"][] | null;
+        };
+        /** CustomFieldRead */
+        CustomFieldRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Field Type
+             * @enum {string}
+             */
+            field_type: "text" | "number" | "date" | "single_select" | "multi_select" | "checkbox";
+            /** Id */
+            id: number;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Name */
+            name: string;
+            /** Options */
+            options: components["schemas"]["CustomFieldOption"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * CustomFieldValueInput
+         * @description One task field value write; null clears the value.
+         */
+        CustomFieldValueInput: {
+            /** Field Id */
+            field_id: number;
+            /** Value */
+            value?: unknown;
+        };
         /**
          * ErrorResponse
          * @description Canonical error body: RFC 9457 problem details + Dispatch extensions.
@@ -2083,10 +2269,20 @@ export interface components {
             /** Items */
             items: components["schemas"]["CommentRead"][];
         };
+        /** Items[CustomFieldRead] */
+        Items_CustomFieldRead_: {
+            /** Items */
+            items: components["schemas"]["CustomFieldRead"][];
+        };
         /** Items[InboxEntryRead] */
         Items_InboxEntryRead_: {
             /** Items */
             items: components["schemas"]["InboxEntryRead"][];
+        };
+        /** Items[ProjectCustomFieldRead] */
+        Items_ProjectCustomFieldRead_: {
+            /** Items */
+            items: components["schemas"]["ProjectCustomFieldRead"][];
         };
         /** Items[ProjectMemberRead] */
         Items_ProjectMemberRead_: {
@@ -2158,6 +2354,58 @@ export interface components {
             name: string;
             /** Slug */
             slug?: string | null;
+        };
+        /** ProjectCustomFieldCreate */
+        ProjectCustomFieldCreate: {
+            /** Default Value */
+            default_value?: unknown;
+            /** Field Id */
+            field_id: number;
+            /**
+             * Is Required
+             * @default false
+             */
+            is_required: boolean;
+        };
+        /**
+         * ProjectCustomFieldPatch
+         * @description Project-local settings; explicit null clears the default value.
+         *
+         *     Positioning uses stable field ids like status/task ordering: an explicit
+         *     null anchor means head (after_field_id) or tail (before_field_id), and
+         *     supplying both places the field between them.
+         */
+        ProjectCustomFieldPatch: {
+            /** After Field Id */
+            after_field_id?: number | null;
+            /** Before Field Id */
+            before_field_id?: number | null;
+            /** Default Value */
+            default_value?: unknown;
+            /** Is Required */
+            is_required?: boolean | null;
+        };
+        /** ProjectCustomFieldRead */
+        ProjectCustomFieldRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Default Value */
+            default_value?: unknown;
+            field: components["schemas"]["CustomFieldRead"];
+            /** Is Required */
+            is_required: boolean;
+            /** Position Key */
+            position_key: string;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ProjectImportRead
@@ -2636,6 +2884,8 @@ export interface components {
             before_task_id?: number | null;
             /** Board Id */
             board_id?: number | null;
+            /** Custom Field Values */
+            custom_field_values?: components["schemas"]["CustomFieldValueInput"][] | null;
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -2663,6 +2913,13 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** TaskCustomFieldValueRead */
+        TaskCustomFieldValueRead: {
+            /** Field Id */
+            field_id: number;
+            /** Value */
+            value?: unknown;
+        };
         /** TaskDetailRead */
         TaskDetailRead: {
             assignee: components["schemas"]["UserRef"] | null;
@@ -2681,6 +2938,8 @@ export interface components {
             created_at: string;
             /** Creator Id */
             creator_id: number;
+            /** Custom Field Values */
+            custom_field_values?: components["schemas"]["TaskCustomFieldValueRead"][];
             /** Custom Fields */
             custom_fields: {
                 [key: string]: unknown;
@@ -2780,6 +3039,8 @@ export interface components {
             assignee_id?: number | null;
             /** Before Task Id */
             before_task_id?: number | null;
+            /** Custom Field Values */
+            custom_field_values?: components["schemas"]["CustomFieldValueInput"][] | null;
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -2821,6 +3082,8 @@ export interface components {
             created_at: string;
             /** Creator Id */
             creator_id: number;
+            /** Custom Field Values */
+            custom_field_values?: components["schemas"]["TaskCustomFieldValueRead"][];
             /** Custom Fields */
             custom_fields: {
                 [key: string]: unknown;
@@ -4614,6 +4877,174 @@ export interface operations {
             };
         };
     };
+    list_project_custom_fields_api_v1_projects__project_id__custom_fields_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_ProjectCustomFieldRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    enable_project_custom_field_api_v1_projects__project_id__custom_fields_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCustomFieldCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCustomFieldRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    disable_project_custom_field_api_v1_projects__project_id__custom_fields__field_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                field_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_project_custom_field_api_v1_projects__project_id__custom_fields__field_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                field_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCustomFieldPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCustomFieldRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     export_project_api_v1_projects__project_id__export_get: {
         parameters: {
             query?: {
@@ -5017,6 +5448,10 @@ export interface operations {
                 watcher?: string | null;
                 completed?: boolean | null;
                 sort?: string | null;
+                custom_field_id?: number[];
+                custom_field_value?: string[];
+                custom_field_empty?: number[];
+                custom_sort?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -6482,6 +6917,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_workspace_custom_fields_api_v1_workspaces__workspace_id__custom_fields_get: {
+        parameters: {
+            query?: {
+                /** @description Include archived definitions in the library listing. */
+                include_archived?: boolean;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_CustomFieldRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFieldCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                field_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                field_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                field_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFieldPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

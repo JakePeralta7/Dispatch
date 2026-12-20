@@ -27,6 +27,7 @@ from dispatch_mcp.schema import (
     AttachmentId,
     BoardId,
     Confirm,
+    CustomFieldId,
     DestructiveDryRun,
     ExpectedUpdatedAt,
     IdempotencyKey,
@@ -76,6 +77,15 @@ AfterId = Annotated[
         ge=0,
     ),
 ]
+CustomFieldValues = Annotated[
+    dict[str, Any] | None,
+    Field(
+        description=(
+            'Custom field values keyed by field id (for example {"12": "Critical"}); '
+            "a null value clears the field."
+        )
+    ),
+]
 
 
 @runtime.dispatch_errors
@@ -105,6 +115,10 @@ def do_list_tasks(
     watcher_me: bool = False,
     completed: bool | None = None,
     sort: TaskSort | None = None,
+    custom_field_id: list[int] | None = None,
+    custom_field_value: list[str] | None = None,
+    custom_field_empty: list[int] | None = None,
+    custom_sort: str | None = None,
 ) -> ListResult:
     # GET /projects/{id}/tasks paginates server-side with limit/offset
     # (no page param), so paged_offset maps page -> offset=(page-1)*limit.
@@ -157,6 +171,14 @@ def do_list_tasks(
         params["completed"] = completed
     if sort is not None:
         params["sort"] = sort
+    if custom_field_id:
+        params["custom_field_id"] = custom_field_id
+    if custom_field_value:
+        params["custom_field_value"] = custom_field_value
+    if custom_field_empty:
+        params["custom_field_empty"] = custom_field_empty
+    if custom_sort:
+        params["custom_sort"] = custom_sort
     return paged_offset(
         client,
         "GET",
@@ -253,6 +275,10 @@ def list_tasks(
     watcher_me: bool = False,
     completed: bool | None = None,
     sort: TaskSort | None = None,
+    custom_field_id: list[CustomFieldId] | None = None,
+    custom_field_value: list[str] | None = None,
+    custom_field_empty: list[CustomFieldId] | None = None,
+    custom_sort: str | None = None,
 ) -> ListResult:
     """List a project's tasks with API filters (paginated ListResult)."""
     return do_list_tasks(
@@ -280,6 +306,10 @@ def list_tasks(
         watcher_me=watcher_me,
         completed=completed,
         sort=sort,
+        custom_field_id=custom_field_id,
+        custom_field_value=custom_field_value,
+        custom_field_empty=custom_field_empty,
+        custom_sort=custom_sort,
     )
 
 
@@ -323,6 +353,27 @@ def list_task_attachments(task_id: TaskId, page: Page = 1, limit: Limit = 50) ->
     return do_list_task_attachments(runtime.get_client(), task_id, page, limit)
 
 
+def _custom_field_value_rows(values: dict[str, Any]) -> list[dict[str, Any]]:
+    """Convert an MCP field-id map into the API's [{field_id, value}] rows."""
+    rows: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for raw_field_id, value in values.items():
+        try:
+            field_id = int(raw_field_id)
+        except TypeError, ValueError:
+            raise runtime.DispatchMcpError(
+                "INVALID_INPUT",
+                f"custom_field_values keys must be integer field ids, got {raw_field_id!r}",
+            ) from None
+        if field_id in seen:
+            raise runtime.DispatchMcpError(
+                "INVALID_INPUT", f"custom_field_values repeats field id {field_id}"
+            )
+        seen.add(field_id)
+        rows.append({"field_id": field_id, "value": value})
+    return rows
+
+
 @runtime.dispatch_errors
 def do_create_task(
     client: DispatchClient,
@@ -338,6 +389,7 @@ def do_create_task(
     start_date: str | None = None,
     estimate: int | None = None,
     custom_fields: dict[str, Any] | None = None,
+    custom_field_values: dict[str, Any] | None = None,
     after_task_id: int | None = None,
     before_task_id: int | None = None,
     idempotency_key: str | None = None,
@@ -365,6 +417,8 @@ def do_create_task(
         body["estimate"] = estimate
     if custom_fields is not None:
         body["custom_fields"] = custom_fields
+    if custom_field_values is not None:
+        body["custom_field_values"] = _custom_field_value_rows(custom_field_values)
     if after_task_id is not None:
         body["after_task_id"] = after_task_id
     if before_task_id is not None:
@@ -444,6 +498,7 @@ def do_update_task(
     start_date: str | None = None,
     estimate: int | None = None,
     custom_fields: dict[str, Any] | None = None,
+    custom_field_values: dict[str, Any] | None = None,
     status_id: int | None = None,
     after_task_id: int | None = None,
     before_task_id: int | None = None,
@@ -460,6 +515,7 @@ def do_update_task(
         start_date=start_date,
         estimate=estimate,
         custom_fields=custom_fields,
+        custom_field_values=custom_field_values,
         status_id=status_id,
         after_task_id=after_task_id,
         before_task_id=before_task_id,
@@ -485,6 +541,8 @@ def do_update_task(
         body["estimate"] = estimate
     if custom_fields is not None:
         body["custom_fields"] = custom_fields
+    if custom_field_values is not None:
+        body["custom_field_values"] = _custom_field_value_rows(custom_field_values)
     if status_id is not None:
         body["status_id"] = status_id
     if after_task_id is not None:
@@ -787,11 +845,12 @@ def _register_create_task() -> None:
         start_date: str | None = None,
         estimate: int | None = None,
         custom_fields: dict[str, Any] | None = None,
+        custom_field_values: CustomFieldValues = None,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Create a task in a project (returns task; None fields omitted)."""
+        """Create a task (returns task; custom_field_values maps field id to value)."""
         return do_create_task(
             runtime.get_client(),
             project_id,
@@ -806,6 +865,7 @@ def _register_create_task() -> None:
             start_date=start_date,
             estimate=estimate,
             custom_fields=custom_fields,
+            custom_field_values=custom_field_values,
             after_task_id=after_task_id,
             before_task_id=before_task_id,
             idempotency_key=idempotency_key,
@@ -824,13 +884,14 @@ def _register_update_task() -> None:
         start_date: str | None = None,
         estimate: int | None = None,
         custom_fields: dict[str, Any] | None = None,
+        custom_field_values: CustomFieldValues = None,
         status_id: StatusId | None = None,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         version: int | None = None,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Patch a task (>=1 field); version defaults to current when omitted."""
+        """Patch a task (>=1 field; custom_field_values maps field id to value)."""
         return do_update_task(
             runtime.get_client(),
             task_id,
@@ -842,6 +903,7 @@ def _register_update_task() -> None:
             start_date=start_date,
             estimate=estimate,
             custom_fields=custom_fields,
+            custom_field_values=custom_field_values,
             status_id=status_id,
             after_task_id=after_task_id,
             before_task_id=before_task_id,

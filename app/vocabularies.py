@@ -11,7 +11,15 @@ from typing import Literal, get_args
 StatusCategory = Literal["todo", "in_progress", "done"]
 TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
 DueFilter = Literal["overdue", "today", "week", "none"]
+#: The custom-field value types the API accepts. People/formula are
+#: deliberately absent: they depend on multi-assignee (E17) and the deferred
+#: formula work.
+CustomFieldType = Literal["text", "number", "date", "single_select", "multi_select", "checkbox"]
 
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
 DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)
+CUSTOM_FIELD_TYPES: tuple[CustomFieldType, ...] = get_args(CustomFieldType)
+
+#: Types whose values come from the definition's option list.
+SELECT_FIELD_TYPES: tuple[CustomFieldType, ...] = ("single_select", "multi_select")

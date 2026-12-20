@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   myTasksQueryOptions,
   type ProjectRead,
+  projectCustomFieldsQueryOptions,
   type TaskRead,
   useMe,
   useMyProjects,
@@ -63,6 +64,15 @@ export function MyTasksPage() {
     }),
   });
 
+  // Field definitions for the client-side saved-filter replay: one query per
+  // visible project (dynamic, so useQueries), flattened because a field id is
+  // unique across the workspace even when several projects enable it.
+  const fieldDefinitions = useQueries({
+    queries: fanOutProjects.map((project) => projectCustomFieldsQueryOptions(project.id)),
+    combine: (results) =>
+      results.flatMap((result) => result.data?.items ?? []).map((entry) => entry.field),
+  });
+
   const projectName = new Map<number, ProjectRead>(
     fanOutProjects.map((project) => [project.id, project]),
   );
@@ -72,7 +82,13 @@ export function MyTasksPage() {
       : perProjectQueries.tasks.filter(
           (task) =>
             (applied.projectId === null || task.project_id === applied.projectId) &&
-            taskMatchesFilters(task, applied.filters, me.data?.id ?? null, localTodayISO()),
+            taskMatchesFilters(
+              task,
+              applied.filters,
+              me.data?.id ?? null,
+              localTodayISO(),
+              fieldDefinitions,
+            ),
         );
   const groups = groupMyTasks(visibleTasks, localTodayISO());
   const hasAnyTasks = groups.some((group) => group.tasks.length > 0);

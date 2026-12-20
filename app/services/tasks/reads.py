@@ -23,6 +23,7 @@ from app.models import (
     User,
 )
 from app.schemas.common import Items
+from app.schemas.custom_fields import TaskFieldQuery
 from app.schemas.statuses import status_summary
 from app.schemas.tasks import (
     BoardColumnRead,
@@ -40,6 +41,7 @@ from app.services.authz import (
     get_accessible_project,
     require_project_role,
 )
+from app.services.custom_fields import apply_task_field_query, task_values_map
 from app.services.pagination import MAX_PAGE_SIZE
 from app.services.task_queries import apply_task_list_filters, apply_task_sort
 from app.services.tasks.core import (
@@ -154,6 +156,7 @@ async def _build_reads(
     attachment_counts = await _attachment_counts(db, [task.id for task in tasks])
     tag_ids = await _tag_ids_by_task(db, [task.id for task in tasks])
     watching = await _watching_ids(db, user.id, [task.id for task in tasks])
+    field_values = await task_values_map(db, [task.id for task in tasks])
     reads: list[TaskRead] = []
     for task in tasks:
         status = statuses.get(task.status_id)
@@ -171,6 +174,7 @@ async def _build_reads(
                 attachment_count=attachment_counts.get(task.id, 0),
                 tag_ids=tag_ids.get(task.id, []),
                 watching=task.id in watching,
+                custom_field_values=field_values.get(task.id, []),
             )
         )
     return reads
@@ -246,6 +250,7 @@ async def list_tasks(
     watcher: str | None = None,
     completed: bool | None = None,
     sort: str | None = None,
+    field_query: TaskFieldQuery | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> Items[TaskRead]:
@@ -255,6 +260,7 @@ async def list_tasks(
     accepts ``field:asc|desc`` and always appends the task id as a stable
     tiebreak. Date-range bounds are inclusive; ``completed`` reads the
     ``completed_at`` stamp owned by the status transition service.
+    ``field_query`` adds typed custom-field filters and an exclusive field sort.
     """
     project, _ = await require_project_role(db, user, project_id, "viewer")
     stmt = (
@@ -286,7 +292,10 @@ async def list_tasks(
         watcher=watcher,
         completed=completed,
     )
-    stmt = apply_task_sort(stmt, sort)
+    query = field_query or TaskFieldQuery()
+    stmt = await apply_task_field_query(db, project.id, stmt, query, default_sort=sort)
+    if query.custom_sort is None:
+        stmt = apply_task_sort(stmt, sort)
     stmt = stmt.offset(offset).limit(min(limit, MAX_PAGE_SIZE))
     tasks = list((await db.scalars(stmt)).all())
     return Items(items=await _build_reads(db, user, project, tasks))

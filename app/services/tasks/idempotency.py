@@ -66,6 +66,7 @@ _FINGERPRINT_FIELDS = (
     "start_date",
     "estimate",
     "custom_fields",
+    "custom_field_values",
     "after_task_id",
     "before_task_id",
 )

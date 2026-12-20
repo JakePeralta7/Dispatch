@@ -16,6 +16,7 @@ from fastapi import APIRouter, Header, Query, Response
 
 from app.api.deps import Caller, DbSession
 from app.schemas.common import Items
+from app.schemas.custom_fields import TaskFieldQuery
 from app.schemas.tasks import (
     ActivityRead,
     BoardColumnsRead,
@@ -132,6 +133,7 @@ async def list_tasks(
     watcher: str | None = None,
     completed: bool | None = None,
     sort: str | None = None,
+    field_query: Annotated[TaskFieldQuery, Query()] = TaskFieldQuery(),
     limit: int = Query(default=100, ge=1),
     offset: int = Query(default=0, ge=0),
 ) -> Items[TaskRead]:
@@ -140,7 +142,10 @@ async def list_tasks(
     Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
     ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
     ``me``), ``completed``, and ``sort=field:direction`` with a stable
-    task-id tiebreak. The default order is unchanged.
+    task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
+    ``custom_field_value``, ``custom_field_empty`` matches missing values and
+    ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
+    is unchanged.
     """
     return await task_service.list_tasks(
         db,
@@ -162,6 +167,7 @@ async def list_tasks(
         watcher=watcher,
         completed=completed,
         sort=sort,
+        field_query=field_query,
         limit=limit,
         offset=offset,
     )

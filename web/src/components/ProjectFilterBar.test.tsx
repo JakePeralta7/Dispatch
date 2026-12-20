@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createQueryClient,
+  type ProjectCustomFieldRead,
   type ProjectMemberRead,
   type SavedFilterRead,
   type StatusSummary,
@@ -28,6 +29,29 @@ const MEMBER: ProjectMemberRead = {
   display_name: 'Alice Lee',
   role: 'member',
   created_at: '2026-01-01T00:00:00Z',
+};
+
+const PROJECT_FIELD: ProjectCustomFieldRead = {
+  project_id: 1,
+  field: {
+    id: 5,
+    workspace_id: 1,
+    name: 'Stage',
+    field_type: 'single_select',
+    description: null,
+    options: [
+      { id: 'prod', label: 'Production', color: null },
+      { id: 'dev', label: 'Dev', color: null },
+    ],
+    is_archived: false,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  },
+  is_required: false,
+  default_value: null,
+  position_key: 'a',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
 };
 
 const SAVED: SavedFilterRead = {
@@ -71,6 +95,9 @@ describe('ProjectFilterBar saved filters', () => {
       statusIds: [10],
       assigneeId: 'me',
       q: 'login',
+      customFieldFilters: [],
+      customFieldEmpty: [],
+      customSort: null,
     });
   });
 
@@ -134,6 +161,40 @@ describe('ProjectFilterBar saved filters', () => {
     expect(onSortChange).toHaveBeenCalledWith({ field: 'priority', direction: 'asc' });
     fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: '' } });
     expect(onSortChange).toHaveBeenCalledWith(null);
+  });
+
+  it('encodes per-field values and empty markers into the shared filter state', async () => {
+    installFetchStub({
+      '/saved-filters': () => ({ body: { items: [] } }),
+      '/tags': () => ({ body: { items: [] } }),
+    });
+    const onChange = vi.fn();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProjectFilterBar
+          projectId={1}
+          workspaceId={1}
+          statuses={[TODO]}
+          members={[MEMBER]}
+          fields={[PROJECT_FIELD]}
+          value={EMPTY_FILTERS}
+          onChange={onChange}
+        />
+      </QueryClientProvider>,
+    );
+
+    const control = await screen.findByLabelText('Stage');
+    fireEvent.change(control, { target: { value: 'prod' } });
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...EMPTY_FILTERS,
+      customFieldFilters: [{ fieldId: 5, value: 'prod' }],
+    });
+
+    fireEvent.change(control, { target: { value: '__empty__' } });
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...EMPTY_FILTERS,
+      customFieldEmpty: [5],
+    });
   });
 
   it('has no serious axe violations', async () => {

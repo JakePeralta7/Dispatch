@@ -14,6 +14,7 @@ export * from './hooks/auth';
 export * from './hooks/comments';
 // One module per resource; this hub only re-exports their surfaces.
 export { createQueryClient } from './hooks/common';
+export * from './hooks/customFields';
 export { invalidateProjectTaskQueries } from './hooks/invalidation';
 export * from './hooks/savedFilters';
 export * from './hooks/search';
@@ -42,12 +43,21 @@ export type {
   CommentCreatePayload,
   CommentReactionRead,
   CommentRead,
+  CustomFieldCreatePayload,
+  CustomFieldOption,
+  CustomFieldPatchPayload,
+  CustomFieldRead,
+  CustomFieldType,
+  CustomFieldValueInput,
   HealthStatus,
   InboxEntryRead,
   Items,
   LoginPayload,
   OidcConfig,
   ProjectCreatePayload,
+  ProjectCustomFieldCreatePayload,
+  ProjectCustomFieldPatchPayload,
+  ProjectCustomFieldRead,
   ProjectMemberCreatePayload,
   ProjectMemberPatchPayload,
   ProjectMemberRead,
@@ -73,6 +83,7 @@ export type {
   TagCreatePayload,
   TagRead,
   TaskCreatePayload,
+  TaskCustomFieldValueRead,
   TaskDetailRead,
   TaskKeyRead,
   TaskPatchPayload,

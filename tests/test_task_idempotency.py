@@ -25,6 +25,7 @@ from app.events import ActivityEvent
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import ApiToken, SetupState, Task, TaskIdempotency, utcnow
 from app.retention import purge_expired_idempotency, run_retention_sweep
+from app.schemas.custom_fields import CustomFieldValueInput
 from app.schemas.tasks import TaskCreate
 from app.services.tasks import idempotency as task_idempotency
 from app.services.tasks.idempotency import (
@@ -539,6 +540,12 @@ def test_scope_and_fingerprint_are_deterministic_and_field_sensitive() -> None:
     assert _task_create_fingerprint(
         TaskCreate(title="Same", custom_fields={"a": 1, "b": 2})
     ) == _task_create_fingerprint(TaskCreate(title="Same", custom_fields={"b": 2, "a": 1}))
+    assert base != _task_create_fingerprint(
+        TaskCreate(
+            title="Same",
+            custom_field_values=[CustomFieldValueInput(field_id=1, value="a")],
+        )
+    )
 
 
 async def test_retention_purges_only_expired_idempotency_rows(session_factory, db_session) -> None:

@@ -13,7 +13,7 @@ import {
   Skeleton,
   Tabs,
 } from '@ui';
-import { ChevronDown, Download, Settings, Upload } from 'lucide-react';
+import { ChevronDown, Download, Settings, Settings2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -26,6 +26,7 @@ import {
   useMoveTask,
   useProject,
   useProjectBoards,
+  useProjectCustomFields,
   useProjectMembers,
   useProjectTasks,
   useWorkspaces,
@@ -34,6 +35,7 @@ import { BoardView } from '../components/board/BoardView';
 import { NewTaskDialog } from '../components/board/NewTaskDialog';
 import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
+import { ProjectFieldsDialog } from '../components/custom-fields/ProjectFieldsDialog';
 import { ImportProjectDialog } from '../components/ImportProjectDialog';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
@@ -88,6 +90,13 @@ export function ProjectPage() {
   const project = useProject(projectId);
   const boards = useProjectBoards(projectId);
   const members = useProjectMembers(projectId);
+  const customFields = useProjectCustomFields(projectId);
+  const customFieldItems = useMemo(() => customFields.data?.items ?? [], [customFields.data]);
+  const customFieldDefinitions = useMemo(
+    () => customFieldItems.map((projectField) => projectField.field),
+    [customFieldItems],
+  );
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const me = useMe();
   const [searchParams, setSearchParams] = useSearchParams();
   const isNarrowViewport = useNarrowViewport();
@@ -155,6 +164,22 @@ export function ProjectPage() {
       return next;
     });
   };
+  // Grouping is a list-view concern: it never reaches the server, but it
+  // still round-trips through the URL like every other view choice.
+  const groupByParam = searchParams.get('group_by');
+  const parsedGroupBy = groupByParam === null ? Number.NaN : Number(groupByParam);
+  const groupByFieldId =
+    Number.isInteger(parsedGroupBy) && parsedGroupBy > 0 ? parsedGroupBy : null;
+  const groupByField =
+    customFieldItems.find((projectField) => projectField.field.id === groupByFieldId) ?? null;
+  const handleGroupByChange = (fieldId: number | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (fieldId === null) next.delete('group_by');
+      else next.set('group_by', String(fieldId));
+      return next;
+    });
+  };
   const taskParam = searchParams.get('task');
   const parsedTaskId = taskParam === null ? Number.NaN : Number(taskParam);
   const deepLinkTaskId = Number.isInteger(parsedTaskId) && parsedTaskId > 0 ? parsedTaskId : null;
@@ -210,6 +235,10 @@ export function ProjectPage() {
   // silently disagreeing between the two views.
   const watcherFilterApproximate =
     filters.watcherId !== null && filters.watcherId !== 'me' && filters.watcherId !== meId;
+  const canManageFields =
+    projectData !== undefined &&
+    !isArchived &&
+    (projectData.role === 'owner' || projectData.role === 'admin');
   const readOnly = projectData === undefined || isArchived || isViewer;
   const readOnlyReason = isArchived
     ? 'This project is archived and read-only.'
@@ -227,9 +256,15 @@ export function ProjectPage() {
   const visibleColumns = useMemo(() => {
     const allColumns = columns.data?.columns ?? [];
     return filtersActive
-      ? filterBoardColumns(allColumns, filters, me.data?.id ?? null)
+      ? filterBoardColumns(
+          allColumns,
+          filters,
+          me.data?.id ?? null,
+          undefined,
+          customFieldDefinitions,
+        )
       : allColumns;
-  }, [columns.data, filters, filtersActive, me.data]);
+  }, [columns.data, customFieldDefinitions, filters, filtersActive, me.data]);
   // Dragging over a filtered subset could misplace cards against hidden
   // neighbours, so an active filter makes the board read-only (list
   // filtering stays fully available).
@@ -365,6 +400,16 @@ export function ProjectPage() {
               <Settings size={16} aria-hidden="true" />
             </Link>
           </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!canManageFields}
+            title={canManageFields ? undefined : 'Only project admins can manage fields.'}
+            onClick={() => setFieldsOpen(true)}
+          >
+            <Settings2 size={16} aria-hidden="true" />
+            Fields
+          </Button>
           {canImport ? (
             <Button type="button" variant="secondary" onClick={() => setImportOpen(true)}>
               <Upload size={16} aria-hidden="true" />
@@ -417,6 +462,7 @@ export function ProjectPage() {
           workspaceId={projectData?.workspace_id ?? null}
           statuses={statuses}
           members={memberItems}
+          fields={customFieldItems}
           value={filters}
           onChange={handleFiltersChange}
           sort={view === 'list' ? sort : undefined}
@@ -519,6 +565,9 @@ export function ProjectPage() {
               onClearFilters={clearFilters}
               canCreate={!readOnly}
               onCreateTask={() => setNewTaskOpen(true)}
+              fields={customFieldItems}
+              groupByField={groupByField}
+              onGroupByChange={handleGroupByChange}
             />
           )
         ) : (
@@ -557,6 +606,15 @@ export function ProjectPage() {
           members={memberItems}
           defaultStatusId={defaultStatusId}
           onClose={() => setNewTaskOpen(false)}
+        />
+      ) : null}
+      {fieldsOpen && projectData !== undefined ? (
+        <ProjectFieldsDialog
+          projectId={projectId}
+          workspaceId={projectData.workspace_id}
+          projectRole={projectData.role}
+          workspaceRole={targetWorkspaceRole}
+          onClose={() => setFieldsOpen(false)}
         />
       ) : null}
     </PageLayout>

@@ -88,6 +88,19 @@ export type TagCreatePayload = Schemas['TagCreate'];
 export type RelationCreatePayload = Schemas['RelationCreate'];
 export type TaskKeyRead = Schemas['TaskKeyRead'];
 export type WorkspaceRead = Schemas['WorkspaceRead'];
+
+// --- custom fields ----------------------------------------------------------
+
+export type CustomFieldOption = Schemas['CustomFieldOption'];
+export type CustomFieldRead = Schemas['CustomFieldRead'];
+export type CustomFieldType = CustomFieldRead['field_type'];
+export type CustomFieldCreatePayload = Schemas['CustomFieldCreate'];
+export type CustomFieldPatchPayload = Schemas['CustomFieldPatch'];
+export type ProjectCustomFieldRead = Schemas['ProjectCustomFieldRead'];
+export type ProjectCustomFieldCreatePayload = Schemas['ProjectCustomFieldCreate'];
+export type ProjectCustomFieldPatchPayload = Schemas['ProjectCustomFieldPatch'];
+export type CustomFieldValueInput = Schemas['CustomFieldValueInput'];
+export type TaskCustomFieldValueRead = Schemas['TaskCustomFieldValueRead'];
 export type ProjectCreatePayload = Schemas['ProjectCreate'];
 export type WorkspaceCreatePayload = Schemas['WorkspaceCreate'];
 
