@@ -13,13 +13,23 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Query
-from sqlalchemy import Integer, Select, and_, exists, func, literal, or_, select
+from sqlalchemy import Integer, Select, and_, cast, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.deps import Caller, DbSession
-from app.models import ActivityEvent, InboxRead, Project, Task, TaskStatus, TaskWatcher, User
+from app.models import (
+    ActivityEvent,
+    Comment,
+    CommentMention,
+    InboxRead,
+    Project,
+    Task,
+    TaskStatus,
+    TaskWatcher,
+    User,
+)
 from app.schemas.common import Items
 from app.schemas.inbox import InboxEntryRead, InboxMarkRead, InboxMarkResult
 from app.schemas.users import user_ref
@@ -39,10 +49,25 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
     parent_deleted = exists(
         select(1).where(parent.id == Task.parent_task_id, parent.deleted_at.is_not(None))
     )
+    # A resolved @mention makes the comment's activity visible to the mentioned
+    # user even when they are not the assignee, creator or a watcher. Mention
+    # rows are only written for users who can already see the project, and the
+    # comment must still be live for the notification to survive.
+    mentioned = exists(
+        select(1)
+        .select_from(CommentMention)
+        .join(Comment, Comment.id == CommentMention.comment_id)
+        .where(
+            CommentMention.user_id == user_id,
+            Comment.task_id == Task.id,
+            Comment.deleted_at.is_(None),
+            Comment.id == cast(ActivityEvent.changes["comment_id"].astext, Integer),
+        )
+    )
     return [
         ActivityEvent.task_id.is_not(None),
         or_(ActivityEvent.actor_id.is_(None), ActivityEvent.actor_id != user_id),  # noqa: E712
-        or_(Task.assignee_id == user_id, Task.creator_id == user_id, watched),
+        or_(Task.assignee_id == user_id, Task.creator_id == user_id, watched, mentioned),
         Task.project_id.in_(visible_ids),
         Project.deleted_at.is_(None),
         Task.deleted_at.is_(None),

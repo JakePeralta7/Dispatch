@@ -55,6 +55,10 @@ class Operations:
     # MCP-only routes (registered by OperationRegistry.extend)
     ATTACHMENTS_DELETE = "mcp.attachments.delete"
     COMMENTS_DELETE = "mcp.comments.delete"
+    COMMENTS_REACTIONS_ADD = "mcp.comments.reactions.add"
+    COMMENTS_REACTIONS_REMOVE = "mcp.comments.reactions.remove"
+    COMMENTS_RESOLVE = "mcp.comments.resolve"
+    COMMENTS_UNRESOLVE = "mcp.comments.unresolve"
     COMMENTS_UPDATE = "mcp.comments.update"
     EXPORT_PROJECT = "mcp.export.project"
     INBOX_LIST = "mcp.inbox.list"
@@ -364,6 +368,20 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
     Route(Operations.TAGS_LIST, "GET", "/workspaces/{workspace_id}/tags", "tags"),
     Route(Operations.COMMENTS_UPDATE, "PATCH", "/comments/{comment_id}", "comments"),
     Route(Operations.COMMENTS_DELETE, "DELETE", "/comments/{comment_id}", "comments"),
+    Route(
+        Operations.COMMENTS_REACTIONS_ADD,
+        "POST",
+        "/comments/{comment_id}/reactions",
+        "comments",
+    ),
+    Route(
+        Operations.COMMENTS_REACTIONS_REMOVE,
+        "DELETE",
+        "/comments/{comment_id}/reactions/{emoji}",
+        "comments",
+    ),
+    Route(Operations.COMMENTS_RESOLVE, "POST", "/comments/{comment_id}/resolve", "comments"),
+    Route(Operations.COMMENTS_UNRESOLVE, "POST", "/comments/{comment_id}/unresolve", "comments"),
     Route(Operations.SEARCH, "GET", "/search", "search"),
     Route(Operations.INBOX_LIST, "GET", "/inbox", "inbox"),
     Route(Operations.INBOX_READ, "POST", "/inbox/read", "inbox"),

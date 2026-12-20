@@ -1,8 +1,8 @@
-/** Task comment thread and its mutations. */
+/** Task comment thread, replies, reactions and resolution mutations. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import { taskActivityQueryKey, taskCommentsQueryKey } from '../queryKeys';
-import type { CommentRead, Items } from '../types';
+import type { CommentReactionRead, CommentRead, Items } from '../types';
 import { primeCsrf } from './common';
 
 /** Comment thread for one task, oldest first (server order). */
@@ -15,13 +15,22 @@ export function useTaskComments(taskId: number | null) {
   });
 }
 
-/** Post a comment on a task; invalidates the thread and its activity feed. */
+export interface CreateCommentVariables {
+  bodyJson: Record<string, unknown> | null;
+  /** Top-level comment id to reply under (replies are one level deep). */
+  parentCommentId?: number | null;
+}
+
+/** Post a comment or reply; invalidates the thread and its activity feed. */
 export function useCreateComment(taskId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (bodyJson: Record<string, unknown> | null) => {
+    mutationFn: async ({ bodyJson, parentCommentId }: CreateCommentVariables) => {
       await primeCsrf();
-      return apiPost<CommentRead>('/tasks/' + taskId + '/comments', { body_json: bodyJson });
+      return apiPost<CommentRead>('/tasks/' + taskId + '/comments', {
+        body_json: bodyJson,
+        ...(parentCommentId == null ? {} : { parent_comment_id: parentCommentId }),
+      });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
@@ -51,7 +60,7 @@ export function useUpdateComment(taskId: number) {
   });
 }
 
-/** Soft-delete a comment (author only, enforced server-side too). */
+/** Soft-delete a comment and its replies (author only, enforced server-side). */
 export function useDeleteComment(taskId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -64,4 +73,52 @@ export function useDeleteComment(taskId: number) {
       void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
     },
   });
+}
+
+function useCommentMutation<TVariables>(
+  taskId: number,
+  mutationFn: (variables: TVariables) => Promise<unknown>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
+      void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
+    },
+  });
+}
+
+export interface CommentReactionVariables {
+  commentId: number;
+  emoji: string;
+}
+
+/** Add the caller's emoji reaction (idempotent server-side). */
+export function useAddCommentReaction(taskId: number) {
+  return useCommentMutation(taskId, async ({ commentId, emoji }: CommentReactionVariables) => {
+    await primeCsrf();
+    return apiPost<CommentReactionRead>('/comments/' + commentId + '/reactions', { emoji });
+  });
+}
+
+/** Remove the caller's emoji reaction (absent is still a success). */
+export function useRemoveCommentReaction(taskId: number) {
+  return useCommentMutation(taskId, async ({ commentId, emoji }: CommentReactionVariables) => {
+    await primeCsrf();
+    await apiDelete<void>('/comments/' + commentId + '/reactions/' + encodeURIComponent(emoji));
+  });
+}
+
+/** Resolve or reopen a top-level thread (member+). */
+export function useSetCommentResolved(taskId: number) {
+  return useCommentMutation(
+    taskId,
+    async ({ commentId, resolved }: { commentId: number; resolved: boolean }) => {
+      await primeCsrf();
+      return apiPost<CommentRead>(
+        '/comments/' + commentId + (resolved ? '/resolve' : '/unresolve'),
+      );
+    },
+  );
 }

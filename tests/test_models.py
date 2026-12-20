@@ -27,6 +27,8 @@ EXPECTED_TABLES = {
     "attachment",
     "board",
     "comment",
+    "comment_mention",
+    "comment_reaction",
     "inbox_read",
     "project",
     "project_member",

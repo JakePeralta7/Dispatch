@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Comment collaboration (E05, migration `0007`): one-level replies,
+  resolve/unresolve with actor and timestamp plus a thread filter, emoji
+  reactions, `@username` mentions resolved against project/workspace members
+  that surface in the in-app inbox (email deferred to E06), per-comment
+  attachments in the web UI, edit-history indicators and activity events.
+  The API, OpenAPI/TypeScript types, the Python client models and the
+  `dispatch-mcp` comment tools (reply, reaction, resolve) are updated
+  together.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

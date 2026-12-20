@@ -13,6 +13,8 @@ const VERB_LABELS: Record<string, string> = {
   'comment.added': 'added a comment',
   'comment.edited': 'edited a comment',
   'comment.deleted': 'deleted a comment',
+  'comment.resolved': 'resolved a comment thread',
+  'comment.unresolved': 'reopened a comment thread',
   'attachment.added': 'attached a file',
   'attachment.deleted': 'removed an attachment',
   'task.tag_added': 'added a tag',

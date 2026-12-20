@@ -52,6 +52,26 @@ CommentId = Annotated[
     Field(description="Comment id.", ge=1),
 ]
 
+ParentCommentId = Annotated[
+    int,
+    Field(description="Top-level comment id to reply to (replies are one level deep).", ge=1),
+]
+
+Emoji = Annotated[
+    str,
+    Field(description="Emoji reaction (1-32 characters).", min_length=1, max_length=32),
+]
+
+ResolvedFilter = Annotated[
+    bool | None,
+    Field(
+        description=(
+            "Filter top-level threads by resolved state; omit for every thread "
+            "(replies follow their thread)."
+        )
+    ),
+]
+
 TagId = Annotated[
     int,
     Field(description="Tag id.", ge=1),
@@ -186,14 +206,17 @@ __all__ = [
     "CommentId",
     "Confirm",
     "DestructiveDryRun",
+    "Emoji",
     "DryRun",
     "ExpectedUpdatedAt",
     "ExportDocument",
     "IdempotencyKey",
     "Limit",
     "Page",
+    "ParentCommentId",
     "PlanToken",
     "ProjectId",
+    "ResolvedFilter",
     "RelationId",
     "Role",
     "StatusId",

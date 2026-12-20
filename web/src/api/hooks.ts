@@ -39,6 +39,8 @@ export type {
   BoardPatchPayload,
   BoardRead,
   BootstrapPayload,
+  CommentCreatePayload,
+  CommentReactionRead,
   CommentRead,
   HealthStatus,
   InboxEntryRead,

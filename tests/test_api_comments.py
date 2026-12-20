@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app.models import ActivityEvent, Comment
+from app.models import ActivityEvent, Comment, CommentMention
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -249,3 +249,195 @@ async def test_activity_verbs_carry_comment_id_never_body(authed_client, db_sess
     ).all()
     assert len(rows) == 3
     assert all("Secret" not in str(row.changes) for row in rows)
+
+
+async def _reply(client, task_id: int, parent_id: int, text: str):
+    return await client.post(
+        f"/api/v1/tasks/{task_id}/comments",
+        json={"body_json": _doc(text), "parent_comment_id": parent_id},
+    )
+
+
+async def test_replies_one_level_thread_and_cascade_delete(authed_client, db_session) -> None:
+    env = await _env(db_session, name="Replies")
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        other_task = await _task(client, env, "Other task")
+        top = (await _post_comment(client, task["id"], "Top")).json()
+        reply = await _reply(client, task["id"], top["id"], "Reply")
+        assert reply.status_code == 201, reply.text
+        assert reply.json()["parent_comment_id"] == top["id"]
+
+        nested = await _reply(client, task["id"], reply.json()["id"], "Nested")
+        assert nested.status_code == 422, nested.text
+        assert nested.json()["code"] == "reply_depth"
+
+        cross_task = await _reply(client, other_task["id"], top["id"], "Wrong task")
+        assert cross_task.status_code == 422, cross_task.text
+        assert cross_task.json()["code"] == "invalid_parent_comment"
+
+        missing = await _reply(client, task["id"], 999999, "Ghost")
+        assert missing.status_code == 422
+
+        listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
+        assert [
+            (item["body_text"], item["parent_comment_id"]) for item in listed.json()["items"]
+        ] == [
+            ("Top", None),
+            ("Reply", top["id"]),
+        ]
+
+        assert (await client.delete(f"/api/v1/comments/{top['id']}")).status_code == 204
+        listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
+        assert listed.json()["items"] == []
+
+    stored = (await db_session.scalars(select(Comment).where(Comment.task_id == task["id"]))).all()
+    assert {row.id for row in stored} == {top["id"], reply.json()["id"]}
+    assert all(row.deleted_at is not None for row in stored)
+
+
+async def test_reactions_aggregate_toggle_and_permissions(authed_client, db_session) -> None:
+    env = await _env(db_session, name="Reactions")
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        comment = (await _post_comment(client, task["id"], "React to me")).json()
+
+    async with authed_client(env["other"]) as client:
+        first = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "thumbsup"}
+        )
+        assert first.status_code == 201, first.text
+        assert first.json() == {"emoji": "thumbsup", "count": 1, "reacted_by_me": True}
+        again = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "thumbsup"}
+        )
+        assert again.json()["count"] == 1  # unique per user+emoji
+        blank = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "   "}
+        )
+        assert blank.status_code == 422
+
+    async with authed_client(env["member"]) as client:
+        mine = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "thumbsup"}
+        )
+        assert mine.json() == {"emoji": "thumbsup", "count": 2, "reacted_by_me": True}
+        listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
+        assert listed.json()["items"][0]["reactions"] == [
+            {"emoji": "thumbsup", "count": 2, "reacted_by_me": True}
+        ]
+        assert (
+            await client.delete(f"/api/v1/comments/{comment['id']}/reactions/thumbsup")
+        ).status_code == 204
+        rerun = await client.delete(f"/api/v1/comments/{comment['id']}/reactions/thumbsup")
+        assert rerun.status_code == 204  # absent is still 204
+        listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
+        assert listed.json()["items"][0]["reactions"] == [
+            {"emoji": "thumbsup", "count": 1, "reacted_by_me": False}
+        ]
+
+    async with authed_client(env["viewer"]) as client:
+        denied = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "thumbsup"}
+        )
+        assert denied.status_code == 403
+    async with authed_client(env["outsider"]) as client:
+        hidden = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "thumbsup"}
+        )
+        assert hidden.status_code == 404
+
+
+async def test_resolve_unresolve_filter_and_activity(authed_client, db_session) -> None:
+    env = await _env(db_session, name="Resolve")
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        open_comment = (await _post_comment(client, task["id"], "Open thread")).json()
+        reply = (await _reply(client, task["id"], open_comment["id"], "A reply")).json()
+        other_comment = (await _post_comment(client, task["id"], "Other thread")).json()
+
+        resolved = await client.post(f"/api/v1/comments/{open_comment['id']}/resolve")
+        assert resolved.status_code == 200, resolved.text
+        body = resolved.json()
+        assert body["resolved_at"] is not None
+        assert body["resolved_by_id"] == env["member"].id
+        assert body["resolved_by"]["username"] == env["member"].username
+
+        only_resolved = await client.get(
+            f"/api/v1/tasks/{task['id']}/comments", params={"resolved": "true"}
+        )
+        assert {item["id"] for item in only_resolved.json()["items"]} == {
+            open_comment["id"],
+            reply["id"],
+        }
+        only_open = await client.get(
+            f"/api/v1/tasks/{task['id']}/comments", params={"resolved": "false"}
+        )
+        assert {item["id"] for item in only_open.json()["items"]} == {other_comment["id"]}
+
+        reply_resolve = await client.post(f"/api/v1/comments/{reply['id']}/resolve")
+        assert reply_resolve.status_code == 422, reply_resolve.text
+        assert reply_resolve.json()["code"] == "invalid_comment"
+
+        reopened = await client.post(f"/api/v1/comments/{open_comment['id']}/unresolve")
+        assert reopened.status_code == 200
+        assert reopened.json()["resolved_at"] is None
+        assert reopened.json()["resolved_by_id"] is None
+
+        activity = await client.get(f"/api/v1/tasks/{task['id']}/activity")
+        verbs = [entry["verb"] for entry in activity.json()["items"]]
+        assert "comment.resolved" in verbs
+        assert "comment.unresolved" in verbs
+
+    async with authed_client(env["viewer"]) as client:
+        denied = await client.post(f"/api/v1/comments/{open_comment['id']}/resolve")
+        assert denied.status_code == 403
+    async with authed_client(env["outsider"]) as client:
+        hidden = await client.post(f"/api/v1/comments/{open_comment['id']}/resolve")
+        assert hidden.status_code == 404
+
+
+async def test_mentions_resolve_visible_members_and_reach_inbox(authed_client, db_session) -> None:
+    env = await _env(db_session, name="Mentions")
+    mention = f"@{env['other'].username}"
+    hidden_mention = "@outsider-mentions"
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        created = await _post_comment(client, task["id"], f"Ping {mention} and {hidden_mention}")
+        assert created.status_code == 201, created.text
+        comment_id = created.json()["id"]
+
+    rows = (
+        await db_session.scalars(
+            select(CommentMention).where(CommentMention.comment_id == comment_id)
+        )
+    ).all()
+    assert [row.user_id for row in rows] == [env["other"].id]
+
+    async with authed_client(env["other"]) as client:
+        inbox = await client.get("/api/v1/inbox")
+        assert inbox.status_code == 200, inbox.text
+        assert any(
+            entry["task_id"] == task["id"] and entry["verb"] == "comment.added"
+            for entry in inbox.json()["items"]
+        )
+    async with authed_client(env["outsider"]) as client:
+        inbox = await client.get("/api/v1/inbox")
+        assert inbox.json()["items"] == []
+
+    # Editing re-syncs mentions: the old mention stops notifying, the new one starts.
+    async with authed_client(env["member"]) as client:
+        edited = await client.patch(
+            f"/api/v1/comments/{comment_id}",
+            json={"body_json": _doc(f"Now ping @{env['viewer'].username}")},
+        )
+        assert edited.status_code == 200, edited.text
+    rows = (
+        await db_session.scalars(
+            select(CommentMention).where(CommentMention.comment_id == comment_id)
+        )
+    ).all()
+    assert [row.user_id for row in rows] == [env["viewer"].id]
+    async with authed_client(env["viewer"]) as client:
+        inbox = await client.get("/api/v1/inbox")
+        assert any(entry["task_id"] == task["id"] for entry in inbox.json()["items"])

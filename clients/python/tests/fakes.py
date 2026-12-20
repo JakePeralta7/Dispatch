@@ -174,6 +174,11 @@ def comment_read_payload(**overrides: Any) -> dict[str, Any]:
         "edited_at": None,
         "id": 1,
         "task_id": 1,
+        "parent_comment_id": None,
+        "reactions": [],
+        "resolved_at": None,
+        "resolved_by": None,
+        "resolved_by_id": None,
         "updated_at": "2026-12-17T10:00:00Z",
     }
     payload.update(overrides)

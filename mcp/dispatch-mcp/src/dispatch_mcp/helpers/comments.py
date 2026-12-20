@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from dispatch_mcp import idempotency, runtime, safety
 from dispatch_mcp.client import DispatchClient
@@ -19,26 +20,38 @@ from dispatch_mcp.schema import (
     CommentId,
     Confirm,
     DestructiveDryRun,
+    Emoji,
     IdempotencyKey,
     Limit,
     Page,
+    ParentCommentId,
     PlanToken,
+    ResolvedFilter,
     TaskId,
 )
 
 
 @runtime.dispatch_errors
 def do_list_task_comments(
-    client: DispatchClient, task_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient,
+    task_id: int,
+    page: int = 1,
+    limit: int = 50,
+    resolved: bool | None = None,
 ) -> ListResult:
     # GET /tasks/{id}/comments is unpaginated server-side, oldest first.
-    return paged_all(client, "GET", f"/tasks/{task_id}/comments", page=page, limit=limit)
+    params = None if resolved is None else {"resolved": str(resolved).lower()}
+    return paged_all(
+        client, "GET", f"/tasks/{task_id}/comments", params=params, page=page, limit=limit
+    )
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_task_comments(task_id: TaskId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a task's comments, oldest first (paginated ListResult)."""
-    return do_list_task_comments(runtime.get_client(), task_id, page, limit)
+def list_task_comments(
+    task_id: TaskId, page: Page = 1, limit: Limit = 50, resolved: ResolvedFilter = None
+) -> ListResult:
+    """List a task's comments, oldest first, optionally filtered by resolved state."""
+    return do_list_task_comments(runtime.get_client(), task_id, page, limit, resolved)
 
 
 @runtime.dispatch_errors
@@ -46,12 +59,15 @@ def do_create_comment(
     client: DispatchClient,
     task_id: int,
     body_json: dict[str, Any] | None = None,
+    parent_comment_id: int | None = None,
     idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     def call() -> dict[str, Any]:
         body: dict[str, Any] = {}
         if body_json is not None:
             body["body_json"] = body_json
+        if parent_comment_id is not None:
+            body["parent_comment_id"] = parent_comment_id
         return object_value(
             client.execute(
                 Operations.COMMENTS_CREATE,
@@ -63,7 +79,11 @@ def do_create_comment(
     return idempotency.run(
         "create_comment",
         idempotency_key,
-        {"task_id": task_id, "body_json": body_json},
+        {
+            "task_id": task_id,
+            "body_json": body_json,
+            "parent_comment_id": parent_comment_id,
+        },
         call,
     )
 
@@ -84,7 +104,7 @@ def do_update_comment(
 def _delete_comment_plan(comment_id: int) -> safety.Plan:
     return safety.Plan(
         tool="delete_comment",
-        action="soft-delete comment",
+        action="soft-delete comment and its replies",
         arguments={"comment_id": comment_id},
         target={"comment_id": comment_id},
         note=(
@@ -114,15 +134,41 @@ def do_delete_comment(
     return deleted(client, "DELETE", f"/comments/{comment_id}")
 
 
+@runtime.dispatch_errors
+def do_add_comment_reaction(client: DispatchClient, comment_id: int, emoji: str) -> dict[str, Any]:
+    return write(client, "POST", f"/comments/{comment_id}/reactions", json={"emoji": emoji})
+
+
+@runtime.dispatch_errors
+def do_remove_comment_reaction(
+    client: DispatchClient, comment_id: int, emoji: str
+) -> DeletedResult:
+    encoded = quote(emoji, safe="")
+    return deleted(client, "DELETE", f"/comments/{comment_id}/reactions/{encoded}")
+
+
+@runtime.dispatch_errors
+def do_resolve_comment(client: DispatchClient, comment_id: int) -> dict[str, Any]:
+    return write(client, "POST", f"/comments/{comment_id}/resolve")
+
+
+@runtime.dispatch_errors
+def do_unresolve_comment(client: DispatchClient, comment_id: int) -> dict[str, Any]:
+    return write(client, "POST", f"/comments/{comment_id}/unresolve")
+
+
 def _register_create_comment() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_comment(
         task_id: TaskId,
         body_json: dict[str, Any] | None = None,
+        parent_comment_id: ParentCommentId | None = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Post a comment on a task; editor JSON is the body (returns comment)."""
-        return do_create_comment(runtime.get_client(), task_id, body_json, idempotency_key)
+        """Post a comment, or a one-level reply via parent_comment_id (returns comment)."""
+        return do_create_comment(
+            runtime.get_client(), task_id, body_json, parent_comment_id, idempotency_key
+        )
 
 
 def _register_update_comment() -> None:
@@ -142,14 +188,46 @@ def _register_delete_comment() -> None:
         dry_run: DestructiveDryRun = False,
         plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Soft-delete a comment; dry_run previews, confirm=true applies."""
+        """Soft-delete a comment and its replies; dry_run previews, confirm=true applies."""
         return do_delete_comment(runtime.get_client(), comment_id, confirm, dry_run, plan_token)
+
+
+def _register_add_comment_reaction() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
+    def add_comment_reaction(comment_id: CommentId, emoji: Emoji) -> dict[str, Any]:
+        """React to a comment with an emoji (idempotent; returns the aggregate)."""
+        return do_add_comment_reaction(runtime.get_client(), comment_id, emoji)
+
+
+def _register_remove_comment_reaction() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
+    def remove_comment_reaction(comment_id: CommentId, emoji: Emoji) -> DeletedResult:
+        """Remove your emoji reaction from a comment (absent is still a success)."""
+        return do_remove_comment_reaction(runtime.get_client(), comment_id, emoji)
+
+
+def _register_resolve_comment() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def resolve_comment(comment_id: CommentId) -> dict[str, Any]:
+        """Resolve a top-level comment thread (returns the comment)."""
+        return do_resolve_comment(runtime.get_client(), comment_id)
+
+
+def _register_unresolve_comment() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def unresolve_comment(comment_id: CommentId) -> dict[str, Any]:
+        """Reopen a resolved comment thread (returns the comment)."""
+        return do_unresolve_comment(runtime.get_client(), comment_id)
 
 
 _WRITE_REGISTRARS = (
     _register_create_comment,
     _register_update_comment,
     _register_delete_comment,
+    _register_add_comment_reaction,
+    _register_remove_comment_reaction,
+    _register_resolve_comment,
+    _register_unresolve_comment,
 )
 
 
@@ -160,9 +238,13 @@ def register_writes() -> None:
 
 
 __all__ = [
+    "do_add_comment_reaction",
     "do_create_comment",
     "do_delete_comment",
     "do_list_task_comments",
+    "do_remove_comment_reaction",
+    "do_resolve_comment",
+    "do_unresolve_comment",
     "do_update_comment",
     "list_task_comments",
     "register_writes",
