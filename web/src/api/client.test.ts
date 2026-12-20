@@ -1,5 +1,9 @@
+import {
+  describeHttpClientContract,
+  type HttpConformanceFetchMock,
+} from '@jakeperalta7/ui-components/test/http-conformance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, apiGet, apiPost, CSRF_COOKIE } from './client';
+import { ApiError, apiGet, apiPost, apiRequest, CSRF_COOKIE } from './client';
 
 const fetchMock = vi.fn();
 
@@ -49,20 +53,6 @@ describe('apiRequest', () => {
     );
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
-  });
-
-  it('resolves empty success bodies as undefined', async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 204,
-      statusText: 'No Content',
-      json: async () => {
-        throw new Error('no body');
-      },
-      text: async () => '',
-    } as unknown as Response);
-
-    await expect(apiGet('/nothing')).resolves.toBeUndefined();
   });
 
   it('maps the canonical {code, detail, errors} error body onto ApiError', async () => {
@@ -320,5 +310,21 @@ describe('apiRequest', () => {
     expect(internalSignal).toBeInstanceOf(AbortSignal);
     expect(internalSignal).not.toBe(caller.signal);
     expect(internalSignal?.aborted).toBe(true);
+  });
+
+  // Shared HTTP client contract (EAB-48): the generic transport cases
+  // (204, canonical/legacy envelopes, network, abort, timeout, CSRF retry)
+  // run from ui-components against this host's real request function. The
+  // cases above stay host-specific: API prefix/credentials, Dispatch error
+  // message/fields policy, CSRF cookie rotation and non-mutating policy.
+  describeHttpClientContract({
+    request: (input, init) => apiRequest(input, init),
+    setCsrfToken: (token) => {
+      if (token === null) clearCsrfCookie();
+      else setCsrfCookie(token);
+    },
+    fetchMock: fetchMock as unknown as HttpConformanceFetchMock,
+    timeoutMs: 30_000,
+    csrf: {},
   });
 });

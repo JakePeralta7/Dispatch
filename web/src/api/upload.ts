@@ -4,8 +4,8 @@
  * This is the one deliberate exception to the fetch client: progress
  * events need XMLHttpRequest. Everything else mirrors client.ts -- same
  * /api/v1 base, same-origin credentials, the dispatch_csrf cookie echoed
- * as X-CSRF-Token, the canonical problem+json error envelope (plus legacy
- * aliases) surfaced as ApiError, and a single retry when the server
+ * as X-CSRF-Token, the canonical problem+json error envelope surfaced as
+ * ApiError, and a single retry when the server
  * answers csrf_invalid with a freshly minted cookie. Tests inject a fake AttachmentUploader instead
  * of driving jsdom XHR.
  */

@@ -162,6 +162,10 @@ async def test_unhandled_error_shape(error_client: httpx.AsyncClient) -> None:
     assert "kaboom" not in response.text
 
 
+# Backend-only fixture. The frontend error contract test consumes the shared
+# @jakeperalta7/ui-components/test/errorEnvelopes table instead of this file;
+# this JSON stays as the backend's canonical wire-shape sample for the
+# ErrorResponse model test below. Do not re-import it from web/src.
 CONTRACT_TABLE_PATH = (
     Path(__file__).resolve().parents[1] / "web/src/test/error-envelopes.contract.json"
 )
