@@ -64,6 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Backup producer now uses `quoin-backup==0.1.0` for shared pg_dump
+  discovery/version checks, DSN facts, credential redaction, argv and
+  `PGPASSWORD` construction, staged publication and the manifest envelope.
+  Dispatch keeps its snapshot orchestration, attachments tarball, settings and
+  manifest payload fields; the `separate_custody` envelope field now precedes
+  those host payload entries in the JSON object (values unchanged).
 - API errors now use the canonical RFC 9457 `application/problem+json`
   envelope (`type`, `title`, `status`, `detail`, `instance`, `code`,
   `request_id`, `errors`) from `app/errors.py`, documented in the OpenAPI

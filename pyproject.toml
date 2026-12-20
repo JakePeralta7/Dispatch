@@ -38,6 +38,11 @@ dependencies = [
   # ecosystem package, exact-pinned like authlib; Dispatch keeps its cookie
   # names/flags, per-process secret, session storage and DB setup adapter.
   "quoin-auth==0.1.0",
+  # Shared backup producer helpers (pg_dump discovery/version/argv/env, DSN
+  # facts, credential redaction, staging/hashing, manifest envelope), exact-
+  # pinned; Dispatch keeps its snapshot orchestration, attachments tarball,
+  # settings and manifest payload fields (ADR 0020).
+  "quoin-backup==0.1.0",
   # Fernet encryption for UI-owned secrets in the settings store
   # (DISPATCH_SETTINGS_KEY-derived key; same 50.x line as Plogger).
   "cryptography>=51.0.1,<52",
