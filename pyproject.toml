@@ -21,7 +21,7 @@ dependencies = [
   "argon2-cffi>=25.1.0,<26",
   # Attachments land in a later task; declaring the parser now avoids a
   # lockfile-only churn then.
-  "python-multipart>=0.0.34,<1",
+  "python-multipart>=0.0.36,<1",
   # Same 0.26 line locked by Gateway/Plogger; serves process/platform/GC
   # collectors on a custom registry at /metrics (see app/metrics.py).
   "prometheus-client>=0.27.0,<1",
@@ -62,8 +62,8 @@ dev = [
   "pytest>=9.2.0,<10",
   "pytest-asyncio>=1.5.0,<2",
   "ruff>=0.17.6,<1",
-  "mypy>=2.4,<3",
-  "import-linter>=2.17,<3",
+  "mypy>=2.5.0,<3",
+  "import-linter>=2.18,<3",
 ]
 
 [tool.setuptools.packages.find]
