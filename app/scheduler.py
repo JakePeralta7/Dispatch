@@ -1,0 +1,315 @@
+"""Postgres advisory-lock scheduler: durable jobs, retries and dead letters.
+
+Dispatch has no external worker or cron, so the single-replica lifespan
+starts this loop exactly like the retention sweep. Leadership is a
+session-level ``pg_try_advisory_lock(0, "SCHD")`` held on a dedicated pooled
+connection for as long as the loop runs: a second replica (or a second app
+process in one test session) becomes a standby that retries later instead of
+double-claiming jobs. Cancellation (lifespan shutdown) releases the lock and
+closes the connection before propagating, so shutdown is graceful.
+
+The job table is the durable queue. A tick:
+
+1. reclaims jobs abandoned in ``running`` by a crashed process,
+2. scans due-soon/overdue reminders into idempotent reminder jobs,
+3. claims up to ``scheduler_batch_size`` runnable jobs with
+   ``FOR UPDATE SKIP LOCKED`` and executes each in its own transaction,
+4. publishes bounded metrics and the loop's last-tick/leader state.
+
+Failures are retried with exponential backoff until ``max_attempts``, then
+parked as ``dead_letter`` for an admin to inspect or requeue.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import socket
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.config import Settings
+from app.metrics import refresh_scheduler_metrics
+from app.models import SchedulerJob, utcnow
+from app.services.reminders import handle_reminder_job, scan_due_reminders
+
+logger = logging.getLogger("dispatch.scheduler")
+
+#: Advisory-lock namespace: (0, "SCHD"). Setup uses (0, 0), task column
+#: moves use (project_id, status_id) with project ids >= 1, and the startup
+#: migration lock uses (0, "MIGR") -- see app/db.py.
+SCHEDULER_LOCK_KEY_1 = 0
+SCHEDULER_LOCK_KEY_2 = 0x53434844  # "SCHD"
+
+#: A running job older than this is considered abandoned by a dead process.
+STALE_RUNNING_AFTER = timedelta(minutes=5)
+
+JobHandler = Callable[[AsyncSession, SchedulerJob], Awaitable[None]]
+
+
+@dataclass(slots=True)
+class SchedulerState:
+    """Loop state exposed to the admin status endpoint."""
+
+    leader: bool = False
+    last_tick_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SchedulerTickResult:
+    reminders_enqueued: int = 0
+    jobs_claimed: int = 0
+    jobs_succeeded: int = 0
+    jobs_failed: int = 0
+    jobs_dead_lettered: int = 0
+    reclaimed: int = 0
+
+
+#: Kind -> handler. Reminder delivery is the only kind in E09; future
+#: scheduled automation registers here instead of growing the loop.
+JOB_HANDLERS: dict[str, JobHandler] = {
+    "task.reminder": handle_reminder_job,
+}
+
+_WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"[:100]
+
+
+async def acquire_leadership(engine: AsyncEngine) -> AsyncConnection | None:
+    """Try to become the scheduler leader; None means another process leads."""
+    connection = await engine.connect()
+    try:
+        acquired = await connection.scalar(
+            text("SELECT pg_try_advisory_lock(:key1, :key2)"),
+            {"key1": SCHEDULER_LOCK_KEY_1, "key2": SCHEDULER_LOCK_KEY_2},
+        )
+    except BaseException:
+        await connection.close()
+        raise
+    if not acquired:
+        await connection.close()
+        return None
+    return connection
+
+
+async def release_leadership(connection: AsyncConnection) -> None:
+    """Unlock and return the leadership connection to the pool."""
+    try:
+        await connection.execute(
+            text("SELECT pg_advisory_unlock(:key1, :key2)"),
+            {"key1": SCHEDULER_LOCK_KEY_1, "key2": SCHEDULER_LOCK_KEY_2},
+        )
+    except Exception:  # noqa: BLE001 - shutdown must close the connection anyway
+        logger.debug("scheduler advisory unlock failed", exc_info=True)
+    finally:
+        await connection.close()
+
+
+async def reclaim_stale_jobs(db: AsyncSession, *, now: datetime) -> int:
+    """Return abandoned ``running`` jobs to the queue (one attempt charged)."""
+    result = await db.execute(
+        update(SchedulerJob)
+        .where(
+            SchedulerJob.status == "running",
+            SchedulerJob.locked_at.is_not(None),
+            SchedulerJob.locked_at < now - STALE_RUNNING_AFTER,
+        )
+        .values(
+            status="pending",
+            locked_at=None,
+            locked_by=None,
+            attempts=SchedulerJob.attempts + 1,
+        )
+    )
+    await db.commit()
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def _claim_job(db: AsyncSession, *, now: datetime) -> SchedulerJob | None:
+    return await db.scalar(
+        select(SchedulerJob)
+        .where(
+            SchedulerJob.status.in_(("pending", "failed")),
+            SchedulerJob.run_at <= now,
+        )
+        .order_by(SchedulerJob.run_at, SchedulerJob.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+
+
+def _backoff(attempts: int) -> timedelta:
+    return timedelta(seconds=min(300, 5 * (2 ** max(0, attempts - 1))))
+
+
+async def run_one_job(
+    session_factory: async_sessionmaker[AsyncSession], *, now: datetime
+) -> tuple[str, bool, bool] | None:
+    """Claim and execute one job.
+
+    Returns ``(status, succeeded, dead_lettered)`` for the executed job, or
+    None when the queue has nothing runnable. The handler and the success mark
+    share one transaction, so a retry can never duplicate a handler's writes.
+    """
+    async with session_factory() as db:
+        job = await _claim_job(db, now=now)
+        if job is None:
+            return None
+        job_id = job.id
+        job.status = "running"
+        job.locked_at = now
+        job.locked_by = _WORKER_ID
+        await db.commit()
+
+    async with session_factory() as db:
+        job = await db.get(SchedulerJob, job_id, with_for_update=True)
+        if job is None:  # pragma: no cover - claimed rows are not deleted
+            return None
+        handler = JOB_HANDLERS.get(job.kind)
+        try:
+            if handler is None:
+                raise RuntimeError(f"unknown scheduler job kind {job.kind!r}")
+            await handler(db, job)
+            job.status = "succeeded"
+            job.attempts += 1
+            job.last_error = None
+            job.locked_at = None
+            job.locked_by = None
+            job.finished_at = utcnow()
+            await db.commit()
+            return "succeeded", True, False
+        except Exception as exc:  # noqa: BLE001 - one bad job must not kill the loop
+            await db.rollback()
+            job = await db.get(SchedulerJob, job_id, with_for_update=True)
+            if job is None:  # pragma: no cover
+                return None
+            job.attempts += 1
+            job.last_error = f"{type(exc).__name__}: {exc}"[:2000]
+            job.locked_at = None
+            job.locked_by = None
+            if job.attempts >= job.max_attempts:
+                job.status = "dead_letter"
+                job.finished_at = utcnow()
+                outcome = ("dead_letter", False, True)
+            else:
+                job.status = "failed"
+                job.run_at = utcnow() + _backoff(job.attempts)
+                outcome = ("failed", False, False)
+            await db.commit()
+            logger.warning(
+                "scheduler job %s (%s) failed attempt %s/%s: %s",
+                job.id,
+                job.kind,
+                job.attempts,
+                job.max_attempts,
+                job.last_error,
+            )
+            return outcome
+
+
+async def job_counts(db: AsyncSession) -> dict[str, int]:
+    """Job counts per status (bounded label set)."""
+    rows = await db.execute(select(SchedulerJob.status, func.count()).group_by(SchedulerJob.status))
+    return {str(status): int(count) for status, count in rows.all()}
+
+
+async def run_scheduler_tick(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+    state: SchedulerState | None = None,
+) -> SchedulerTickResult:
+    """One bounded scheduler pass (safe to call from tests)."""
+    moment = now if now is not None else utcnow()
+    reminders = 0
+    reclaimed = 0
+    claimed = succeeded = failed = dead = 0
+    async with session_factory() as db:
+        reclaimed = await reclaim_stale_jobs(db, now=moment)
+        reminders = await scan_due_reminders(db, settings, now=moment)
+    for _ in range(settings.scheduler_batch_size):
+        outcome = await run_one_job(session_factory, now=moment)
+        if outcome is None:
+            break
+        status, ok, is_dead = outcome
+        claimed += 1
+        succeeded += 1 if ok else 0
+        failed += 0 if ok or is_dead else 1
+        dead += 1 if is_dead else 0
+        logger.debug("scheduler job outcome %s", status)
+
+    async with session_factory() as db:
+        counts = await job_counts(db)
+    if state is not None:
+        state.last_tick_at = moment
+    refresh_scheduler_metrics(
+        counts=counts,
+        last_tick=moment,
+        leader=bool(state.leader) if state is not None else False,
+    )
+    return SchedulerTickResult(
+        reminders_enqueued=reminders,
+        jobs_claimed=claimed,
+        jobs_succeeded=succeeded,
+        jobs_failed=failed,
+        jobs_dead_lettered=dead,
+        reclaimed=reclaimed,
+    )
+
+
+async def scheduler_loop(
+    engine: AsyncEngine,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    state: SchedulerState,
+) -> None:
+    """Lead while the advisory lock can be held; tick until cancelled.
+
+    A standby process retries leadership on the same interval. Cancellation
+    during a tick or sleep releases the lock in ``finally`` and re-raises so
+    the lifespan's ``await task`` completes promptly.
+    """
+    interval = settings.scheduler_interval_seconds
+    while True:
+        connection = await acquire_leadership(engine)
+        if connection is None:
+            state.leader = False
+            logger.debug("scheduler standby: leadership held elsewhere")
+            await asyncio.sleep(interval)
+            continue
+        state.leader = True
+        logger.info("scheduler leadership acquired")
+        try:
+            while True:
+                try:
+                    await run_scheduler_tick(session_factory, settings, state=state)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # noqa: BLE001 - a tick failure must not kill the host
+                    logger.exception("scheduler tick failed; retrying next interval")
+                await asyncio.sleep(interval)
+        finally:
+            state.leader = False
+            await release_leadership(connection)
+            logger.info("scheduler leadership released")
+
+
+def start_scheduler_task(
+    engine: AsyncEngine,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    state: SchedulerState,
+) -> asyncio.Task[None] | None:
+    """Start the scheduler loop unless disabled by runtime settings."""
+    if not settings.scheduler_enabled:
+        logger.info("scheduler disabled by settings; loop not started")
+        return None
+    return asyncio.create_task(
+        scheduler_loop(engine, session_factory, settings, state),
+        name="scheduler",
+    )

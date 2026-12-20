@@ -808,6 +808,17 @@
           "title": "Project Id",
           "type": "integer"
         },
+        "reminder_lead_minutes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reminder Lead Minutes"
+        },
         "start_date": {
           "anyOf": [
             {
@@ -1672,6 +1683,66 @@
     },
     "title": "Delete task"
   },
+  "delete_task_recurrence": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": true,
+      "read_only_hint": false
+    },
+    "description": "Remove a task's recurrence rule (requires confirm=true).",
+    "input_schema": {
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "title": "delete_task_recurrenceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    }
+  },
   "delete_task_relation": {
     "annotations": {
       "destructive_hint": true,
@@ -2332,6 +2403,35 @@
       "type": "object"
     },
     "title": "Get task by key"
+  },
+  "get_task_recurrence": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": true,
+      "read_only_hint": true
+    },
+    "description": "Get a task's recurrence rule (404 when it has none).",
+    "input_schema": {
+      "properties": {
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "title": "get_task_recurrenceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_task_recurrenceDictOutput",
+      "type": "object"
+    }
   },
   "get_workspace": {
     "annotations": {
@@ -5281,6 +5381,131 @@
     },
     "title": "Unresolve comment"
   },
+  "set_task_recurrence": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": true,
+      "read_only_hint": false
+    },
+    "description": "Create or replace a task's recurrence rule (version defaults to current).",
+    "input_schema": {
+      "properties": {
+        "freq": {
+          "anyOf": [
+            {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly",
+                "yearly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Freq"
+        },
+        "interval": {
+          "default": 1,
+          "title": "Interval",
+          "type": "integer"
+        },
+        "month_days": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Month Days"
+        },
+        "rrule": {
+          "anyOf": [
+            {
+              "description": "RRULE subset: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL, BYDAY, BYMONTHDAY and UNTIL.",
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rrule"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Timezone"
+        },
+        "until_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Until Date"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        },
+        "weekdays": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weekdays"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "title": "set_task_recurrenceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "set_task_recurrenceDictOutput",
+      "type": "object"
+    }
+  },
   "update_board": {
     "annotations": {
       "destructive_hint": false,
@@ -5969,6 +6194,17 @@
             }
           ],
           "title": "Priority"
+        },
+        "reminder_lead_minutes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reminder Lead Minutes"
         },
         "start_date": {
           "anyOf": [

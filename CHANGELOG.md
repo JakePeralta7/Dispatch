@@ -43,6 +43,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0009` backfills existing `Task.custom_fields` JSONB with a documented
   mapping while keeping the legacy column; web management/editors/list
   columns; MCP tools and OpenAPI/TypeScript types.
+=======
+- Scheduler, recurring tasks and reminders (E09, migration `0007`): an
+  advisory-lock-led in-process scheduler with graceful shutdown, a durable
+  `scheduler_job` queue with retry/backoff and dead-letter tracking,
+  due-soon/overdue reminder jobs delivered through the existing inbox,
+  timezone-aware daily/weekly/monthly/yearly (RRULE-subset) recurrence that
+  materialises exactly one successor on completion, per-task reminder
+  overrides, recurrence and scheduler APIs, the `/scheduler` admin page,
+  MCP recurrence tools and OpenAPI/TypeScript types.
+>>>>>>> 105a377 (E09: scheduler, recurring tasks and reminders (EAB-89))
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

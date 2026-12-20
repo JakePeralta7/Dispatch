@@ -64,6 +64,10 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
     start_date: Mapped[date | None] = mapped_column(Date)
     estimate: Mapped[int | None] = mapped_column(Integer)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Per-task due-soon lead in minutes: NULL uses the instance default,
+    # 0 disables due-soon reminders for this task. Overdue reminders are
+    # governed by the instance setting.
+    reminder_lead_minutes: Mapped[int | None] = mapped_column(Integer)
     position_key: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
@@ -76,6 +80,11 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
     __table_args__ = (
         UniqueConstraint("project_id", "task_number", name="uq_task_project_number"),
         CheckConstraint(enum_check("priority", TASK_PRIORITIES), name="priority"),
+        CheckConstraint(
+            "reminder_lead_minutes IS NULL OR "
+            "(reminder_lead_minutes >= 0 AND reminder_lead_minutes <= 10080)",
+            name="reminder_lead_range",
+        ),
         Index(
             "ix_task_project_status_position",
             "project_id",

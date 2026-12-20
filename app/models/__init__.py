@@ -26,6 +26,12 @@ from app.models.content import (
 from app.models.custom_fields import CustomField, ProjectCustomField, TaskCustomFieldValue
 from app.models.idempotency import TaskIdempotency
 from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
+from app.models.scheduler import (
+    SchedulerJob,
+    TaskRecurrence,
+    TaskRecurrenceOccurrence,
+    TaskReminder,
+)
 from app.models.settings import AppSettings, AppSettingSecret
 from app.models.task import (
     ProjectTaskSequence,
@@ -66,6 +72,7 @@ __all__ = [
     "ProjectMember",
     "ProjectTaskSequence",
     "SavedFilter",
+    "SchedulerJob",
     "Session",
     "SetupState",
     "SoftDeleteMixin",
@@ -73,9 +80,12 @@ __all__ = [
     "Task",
     "TaskCustomFieldValue",
     "TaskIdempotency",
+    "TaskRecurrence",
+    "TaskRecurrenceOccurrence",
     "TaskRelation",
     "TaskStatus",
     "TaskTag",
+    "TaskReminder",
     "TaskWatcher",
     "TimestampMixin",
     "User",

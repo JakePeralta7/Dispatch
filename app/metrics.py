@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Sequence
+from datetime import datetime
 
 from prometheus_client import CollectorRegistry, Gauge
 from quoin_metrics import KNOWN_METHODS as KNOWN_METHODS
@@ -44,6 +45,8 @@ from quoin_metrics import OTHER_METHOD as OTHER_METHOD
 from quoin_metrics import MetricsMiddleware as SharedMetricsMiddleware
 from quoin_metrics import register_runtime_collectors as _register_runtime_collectors
 from starlette.types import ASGIApp, Scope
+
+from app.vocabularies import SCHEDULER_JOB_STATUSES
 
 logger = logging.getLogger("dispatch.metrics")
 
@@ -80,6 +83,24 @@ REALTIME_CONNECTIONS = Gauge(
     registry=REGISTRY,
 )
 
+# Scheduler domain gauges: bounded status label set, refreshed once per tick.
+SCHEDULER_JOBS = Gauge(
+    "dispatch_scheduler_jobs",
+    "Scheduler jobs by status",
+    labelnames=("status",),
+    registry=REGISTRY,
+)
+SCHEDULER_LAST_TICK = Gauge(
+    "dispatch_scheduler_last_tick_timestamp_seconds",
+    "Unix time of the last completed scheduler tick (0 before the first)",
+    registry=REGISTRY,
+)
+SCHEDULER_LEADER = Gauge(
+    "dispatch_scheduler_leader",
+    "1 when this process holds the scheduler advisory lock",
+    registry=REGISTRY,
+)
+
 
 def record_http_request(method: str, route: str, status: int, duration: float) -> None:
     """Record one RED observation through the shared pair (fail-open)."""
@@ -92,6 +113,22 @@ def refresh_realtime_connections(connection_count: int) -> None:
         REALTIME_CONNECTIONS.set(max(0, connection_count))
     except Exception:  # noqa: BLE001 - metrics degrade, scrapes still serve
         logger.debug("realtime gauge refresh failed", exc_info=True)
+
+
+def refresh_scheduler_metrics(
+    *,
+    counts: dict[str, int],
+    last_tick: datetime | None,
+    leader: bool,
+) -> None:
+    """Publish scheduler gauges. Fail-open: never raises."""
+    try:
+        for status in SCHEDULER_JOB_STATUSES:
+            SCHEDULER_JOBS.labels(status=status).set(max(0, int(counts.get(status, 0))))
+        SCHEDULER_LAST_TICK.set(last_tick.timestamp() if last_tick is not None else 0.0)
+        SCHEDULER_LEADER.set(1 if leader else 0)
+    except Exception:  # noqa: BLE001 - metrics degrade, scheduling continues
+        logger.debug("scheduler gauge refresh failed", exc_info=True)
 
 
 def render_metrics() -> tuple[bytes, str]:

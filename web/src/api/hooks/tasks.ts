@@ -12,11 +12,14 @@ import {
   projectTasksQueryKey,
   taskActivityQueryKey,
   taskDetailQueryKey,
+  taskRecurrenceQueryKey,
   workspaceTagsQueryKey,
 } from '../queryKeys';
 import type {
   ActivityRead,
   Items,
+  RecurrenceRead,
+  RecurrenceUpsertPayload,
   RelationCreatePayload,
   RelationRead,
   TagCreatePayload,
@@ -164,6 +167,54 @@ export function useTaskActivity(taskId: number | null) {
     queryFn: ({ signal }) =>
       apiGet<Items<ActivityRead>>('/tasks/' + taskId + '/activity?limit=100', { signal }),
     enabled: taskId !== null,
+  });
+}
+
+/** A task's recurrence rule (404 is mapped to `null` by the caller). */
+export function useTaskRecurrence(taskId: number | null) {
+  return useQuery({
+    queryKey: taskRecurrenceQueryKey(taskId ?? -1),
+    queryFn: ({ signal }) => apiGet<RecurrenceRead>('/tasks/' + taskId + '/recurrence', { signal }),
+    enabled: taskId !== null,
+    retry: false,
+  });
+}
+
+/** Create/replace a task's recurrence rule (version is the task's). */
+export function useSetTaskRecurrence(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      payload,
+    }: {
+      taskId: number;
+      payload: RecurrenceUpsertPayload;
+    }) => {
+      await primeCsrf();
+      return apiPut<RecurrenceRead>('/tasks/' + taskId + '/recurrence', payload);
+    },
+    onSuccess: (_rule, variables) => {
+      void queryClient.invalidateQueries({ queryKey: taskRecurrenceQueryKey(variables.taskId) });
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
+  });
+}
+
+/** Remove a task's recurrence rule; the task version is required. */
+export function useDeleteTaskRecurrence(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, version }: { taskId: number; version: number }) => {
+      await primeCsrf();
+      await apiDelete<void>('/tasks/' + taskId + '/recurrence?version=' + version);
+    },
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: taskRecurrenceQueryKey(variables.taskId) });
+      invalidateTaskDetails(queryClient);
+      invalidateProjectTaskQueries(queryClient, projectId);
+    },
   });
 }
 

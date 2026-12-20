@@ -36,13 +36,17 @@ EXPECTED_TABLES = {
     "project_member",
     "project_task_sequence",
     "saved_filter",
+    "scheduler_job",
     "session",
     "setup_state",
     "tag",
     "task",
     "task_custom_field_value",
     "task_idempotency",
+    "task_recurrence",
+    "task_recurrence_occurrence",
     "task_relation",
+    "task_reminder",
     "task_status",
     "task_tag",
     "task_watcher",
@@ -63,6 +67,9 @@ _EXPECTED_JSONB_COLUMNS = {
     ("task", "description_json"),
     ("task_idempotency", "response_body"),
     ("saved_filter", "criteria"),
+    ("scheduler_job", "payload"),
+    ("task_recurrence", "month_days"),
+    ("task_recurrence", "weekdays"),
 }
 
 

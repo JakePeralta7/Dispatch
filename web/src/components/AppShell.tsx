@@ -10,6 +10,7 @@ import {
   Search,
   Settings as SettingsIcon,
   Sun,
+  Timer,
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -65,6 +66,7 @@ export function AppShell() {
         ...baseItems,
         { path: '/settings', label: 'Settings', icon: SettingsIcon },
         { path: '/users', label: 'Users', icon: Users },
+        { path: '/scheduler', label: 'Scheduler', icon: Timer },
       ]
     : baseItems;
 

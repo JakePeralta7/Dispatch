@@ -1,11 +1,19 @@
 /** Instance-admin user management and runtime settings. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPatch, apiPost, apiPut } from '../client';
-import { adminUsersQueryKey, meQueryKey, settingsQueryKey } from '../queryKeys';
+import {
+  adminUsersQueryKey,
+  meQueryKey,
+  schedulerJobsQueryKey,
+  schedulerStatusQueryKey,
+  settingsQueryKey,
+} from '../queryKeys';
 import type {
   AdminUserCreatePayload,
   AdminUserPatchPayload,
   Items,
+  SchedulerJobRead,
+  SchedulerStatusRead,
   SettingsRead,
   SettingsUpdateOut,
   SettingsUpdatePayload,
@@ -85,6 +93,50 @@ export function useUpdateSettings() {
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(settingsQueryKey, updated);
+    },
+  });
+}
+
+/** Scheduler loop state and bounded job counts (instance admins only). */
+export function useSchedulerStatus(enabled = true) {
+  return useQuery({
+    queryKey: schedulerStatusQueryKey,
+    queryFn: ({ signal }) => apiGet<SchedulerStatusRead>('/admin/scheduler/status', { signal }),
+    enabled,
+    refetchInterval: 15000,
+  });
+}
+
+/** Newest-first scheduler job history with optional filters. */
+export function useSchedulerJobs(
+  filters: { status?: string; kind?: string; limit?: number; offset?: number } = {},
+  enabled = true,
+) {
+  const params = new URLSearchParams();
+  if (filters.status) params.set('status', filters.status);
+  if (filters.kind) params.set('kind', filters.kind);
+  params.set('limit', String(filters.limit ?? 50));
+  params.set('offset', String(filters.offset ?? 0));
+  const suffix = `?${params.toString()}`;
+  return useQuery({
+    queryKey: schedulerJobsQueryKey(suffix),
+    queryFn: ({ signal }) =>
+      apiGet<Items<SchedulerJobRead>>('/admin/scheduler/jobs' + suffix, { signal }),
+    enabled,
+  });
+}
+
+/** Requeue one failed/dead-letter job with a fresh attempt budget. */
+export function useRetrySchedulerJob() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (jobId: number) => {
+      await primeCsrf();
+      return apiPost<SchedulerJobRead>('/admin/scheduler/jobs/' + jobId + '/retry');
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: schedulerJobsQueryKey() });
+      void queryClient.invalidateQueries({ queryKey: schedulerStatusQueryKey });
     },
   });
 }

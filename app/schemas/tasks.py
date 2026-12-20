@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.models import ActivityEvent, Tag, Task, TaskStatus, User
 from app.schemas.common import Name50, Title500
 from app.schemas.custom_fields import CustomFieldValueInput, TaskCustomFieldValueRead
+from app.schemas.recurrence import RecurrenceInput
 from app.schemas.statuses import StatusSummary, status_summary
 from app.schemas.users import UserRef, user_ref
 from app.vocabularies import TaskPriority as TaskPriority
@@ -43,6 +44,7 @@ class TaskRead(BaseModel):
     due_date: date | None
     start_date: date | None
     estimate: int | None
+    reminder_lead_minutes: int | None
     completed_at: datetime | None
     position_key: str
     version: int
@@ -129,8 +131,10 @@ class TaskCreate(BaseModel):
     due_date: date | None = None
     start_date: date | None = None
     estimate: Annotated[int, Field(ge=0)] | None = None
+    reminder_lead_minutes: Annotated[int, Field(ge=0, le=10080)] | None = None
     custom_fields: dict[str, object] | None = None
     custom_field_values: list[CustomFieldValueInput] | None = None
+    recurrence: RecurrenceInput | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
 
@@ -143,6 +147,7 @@ class TaskPatch(BaseModel):
     due_date: date | None = None
     start_date: date | None = None
     estimate: Annotated[int, Field(ge=0)] | None = None
+    reminder_lead_minutes: Annotated[int, Field(ge=0, le=10080)] | None = None
     custom_fields: dict[str, object] | None = None
     custom_field_values: list[CustomFieldValueInput] | None = None
     status_id: int | None = None
@@ -204,6 +209,7 @@ def task_read(
         due_date=task.due_date,
         start_date=task.start_date,
         estimate=task.estimate,
+        reminder_lead_minutes=task.reminder_lead_minutes,
         completed_at=task.completed_at,
         position_key=task.position_key,
         version=task.version,

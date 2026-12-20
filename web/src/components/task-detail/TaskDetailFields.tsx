@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import type { TaskDetailRead, TaskPatchPayload } from '../../api/hooks';
 import { Section } from './Section';
 import { TaskDetailCustomFields } from './TaskDetailCustomFields';
+import { TaskDetailRecurrence } from './TaskDetailRecurrence';
 import type { TaskDrafts } from './useTaskDrafts';
 
 export interface TaskDetailFieldsProps {
@@ -98,6 +99,7 @@ export function TaskDetailFields({ detail, readOnly, drafts, patchDetail }: Task
         ) : null}
       </Section>
       <TaskDetailCustomFields detail={detail} readOnly={readOnly} patchDetail={patchDetail} />
+      <TaskDetailRecurrence task={detail} readOnly={readOnly} onPatch={patchDetail} />
     </>
   );
 }

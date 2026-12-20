@@ -17,6 +17,8 @@ Restart-required metadata is audited against the actual consumption paths:
 * `enable_docs` -- FastAPI docs routes are wired from the startup snapshot.
 * `log_level` -- applied to the root logger in the startup lifespan.
 * `retention_*` -- the in-process retention loop starts with startup values.
+* `scheduler_*` / `reminder_*` -- the in-process scheduler loop captures
+  its snapshot when it starts.
 * Request-scoped fields (`trusted_proxies`, `cookie_secure`,
   `attachment_max_bytes`, and the OIDC fields) are live because PUT
   refreshes `app.state.settings`, which their request paths read.
@@ -27,6 +29,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FieldType = Literal["boolean", "string", "integer", "enum", "list"]
 
@@ -166,6 +169,19 @@ class UrlField(StringField):
 @dataclass(frozen=True, slots=True)
 class SecretStringField(StringField):
     secret: ClassVar[bool] = True
+
+
+@dataclass(frozen=True, slots=True)
+class TimezoneField(StringField):
+    """IANA timezone name (validated here so the scheduler never sees junk)."""
+
+    def normalize(self, value: Any) -> Any:
+        normalized: str = super().normalize(value)
+        try:
+            ZoneInfo(normalized)
+        except ZoneInfoNotFoundError, ValueError:
+            raise ValueError("must be an IANA timezone name such as Europe/Berlin") from None
+        return normalized
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,6 +392,79 @@ _RETENTION_FIELDS = (
     ),
 )
 
+_SCHEDULER_FIELDS = (
+    BooleanField(
+        key="scheduler_enabled",
+        section="scheduler",
+        label="Enable scheduler",
+        description=(
+            "Run the in-process scheduler loop that materialises reminder jobs "
+            f"and retries failures. {_ETC}"
+        ),
+        default=True,
+        restart_required=True,
+    ),
+    IntegerField(
+        key="scheduler_interval_seconds",
+        section="scheduler",
+        label="Tick interval (seconds)",
+        description=f"Seconds between scheduler passes. {_ETC}",
+        default=15,
+        restart_required=True,
+        min=1,
+    ),
+    IntegerField(
+        key="scheduler_batch_size",
+        section="scheduler",
+        label="Jobs per tick",
+        description=f"Maximum jobs executed in one scheduler pass. {_ETC}",
+        default=50,
+        restart_required=True,
+        min=1,
+    ),
+    IntegerField(
+        key="scheduler_max_attempts",
+        section="scheduler",
+        label="Maximum attempts",
+        description=(
+            f"Attempts before a failing job is parked as a dead letter for admin inspection. {_ETC}"
+        ),
+        default=5,
+        restart_required=True,
+        min=1,
+    ),
+    IntegerField(
+        key="reminder_due_soon_minutes",
+        section="scheduler",
+        label="Due-soon lead (minutes)",
+        description=(
+            "Default lead before a due date for the due-soon inbox reminder; "
+            "0 disables it. A task can override or disable it. "
+            f"{_ETC}"
+        ),
+        default=1440,
+        restart_required=True,
+        min=0,
+        max=10080,
+    ),
+    BooleanField(
+        key="reminder_overdue_enabled",
+        section="scheduler",
+        label="Overdue reminders",
+        description=f"Send an overdue inbox reminder for unfinished tasks. {_ETC}",
+        default=True,
+        restart_required=True,
+    ),
+    TimezoneField(
+        key="reminder_timezone",
+        section="scheduler",
+        label="Reminder timezone",
+        description=(f"IANA timezone whose local day decides due-soon/overdue boundaries. {_ETC}"),
+        default="UTC",
+        restart_required=True,
+    ),
+)
+
 SECTIONS: tuple[SettingSection, ...] = (
     SettingSection(
         id="general",
@@ -415,6 +504,12 @@ SECTIONS: tuple[SettingSection, ...] = (
         title="Retention",
         description="Finite-retention sweep scheduling and bounds.",
         fields=_RETENTION_FIELDS,
+    ),
+    SettingSection(
+        id="scheduler",
+        title="Scheduler and reminders",
+        description=("Background job loop bounds and the due-soon/overdue reminder policy."),
+        fields=_SCHEDULER_FIELDS,
     ),
 )
 

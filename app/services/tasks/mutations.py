@@ -24,9 +24,7 @@ from app.schemas.tasks import (
     TaskPatch,
     TaskRead,
 )
-from app.services.authz import (
-    require_project_role,
-)
+from app.services.authz import require_project_role
 from app.services.custom_fields import (
     apply_create_task_fields,
     apply_task_field_plan,
@@ -52,6 +50,7 @@ from app.services.tasks.core import (
     _validate_status,
     resolve_task,
 )
+from app.services.tasks.materialize import _attach_recurrence, _finish_task_write
 from app.services.tasks.positions import (
     _allocate_task_number,
     _column_locks,
@@ -152,6 +151,7 @@ async def _create_task_flush(
         due_date=payload.due_date,
         start_date=payload.start_date,
         estimate=payload.estimate,
+        reminder_lead_minutes=payload.reminder_lead_minutes,
         position_key=position_key,
         version=1,
         custom_fields=payload.custom_fields,
@@ -160,6 +160,7 @@ async def _create_task_flush(
     db.add(task)
     await db.flush()
     await apply_create_task_fields(db, project, task, payload)
+    await _attach_recurrence(db, task, project, user, payload.recurrence)
     row = await _record(db, task, actor_id=user.id, verb="task.created", changes=None)
     return task, row
 
@@ -306,6 +307,10 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     if "estimate" in data and data["estimate"] != task.estimate:
         record("estimate", task.estimate, data["estimate"])
         task.estimate = data["estimate"]
+    lead = data.get("reminder_lead_minutes")
+    if "reminder_lead_minutes" in data and lead != task.reminder_lead_minutes:
+        record("reminder_lead_minutes", task.reminder_lead_minutes, lead)
+        task.reminder_lead_minutes = lead
     if await apply_task_field_plan(db, task, field_plan, existing_field_values):
         changes["custom_fields"] = [
             json_value(old_custom_fields),
@@ -317,13 +322,7 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
         record("position_key", task.position_key, new_position)
     apply_status_transition(task, current_status, target_status, new_position=new_position)
 
-    row: ActivityEventRow | None = None
-    if changes:
-        task.version += 1
-        row = await _record(db, task, actor_id=user.id, verb="task.field_changed", changes=changes)
-    await db.commit()
-    if row is not None:
-        await publish_activity_row(db, row)
+    await _finish_task_write(db, user, task, current_status, target_status, changes=changes)
     return await _build_read(db, user, project, task)
 
 
@@ -348,16 +347,15 @@ async def move_task(db: AsyncSession, user: User, task_id: int, payload: TaskMov
     if position_key is None:  # pragma: no cover - always=True computes a key
         raise RuntimeError("a move always computes a position key")
     apply_status_transition(task, current_status, target_status, new_position=position_key)
-    task.version += 1
-    row = await _record(
+    await _finish_task_write(
         db,
+        user,
         task,
-        actor_id=user.id,
+        current_status,
+        target_status,
         verb="task.moved",
         changes={"from_status_id": current_status.id, "to_status_id": target_status.id},
     )
-    await db.commit()
-    await publish_activity_row(db, row)
     return await _build_read(db, user, project, task)
 
 
@@ -423,6 +421,7 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
         due_date=source.due_date,
         start_date=source.start_date,
         estimate=source.estimate,
+        reminder_lead_minutes=source.reminder_lead_minutes,
         position_key=position_key,
         version=1,
         custom_fields=copy.deepcopy(source.custom_fields),

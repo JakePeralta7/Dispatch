@@ -98,6 +98,9 @@ class Operations:
     TASKS_ATTACHMENTS_LIST = "mcp.tasks.attachments.list"
     TASKS_DUPLICATE = "mcp.tasks.duplicate"
     TASKS_GET_BY_KEY = "mcp.tasks.get_by_key"
+    TASKS_RECURRENCE_DELETE = "mcp.tasks.recurrence.delete"
+    TASKS_RECURRENCE_GET = "mcp.tasks.recurrence.get"
+    TASKS_RECURRENCE_SET = "mcp.tasks.recurrence.set"
     TASKS_RELATIONS_CREATE = "mcp.tasks.relations.create"
     TASKS_RELATIONS_DELETE = "mcp.tasks.relations.delete"
     TASKS_RESTORE = "mcp.tasks.restore"
@@ -418,6 +421,14 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         Operations.TASKS_WATCHERS_REMOVE,
         "DELETE",
         "/tasks/{task_id}/watchers/{user_id}",
+        "tasks",
+    ),
+    Route(Operations.TASKS_RECURRENCE_GET, "GET", "/tasks/{task_id}/recurrence", "tasks"),
+    Route(Operations.TASKS_RECURRENCE_SET, "PUT", "/tasks/{task_id}/recurrence", "tasks"),
+    Route(
+        Operations.TASKS_RECURRENCE_DELETE,
+        "DELETE",
+        "/tasks/{task_id}/recurrence",
         "tasks",
     ),
     Route(Operations.TASKS_RELATIONS_CREATE, "POST", "/tasks/{task_id}/relations", "tasks"),

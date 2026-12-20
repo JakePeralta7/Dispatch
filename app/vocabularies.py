@@ -15,6 +15,9 @@ DueFilter = Literal["overdue", "today", "week", "none"]
 #: deliberately absent: they depend on multi-assignee (E17) and the deferred
 #: formula work.
 CustomFieldType = Literal["text", "number", "date", "single_select", "multi_select", "checkbox"]
+RecurrenceFrequency = Literal["daily", "weekly", "monthly", "yearly"]
+SchedulerJobStatus = Literal["pending", "running", "succeeded", "failed", "dead_letter"]
+ReminderKind = Literal["due_soon", "overdue"]
 
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
@@ -23,3 +26,6 @@ CUSTOM_FIELD_TYPES: tuple[CustomFieldType, ...] = get_args(CustomFieldType)
 
 #: Types whose values come from the definition's option list.
 SELECT_FIELD_TYPES: tuple[CustomFieldType, ...] = ("single_select", "multi_select")
+RECURRENCE_FREQUENCIES: tuple[RecurrenceFrequency, ...] = get_args(RecurrenceFrequency)
+SCHEDULER_JOB_STATUSES: tuple[SchedulerJobStatus, ...] = get_args(SchedulerJobStatus)
+REMINDER_KINDS: tuple[ReminderKind, ...] = get_args(ReminderKind)

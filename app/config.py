@@ -62,6 +62,13 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
     "retention_interval_seconds",
     "retention_batch_size",
     "retention_max_per_run",
+    "scheduler_enabled",
+    "scheduler_interval_seconds",
+    "scheduler_batch_size",
+    "scheduler_max_attempts",
+    "reminder_due_soon_minutes",
+    "reminder_overdue_enabled",
+    "reminder_timezone",
 )
 
 #: Every legacy env variable spelling for the moved runtime keys.
@@ -323,6 +330,49 @@ class Settings(BaseSettings):
         default=5000,
         ge=1,
         validation_alias=AliasChoices("DISPATCH_RETENTION_MAX_PER_RUN", "RETENTION_MAX_PER_RUN"),
+    )
+    # Background scheduler (app/scheduler.py): in-process loop started by the
+    # lifespan, leader-elected with a Postgres advisory lock. The reminder
+    # timezone decides which local day "due soon"/"overdue" compares against;
+    # due-soon lead defaults to one day and a task-level 0 disables it.
+    scheduler_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("DISPATCH_SCHEDULER_ENABLED", "SCHEDULER_ENABLED"),
+    )
+    scheduler_interval_seconds: int = Field(
+        default=15,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_SCHEDULER_INTERVAL_SECONDS", "SCHEDULER_INTERVAL_SECONDS"
+        ),
+    )
+    scheduler_batch_size: int = Field(
+        default=50,
+        ge=1,
+        validation_alias=AliasChoices("DISPATCH_SCHEDULER_BATCH_SIZE", "SCHEDULER_BATCH_SIZE"),
+    )
+    scheduler_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        validation_alias=AliasChoices("DISPATCH_SCHEDULER_MAX_ATTEMPTS", "SCHEDULER_MAX_ATTEMPTS"),
+    )
+    reminder_due_soon_minutes: int = Field(
+        default=1440,
+        ge=0,
+        le=10080,
+        validation_alias=AliasChoices(
+            "DISPATCH_REMINDER_DUE_SOON_MINUTES", "REMINDER_DUE_SOON_MINUTES"
+        ),
+    )
+    reminder_overdue_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices(
+            "DISPATCH_REMINDER_OVERDUE_ENABLED", "REMINDER_OVERDUE_ENABLED"
+        ),
+    )
+    reminder_timezone: str = Field(
+        default="UTC",
+        validation_alias=AliasChoices("DISPATCH_REMINDER_TIMEZONE", "REMINDER_TIMEZONE"),
     )
 
     @property
