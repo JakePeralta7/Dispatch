@@ -408,6 +408,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Instance
+         * @description Stream every workspace on the instance as NDJSON (instance admin only).
+         *
+         *     Same record stream as the workspace export, repeated per workspace; see
+         *     ``docs/import-export.md`` for the record schema.
+         */
+        get: operations["export_instance_api_v1_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/healthz": {
         parameters: {
             query?: never;
@@ -516,11 +539,19 @@ export interface paths {
         put?: never;
         /**
          * Import Project
-         * @description Import a project archive into a workspace (member+).
+         * @description Import a project archive or external export into a workspace (member+).
+         *
+         *     ``source`` defaults to the native Dispatch JSON archive; ``csv``,
+         *     ``asana``, ``monday``, ``trello``, ``jira`` and ``auto`` translate the
+         *     uploaded file into the same archive envelope first (see
+         *     ``docs/import-export.md``). ``column_map`` is a JSON target->header map
+         *     for CSV sources and ``project_name`` overrides the name derived from the
+         *     file name.
          *
          *     With dry_run=true nothing is written: the report carries the planned
-         *     counts, warnings, errors and an id_map preview. A real import is
-         *     all-or-nothing and records a project.imported activity event.
+         *     counts, warnings, errors (with source row numbers) and an id_map preview.
+         *     A real import is all-or-nothing and records a project.imported activity
+         *     event.
          */
         post: operations["import_project_api_v1_projects_import_post"];
         delete?: never;
@@ -1309,6 +1340,32 @@ export interface paths {
         patch: operations["update_workspace_api_v1_workspaces__workspace_id__patch"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Workspace
+         * @description Stream a whole workspace as NDJSON (workspace admin+).
+         *
+         *     One JSON record per line: a header, the workspace metadata with members
+         *     and tags, one project archive per project (the same envelope
+         *     ``POST /projects/import`` accepts), every activity event, then a footer
+         *     with counts. The visibility rule is the usual one: invisible workspaces
+         *     are 404, visible ones with a role below admin are 403.
+         */
+        get: operations["export_workspace_api_v1_workspaces__workspace_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/members": {
         parameters: {
             query?: never;
@@ -1673,6 +1730,8 @@ export interface components {
         };
         /** Body_import_project_api_v1_projects_import_post */
         Body_import_project_api_v1_projects_import_post: {
+            /** Column Map */
+            column_map?: string | null;
             /**
              * Dry Run
              * @default false
@@ -1683,6 +1742,13 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Project Name */
+            project_name?: string | null;
+            /**
+             * Source
+             * @default dispatch
+             */
+            source: string;
             /** User Map */
             user_map?: string | null;
             /** Workspace Id */
@@ -1934,12 +2000,18 @@ export interface components {
         /**
          * ImportMessage
          * @description One warning or error entry: a stable code plus a human message.
+         *
+         *     ``row`` is the 1-based data row of an external CSV/XLSX/JSON source (the
+         *     header is row 1) when the message belongs to one row; archive-level
+         *     messages leave it null.
          */
         ImportMessage: {
             /** Code */
             code: string;
             /** Message */
             message: string;
+            /** Row */
+            row?: number | null;
         };
         /** InboxEntryRead */
         InboxEntryRead: {
@@ -2098,7 +2170,16 @@ export interface components {
             /** Errors */
             errors?: components["schemas"]["ImportMessage"][];
             id_map?: components["schemas"]["ImportIdMap"];
+            /** Mapping */
+            mapping?: {
+                [key: string]: string;
+            };
             project?: components["schemas"]["ProjectRead"] | null;
+            /**
+             * Source
+             * @default dispatch
+             */
+            source: string;
             /** Valid */
             valid: boolean;
             /** Warnings */
@@ -3832,6 +3913,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_instance_api_v1_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": unknown;
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -6363,6 +6482,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_workspace_api_v1_workspaces__workspace_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": unknown;
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

@@ -1,5 +1,9 @@
 """Project import service: parse, validate, map and apply an archive.
 
+External exports (CSV/XLSX/Trello JSON) arrive here already translated into
+the same archive envelope by ``app.services.import_sources``; this module
+therefore owns one pipeline for every source.
+
 The import endpoint is a thin HTTP adapter; this module owns the whole
 workflow:
 
@@ -81,6 +85,13 @@ from app.schemas.export import (
 from app.schemas.projects import ProjectRead, project_read
 from app.schemas.statuses import StatusRead
 from app.services.authz import require_workspace_role
+from app.services.import_sources import (
+    CSV_SOURCES,
+    IMPORT_SOURCES,
+    SourceParseResult,
+    detect_import_source,
+    parse_import_source,
+)
 from app.services.slugs import slugify, unique_project_slug
 from app.services.tasks import publish_activity_row
 
@@ -228,7 +239,7 @@ class ImportPlan:
     _warnings_truncated: bool = False
     _errors_truncated: bool = False
 
-    def warn(self, code: str, message: str) -> None:
+    def warn(self, code: str, message: str, row: int | None = None) -> None:
         if (code, message) in self._seen_warnings:
             return
         self._seen_warnings.add((code, message))
@@ -242,9 +253,9 @@ class ImportPlan:
                     )
                 )
             return
-        self.warnings.append(ImportMessage(code=code, message=message))
+        self.warnings.append(ImportMessage(code=code, message=message, row=row))
 
-    def fail(self, code: str, message: str) -> None:
+    def fail(self, code: str, message: str, row: int | None = None) -> None:
         if len(self.errors) >= MAX_ERRORS:
             if not self._errors_truncated:
                 self._errors_truncated = True
@@ -255,7 +266,7 @@ class ImportPlan:
                     )
                 )
             return
-        self.errors.append(ImportMessage(code=code, message=message))
+        self.errors.append(ImportMessage(code=code, message=message, row=row))
 
     def counts(self) -> ImportCounts:
         subtasks = sum(1 for task in self.tasks if task.source.parent_task_id is not None)
@@ -1390,7 +1401,12 @@ async def _plan_import(
 
 
 def _result(
-    plan: ImportPlan, *, dry_run: bool, project: ProjectRead | None = None
+    plan: ImportPlan,
+    *,
+    dry_run: bool,
+    project: ProjectRead | None = None,
+    source: str = "dispatch",
+    mapping: dict[str, str] | None = None,
 ) -> ProjectImportRead:
     return ProjectImportRead(
         dry_run=dry_run,
@@ -1400,11 +1416,16 @@ def _result(
         warnings=plan.warnings,
         errors=plan.errors,
         id_map=plan.id_map(),
+        source=source,
+        mapping=mapping or {},
     )
 
 
 def _raise_invalid(plan: ImportPlan) -> None:
-    details = [f"{error.code}: {error.message}" for error in plan.errors[:50]]
+    details = [
+        f"{error.code}{f' (row {error.row})' if error.row is not None else ''}: {error.message}"
+        for error in plan.errors[:50]
+    ]
     raise AppError(
         "import_invalid",
         "The import file is invalid; nothing was imported.",
@@ -1574,6 +1595,14 @@ async def _apply_import(
     return project
 
 
+def _seed_source_messages(plan: ImportPlan, parsed: SourceParseResult) -> None:
+    """Carry row-level source messages into the plan (row number preserved)."""
+    for message in parsed.warnings:
+        plan.warn(message.code, message.message, message.row)
+    for message in parsed.errors:
+        plan.fail(message.code, message.message, message.row)
+
+
 async def import_project(
     db: AsyncSession,
     caller: User,
@@ -1582,14 +1611,23 @@ async def import_project(
     content: bytes,
     dry_run: bool,
     user_map: str | None,
+    source: str = "dispatch",
+    column_map: str | None = None,
+    project_name: str | None = None,
+    file_name: str | None = None,
 ) -> ProjectImportRead:
-    """Validate (and optionally apply) one project archive.
+    """Validate (and optionally apply) one project archive or external export.
 
     The caller must be a member+ of the target workspace; invisible
     workspaces are 404 and viewers 403 (require_workspace_role). Dry runs
     write nothing and always answer with the report; a real import with
     errors is a 422 import_invalid problem and a real import succeeds or
     rolls back completely.
+
+    ``source`` is the native ``dispatch`` archive by default. Every other
+    source is translated into the same archive envelope by
+    ``app.services.import_sources`` first, so validation, user mapping, the
+    dry-run report, atomicity and rollback are identical for all of them.
     """
     workspace, _role = await require_workspace_role(db, caller, workspace_id, "member")
     if len(content) > MAX_IMPORT_BYTES:
@@ -1599,12 +1637,54 @@ async def import_project(
             413,
         )
     overrides = _parse_user_map(user_map)
-    payload = _parse_payload(content)
+    chosen = (source or "dispatch").strip().lower()
+    if chosen not in IMPORT_SOURCES:
+        raise AppError(
+            "import_invalid_source",
+            f"source {source!r} is not supported.",
+            422,
+            fields={"source": ["Use one of: " + ", ".join(IMPORT_SOURCES) + "."]},
+        )
+    if chosen == "auto":
+        chosen = detect_import_source(file_name, content)
+    if chosen == "dispatch":
+        if column_map is not None or project_name is not None:
+            raise AppError(
+                "import_invalid_source_options",
+                "column_map and project_name only apply to external import sources.",
+                422,
+                fields={
+                    "source": ["Remove the external-source options or pick a CSV/JSON source."]
+                },
+            )
+        payload = _parse_payload(content)
+        parsed: SourceParseResult | None = None
+    else:
+        if column_map is not None and chosen not in CSV_SOURCES:
+            raise AppError(
+                "import_invalid_source_options",
+                "column_map only applies to CSV-based sources.",
+                422,
+                fields={"column_map": ["Use column_map with csv, asana, monday or jira."]},
+            )
+        parsed = parse_import_source(
+            chosen,
+            content,
+            caller=caller,
+            column_map=column_map,
+            project_name=project_name,
+            file_name=file_name,
+        )
+        payload = parsed.payload
+        chosen = parsed.source
     plan = await _plan_import(db, workspace, caller, payload, overrides)
+    if parsed is not None:
+        _seed_source_messages(plan, parsed)
+    mapping = parsed.mapping if parsed is not None else None
     if plan.errors or dry_run:
         if plan.errors and not dry_run:
             _raise_invalid(plan)
-        return _result(plan, dry_run=True)
+        return _result(plan, dry_run=True, source=chosen, mapping=mapping)
     try:
         project = await _apply_import(db, workspace, caller, plan)
     except IntegrityError:
@@ -1620,4 +1700,6 @@ async def import_project(
         plan,
         dry_run=False,
         project=project_read(project, "owner"),
+        source=chosen,
+        mapping=mapping,
     )

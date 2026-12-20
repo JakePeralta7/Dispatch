@@ -7,12 +7,14 @@ from typing import Any
 
 from dispatch_mcp import idempotency, runtime
 from dispatch_mcp.client import DispatchClient
-from dispatch_mcp.helpers._shared import one, upload
+from dispatch_mcp.helpers._shared import one, paged_all, upload
 from dispatch_mcp.multipart import FilePart, encode_multipart
 from dispatch_mcp.schema import (
+    ColumnMap,
     DryRun,
     ExportDocument,
     IdempotencyKey,
+    ImportSource,
     ProjectId,
     UserMap,
     WorkspaceId,
@@ -44,6 +46,66 @@ def do_export_project(client: DispatchClient, project_id: int) -> dict[str, Any]
 def export_project(project_id: ProjectId) -> dict[str, Any]:
     """Export one project as JSON (tasks/comments capped, truncated flag)."""
     return do_export_project(runtime.get_client(), project_id)
+
+
+@runtime.dispatch_errors
+def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, Any]:
+    # The workspace NDJSON stream is not a JSON body the shared client can
+    # validate, so the MCP composes the same data from the project-export
+    # endpoint. The REST workspace export requires workspace admin+, so this
+    # tool checks the same role first, then exports every listed project and
+    # skips (reports) projects where the caller only has viewer access.
+    workspace = one(client, "GET", f"/workspaces/{workspace_id}")
+    if workspace.get("role") not in {"owner", "admin"}:
+        raise runtime.DispatchMcpError(
+            "FORBIDDEN",
+            "export_workspace requires the owner or admin role in the workspace",
+        )
+    cap = runtime.get_max_rows()
+    listing = paged_all(client, "GET", f"/workspaces/{workspace_id}/projects", page=1, limit=cap)
+    projects: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    remaining = cap
+    truncated = bool(listing["has_more"])
+    for row in listing["items"]:
+        project_id = row.get("id")
+        if not isinstance(project_id, int) or isinstance(project_id, bool):
+            continue
+        if remaining <= 0:
+            truncated = True
+            break
+        try:
+            archive = do_export_project(client, project_id)
+        except runtime.DispatchMcpError as exc:
+            if exc.code not in {"FORBIDDEN", "NOT_FOUND"}:
+                raise
+            skipped.append({"project_id": project_id, "code": exc.code, "message": exc.message})
+            continue
+        tasks = archive.get("tasks")
+        comments = archive.get("comments")
+        task_rows = tasks if isinstance(tasks, list) else []
+        comment_rows = comments if isinstance(comments, list) else []
+        if len(task_rows) + len(comment_rows) > remaining:
+            kept_tasks = task_rows[:remaining]
+            kept_comments = comment_rows[: max(0, remaining - len(kept_tasks))]
+            archive["tasks"] = kept_tasks
+            archive["comments"] = kept_comments
+            archive["truncated"] = True
+            truncated = True
+        remaining -= len(archive.get("tasks") or []) + len(archive.get("comments") or [])
+        projects.append(archive)
+    return {
+        "workspace_id": workspace_id,
+        "projects": projects,
+        "skipped": skipped,
+        "truncated": truncated,
+    }
+
+
+@runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
+def export_workspace(workspace_id: WorkspaceId) -> dict[str, Any]:
+    """Export every project archive in a workspace (row-capped, truncated flag)."""
+    return do_export_workspace(runtime.get_client(), workspace_id)
 
 
 def _json_bytes(value: dict[str, Any]) -> bytes:
@@ -133,14 +195,137 @@ def _register_import_project() -> None:
         )
 
 
+def _source_file(file_text: str, source: str) -> tuple[str, bytes, str]:
+    """Multipart file name/content type for a text-based source export."""
+    if source == "trello":
+        return "import.json", file_text.encode("utf-8"), "application/json"
+    return "import.csv", file_text.encode("utf-8"), "text/csv"
+
+
+def _default_project_name(source: str) -> str:
+    """A useful project name when the caller did not pass one.
+
+    Without this the server derives the name from the multipart filename
+    ("import.csv"), which would create a project literally called "import".
+    """
+    labels = {
+        "asana": "Asana import",
+        "monday": "Monday import",
+        "trello": "Trello import",
+        "jira": "Jira import",
+        "csv": "CSV import",
+    }
+    return labels.get(source, "Imported tasks")
+
+
+@runtime.dispatch_errors
+def do_import_tasks(
+    client: DispatchClient,
+    workspace_id: int,
+    file_text: str,
+    *,
+    source: str = "auto",
+    column_map: dict[str, Any] | None = None,
+    project_name: str | None = None,
+    dry_run: bool = True,
+    user_map: dict[str, str] | None = None,
+    idempotency_key: str | None = None,
+) -> dict[str, Any]:
+    # Text sources only: a CSV/JSON export is pasted as text (XLSX binaries
+    # stay on the REST/web surface). The server parses and validates it with
+    # the same archive pipeline as import_project.
+    def call() -> dict[str, Any]:
+        if not file_text.strip():
+            raise runtime.DispatchMcpError(
+                "INVALID_INPUT", "file_text is empty; paste the CSV or JSON export"
+            )
+        if source == "auto" and project_name is not None and project_name.strip():
+            # auto may resolve to a Dispatch archive, where project_name is an
+            # invalid option; require an explicit source when naming the project.
+            raise runtime.DispatchMcpError(
+                "INVALID_INPUT", "project_name requires an explicit source (not auto)"
+            )
+        filename, payload, content_type = _source_file(file_text, source)
+        fields = {
+            "workspace_id": str(workspace_id),
+            "dry_run": "true" if dry_run else "false",
+            "source": source,
+        }
+        if source != "auto":
+            fields["project_name"] = (project_name or "").strip() or _default_project_name(source)
+        if column_map is not None:
+            fields["column_map"] = json.dumps(column_map, sort_keys=True, separators=(",", ":"))
+        if user_map is not None:
+            fields["user_map"] = json.dumps(user_map, sort_keys=True, separators=(",", ":"))
+        body = encode_multipart(
+            fields,
+            [
+                FilePart(
+                    field="file",
+                    filename=filename,
+                    content=payload,
+                    content_type=content_type,
+                )
+            ],
+        )
+        return upload(client, "POST", "/projects/import", body=body)
+
+    # POST /projects/import has no Idempotency-Key of its own: retries are
+    # replayed from the in-process cache, like import_project.
+    return idempotency.run(
+        "import_tasks",
+        idempotency_key,
+        {
+            "workspace_id": workspace_id,
+            "file_text": file_text,
+            "source": source,
+            "column_map": column_map,
+            "project_name": project_name,
+            "dry_run": dry_run,
+            "user_map": user_map,
+        },
+        call,
+    )
+
+
+def _register_import_tasks() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def import_tasks(
+        workspace_id: WorkspaceId,
+        file_text: str,
+        source: ImportSource = "auto",
+        column_map: ColumnMap = None,
+        project_name: str | None = None,
+        dry_run: DryRun = True,
+        user_map: UserMap = None,
+        idempotency_key: IdempotencyKey = None,
+    ) -> dict[str, Any]:
+        """Import a CSV/JSON task export (dry run unless dry_run=false)."""
+        return do_import_tasks(
+            runtime.get_client(),
+            workspace_id,
+            file_text,
+            source=source,
+            column_map=column_map,
+            project_name=project_name,
+            dry_run=dry_run,
+            user_map=user_map,
+            idempotency_key=idempotency_key,
+        )
+
+
 def register_writes() -> None:
-    """Register this domain's write tools (project import)."""
+    """Register this domain's write tools (project and task import)."""
     _register_import_project()
+    _register_import_tasks()
 
 
 __all__ = [
     "do_export_project",
+    "do_export_workspace",
     "do_import_project",
+    "do_import_tasks",
     "export_project",
+    "export_workspace",
     "register_writes",
 ]

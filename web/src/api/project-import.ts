@@ -40,10 +40,18 @@ export type ProjectImportRead = Omit<
   id_map: ProjectImportIdMap;
 };
 
+export type ImportSource = 'dispatch' | 'csv' | 'asana' | 'monday' | 'trello' | 'jira';
+
 export interface ProjectImportArgs {
   file: File;
   workspaceId: number;
   dryRun: boolean;
+  /** Native archive (default) or an external export format. */
+  source?: ImportSource;
+  /** Target field -> source header; only meaningful for CSV-based sources. */
+  columnMap?: Record<string, string>;
+  /** Overrides the project name derived from the uploaded file name. */
+  projectName?: string;
   /** Source identity -> target username/email; omitted when empty. */
   userMap?: Record<string, string>;
 }
@@ -53,12 +61,22 @@ export function buildProjectImportFormData({
   file,
   workspaceId,
   dryRun,
+  source = 'dispatch',
+  columnMap,
+  projectName,
   userMap,
 }: ProjectImportArgs): FormData {
   const form = new FormData();
   form.append('file', file);
   form.append('workspace_id', String(workspaceId));
   form.append('dry_run', String(dryRun));
+  form.append('source', source);
+  if (columnMap !== undefined && Object.keys(columnMap).length > 0) {
+    form.append('column_map', JSON.stringify(columnMap));
+  }
+  if (projectName !== undefined && projectName.trim() !== '') {
+    form.append('project_name', projectName.trim());
+  }
   if (userMap !== undefined && Object.keys(userMap).length > 0) {
     form.append('user_map', JSON.stringify(userMap));
   }

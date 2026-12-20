@@ -432,10 +432,15 @@ async def test_export_csv_shape_bom_and_deleted_exclusion(authed_client, db_sess
             "created",
             "updated",
             "parent_key",
+            "assignee_username",
         }
         by_title = {row["title"]: row for row in rows}
         assert by_title["Child task"]["parent_key"] == parent["key"]
         assert by_title["Parent task"]["status"] == "Todo"
+        # The display name stays in assignee; the stable username is appended
+        # so a re-import can identify the user when the two differ.
+        assert by_title["Parent task"]["assignee_username"] == env["member"].username
+        assert by_title["Child task"]["assignee_username"] == ""
         assert "Deleted task" not in by_title
 
 

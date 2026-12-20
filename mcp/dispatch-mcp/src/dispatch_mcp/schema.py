@@ -205,17 +205,40 @@ UserMap = Annotated[
     ),
 ]
 
+ImportSource = Annotated[
+    Literal["auto", "csv", "asana", "monday", "trello", "jira"],
+    Field(
+        description=(
+            "External export format: csv (generic), asana, monday (CSV or "
+            "XLSX), trello (JSON) or jira; auto detects from the content."
+        )
+    ),
+]
+
+ColumnMap = Annotated[
+    dict[str, Any] | None,
+    Field(
+        description=(
+            "Optional CSV column mapping from Dispatch field (title, status, "
+            "assignee, due_date, ...) to source header; custom_fields maps "
+            "source headers to custom-field names."
+        )
+    ),
+]
+
 __all__ = [
     "AttachmentId",
     "BoardId",
+    "ColumnMap",
     "CommentId",
     "Confirm",
     "DestructiveDryRun",
-    "Emoji",
     "DryRun",
+    "Emoji",
     "ExpectedUpdatedAt",
     "ExportDocument",
     "IdempotencyKey",
+    "ImportSource",
     "Limit",
     "Page",
     "ParentCommentId",

@@ -169,10 +169,16 @@ class ImportCounts(BaseModel):
 
 
 class ImportMessage(BaseModel):
-    """One warning or error entry: a stable code plus a human message."""
+    """One warning or error entry: a stable code plus a human message.
+
+    ``row`` is the 1-based data row of an external CSV/XLSX/JSON source (the
+    header is row 1) when the message belongs to one row; archive-level
+    messages leave it null.
+    """
 
     code: str
     message: str
+    row: int | None = None
 
 
 class ImportIdMap(BaseModel):
@@ -203,3 +209,7 @@ class ProjectImportRead(BaseModel):
     warnings: list[ImportMessage] = Field(default_factory=list)
     errors: list[ImportMessage] = Field(default_factory=list)
     id_map: ImportIdMap = Field(default_factory=ImportIdMap)
+    #: Which importer produced this report ("dispatch" for the native archive).
+    source: str = "dispatch"
+    #: Resolved column mapping for external sources (target field -> header).
+    mapping: dict[str, str] = Field(default_factory=dict)

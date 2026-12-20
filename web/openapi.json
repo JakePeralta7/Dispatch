@@ -692,6 +692,17 @@
       },
       "Body_import_project_api_v1_projects_import_post": {
         "properties": {
+          "column_map": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Map"
+          },
           "dry_run": {
             "default": false,
             "title": "Dry Run",
@@ -701,6 +712,22 @@
             "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
+            "type": "string"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "source": {
+            "default": "dispatch",
+            "title": "Source",
             "type": "string"
           },
           "user_map": {
@@ -1258,7 +1285,7 @@
         "type": "object"
       },
       "ImportMessage": {
-        "description": "One warning or error entry: a stable code plus a human message.",
+        "description": "One warning or error entry: a stable code plus a human message.\n\n``row`` is the 1-based data row of an external CSV/XLSX/JSON source (the\nheader is row 1) when the message belongs to one row; archive-level\nmessages leave it null.",
         "properties": {
           "code": {
             "title": "Code",
@@ -1267,6 +1294,17 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
           }
         },
         "required": [
@@ -1754,6 +1792,13 @@
           "id_map": {
             "$ref": "#/components/schemas/ImportIdMap"
           },
+          "mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Mapping",
+            "type": "object"
+          },
           "project": {
             "anyOf": [
               {
@@ -1763,6 +1808,11 @@
                 "type": "null"
               }
             ]
+          },
+          "source": {
+            "default": "dispatch",
+            "title": "Source",
+            "type": "string"
           },
           "valid": {
             "title": "Valid",
@@ -5313,6 +5363,44 @@
         ]
       }
     },
+    "/api/v1/export": {
+      "get": {
+        "description": "Stream every workspace on the instance as NDJSON (instance admin only).\n\nSame record stream as the workspace export, repeated per workspace; see\n``docs/import-export.md`` for the record schema.",
+        "operationId": "export_instance_api_v1_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Export Instance",
+        "tags": [
+          "export"
+        ]
+      }
+    },
     "/api/v1/healthz": {
       "get": {
         "operationId": "healthz_api_v1_healthz_get",
@@ -5554,7 +5642,7 @@
     },
     "/api/v1/projects/import": {
       "post": {
-        "description": "Import a project archive into a workspace (member+).\n\nWith dry_run=true nothing is written: the report carries the planned\ncounts, warnings, errors and an id_map preview. A real import is\nall-or-nothing and records a project.imported activity event.",
+        "description": "Import a project archive or external export into a workspace (member+).\n\n``source`` defaults to the native Dispatch JSON archive; ``csv``,\n``asana``, ``monday``, ``trello``, ``jira`` and ``auto`` translate the\nuploaded file into the same archive envelope first (see\n``docs/import-export.md``). ``column_map`` is a JSON target->header map\nfor CSV sources and ``project_name`` overrides the name derived from the\nfile name.\n\nWith dry_run=true nothing is written: the report carries the planned\ncounts, warnings, errors (with source row numbers) and an id_map preview.\nA real import is all-or-nothing and records a project.imported activity\nevent.",
         "operationId": "import_project_api_v1_projects_import_post",
         "requestBody": {
           "content": {
@@ -9240,6 +9328,55 @@
         "summary": "Update Workspace",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/export": {
+      "get": {
+        "description": "Stream a whole workspace as NDJSON (workspace admin+).\n\nOne JSON record per line: a header, the workspace metadata with members\nand tags, one project archive per project (the same envelope\n``POST /projects/import`` accepts), every activity event, then a footer\nwith counts. The visibility rule is the usual one: invisible workspaces\nare 404, visible ones with a role below admin are 403.",
+        "operationId": "export_workspace_api_v1_workspaces__workspace_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Export Workspace",
+        "tags": [
+          "export"
         ]
       }
     },
