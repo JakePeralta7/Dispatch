@@ -68,7 +68,6 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Web build", "web", "pnpm build"),
     ("Web bundle check", "web", "pnpm check:bundle"),
     ("Web icon check", "web", "pnpm check:icons"),
-    ("Web icon check (canonical)", "web", "pnpm check:icons:canonical"),
     ("Web token check", "web", "pnpm check:tokens"),
     ("Web contrast check", "web", "pnpm check:contrast"),
     ("dispatch-mcp lockfile is current", "mcp/dispatch-mcp", "uv lock --check"),

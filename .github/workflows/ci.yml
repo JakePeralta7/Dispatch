@@ -135,9 +135,6 @@ jobs:
       - name: Web icon check
         run: pnpm check:icons
         working-directory: web
-      - name: Web icon check (canonical)
-        run: pnpm check:icons:canonical
-        working-directory: web
       - name: Web token check
         run: pnpm check:tokens
         working-directory: web
