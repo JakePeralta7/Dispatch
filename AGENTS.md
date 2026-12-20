@@ -131,7 +131,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
   `pnpm check:tokens`, `pnpm check:contrast`. The `@ui` alias compiles the
-  `@jakeperalta7/ui-components@1.2.0` package source installed from the public
+  `@jakeperalta7/ui-components@2.0.0` package source installed from the public
   npm registry (no install auth), and the `sharedIcons` Vite plugin emits only
   `*.svg` files from the `web/icons` submodule into `dist/`. `web/tsconfig.json`
   and `web/biome.json` extend the ui-components `tooling/` bases; deviations are
@@ -141,6 +141,9 @@ task by task — check what exists at HEAD before assuming a feature works.
   `useExhaustiveDependencies` stays `error` (the base sets `warn`).
   `pnpm check:icons` runs the shared ui-components icon check from
   `node_modules` with `--no-favicon`, the stricter public-dir rule.
+  Frontend contract tests consume the shared ui-components fixtures and
+  suite (`@ui/test/errorEnvelopes`, `@ui/test/http-conformance`) instead
+  of local copies; host-specific policy cases stay in the host tests.
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on

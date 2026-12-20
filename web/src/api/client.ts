@@ -8,9 +8,10 @@
  * - Requests go to `/api/v1` with `credentials: 'same-origin'`.
  * - Error bodies are the canonical `application/problem+json` envelope
  *   (`{type, title, status, detail, instance, code, request_id?, errors?}`;
- *   see `app/errors.py`). The local parser keeps Dispatch's
- *   `detail > title` message precedence and `http_error` fallback code
- *   while the shared parser normalizes `errors`.
+ *   see `app/errors.py`). The shared parser is canonical-only (it reads
+ *   `title`, a string `detail`, `code`, `request_id` and `errors`); on top
+ *   of it Dispatch keeps its `detail > title` message precedence and
+ *   `http_error` fallback code, and `fields` is derived from `errors`.
  * - Double-submit CSRF: mutating requests echo the `dispatch_csrf` cookie as
  *   the `X-CSRF-Token` header. On a `403` whose error code is `csrf_invalid`
  *   the server mints a fresh CSRF cookie on that response; the retry hook
