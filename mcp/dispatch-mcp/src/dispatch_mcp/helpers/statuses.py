@@ -81,7 +81,6 @@ def do_create_status(
     )
 
 
-@runtime.dispatch_errors
 def _find_status(client: DispatchClient, project_id: int, status_id: int) -> dict[str, Any]:
     statuses = all_rows(client, "GET", f"/projects/{project_id}/statuses")
     status = next((row for row in statuses if row.get("id") == status_id), None)
@@ -92,6 +91,7 @@ def _find_status(client: DispatchClient, project_id: int, status_id: int) -> dic
     return status
 
 
+@runtime.dispatch_errors
 def do_update_status(
     client: DispatchClient,
     project_id: int,

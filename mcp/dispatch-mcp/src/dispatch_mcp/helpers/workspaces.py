@@ -117,6 +117,7 @@ def do_update_workspace(
 def _delete_workspace_plan(client: DispatchClient, workspace_id: int) -> safety.Plan:
     workspace = one(client, "GET", f"/workspaces/{workspace_id}")
     projects = all_rows(client, "GET", f"/workspaces/{workspace_id}/projects")
+    members = all_rows(client, "GET", f"/workspaces/{workspace_id}/members")
     target = {
         **{
             key: workspace[key]
@@ -124,12 +125,15 @@ def _delete_workspace_plan(client: DispatchClient, workspace_id: int) -> safety.
             if workspace.get(key) is not None
         },
         "project_count": len(projects),
+        "member_count": len(members),
     }
     return safety.Plan(
         tool="delete_workspace",
         action="soft-delete workspace",
         arguments={"workspace_id": workspace_id},
         target=target,
+        # The workspace row plus every project made invisible with it.
+        affected_count=1 + len(projects),
         note=(
             "Soft delete: every project in the workspace becomes invisible with it; rows are kept."
         ),

@@ -326,17 +326,28 @@ def _task_identity(task: dict[str, Any]) -> dict[str, Any]:
     return {key: task[key] for key in keys if task.get(key) is not None}
 
 
+def _task_conflict_state(task: dict[str, Any]) -> dict[str, Any]:
+    """Identity fields safe to echo in an error (no user-authored text)."""
+    keys = ("id", "key", "status_id", "version", "updated_at")
+    return {key: task[key] for key in keys if task.get(key) is not None}
+
+
 def _conflict_with_current_task(
     client: DispatchClient, task_id: int, exc: runtime.DispatchMcpError
 ) -> runtime.DispatchMcpError:
-    """Re-read a task after a 409 so the model sees the current version."""
+    """Re-read a task after a 409 so the model sees the current version.
+
+    The current state deliberately carries no title/description: an error
+    message is outside the untrusted-content fence, so it must not echo
+    user-authored text that could contain instructions.
+    """
     try:
         current = one(client, "GET", f"/tasks/{task_id}")
     except Exception:  # noqa: BLE001 - the original conflict is still useful
         return exc
     return runtime.DispatchMcpError(
         "CONFLICT",
-        f"{exc.message}; current state: {safety.canonical(_task_identity(current))}",
+        f"{exc.message}; current state: {safety.canonical(_task_conflict_state(current))}",
     )
 
 
@@ -437,8 +448,13 @@ def do_restore_task(client: DispatchClient, task_id: int) -> dict[str, Any]:
 
 
 @runtime.dispatch_errors
-def do_duplicate_task(client: DispatchClient, task_id: int) -> dict[str, Any]:
-    return write(client, "POST", f"/tasks/{task_id}/duplicate")
+def do_duplicate_task(
+    client: DispatchClient, task_id: int, idempotency_key: str | None = None
+) -> dict[str, Any]:
+    def call() -> dict[str, Any]:
+        return write(client, "POST", f"/tasks/{task_id}/duplicate")
+
+    return idempotency.run("duplicate_task", idempotency_key, {"task_id": task_id}, call)
 
 
 def _task_plan_target(task: dict[str, Any]) -> dict[str, Any]:
@@ -782,9 +798,9 @@ def _register_restore_task() -> None:
 
 def _register_duplicate_task() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
-    def duplicate_task(task_id: TaskId) -> dict[str, Any]:
+    def duplicate_task(task_id: TaskId, idempotency_key: IdempotencyKey = None) -> dict[str, Any]:
         """Duplicate a task's fields into a new task (returns new task)."""
-        return do_duplicate_task(runtime.get_client(), task_id)
+        return do_duplicate_task(runtime.get_client(), task_id, idempotency_key)
 
 
 def _register_delete_task() -> None:

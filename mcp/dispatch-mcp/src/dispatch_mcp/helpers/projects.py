@@ -148,6 +148,14 @@ def _delete_project_plan(client: DispatchClient, project_id: int) -> safety.Plan
         for key in ("id", "name", "slug", "key_prefix", "is_archived", "updated_at")
         if project.get(key) is not None
     }
+    # Cheap impact counts; the task list has no total, so only presence is
+    # determinable without walking every page.
+    target["board_count"] = len(all_rows(client, "GET", f"/projects/{project_id}/boards"))
+    target["status_count"] = len(all_rows(client, "GET", f"/projects/{project_id}/statuses"))
+    target["member_count"] = len(all_rows(client, "GET", f"/projects/{project_id}/members"))
+    target["has_tasks"] = bool(
+        all_rows(client, "GET", f"/projects/{project_id}/tasks", params={"limit": 1})
+    )
     return safety.Plan(
         tool="delete_project",
         action="soft-delete project",

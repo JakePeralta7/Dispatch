@@ -93,8 +93,9 @@ Confirm = Annotated[
     Field(
         description=(
             "Second gate for a destructive tool: must be true to apply. This is not "
-            "human approval - call with dry_run=true first, review the plan, and pass its "
-            "plan_token back; the MCP client's tool-approval UI is the human gate."
+            "human approval - call with dry_run=true first, review the plan, and "
+            "optionally pass its plan_token back for a state-continuity check; the MCP "
+            "client's tool-approval UI is the human gate."
         ),
     ),
 ]

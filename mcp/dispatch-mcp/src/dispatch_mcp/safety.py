@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from dispatch_mcp import runtime
+from dispatch_mcp import runtime, trust
 from dispatch_mcp.results import DeletedResult
 
 PLAN_TOKEN_TTL_SECONDS = 600
@@ -92,7 +92,7 @@ class Plan:
         changed since the dry run.
         """
         expires_raw, separator, digest = token.partition(".")
-        if not separator or not expires_raw.isdigit() or not digest:
+        if not separator or not expires_raw.isdigit() or not digest or not digest.isascii():
             raise runtime.DispatchMcpError(
                 "INVALID_INPUT",
                 f"{self.tool}: plan_token is malformed; re-run with dry_run=true",
@@ -110,7 +110,7 @@ class Plan:
                 "CONFLICT",
                 f"{self.tool}: the target changed since the dry run (or the token belongs to "
                 "other arguments); re-run with dry_run=true. Current state: "
-                f"{canonical(self.target)}",
+                f"{trust.fence_text(canonical(self.target))}",
             )
 
 

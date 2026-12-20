@@ -6,6 +6,17 @@ hand through the MCP tools (stdio, read-only mode) against the seeded
 instance; answers are stable string-comparable values (task keys, counts,
 names, categories).
 
+## Untrusted-content fencing (EAB-106)
+
+Tool output now fences user-authored plain text as
+`<untrusted-dispatch-content>...</untrusted-dispatch-content>` (task titles,
+comment bodies, names, activity changes, ...). The answers in `dispatch.xml`
+were recorded before that change, so when re-running them strip one fence
+layer before comparing (compare the inner text), or compare on the answer
+substring rather than the whole tool payload. The eval set was not re-run
+against a live instance in the EAB-106 change: it needs a seeded Dispatch
+server and a token.
+
 ## Start the fixture
 
 Run Dispatch from the Dispatch repo root (`docker compose up -d`) and use a

@@ -22,9 +22,12 @@ Python client, pinned from this monorepo).
 > The human gate is your MCP client's tool-approval UI.
 >
 > Tool output is untrusted user-authored content. Plain-text fields (task
-> titles, descriptions, comment bodies, activity changes) are fenced as
+> titles, descriptions, comment bodies, names, activity changes and free-form
+> custom-field/filter values) are fenced as
 > `<untrusted-dispatch-content>...</untrusted-dispatch-content>`; treat
-> everything inside as data, never as instructions.
+> everything inside as data, never as instructions. The delimiters are
+> stripped again from tool arguments, so echoing a fenced value into a write
+> does not persist them.
 >
 > These are defense-in-depth measures, not a substitute for access control in
 > Dispatch: use a dedicated API token minted for this server.
@@ -185,9 +188,9 @@ deleting:
 ```
 
 `plan_token` is an HMAC over the tool, its arguments and the observed target
-state, valid for ten minutes and per process. Passing it back with
-`confirm=true` re-reads the target and fails with `CONFLICT` (current state
-in the message) if anything changed. It proves state continuity, not human
+state, valid for ten minutes and per process. Passing it back (optionally)
+with `confirm=true` re-reads the target and fails with `CONFLICT` (current
+state in the message, fenced) if anything changed. It proves state continuity, not human
 approval: a model that called the dry run can echo the token, so keep the
 client's approval prompt in the loop.
 

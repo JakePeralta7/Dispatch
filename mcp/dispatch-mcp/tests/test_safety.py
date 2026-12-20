@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
@@ -62,7 +63,7 @@ class TestPlanTokens:
         assert caught.value.code == "INVALID_INPUT"
         assert "expired" in str(caught.value)
 
-    @pytest.mark.parametrize("token", ["", "nope", "123", ".abc", "abc.def"])
+    @pytest.mark.parametrize("token", ["", "nope", "123", ".abc", "abc.def", "123.\u00e9"])
     def test_a_malformed_token_is_rejected(self, token):
         with pytest.raises(DispatchMcpError) as caught:
             _plan().verify(token)
@@ -124,9 +125,71 @@ class TestIdempotencyCache:
             idempotency.run("create_x", key, {}, lambda: "ok")
         assert caught.value.code == "INVALID_INPUT"
 
-    def test_a_concurrent_call_with_the_same_key_is_a_conflict(self):
-        idempotency._inflight.add(("create_x", "k1"))
+    def test_an_expired_entry_is_not_replayed(self):
+        assert idempotency.run("create_x", "k1", {}, lambda: {"id": 1}) == {"id": 1}
+        slot = ("create_x", "k1")
+        entry = idempotency._entries[slot]
+        idempotency._entries[slot] = idempotency._Entry(
+            entry.fingerprint, time.time() - idempotency.TTL_SECONDS - 1, entry.result
+        )
+        calls = []
+        result = idempotency.run("create_x", "k1", {}, lambda: calls.append(1) or {"id": 2})
+        assert result == {"id": 2}
+        assert calls == [1]
+
+    def test_expiry_scans_past_a_live_entry(self):
+        now = time.time()
+        with idempotency._lock:
+            idempotency._entries[("a", "1")] = idempotency._Entry(
+                "f", now - idempotency.TTL_SECONDS - 1, {"id": 1}
+            )
+            idempotency._entries[("b", "2")] = idempotency._Entry("f", now, {"id": 2})
+            idempotency._expire(now)
+            assert ("a", "1") not in idempotency._entries
+            assert ("b", "2") in idempotency._entries
+
+    def test_concurrent_duplicates_are_single_flight(self):
+        started = threading.Event()
+        release = threading.Event()
+        calls = []
+        results = []
+
+        def call():
+            calls.append(1)
+            started.set()
+            assert release.wait(5)
+            return {"id": 1}
+
+        def invoke():
+            results.append(idempotency.run("create_x", "k1", {"a": 1}, call))
+
+        leader = threading.Thread(target=invoke)
+        leader.start()
+        assert started.wait(5)
+        follower = threading.Thread(target=invoke)
+        follower.start()
+        follower.join(0.1)
+        assert follower.is_alive()  # waiting, not executing a second create
+        release.set()
+        leader.join(5)
+        follower.join(5)
+        assert calls == [1]
+        assert results[0] == {"id": 1}
+        assert results[1] == {"id": 1, "idempotency_replayed": True}
+
+    def test_a_wait_that_times_out_is_a_conflict(self, monkeypatch):
+        monkeypatch.setattr(idempotency, "INFLIGHT_WAIT_SECONDS", 0)
+        pending = idempotency._Pending(idempotency._fingerprint({"a": 1}), threading.Event())
+        idempotency._inflight[("create_x", "k1")] = pending
         with pytest.raises(DispatchMcpError) as caught:
-            idempotency.run("create_x", "k1", {}, lambda: "ok")
+            idempotency.run("create_x", "k1", {"a": 1}, lambda: "ok")
         assert caught.value.code == "CONFLICT"
         assert "idempotency_in_progress" in str(caught.value)
+
+    def test_a_reused_key_while_in_flight_is_rejected(self):
+        pending = idempotency._Pending(idempotency._fingerprint({"a": 1}), threading.Event())
+        idempotency._inflight[("create_x", "k1")] = pending
+        with pytest.raises(DispatchMcpError) as caught:
+            idempotency.run("create_x", "k1", {"a": 2}, lambda: "ok")
+        assert caught.value.code == "INVALID_INPUT"
+        assert "idempotency_key_reused" in str(caught.value)

@@ -5,11 +5,18 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from dispatch_mcp import runtime
+from dispatch_mcp import idempotency, runtime
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import one, upload
 from dispatch_mcp.multipart import FilePart, encode_multipart
-from dispatch_mcp.schema import DryRun, ExportDocument, ProjectId, UserMap, WorkspaceId
+from dispatch_mcp.schema import (
+    DryRun,
+    ExportDocument,
+    IdempotencyKey,
+    ProjectId,
+    UserMap,
+    WorkspaceId,
+)
 
 _IMPORT_FILENAME = "export.json"
 
@@ -56,6 +63,7 @@ def do_import_project(
     export_document: dict[str, Any],
     dry_run: bool = True,
     user_map: dict[str, str] | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     # POST /projects/import is multipart/form-data: the export document is a
     # JSON file part, the options are text fields. The response is the
@@ -64,30 +72,45 @@ def do_import_project(
     # export_project caps tasks/comments at DISPATCH_MAX_ROWS and flags the
     # document with truncated=true: importing that would silently create a
     # partial project, so refuse it and let the caller re-export in full.
-    if export_document.get("truncated") is True:
-        raise runtime.DispatchMcpError(
-            "INVALID_INPUT",
-            "export document is truncated (tasks/comments exceeded DISPATCH_MAX_ROWS); "
-            "raise DISPATCH_MAX_ROWS, re-export the project and import the full document",
-        )
-    fields = {
-        "workspace_id": str(workspace_id),
-        "dry_run": "true" if dry_run else "false",
-    }
-    if user_map is not None:
-        fields["user_map"] = json.dumps(user_map, sort_keys=True, separators=(",", ":"))
-    body = encode_multipart(
-        fields,
-        [
-            FilePart(
-                field="file",
-                filename=_IMPORT_FILENAME,
-                content=_json_bytes(export_document),
-                content_type="application/json",
+    def call() -> dict[str, Any]:
+        if export_document.get("truncated") is True:
+            raise runtime.DispatchMcpError(
+                "INVALID_INPUT",
+                "export document is truncated (tasks/comments exceeded DISPATCH_MAX_ROWS); "
+                "raise DISPATCH_MAX_ROWS, re-export the project and import the full document",
             )
-        ],
+        fields = {
+            "workspace_id": str(workspace_id),
+            "dry_run": "true" if dry_run else "false",
+        }
+        if user_map is not None:
+            fields["user_map"] = json.dumps(user_map, sort_keys=True, separators=(",", ":"))
+        body = encode_multipart(
+            fields,
+            [
+                FilePart(
+                    field="file",
+                    filename=_IMPORT_FILENAME,
+                    content=_json_bytes(export_document),
+                    content_type="application/json",
+                )
+            ],
+        )
+        return upload(client, "POST", "/projects/import", body=body)
+
+    # The import endpoint has no Idempotency-Key, so a retried import is
+    # replayed from the in-process cache (process lifetime only).
+    return idempotency.run(
+        "import_project",
+        idempotency_key,
+        {
+            "workspace_id": workspace_id,
+            "export_document": export_document,
+            "dry_run": dry_run,
+            "user_map": user_map,
+        },
+        call,
     )
-    return upload(client, "POST", "/projects/import", body=body)
 
 
 def _register_import_project() -> None:
@@ -97,10 +120,16 @@ def _register_import_project() -> None:
         export_document: ExportDocument,
         dry_run: DryRun = True,
         user_map: UserMap = None,
+        idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
         """Import an exported project as a new project (dry run unless dry_run=false)."""
         return do_import_project(
-            runtime.get_client(), workspace_id, export_document, dry_run, user_map
+            runtime.get_client(),
+            workspace_id,
+            export_document,
+            dry_run,
+            user_map,
+            idempotency_key,
         )
 
 

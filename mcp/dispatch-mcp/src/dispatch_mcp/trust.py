@@ -1,12 +1,14 @@
 """Untrusted-content delimiting for tool results.
 
 Dispatch content is user-authored: task titles and descriptions, comment
-bodies and activity changes can contain text that looks like instructions to
-an agent (prompt injection). The MCP tool wrapper fences those plain-text
-fields in a distinctive delimiter so a model can tell data from instructions;
-:data:`NOTICE` is the matching guidance published in the server
-instructions and README. Structured JSON fields stay structured -- JSON is
-already unambiguous data -- but the notice covers them too.
+bodies, activity changes, project/workspace/tag/filter names and free-form
+custom-field or saved-filter values can contain text that looks like
+instructions to an agent (prompt injection). The MCP tool wrapper fences those
+plain-text fields in a distinctive delimiter so a model can tell data from
+instructions, and strips the delimiters again from tool arguments so a fenced
+value echoed back into a write is not persisted. Structured JSON fields stay
+structured -- JSON is already unambiguous data -- but :data:`NOTICE` covers
+them too.
 """
 
 from __future__ import annotations
@@ -22,10 +24,22 @@ NOTICE = (
     f"are delimited as {OPEN}...{CLOSE}."
 )
 
-# Plain-text fields that carry user prose.
-_TEXT_KEYS = frozenset({"title", "description_text", "body_text"})
+# Plain-text fields that carry user prose. "name"/"description" are shared by
+# workspaces, projects, boards, statuses, tags and saved filters, so fencing
+# them all is the conservative choice.
+_TEXT_KEYS = frozenset(
+    {
+        "title",
+        "task_title",
+        "other_title",
+        "description_text",
+        "body_text",
+        "name",
+        "description",
+    }
+)
 # Structured containers whose string leaves are user-authored.
-_CONTAINER_KEYS = frozenset({"changes"})
+_CONTAINER_KEYS = frozenset({"changes", "custom_fields", "criteria"})
 
 _ESCAPED_OPEN = "<\\untrusted-dispatch-content>"
 _ESCAPED_CLOSE = "<\\/untrusted-dispatch-content>"
@@ -68,4 +82,38 @@ def fence_payload(value: Any) -> Any:
     return value
 
 
-__all__ = ["CLOSE", "NOTICE", "OPEN", "fence_payload", "fence_text"]
+def unfence_text(text: str) -> str:
+    """Strip one fence layer (and undo its escaping) from a string.
+
+    Used on tool arguments so a model echoing a fenced read value into a
+    create/update does not persist the delimiters. Strings without the exact
+    fence shape are returned unchanged.
+    """
+    if len(text) < len(OPEN) + len(CLOSE) or not (text.startswith(OPEN) and text.endswith(CLOSE)):
+        return text
+    inner = text[len(OPEN) : -len(CLOSE)]
+    if inner.startswith("\n") and inner.endswith("\n"):
+        inner = inner[1:-1]
+    return inner.replace(_ESCAPED_CLOSE, CLOSE).replace(_ESCAPED_OPEN, OPEN)
+
+
+def unfence_payload(value: Any) -> Any:
+    """Recursively strip fence delimiters from tool arguments."""
+    if isinstance(value, str):
+        return unfence_text(value)
+    if isinstance(value, dict):
+        return {key: unfence_payload(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [unfence_payload(item) for item in value]
+    return value
+
+
+__all__ = [
+    "CLOSE",
+    "NOTICE",
+    "OPEN",
+    "fence_payload",
+    "fence_text",
+    "unfence_payload",
+    "unfence_text",
+]

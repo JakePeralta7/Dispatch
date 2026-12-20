@@ -930,7 +930,7 @@
         },
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1010,7 +1010,7 @@
         },
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1097,7 +1097,7 @@
         },
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1171,7 +1171,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1251,7 +1251,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1331,7 +1331,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1418,7 +1418,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1498,7 +1498,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1585,7 +1585,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -1663,6 +1663,20 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
         "task_id": {
           "description": "Task id.",
           "minimum": 1,
@@ -1920,6 +1934,20 @@
           "description": "Project export JSON document (the object returned by export_project), including its versioned envelope. A document flagged truncated=true (tasks/comments capped by the export) is rejected: raise DISPATCH_MAX_ROWS and re-export.",
           "title": "Export Document",
           "type": "object"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "user_map": {
           "anyOf": [
@@ -3590,7 +3618,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -3677,7 +3705,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -3764,7 +3792,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },
@@ -3851,7 +3879,7 @@
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
         },

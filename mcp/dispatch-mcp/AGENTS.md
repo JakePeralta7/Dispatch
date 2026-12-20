@@ -42,8 +42,10 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   it imports no helpers, so there is no cycle.
 - `src/dispatch_mcp/trust.py` — untrusted-content delimiting
   (`<untrusted-dispatch-content>`): the `tool()` wrapper fences plain-text
-  content fields (`title`, `description_text`, `body_text`) and string leaves
-  under `changes`. Structured JSON fields are not rewritten.
+  content fields (`title`/`task_title`/`other_title`, `description_text`,
+  `body_text`, `name`, `description`) and string leaves under
+  `changes`/`custom_fields`/`criteria`, and unfences tool arguments before a
+  write. Structured rich-text JSON fields are not rewritten.
 - `src/dispatch_mcp/safety.py` — dry-run `Plan` objects and HMAC `plan_token`
   issue/verify for destructive tools (per-process secret, 10-minute TTL).
 - `src/dispatch_mcp/idempotency.py` — the bounded in-process replay cache
@@ -137,8 +139,10 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Update tools call `_shared.require_mutable(...)` (a PATCH with no mutable
   field is an error) and accept `expected_updated_at` where the resource
   exposes it; tasks keep Dispatch's `version`.
-- Create tools accept `idempotency_key`: `create_task` forwards it to the
-  API, the rest go through `idempotency.run(...)`.
+- Create-style tools accept `idempotency_key` (including
+  `import_project`/`duplicate_task`): `create_task` forwards it to the API,
+  the rest go through `idempotency.run(...)` (single-flight, bounded,
+  process-local).
 - Free-form update payloads use explicit keyword arguments, not `**kwargs`
   (which the SDK renders as one unusable string parameter).
 - Tool docstrings are one line; parameter descriptions come from `schema.py`.

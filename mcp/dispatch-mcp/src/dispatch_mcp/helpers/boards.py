@@ -11,6 +11,7 @@ from dispatch_mcp.helpers._shared import (
     check_updated_at,
     deleted,
     destructive_gate,
+    one,
     paged_all,
     require_mutable,
     write,
@@ -65,7 +66,6 @@ def do_create_board(
     )
 
 
-@runtime.dispatch_errors
 def _find_board(client: DispatchClient, project_id: int, board_id: int) -> dict[str, Any]:
     boards = all_rows(client, "GET", f"/projects/{project_id}/boards")
     board = next((row for row in boards if row.get("id") == board_id), None)
@@ -76,6 +76,7 @@ def _find_board(client: DispatchClient, project_id: int, board_id: int) -> dict[
     return board
 
 
+@runtime.dispatch_errors
 def do_update_board(
     client: DispatchClient,
     project_id: int,
@@ -105,6 +106,15 @@ def _delete_board_plan(client: DispatchClient, project_id: int, board_id: int) -
             if board.get(key) is not None
         },
     }
+    # The board-columns payload carries a per-status task_count, so the
+    # impact is determinable without walking the task list.
+    columns = one(client, "GET", f"/projects/{project_id}/boards/{board_id}/columns")
+    raw_columns = columns.get("columns")
+    target["task_count"] = sum(
+        column.get("task_count", 0)
+        for column in (raw_columns if isinstance(raw_columns, list) else [])
+        if isinstance(column, dict) and isinstance(column.get("task_count"), int)
+    )
     return safety.Plan(
         tool="delete_board",
         action="delete board",
