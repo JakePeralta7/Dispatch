@@ -35,6 +35,9 @@ _INDEXES: tuple[tuple[str, str, list[str]], ...] = (
 def upgrade() -> None:
     # Pre-existing tables: build concurrently outside a transaction so the
     # index creation never blocks writes (MIG009).
+    # if_not_exists: concurrent DDL is not transactional, so a partial
+    # failure leaves earlier indexes behind while the revision is not
+    # stamped; a rerun must not die on "relation already exists".
     with op.get_context().autocommit_block():
         for name, table, columns in _INDEXES:
             op.create_index(
@@ -42,6 +45,7 @@ def upgrade() -> None:
                 table,
                 columns,
                 unique=False,
+                if_not_exists=True,
                 postgresql_concurrently=True,
             )
 
@@ -52,5 +56,6 @@ def downgrade() -> None:
             op.drop_index(
                 op.f(name),
                 table_name=table,
+                if_exists=True,
                 postgresql_concurrently=True,
             )

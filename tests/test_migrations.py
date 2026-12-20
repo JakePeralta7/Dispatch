@@ -269,6 +269,38 @@ async def test_upgrade_downgrade_and_upgrade_round_trip(
         await _run_alembic(engine, cfg, command.upgrade, "head")
 
 
+async def test_0007_index_migration_is_rerunnable_and_reversible(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    cfg = alembic_config(database_url)
+    engine = empty_database
+    created = {
+        "ix_task_project_priority",
+        "ix_task_project_due_date",
+        "ix_task_project_creator",
+        "ix_task_watcher_user_task",
+    }
+    try:
+        await _run_alembic(engine, cfg, command.upgrade, "0006")
+        assert created.isdisjoint((await _structure(engine)).indexes)
+        # Simulate a partial concurrent build (DDL is not transactional):
+        # the revision is unstamped but one index already exists.
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("CREATE INDEX ix_task_project_priority ON task (project_id, priority)")
+            )
+        await _run_alembic(engine, cfg, command.upgrade, "0007")
+        assert created <= (await _structure(engine)).indexes
+
+        await _run_alembic(engine, cfg, command.downgrade, "0006")
+        assert created.isdisjoint((await _structure(engine)).indexes)
+
+        await _run_alembic(engine, cfg, command.upgrade, "0007")
+        assert created <= (await _structure(engine)).indexes
+    finally:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+
+
 async def _seed_populated_baseline(engine: AsyncEngine) -> None:
     """Insert representative pre-upgrade rows into every baseline table."""
     statements: list[tuple[str, dict[str, str]]] = [

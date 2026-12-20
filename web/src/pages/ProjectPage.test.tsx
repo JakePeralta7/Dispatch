@@ -653,6 +653,35 @@ describe('ProjectPage', () => {
     expect(screen.getByTestId('route-search')).toHaveTextContent('?view=list');
   });
 
+  it('flags a watcher filter the board cannot evaluate instead of silently ignoring it', async () => {
+    stubProjectPage();
+    renderAtWithProbe('/projects/1?watcher=99');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/watcher filter for another user applies to the list view only/),
+    ).toBeInTheDocument();
+  });
+
+  it('restores ?sort= on the list view and writes sort changes to the URL', async () => {
+    const { captured } = stubProjectPage();
+    renderAtWithProbe('/projects/1?sort=priority:desc');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(captured.tasksUrls.some((url) => url.includes('sort=priority:desc'))).toBe(true),
+    );
+    // Sort is a list-view control: the board hides it.
+    expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'List' }));
+    expect(await screen.findByLabelText('Sort by')).toHaveValue('priority');
+    expect(screen.getByLabelText('Direction')).toHaveValue('desc');
+
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'due_date' } });
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('sort=due_date%3Aasc'),
+    );
+  });
+
   it('invalid/stale params fall back to defaults per-param without wedging the board', async () => {
     stubProjectPage();
     renderAtWithProbe(

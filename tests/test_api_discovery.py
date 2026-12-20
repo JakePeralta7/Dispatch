@@ -207,6 +207,16 @@ async def test_search_filters_and_cursor_pagination(authed_client, db_session) -
         assert len(seen) == len(set(seen))
         assert set(seen) == {alpha["id"], beta["id"], gamma["id"], child["id"]}
 
+        # The cursor is bound to its query/filters: replaying it elsewhere is
+        # rejected instead of returning a nonsensical page.
+        first_page = await client.get("/api/v1/search", params={"q": "needle", "limit": 1})
+        bound_cursor = first_page.json()["next_cursor"]
+        assert bound_cursor is not None
+        replayed = await client.get(
+            "/api/v1/search", params={"q": "needle alpha", "cursor": bound_cursor}
+        )
+        assert replayed.status_code == 422
+
         assert [
             hit["task_id"] for hit in await _search(client, "needle", status_id=env["doing"].id)
         ] == [beta["id"]]

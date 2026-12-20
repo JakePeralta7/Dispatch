@@ -57,7 +57,9 @@ async def list_workspaces(
     """Workspaces the caller belongs to; instance admins see all of them."""
     if user.is_instance_admin:
         stmt = paginate(
-            select(Workspace).where(Workspace.deleted_at.is_(None)).order_by(Workspace.name),
+            select(Workspace)
+            .where(Workspace.deleted_at.is_(None))
+            .order_by(Workspace.name, Workspace.id),
             limit=limit,
             offset=offset,
         )
@@ -71,7 +73,7 @@ async def list_workspaces(
             WorkspaceMember.user_id == user.id,
             Workspace.deleted_at.is_(None),
         )
-        .order_by(Workspace.name),
+        .order_by(Workspace.name, Workspace.id),
         limit=limit,
         offset=offset,
     )

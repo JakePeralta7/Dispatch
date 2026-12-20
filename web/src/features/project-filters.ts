@@ -462,9 +462,11 @@ export function taskMatchesFilters(
   }
   if (filters.watcherId !== null) {
     // TaskRead only exposes the caller's own watch flag (watcher ids live on
-    // the detail payload), so 'me' is exact and a numeric watcher is left to
-    // the server-side list view instead of hiding board tasks wrongly.
-    if (filters.watcherId === 'me' && !task.watching) return false;
+    // the detail payload): the filter is exact when the requested watcher is
+    // the caller, and otherwise left to the server-side list view instead of
+    // hiding board tasks wrongly (the project page surfaces a notice).
+    const wanted = filters.watcherId === 'me' ? meId : filters.watcherId;
+    if (wanted !== null && wanted === meId && !task.watching) return false;
   }
   if (filters.completed !== null && (task.completed_at !== null) !== filters.completed) {
     return false;
@@ -516,7 +518,7 @@ export interface TaskSort {
 
 export const TASK_SORT_LABELS: Record<TaskSortField, string> = {
   status: 'Status',
-  position: 'Board position',
+  position: 'Status, then position',
   priority: 'Priority',
   due_date: 'Due date',
   start_date: 'Start date',

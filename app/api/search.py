@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
+import math
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -33,8 +35,8 @@ from app.models import Comment, Project, Task, TaskStatus
 from app.schemas.search import SearchItems, SearchResultRead
 from app.schemas.statuses import status_summary
 from app.services.authz import visible_project_id_select
+from app.services.task_queries import parse_user_filter
 from app.services.tasks import not_orphan_condition
-from app.services.tasks.reads import parse_user_filter
 
 router = APIRouter(tags=["search"])
 
@@ -44,6 +46,9 @@ _MAX_LIMIT = 50
 # illegal in Postgres text binds and would 500 the query) and the result
 # is truncated to this many characters.
 _MAX_Q_LENGTH = 200
+#: Cursors are short opaque tokens; anything longer is malformed by shape.
+_MAX_CURSOR_LENGTH = 512
+_CURSOR_VERSION = 1
 SearchType = Literal["task", "subtask"]
 
 
@@ -51,20 +56,54 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _encode_cursor(rank: int, relevance: float, task_id: int) -> str:
-    """Opaque, URL-safe cursor carrying one row's sort key."""
-    payload = json.dumps({"r": rank, "s": relevance, "i": task_id}, separators=(",", ":"))
+def _cursor_fingerprint(
+    query_text: str,
+    project_id: list[int] | None,
+    status_id: list[int] | None,
+    assignee_id: str | None,
+    search_type: SearchType | None,
+) -> str:
+    """Bind a cursor to the query and filters that produced it.
+
+    Not a signature (there is no secret): a replayed cursor with different
+    parameters is rejected as malformed instead of silently returning a
+    nonsensical page. It is not an authorization token either - visibility
+    is re-applied on every request.
+    """
+    payload = json.dumps(
+        {
+            "a": assignee_id,
+            "p": sorted(project_id or []),
+            "q": query_text,
+            "s": sorted(status_id or []),
+            "t": search_type,
+        },
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def _encode_cursor(rank: int, relevance: float, task_id: int, fingerprint: str) -> str:
+    """Opaque, URL-safe cursor carrying one row's sort key and its binding."""
+    payload = json.dumps(
+        {"f": fingerprint, "i": task_id, "r": rank, "s": relevance, "v": _CURSOR_VERSION},
+        separators=(",", ":"),
+        sort_keys=True,
+    )
     return base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
 
 
-def _decode_cursor(raw: str) -> tuple[int, float, int]:
+def _decode_cursor(raw: str, fingerprint: str) -> tuple[int, float, int]:
     """Parse a cursor from :func:`_encode_cursor`; malformed input is a 422."""
     invalid = validation_error(
         "validation_error",
         "Request validation failed.",
         "cursor",
-        "Use the next_cursor value returned by the previous search page.",
+        "Use the next_cursor value from the previous page with the same query and filters.",
     )
+    if len(raw) > _MAX_CURSOR_LENGTH:
+        raise invalid
     try:
         padded = raw + "=" * (-len(raw) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
@@ -74,9 +113,13 @@ def _decode_cursor(raw: str) -> tuple[int, float, int]:
         raise invalid
     rank, relevance, task_id = payload.get("r"), payload.get("s"), payload.get("i")
     if (
-        type(rank) is not int
-        or rank < 0
+        payload.get("v") != _CURSOR_VERSION
+        or payload.get("f") != fingerprint
+        or type(rank) is not int
+        or not 0 <= rank <= 3
         or type(relevance) is not float
+        or not math.isfinite(relevance)
+        or relevance < 0
         or type(task_id) is not int
         or task_id <= 0
     ):
@@ -102,11 +145,14 @@ async def search_tasks(
     (deterministic, documented bound); blank-after-strip yields no hits.
     Filter by repeatable project/status ids, assignee (id or ``me``), and
     type (``task`` = top-level, ``subtask`` = has a parent), then pass
-    ``next_cursor`` back as ``cursor`` for the following page.
+    ``next_cursor`` back as ``cursor`` for the following page. The cursor
+    is opaque and bound to the same query and filters; it is not an
+    authorization token (visibility is re-checked on every request).
     """
     query_text = q.replace("\x00", "").strip()[:_MAX_Q_LENGTH]
     if not query_text:
         return SearchItems(items=[])
+    fingerprint = _cursor_fingerprint(query_text, project_id, status_id, assignee_id, type)
 
     # websearch semantics: user quotes/operators are literal input. The
     # prefix augmentation appends ':*' to the final lexeme of the rendered
@@ -179,7 +225,7 @@ async def search_tasks(
     elif type == "subtask":
         stmt = stmt.where(Task.parent_task_id.is_not(None))
     if cursor is not None:
-        rank, rank_relevance, task_id = _decode_cursor(cursor)
+        rank, rank_relevance, task_id = _decode_cursor(cursor, fingerprint)
         stmt = stmt.where(
             or_(
                 rank_key < rank,
@@ -211,5 +257,5 @@ async def search_tasks(
     next_cursor = None
     if has_more and rows:
         last = rows[-1]
-        next_cursor = _encode_cursor(int(last[5]), float(last[4]), int(last[0].id))
+        next_cursor = _encode_cursor(int(last[5]), float(last[4]), int(last[0].id), fingerprint)
     return SearchItems(items=items, next_cursor=next_cursor)

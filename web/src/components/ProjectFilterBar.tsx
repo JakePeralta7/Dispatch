@@ -411,7 +411,7 @@ export function ProjectFilterBar({
               }
               options={[
                 { value: '', label: 'Anyone' },
-                { value: 'me', label: 'Watching me' },
+                { value: 'me', label: 'Tasks I watch' },
               ]}
             />
           </div>

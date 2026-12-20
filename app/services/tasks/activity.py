@@ -21,6 +21,7 @@ from app.schemas.tasks import (
 from app.services.authz import (
     require_project_role,
 )
+from app.services.pagination import MAX_PAGE_SIZE
 from app.services.tasks.core import resolve_task
 
 
@@ -69,7 +70,7 @@ async def _activity_page(
         .outerjoin(User, User.id == ActivityEventRow.actor_id)
         .where(condition, ActivityEventRow.id > after_id)
         .order_by(ActivityEventRow.id)
-        .limit(min(limit, 500))
+        .limit(min(limit, MAX_PAGE_SIZE))
     )
     return Items(items=[activity_read(event, actor) for event, actor in rows.all()])
 

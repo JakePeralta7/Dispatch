@@ -44,7 +44,7 @@ async def ordered_statuses(
     stmt = (
         select(TaskStatus)
         .where(TaskStatus.project_id == project_id)
-        .order_by(TaskStatus.position_key)
+        .order_by(TaskStatus.position_key, TaskStatus.id)
     )
     if for_update:
         stmt = stmt.with_for_update()
@@ -64,7 +64,7 @@ async def list_statuses(
     stmt = paginate(
         select(TaskStatus)
         .where(TaskStatus.project_id == project.id)
-        .order_by(TaskStatus.position_key),
+        .order_by(TaskStatus.position_key, TaskStatus.id),
         limit=limit,
         offset=offset,
     )

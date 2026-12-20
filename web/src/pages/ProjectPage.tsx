@@ -204,6 +204,12 @@ export function ProjectPage() {
     (workspaces.data === undefined
       ? !isViewer
       : targetWorkspaceRole !== undefined && targetWorkspaceRole !== 'viewer');
+  const meId = me.data?.id ?? null;
+  // The board predicate can only evaluate the caller's own watch flag; any
+  // other numeric watcher is a list-view-only filter, so say so instead of
+  // silently disagreeing between the two views.
+  const watcherFilterApproximate =
+    filters.watcherId !== null && filters.watcherId !== 'me' && filters.watcherId !== meId;
   const readOnly = projectData === undefined || isArchived || isViewer;
   const readOnlyReason = isArchived
     ? 'This project is archived and read-only.'
@@ -421,6 +427,13 @@ export function ProjectPage() {
           <Alert variant="warning" role="status">
             This project is archived. Tasks can be viewed, but drag, create, and move actions are
             disabled.
+          </Alert>
+        ) : null}
+
+        {view === 'board' && watcherFilterApproximate ? (
+          <Alert variant="info" role="status">
+            The watcher filter for another user applies to the list view only; the board can only
+            filter tasks you watch.
           </Alert>
         ) : null}
 

@@ -312,11 +312,13 @@ committed -- check the workspace before retrying.
 
 Endpoint pagination is not uniform, so list tools map `page`/`limit`
 onto whatever each endpoint accepts: task, comment, workspace, member,
-board and status lists use server-side `limit`/`offset`, activity and the
-inbox walk their id cursors (`after_id`/`before_id`) up to the requested
-page, search walks its opaque `next_cursor`, and the remaining
-unpaginated lists (tags, attachments, saved filters) are sliced
-client-side with a real `total_count`. There is no
+board and status lists use server-side `limit`/`offset` (`total_count`
+is `null` there because the API sends no total; `has_more` comes from a
+`limit + 1` probe), activity and the inbox walk their id cursors
+(`after_id`/`before_id`) up to the requested page, search walks its
+opaque `next_cursor` (its `limit` is clamped to the API's 50-row page
+cap), and the remaining unpaginated lists (tags, attachments, saved
+filters) are sliced client-side with a real `total_count`. There is no
 single-board or single-status GET in the Dispatch API, so no `get_board`/
 `get_status` tools exist. The server instructions tell the model to
 discover workspaces/projects/tasks with `list_*`/`get_*` tools before

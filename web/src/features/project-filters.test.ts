@@ -374,6 +374,13 @@ describe('EAB-87 list-parity filters', () => {
     expect(taskMatchesFilters(task, filters({ createdById: 7 }), 42, today)).toBe(true);
     expect(taskMatchesFilters(task, filters({ createdById: 8 }), 42, today)).toBe(false);
     expect(taskMatchesFilters(task, filters({ watcherId: 'me' }), 42, today)).toBe(true);
+    // A numeric watcher is exact when it is the caller, and otherwise left to
+    // the server-side list view instead of hiding board tasks.
+    expect(taskMatchesFilters(task, filters({ watcherId: 42 }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ watcherId: 7 }), 42, today)).toBe(true);
+    expect(
+      taskMatchesFilters(makeTask({ watching: false }), filters({ watcherId: 42 }), 42, today),
+    ).toBe(false);
     expect(taskMatchesFilters(task, filters({ completed: true }), 42, today)).toBe(true);
     expect(taskMatchesFilters(task, filters({ completed: false }), 42, today)).toBe(false);
     const undated = makeTask({ due_date: null });
