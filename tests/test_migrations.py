@@ -269,7 +269,7 @@ async def test_upgrade_downgrade_and_upgrade_round_trip(
         await _run_alembic(engine, cfg, command.upgrade, "head")
 
 
-async def test_0007_index_migration_is_rerunnable_and_reversible(
+async def test_0008_index_migration_is_rerunnable_and_reversible(
     empty_database: AsyncEngine, database_url: str
 ) -> None:
     cfg = alembic_config(database_url)
@@ -280,22 +280,28 @@ async def test_0007_index_migration_is_rerunnable_and_reversible(
         "ix_task_project_creator",
         "ix_task_watcher_user_task",
     }
+    # 0007 builds the comment parent index in the same startup transaction.
+    comment_parent_index = "ix_comment_parent_comment_id"
     try:
         await _run_alembic(engine, cfg, command.upgrade, "0006")
         assert created.isdisjoint((await _structure(engine)).indexes)
-        # Simulate a partial concurrent build (DDL is not transactional):
-        # the revision is unstamped but one index already exists.
+        await _run_alembic(engine, cfg, command.upgrade, "0007")
+        assert comment_parent_index in (await _structure(engine)).indexes
+        # Simulate a partial build: the revision is unstamped but one index
+        # already exists (the upgrade uses if_not_exists for this rerun case).
         async with engine.begin() as conn:
             await conn.execute(
                 text("CREATE INDEX ix_task_project_priority ON task (project_id, priority)")
             )
-        await _run_alembic(engine, cfg, command.upgrade, "0007")
+        await _run_alembic(engine, cfg, command.upgrade, "0008")
         assert created <= (await _structure(engine)).indexes
 
-        await _run_alembic(engine, cfg, command.downgrade, "0006")
-        assert created.isdisjoint((await _structure(engine)).indexes)
+        await _run_alembic(engine, cfg, command.downgrade, "0007")
+        structure = await _structure(engine)
+        assert created.isdisjoint(structure.indexes)
+        assert comment_parent_index in structure.indexes
 
-        await _run_alembic(engine, cfg, command.upgrade, "0007")
+        await _run_alembic(engine, cfg, command.upgrade, "0008")
         assert created <= (await _structure(engine)).indexes
     finally:
         await _run_alembic(engine, cfg, command.upgrade, "head")

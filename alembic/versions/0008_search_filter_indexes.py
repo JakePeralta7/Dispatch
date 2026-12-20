@@ -5,6 +5,10 @@ task predicates on priority, due date and creator, plus a user-first index
 on ``task_watcher`` (its primary key leads with task_id) for "tasks I
 watch" filters. No column or constraint changes.
 
+The indexes are built in-transaction (waived MIG009): a concurrent build
+deadlocks concurrent startup against the migration advisory lock. See
+``upgrade()``.
+
 Downgrade drops exactly these four indexes.
 
 Revision ID: 0008
@@ -33,29 +37,26 @@ _INDEXES: tuple[tuple[str, str, list[str]], ...] = (
 
 
 def upgrade() -> None:
-    # Pre-existing tables: build concurrently outside a transaction so the
-    # index creation never blocks writes (MIG009).
-    # if_not_exists: concurrent DDL is not transactional, so a partial
-    # failure leaves earlier indexes behind while the revision is not
-    # stamped; a rerun must not die on "relation already exists".
-    with op.get_context().autocommit_block():
-        for name, table, columns in _INDEXES:
-            op.create_index(
-                op.f(name),
-                table,
-                columns,
-                unique=False,
-                if_not_exists=True,
-                postgresql_concurrently=True,
-            )
+    # Deliberately NOT concurrent (waived MIG009), same constraint 0004 and
+    # 0007 document: CREATE INDEX CONCURRENTLY waits for every older
+    # transaction's xmin horizon to advance, which deadlocks against a second
+    # concurrent starter blocked on the startup migration advisory lock (its
+    # lock-wait transaction never ends until this upgrade releases the lock).
+    # Startup migrates before serving in the single-process deployment, so the
+    # in-transaction build is brief and safe.
+    # if_not_exists: a rerun after a partial failure must not die on
+    # "relation already exists".
+    for name, table, columns in _INDEXES:
+        # migration-lint: waive MIG009 -- concurrent build deadlocks on the startup advisory lock
+        op.create_index(
+            op.f(name),
+            table,
+            columns,
+            unique=False,
+            if_not_exists=True,
+        )
 
 
 def downgrade() -> None:
-    with op.get_context().autocommit_block():
-        for name, table, _columns in reversed(_INDEXES):
-            op.drop_index(
-                op.f(name),
-                table_name=table,
-                if_exists=True,
-                postgresql_concurrently=True,
-            )
+    for name, table, _columns in reversed(_INDEXES):
+        op.drop_index(op.f(name), table_name=table, if_exists=True)
