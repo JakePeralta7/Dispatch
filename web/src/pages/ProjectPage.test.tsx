@@ -153,6 +153,21 @@ function stubProjectPage(options: StubOptions = {}) {
     '/auth/me': () => ({ body: makeUser() }),
     '/ws/tickets': () => ({ body: { ticket: 'ws-ticket', expires_in: 60 } }),
     '/activity': () => ({ body: { items: [] } }),
+    '/workspaces': () => ({
+      body: {
+        items: [
+          {
+            id: 1,
+            name: 'Alpha Workspace',
+            slug: 'alpha',
+            description: null,
+            role: 'member',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      },
+    }),
     '/members': () => ({
       body: {
         items: [
@@ -736,6 +751,7 @@ describe('HomePage picker', () => {
   it('shows export options to members', async () => {
     stubProjectPage();
     renderAt('/projects/1');
+    expect(await screen.findByRole('button', { name: 'Import' })).toBeInTheDocument();
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Export' }), { button: 0 });
     const jsonLink = await screen.findByRole('menuitem', { name: 'Export JSON' });
     expect(jsonLink).toHaveAttribute('href', '/api/v1/projects/1/export?format=json');
@@ -745,10 +761,23 @@ describe('HomePage picker', () => {
     );
   });
 
-  it('hides export options from viewers', async () => {
+  it('opens the import dialog with the caller writable workspaces', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+    expect(await screen.findByRole('heading', { name: 'Import project' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Workspace')).toHaveValue('1');
+    expect(await screen.findByRole('option', { name: 'Alpha Workspace' })).toBeInTheDocument();
+  });
+
+  it('hides export and import options from viewers', async () => {
     stubProjectPage({ role: 'viewer' });
     renderAt('/projects/1');
     expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();
   });
 });
