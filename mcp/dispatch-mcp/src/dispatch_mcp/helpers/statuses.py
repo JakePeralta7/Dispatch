@@ -11,7 +11,7 @@ from dispatch_mcp.helpers._shared import (
     check_updated_at,
     deleted,
     destructive_gate,
-    paged_all,
+    paged_offset,
     require_mutable,
     write,
 )
@@ -35,8 +35,8 @@ StatusCategory = Literal["todo", "in_progress", "done"]
 def do_list_statuses(
     client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
 ) -> ListResult:
-    # GET /projects/{project_id}/statuses is unpaginated server-side.
-    return paged_all(client, "GET", f"/projects/{project_id}/statuses", page=page, limit=limit)
+    # GET /projects/{project_id}/statuses takes optional limit/offset.
+    return paged_offset(client, "GET", f"/projects/{project_id}/statuses", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)

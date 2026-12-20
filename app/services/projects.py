@@ -54,6 +54,7 @@ from app.services.authz import (
     visible_project_ids,
     workspace_role_for,
 )
+from app.services.pagination import paginate
 from app.services.slugs import project_slug_taken, slugify, unique_project_slug
 
 #: Seeded in this order; the first one is the project's default status.
@@ -257,15 +258,24 @@ async def delete_project(db: AsyncSession, user: User, project_id: int) -> None:
 
 
 async def list_project_members(
-    db: AsyncSession, user: User, project_id: int
+    db: AsyncSession,
+    user: User,
+    project_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Items[ProjectMemberRead]:
     """List project members (any effective role, including viewer)."""
     project, _ = await require_project_role(db, user, project_id, "viewer")
     rows = await db.execute(
-        select(ProjectMember, User)
-        .join(User, User.id == ProjectMember.user_id)
-        .where(ProjectMember.project_id == project.id)
-        .order_by(User.display_name, User.username)
+        paginate(
+            select(ProjectMember, User)
+            .join(User, User.id == ProjectMember.user_id)
+            .where(ProjectMember.project_id == project.id)
+            .order_by(User.display_name, User.username),
+            limit=limit,
+            offset=offset,
+        )
     )
     return Items(
         items=[project_member_read(member, member_user) for member, member_user in rows.all()]

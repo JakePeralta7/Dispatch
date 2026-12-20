@@ -1,4 +1,4 @@
-"""Comment read tools (unpaginated server-side)."""
+"""Comment read tools (limit/offset server-side)."""
 
 from __future__ import annotations
 
@@ -25,23 +25,23 @@ COMMENTS = [
 
 
 class TestListTaskComments:
-    def test_path_and_local_pagination(self):
-        client = FakeClient([make_response({"items": COMMENTS})])
+    def test_path_and_server_pagination(self):
+        client = FakeClient([make_response({"items": COMMENTS[2:]})])
         result = do_list_task_comments(client, 5, page=2, limit=2)
         assert result["items"] == COMMENTS[2:]
-        assert result["total_count"] == 3
+        assert result["total_count"] is None
         assert result["has_more"] is False
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/tasks/5/comments")
-        assert call.params is None
+        assert call.params == {"offset": 2, "limit": 3}
 
     def test_resolved_filter_is_a_query_param(self):
         client = FakeClient([make_response({"items": COMMENTS})])
         do_list_task_comments(client, 5, resolved=True)
-        assert client.calls[0].params == {"resolved": "true"}
+        assert client.calls[0].params == {"resolved": "true", "offset": 0, "limit": 51}
         client = FakeClient([make_response({"items": COMMENTS})])
         do_list_task_comments(client, 5, resolved=False)
-        assert client.calls[0].params == {"resolved": "false"}
+        assert client.calls[0].params == {"resolved": "false", "offset": 0, "limit": 51}
 
 
 class TestCreateComment:

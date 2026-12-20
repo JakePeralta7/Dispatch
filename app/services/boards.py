@@ -26,6 +26,7 @@ from app.models import Board, Task, User
 from app.schemas.boards import BoardCreate, BoardPatch, BoardRead, board_read
 from app.schemas.common import Items
 from app.services.authz import require_project_role
+from app.services.pagination import paginate
 
 
 async def _project_boards(
@@ -73,10 +74,24 @@ def survivor_after_delete(boards: Sequence[Board], board: Board) -> Board | None
     return min(survivors, key=lambda row: (row.created_at, row.id))
 
 
-async def list_boards(db: AsyncSession, actor: User, project_id: int) -> Items[BoardRead]:
+async def list_boards(
+    db: AsyncSession,
+    actor: User,
+    project_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> Items[BoardRead]:
     """List a project's boards (any member, including viewer)."""
     project, _ = await require_project_role(db, actor, project_id, "viewer")
-    boards = await _project_boards(db, project.id)
+    stmt = paginate(
+        select(Board)
+        .where(Board.project_id == project.id)
+        .order_by(Board.is_default.desc(), Board.created_at, Board.id),
+        limit=limit,
+        offset=offset,
+    )
+    boards = list((await db.scalars(stmt)).all())
     return Items(items=[board_read(board) for board in boards])
 
 

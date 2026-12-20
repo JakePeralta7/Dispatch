@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 
 from app.activity import record_activity
 from app.events import InProcessEventBus
@@ -1630,3 +1630,156 @@ async def test_tag_watcher_relation_mutations_record_and_publish_activity(
     assert all(event.task_id == task["id"] for event in published)
     assert all(event.project_id == env["project"].id for event in published)
     assert all(isinstance(event.activity_id, int) and event.activity_id > 0 for event in published)
+
+
+async def test_list_advanced_filters_creator_watcher_and_completion(
+    authed_client, db_session
+) -> None:
+    env = await _project_with_roles(db_session, name="Advanced", prefix="ADV")
+    project = env["project"]
+    today = _today()
+    async with authed_client(env["owner"]) as client:
+        high = await _create_ok(
+            client,
+            env,
+            "High due",
+            priority="high",
+            due_date=(today + timedelta(days=2)).isoformat(),
+            start_date=today.isoformat(),
+        )
+        urgent = await _create_ok(
+            client, env, "Urgent", priority="urgent", due_date=today.isoformat()
+        )
+        low = await _create_ok(client, env, "Low", priority="low")
+        done = await _create_ok(client, env, "Done", status_id=env["done"].id)
+        watched = await _create_ok(client, env, "Watched")
+        watch = await client.put(f"/api/v1/tasks/{watched['id']}/watchers/{env['owner'].id}")
+        assert watch.status_code == 204
+    async with authed_client(env["member"]) as client:
+        by_member = await _create_ok(client, env, "By member")
+
+    base = f"/api/v1/projects/{project.id}/tasks"
+
+    def ids_of(body) -> list[int]:
+        return [item["id"] for item in body.json()["items"]]
+
+    async with authed_client(env["owner"]) as client:
+        # Repeatable priority is any-of and keeps the default order.
+        assert ids_of(await client.get(f"{base}?priority=high&priority=urgent")) == [
+            high["id"],
+            urgent["id"],
+        ]
+        # Inclusive date bounds; unset dates are excluded by a bound.
+        assert ids_of(await client.get(f"{base}?due_before={today.isoformat()}")) == [urgent["id"]]
+        assert ids_of(await client.get(f"{base}?due_after={today.isoformat()}")) == [
+            high["id"],
+            urgent["id"],
+        ]
+        assert ids_of(await client.get(f"{base}?start_after={today.isoformat()}")) == [high["id"]]
+        assert ids_of(await client.get(f"{base}?start_before={today.isoformat()}")) == [high["id"]]
+        assert ids_of(await client.get(f"{base}?created_by=me")) == [
+            high["id"],
+            urgent["id"],
+            low["id"],
+            watched["id"],
+            done["id"],
+        ]
+        assert ids_of(await client.get(f"{base}?created_by={env['member'].id}")) == [
+            by_member["id"]
+        ]
+        assert ids_of(await client.get(f"{base}?watcher=me")) == [watched["id"]]
+        assert ids_of(await client.get(f"{base}?completed=true")) == [done["id"]]
+        completed_false = ids_of(await client.get(f"{base}?completed=false"))
+        assert done["id"] not in completed_false
+        assert len(completed_false) == 5
+
+        assert (await client.get(f"{base}?priority=loud")).status_code == 422
+        assert (await client.get(f"{base}?created_by=abc")).status_code == 422
+        assert (await client.get(f"{base}?watcher=abc")).status_code == 422
+
+
+async def test_list_sort_is_server_side_and_stable(authed_client, db_session) -> None:
+    env = await _project_with_roles(db_session, name="Sorting", prefix="SRT")
+    project = env["project"]
+    base = f"/api/v1/projects/{project.id}/tasks"
+    async with authed_client(env["owner"]) as client:
+        first = await _create_ok(client, env, "Bravo", priority="high", due_date="2026-03-02")
+        second = await _create_ok(client, env, "Alpha", priority="urgent", due_date="2026-03-01")
+        third = await _create_ok(client, env, "Charlie", priority="high")
+
+        def titles(body) -> list[str]:
+            return [item["title"] for item in body.json()["items"]]
+
+        # Severity order, not the alphabetical enum text; ties break on id
+        # in the requested direction (Charlie id 3 before Bravo id 1 on desc).
+        assert titles(await client.get(f"{base}?sort=priority:desc")) == [
+            "Alpha",
+            "Charlie",
+            "Bravo",
+        ]
+        assert titles(await client.get(f"{base}?sort=priority:asc")) == [
+            "Bravo",
+            "Charlie",
+            "Alpha",
+        ]
+        # Nulls sort last in both directions.
+        assert titles(await client.get(f"{base}?sort=due_date:asc")) == [
+            "Alpha",
+            "Bravo",
+            "Charlie",
+        ]
+        assert titles(await client.get(f"{base}?sort=due_date:desc")) == [
+            "Bravo",
+            "Alpha",
+            "Charlie",
+        ]
+        assert titles(await client.get(f"{base}?sort=title:asc")) == [
+            "Alpha",
+            "Bravo",
+            "Charlie",
+        ]
+        assert titles(await client.get(f"{base}?sort=key:desc")) == [
+            "Charlie",
+            "Alpha",
+            "Bravo",
+        ]
+        assert (await client.get(f"{base}?sort=bogus:asc")).status_code == 422
+        assert (await client.get(f"{base}?sort=priority:sideways")).status_code == 422
+
+        full = titles(await client.get(f"{base}?sort=priority:desc"))
+        page1 = titles(await client.get(f"{base}?sort=priority:desc&limit=2&offset=0"))
+        page2 = titles(await client.get(f"{base}?sort=priority:desc&limit=2&offset=2"))
+        assert page1 + page2 == full
+        assert first["id"] != second["id"] != third["id"]
+
+
+async def test_task_list_query_count_is_page_size_independent(authed_client, db_session) -> None:
+    """The list read model batches its lookups: no per-task N+1 queries."""
+    env = await _project_with_roles(db_session, name="Queries", prefix="QRY")
+    project = env["project"]
+    bind = db_session.get_bind()
+    sync_engine = getattr(bind, "sync_engine", bind)
+
+    async def measured(client, limit: int) -> int:
+        statements: list[str] = []
+
+        def before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+
+        event.listen(sync_engine, "before_cursor_execute", before_cursor_execute)
+        try:
+            response = await client.get(f"/api/v1/projects/{project.id}/tasks?limit={limit}")
+        finally:
+            event.remove(sync_engine, "before_cursor_execute", before_cursor_execute)
+        assert response.status_code == 200, response.text
+        assert len(response.json()["items"]) == min(limit, 12)
+        return sum(1 for statement in statements if statement.lstrip().upper().startswith("SELECT"))
+
+    async with authed_client(env["owner"]) as client:
+        for index in range(12):
+            await _create_ok(client, env, f"Task {index}", assignee_id=env["assignee"].id)
+        await measured(client, 1)  # warm any per-app caches before comparing
+        small = await measured(client, 1)
+        large = await measured(client, 12)
+        assert small == large
+        assert small <= 25

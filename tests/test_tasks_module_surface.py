@@ -30,7 +30,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "idempotency.py": 303,
     "mutations.py": 426,
     "positions.py": 206,
-    "reads.py": 467,
+    "reads.py": 440,
     "taxonomy.py": 253,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.

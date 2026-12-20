@@ -4,12 +4,12 @@ columns, detail and key lookup.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import date
 
-from sqlalchemy import String, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import AppError, not_found, validation_error
+from app.errors import AppError, not_found
 from app.models import (
     Attachment,
     Board,
@@ -40,12 +40,13 @@ from app.services.authz import (
     get_accessible_project,
     require_project_role,
 )
+from app.services.pagination import MAX_PAGE_SIZE
+from app.services.task_queries import apply_task_list_filters, apply_task_sort
 from app.services.tasks.core import (
     _validate_status,
     not_orphan_condition,
     resolve_task,
 )
-from app.vocabularies import DUE_FILTERS, TASK_CATEGORIES
 
 
 async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus]:
@@ -203,18 +204,6 @@ def resolved_relation(
     )
 
 
-def _parse_int_filter(value: str, field: str) -> int:
-    try:
-        return int(value)
-    except ValueError:
-        raise validation_error(
-            "validation_error",
-            "Request validation failed.",
-            field,
-            "Input should be an integer id.",
-        ) from None
-
-
 def _parse_key_number(key: str, prefix: str) -> int | None:
     """Task number from a rendered key, or None when malformed.
 
@@ -248,10 +237,25 @@ async def list_tasks(
     due: str | None = None,
     tag_id: list[int] | None = None,
     q: str | None = None,
+    priority: list[str] | None = None,
+    due_before: date | None = None,
+    due_after: date | None = None,
+    start_before: date | None = None,
+    start_after: date | None = None,
+    created_by: str | None = None,
+    watcher: str | None = None,
+    completed: bool | None = None,
+    sort: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> Items[TaskRead]:
-    """List project tasks (viewer+), ordered by (status position, position key)."""
+    """List project tasks (viewer+), filtered and optionally sorted server-side.
+
+    The default order stays (status position, position key, id); ``sort``
+    accepts ``field:asc|desc`` and always appends the task id as a stable
+    tiebreak. Date-range bounds are inclusive; ``completed`` reads the
+    ``completed_at`` stamp owned by the status transition service.
+    """
     project, _ = await require_project_role(db, user, project_id, "viewer")
     stmt = (
         select(Task)
@@ -262,59 +266,28 @@ async def list_tasks(
             not_orphan_condition(),
         )
     )
-    if status_id:
-        stmt = stmt.where(Task.status_id.in_(status_id))
-    if status_category is not None:
-        if status_category not in TASK_CATEGORIES:
-            raise validation_error(
-                "validation_error",
-                "Request validation failed.",
-                "status_category",
-                "Use one of todo, in_progress, done.",
-            )
-        stmt = stmt.where(TaskStatus.category == status_category)
-    if tag_id:
-        tagged = select(TaskTag.task_id).where(TaskTag.tag_id.in_(tag_id))
-        stmt = stmt.where(Task.id.in_(tagged))
-    if assignee_id is not None:
-        wanted = user.id if assignee_id == "me" else _parse_int_filter(assignee_id, "assignee_id")
-        stmt = stmt.where(Task.assignee_id == wanted)
-    if parent_task_id is not None:
-        if parent_task_id == "none":
-            stmt = stmt.where(Task.parent_task_id.is_(None))
-        else:
-            stmt = stmt.where(
-                Task.parent_task_id == _parse_int_filter(parent_task_id, "parent_task_id")
-            )
-    if due is not None:
-        if due not in DUE_FILTERS:
-            raise validation_error(
-                "validation_error",
-                "Request validation failed.",
-                "due",
-                "Use one of overdue, today, week, none.",
-            )
-        today = datetime.now(UTC).date()
-        if due == "overdue":
-            stmt = stmt.where(Task.due_date < today)
-        elif due == "today":
-            stmt = stmt.where(Task.due_date == today)
-        elif due == "week":
-            stmt = stmt.where(Task.due_date >= today, Task.due_date <= today + timedelta(days=7))
-        else:
-            stmt = stmt.where(Task.due_date.is_(None))
-    if q:
-        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pattern = f"%{escaped}%"
-        key_expr = func.concat(project.key_prefix, "-", func.cast(Task.task_number, String))
-        stmt = stmt.where(
-            or_(Task.title.ilike(pattern, escape="\\"), key_expr.ilike(pattern, escape="\\"))
-        )
-    stmt = (
-        stmt.order_by(TaskStatus.position_key, Task.position_key, Task.id)
-        .offset(offset)
-        .limit(min(limit, 500))
+    stmt = apply_task_list_filters(
+        stmt,
+        project=project,
+        user_id=user.id,
+        status_id=status_id,
+        status_category=status_category,
+        assignee_id=assignee_id,
+        parent_task_id=parent_task_id,
+        due=due,
+        tag_id=tag_id,
+        q=q,
+        priority=priority,
+        due_before=due_before,
+        due_after=due_after,
+        start_before=start_before,
+        start_after=start_after,
+        created_by=created_by,
+        watcher=watcher,
+        completed=completed,
     )
+    stmt = apply_task_sort(stmt, sort)
+    stmt = stmt.offset(offset).limit(min(limit, MAX_PAGE_SIZE))
     tasks = list((await db.scalars(stmt)).all())
     return Items(items=await _build_reads(db, user, project, tasks))
 

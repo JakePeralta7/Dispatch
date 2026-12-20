@@ -232,15 +232,15 @@ Read tools (all `READ_ONLY`):
 | `list_project_members` | `GET /projects/{id}/members` |
 | `list_boards` | `GET /projects/{project_id}/boards` |
 | `list_statuses` | `GET /projects/{project_id}/statuses` |
-| `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`; `page` maps to `offset`) |
+| `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`; `page` maps to `offset`) |
 | `get_task` | `GET /tasks/{task_id}` (TaskDetail) |
 | `get_task_by_key` | `GET /projects/{project_id}/tasks/key/{key}` |
 | `list_task_activity` | `GET /tasks/{task_id}/activity` (`after_id` cursor walked to the page) |
 | `list_project_activity` | `GET /projects/{project_id}/activity` (`after_id` cursor walked to the page) |
 | `list_tags` | `GET /workspaces/{workspace_id}/tags` |
 | `list_task_attachments` | `GET /tasks/{task_id}/attachments` (metadata only) |
-| `list_task_comments` | `GET /tasks/{task_id}/comments` (optional `resolved` filter, replies follow their thread) |
-| `search` | `GET /search` (`q` + top-hit `limit`; pages sliced from top hits) |
+| `list_task_comments` | `GET /tasks/{task_id}/comments` (optional `resolved` filter, replies follow their thread; `page` maps to `offset`) |
+| `search` | `GET /search` (`q`, project/status/assignee/type filters; walks the opaque `next_cursor`) |
 | `list_inbox` | `GET /inbox` (`before_id` cursor walked to the page, `unread_only`) |
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
@@ -311,12 +311,14 @@ endpoint has no idempotency key, so a timed-out request may still have
 committed -- check the workspace before retrying.
 
 Endpoint pagination is not uniform, so list tools map `page`/`limit`
-onto whatever each endpoint accepts: task lists use server-side
-`limit`/`offset`, activity and the inbox walk their id cursors
-(`after_id`/`before_id`) up to the requested page, search slices pages out
-of its top `limit` hits, and unpaginated lists (tags, comments,
-attachments, saved filters) are sliced client-side with a real
-`total_count`. There is no
+onto whatever each endpoint accepts: task, comment, workspace, member,
+board and status lists use server-side `limit`/`offset` (`total_count`
+is `null` there because the API sends no total; `has_more` comes from a
+`limit + 1` probe), activity and the inbox walk their id cursors
+(`after_id`/`before_id`) up to the requested page, search walks its
+opaque `next_cursor` (its `limit` is clamped to the API's 50-row page
+cap), and the remaining unpaginated lists (tags, attachments, saved
+filters) are sliced client-side with a real `total_count`. There is no
 single-board or single-status GET in the Dispatch API, so no `get_board`/
 `get_status` tools exist. The server instructions tell the model to
 discover workspaces/projects/tasks with `list_*`/`get_*` tools before

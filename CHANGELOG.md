@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The API, OpenAPI/TypeScript types, the Python client models and the
   `dispatch-mcp` comment tools (reply, reaction, resolve) are updated
   together.
+- Search, filter, sort and pagination parity (EAB-87): task-list
+  `priority[]`, inclusive due/start date-range, `created_by`, `watcher`
+  and `completed` filters plus a stable server-side
+  `sort=field:direction`; advanced search filters with cursor
+  pagination; comment and workspace/member/board/status list pagination;
+  migration `0008` filter indexes; the web filter bar/sort controls;
+  OpenAPI, TypeScript, MCP and `dispatch-client` surfaces regenerated.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

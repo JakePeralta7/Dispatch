@@ -12,6 +12,7 @@ router in app.api.saved_filters only translates HTTP.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
@@ -27,12 +28,31 @@ from app.schemas.saved_filters import (
     saved_filter_read,
 )
 from app.services.authz import get_accessible_project
-from app.vocabularies import DUE_FILTERS
+from app.vocabularies import DUE_FILTERS, TASK_PRIORITIES
 
 _CATEGORY_VALUES = TASK_CATEGORIES
 _CRITERIA_KEYS = frozenset(
-    {"status_ids", "status_category", "assignee_id", "project_ids", "tag_ids", "due", "q"}
+    {
+        "status_ids",
+        "status_category",
+        "assignee_id",
+        "project_ids",
+        "tag_ids",
+        "due",
+        "q",
+        # EAB-87 list-parity filters.
+        "priority",
+        "due_before",
+        "due_after",
+        "start_before",
+        "start_after",
+        "created_by",
+        "watcher",
+        "completed",
+    }
 )
+_DATE_KEYS = frozenset({"due_before", "due_after", "start_before", "start_after"})
+_USER_FILTER_KEYS = frozenset({"assignee_id", "created_by", "watcher"})
 
 
 def _invalid(detail: str) -> Exception:
@@ -50,6 +70,23 @@ def _int_list(value: Any, field: str) -> list[int]:
     return list(value)
 
 
+def _id_or_me(value: Any, field: str) -> int | str:
+    if value == "me":
+        return "me"
+    if type(value) is int:
+        return value
+    raise _invalid(f'{field} must be an integer id or "me".')
+
+
+def _iso_date(value: Any, field: str) -> str:
+    if not isinstance(value, str):
+        raise _invalid(f"{field} must be an ISO date (YYYY-MM-DD).")
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise _invalid(f"{field} must be an ISO date (YYYY-MM-DD).") from None
+
+
 def validate_criteria(raw: Any) -> dict[str, object]:
     """Validate and normalise a criteria payload (422 on any violation)."""
     if not isinstance(raw, dict):
@@ -63,17 +100,24 @@ def validate_criteria(raw: Any) -> dict[str, object]:
             continue
         if key in ("status_ids", "project_ids", "tag_ids"):
             normalized[key] = _int_list(value, key)
+        elif key == "priority":
+            if not isinstance(value, list) or any(
+                not isinstance(item, str) or item not in TASK_PRIORITIES for item in value
+            ):
+                raise _invalid("priority must be a list of none, low, medium, high, urgent.")
+            normalized[key] = list(value)
+        elif key in _DATE_KEYS:
+            normalized[key] = _iso_date(value, key)
+        elif key == "completed":
+            if type(value) is not bool:
+                raise _invalid("completed must be a boolean.")
+            normalized[key] = value
         elif key == "status_category":
             if value not in _CATEGORY_VALUES:
                 raise _invalid("status_category must be one of todo, in_progress, done.")
             normalized[key] = value
-        elif key == "assignee_id":
-            if value == "me":
-                normalized[key] = "me"
-            elif type(value) is int:
-                normalized[key] = value
-            else:
-                raise _invalid('assignee_id must be an integer id or "me".')
+        elif key in _USER_FILTER_KEYS:
+            normalized[key] = _id_or_me(value, key)
         elif key == "due":
             if value not in DUE_FILTERS:
                 raise _invalid("due must be one of overdue, today, week, none.")

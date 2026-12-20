@@ -16,7 +16,7 @@ from app.schemas import tasks as schemas_tasks
 from app.schemas.statuses import StatusCreate
 from app.schemas.tasks import TaskCreate
 from app.services import saved_filters as saved_filter_service
-from app.services.tasks import reads as task_reads
+from app.services import task_queries
 from app.vocabularies import DueFilter, StatusCategory, TaskPriority
 
 
@@ -44,7 +44,7 @@ def test_saved_filter_category_values_are_canonical() -> None:
 
 def test_due_filter_values_are_canonical() -> None:
     assert saved_filter_service.DUE_FILTERS is vocabularies.DUE_FILTERS
-    assert task_reads.DUE_FILTERS is vocabularies.DUE_FILTERS
+    assert task_queries.DUE_FILTERS is vocabularies.DUE_FILTERS
 
 
 @pytest.mark.parametrize("category", vocabularies.TASK_CATEGORIES)

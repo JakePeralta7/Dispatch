@@ -20,7 +20,7 @@ import re
 from collections.abc import Iterable
 
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,6 +50,7 @@ from app.schemas.comments import (
 )
 from app.schemas.common import Items
 from app.services.authz import has_role
+from app.services.pagination import MAX_PAGE_SIZE
 from app.services.tasks import publish_activity_row, resolve_task
 
 router = APIRouter(tags=["comments"])
@@ -242,30 +243,38 @@ async def list_comments(
         default=None,
         description="Filter top-level threads by resolved state (replies follow their thread).",
     ),
+    limit: int | None = Query(default=None, ge=1),
+    offset: int = Query(default=0, ge=0),
 ) -> Items[CommentRead]:
-    """Comment thread for one task (viewer+), oldest first, deleted excluded."""
+    """Comment thread for one task (viewer+), oldest first, deleted excluded.
+
+    ``resolved`` filters top-level threads by resolution state (replies follow
+    their thread); optional ``limit`` (capped at the shared page size) and
+    ``offset`` page the filtered thread, defaulting to the whole thread.
+    """
     task, _project, _role = await resolve_task(db, current.user, task_id)
-    comments = list(
-        (
-            await db.scalars(
-                select(Comment)
-                .where(Comment.task_id == task.id, Comment.deleted_at.is_(None))
-                .order_by(Comment.created_at, Comment.id)
-            )
-        ).all()
+    stmt = (
+        select(Comment)
+        .where(Comment.task_id == task.id, Comment.deleted_at.is_(None))
+        .order_by(Comment.created_at, Comment.id)
     )
     if resolved is not None:
-        kept_threads = {
-            comment.id
-            for comment in comments
-            if comment.parent_comment_id is None and (comment.resolved_at is not None) == resolved
-        }
-        comments = [
-            comment
-            for comment in comments
-            if comment.id in kept_threads
-            or (comment.parent_comment_id is not None and comment.parent_comment_id in kept_threads)
-        ]
+        thread_ids = (
+            select(Comment.id)
+            .where(
+                Comment.task_id == task.id,
+                Comment.deleted_at.is_(None),
+                Comment.parent_comment_id.is_(None),
+            )
+            .where(Comment.resolved_at.is_not(None) if resolved else Comment.resolved_at.is_(None))
+        )
+        stmt = stmt.where(
+            or_(Comment.id.in_(thread_ids), Comment.parent_comment_id.in_(thread_ids))
+        )
+    stmt = stmt.offset(offset)
+    if limit is not None:
+        stmt = stmt.limit(min(limit, MAX_PAGE_SIZE))
+    comments = list((await db.scalars(stmt)).all())
     author_map = await _authors(db, comments)
     reaction_map = await _reaction_summaries(
         db, [comment.id for comment in comments], current.user.id

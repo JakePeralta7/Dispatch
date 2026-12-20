@@ -1,4 +1,4 @@
-"""Board and status read tools (project-scoped, unpaginated server-side)."""
+"""Board and status read tools (project-scoped, limit/offset server-side)."""
 
 from __future__ import annotations
 
@@ -35,18 +35,19 @@ class TestListBoards:
         client = FakeClient([make_response({"items": BOARDS})])
         result = do_list_boards(client, 11)
         assert result["items"] == BOARDS
-        assert result["total_count"] == 2
+        assert result["total_count"] is None
         assert result["has_more"] is False
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/projects/11/boards")
-        assert call.params is None
+        assert call.params == {"offset": 0, "limit": 51}
 
-    def test_pagination_is_sliced_locally(self):
+    def test_pagination_sends_offset_and_probe_limit(self):
         client = FakeClient([make_response({"items": BOARDS})])
         result = do_list_boards(client, 11, page=1, limit=1)
         assert result["items"] == BOARDS[:1]
         assert result["has_more"] is True
         assert result["next_page"] == 2
+        assert client.calls[0].params == {"offset": 0, "limit": 2}
 
 
 class TestListStatuses:
@@ -54,10 +55,10 @@ class TestListStatuses:
         client = FakeClient([make_response({"items": STATUSES})])
         result = do_list_statuses(client, 11)
         assert result["items"] == STATUSES
-        assert result["total_count"] == 2
+        assert result["total_count"] is None
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/projects/11/statuses")
-        assert call.params is None
+        assert call.params == {"offset": 0, "limit": 51}
 
 
 class TestCreateBoard:

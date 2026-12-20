@@ -67,13 +67,73 @@ describe('ProjectFilterBar saved filters', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'My overload' }));
     expect(onChange).toHaveBeenCalledWith({
+      ...EMPTY_FILTERS,
       statusIds: [10],
-      statusCategory: null,
       assigneeId: 'me',
-      tagIds: [],
-      due: null,
       q: 'login',
     });
+  });
+
+  it('emits the new filter fields from the bar controls', async () => {
+    installFetchStub({
+      '/saved-filters': () => ({ body: { items: [] } }),
+      '/tags': () => ({ body: { items: [] } }),
+    });
+    const onChange = vi.fn();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProjectFilterBar
+          projectId={1}
+          workspaceId={1}
+          statuses={[TODO]}
+          members={[MEMBER]}
+          value={EMPTY_FILTERS}
+          onChange={onChange}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'High' }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, priority: ['high'] });
+    fireEvent.change(screen.getByLabelText('Completion'), { target: { value: 'true' } });
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, completed: true });
+    fireEvent.change(screen.getByLabelText('Creator'), { target: { value: '9' } });
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, createdById: 9 });
+    fireEvent.change(screen.getByLabelText('Due on/after'), {
+      target: { value: '2026-01-01' },
+    });
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, dueAfter: '2026-01-01' });
+  });
+
+  it('emits server sort changes and clears back to the default order', async () => {
+    installFetchStub({
+      '/saved-filters': () => ({ body: { items: [] } }),
+      '/tags': () => ({ body: { items: [] } }),
+    });
+    const onSortChange = vi.fn();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProjectFilterBar
+          projectId={1}
+          workspaceId={1}
+          statuses={[TODO]}
+          members={[MEMBER]}
+          value={EMPTY_FILTERS}
+          onChange={() => undefined}
+          sort={{ field: 'priority', direction: 'desc' }}
+          onSortChange={onSortChange}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByLabelText('Sort by')).toHaveValue('priority');
+    expect(screen.getByLabelText('Direction')).toHaveValue('desc');
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'due_date' } });
+    expect(onSortChange).toHaveBeenCalledWith({ field: 'due_date', direction: 'asc' });
+    fireEvent.change(screen.getByLabelText('Direction'), { target: { value: 'asc' } });
+    expect(onSortChange).toHaveBeenCalledWith({ field: 'priority', direction: 'asc' });
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: '' } });
+    expect(onSortChange).toHaveBeenCalledWith(null);
   });
 
   it('has no serious axe violations', async () => {

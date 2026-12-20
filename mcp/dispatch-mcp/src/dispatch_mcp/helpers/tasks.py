@@ -47,6 +47,28 @@ StatusCategory = Literal["todo", "in_progress", "done"]
 DueFilter = Literal["overdue", "today", "week", "none"]
 TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
 RelationKind = Literal["blocks", "related"]
+TaskSort = Literal[
+    "status:asc",
+    "status:desc",
+    "position:asc",
+    "position:desc",
+    "priority:asc",
+    "priority:desc",
+    "due_date:asc",
+    "due_date:desc",
+    "start_date:asc",
+    "start_date:desc",
+    "created_at:asc",
+    "created_at:desc",
+    "updated_at:asc",
+    "updated_at:desc",
+    "title:asc",
+    "title:desc",
+    "key:asc",
+    "key:desc",
+    "assignee:asc",
+    "assignee:desc",
+]
 AfterId = Annotated[
     int,
     Field(
@@ -72,6 +94,17 @@ def do_list_tasks(
     due: DueFilter | None = None,
     tag_id: list[int] | None = None,
     q: str | None = None,
+    priority: list[TaskPriority] | None = None,
+    due_before: str | None = None,
+    due_after: str | None = None,
+    start_before: str | None = None,
+    start_after: str | None = None,
+    created_by: int | None = None,
+    created_me: bool = False,
+    watcher_id: int | None = None,
+    watcher_me: bool = False,
+    completed: bool | None = None,
+    sort: TaskSort | None = None,
 ) -> ListResult:
     # GET /projects/{id}/tasks paginates server-side with limit/offset
     # (no page param), so paged_offset maps page -> offset=(page-1)*limit.
@@ -79,6 +112,10 @@ def do_list_tasks(
         raise ValueError("assignee_id and assignee_me are mutually exclusive")
     if top_level_only and parent_task_id is not None:
         raise ValueError("parent_task_id and top_level_only are mutually exclusive")
+    if created_me and created_by is not None:
+        raise ValueError("created_by and created_me are mutually exclusive")
+    if watcher_me and watcher_id is not None:
+        raise ValueError("watcher_id and watcher_me are mutually exclusive")
     params: dict[str, Any] = {}
     if status_id:
         params["status_id"] = status_id
@@ -98,6 +135,28 @@ def do_list_tasks(
         params["tag_id"] = tag_id
     if q:
         params["q"] = q
+    if priority:
+        params["priority"] = priority
+    if due_before is not None:
+        params["due_before"] = due_before
+    if due_after is not None:
+        params["due_after"] = due_after
+    if start_before is not None:
+        params["start_before"] = start_before
+    if start_after is not None:
+        params["start_after"] = start_after
+    if created_me:
+        params["created_by"] = "me"
+    elif created_by is not None:
+        params["created_by"] = str(created_by)
+    if watcher_me:
+        params["watcher"] = "me"
+    elif watcher_id is not None:
+        params["watcher"] = str(watcher_id)
+    if completed is not None:
+        params["completed"] = completed
+    if sort is not None:
+        params["sort"] = sort
     return paged_offset(
         client,
         "GET",
@@ -183,6 +242,17 @@ def list_tasks(
     due: DueFilter | None = None,
     tag_id: list[TagId] | None = None,
     q: str | None = None,
+    priority: list[TaskPriority] | None = None,
+    due_before: str | None = None,
+    due_after: str | None = None,
+    start_before: str | None = None,
+    start_after: str | None = None,
+    created_by: UserId | None = None,
+    created_me: bool = False,
+    watcher_id: UserId | None = None,
+    watcher_me: bool = False,
+    completed: bool | None = None,
+    sort: TaskSort | None = None,
 ) -> ListResult:
     """List a project's tasks with API filters (paginated ListResult)."""
     return do_list_tasks(
@@ -199,6 +269,17 @@ def list_tasks(
         due=due,
         tag_id=tag_id,
         q=q,
+        priority=priority,
+        due_before=due_before,
+        due_after=due_after,
+        start_before=start_before,
+        start_after=start_after,
+        created_by=created_by,
+        created_me=created_me,
+        watcher_id=watcher_id,
+        watcher_me=watcher_me,
+        completed=completed,
+        sort=sort,
     )
 
 

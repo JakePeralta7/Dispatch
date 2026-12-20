@@ -24,6 +24,25 @@ from tests.api_helpers import (
 )
 
 
+async def test_project_member_list_paginates(authed_client, db_session) -> None:
+    owner = await create_user(db_session, "paging-owner")
+    workspace = await create_workspace(db_session, name="Paging Projects")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    project = await create_project(db_session, workspace, name="Paging", key_prefix="PGP")
+    await add_project_member(db_session, project, owner, "owner")
+    for index in range(2):
+        member = await create_user(db_session, f"paging-member-{index}")
+        await add_project_member(db_session, project, member, "member")
+
+    async with authed_client(owner) as client:
+        full = await client.get(f"/api/v1/projects/{project.id}/members")
+        assert len(full.json()["items"]) == 3
+        page = await client.get(
+            f"/api/v1/projects/{project.id}/members", params={"limit": 2, "offset": 1}
+        )
+        assert len(page.json()["items"]) == 2
+
+
 async def _workspace_with_owner(db_session, *, name: str = "Projects"):
     owner = await create_user(db_session, f"owner-{name.lower()}")
     workspace = await create_workspace(db_session, name=name)

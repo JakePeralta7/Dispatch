@@ -12,7 +12,7 @@ from dispatch_mcp.helpers._shared import (
     deleted,
     destructive_gate,
     one,
-    paged_all,
+    paged_offset,
     require_mutable,
     write,
 )
@@ -33,8 +33,8 @@ from dispatch_mcp.schema import (
 
 @runtime.dispatch_errors
 def do_list_workspaces(client: DispatchClient, page: int = 1, limit: int = 50) -> ListResult:
-    # GET /workspaces takes no page/limit server-side; paged_all slices locally.
-    return paged_all(client, "GET", "/workspaces", page=page, limit=limit)
+    # GET /workspaces takes optional limit/offset.
+    return paged_offset(client, "GET", "/workspaces", page=page, limit=limit)
 
 
 @runtime.dispatch_errors
@@ -46,12 +46,14 @@ def do_get_workspace(client: DispatchClient, workspace_id: int) -> dict[str, Any
 def do_list_workspace_members(
     client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 50
 ) -> ListResult:
-    return paged_all(client, "GET", f"/workspaces/{workspace_id}/members", page=page, limit=limit)
+    return paged_offset(
+        client, "GET", f"/workspaces/{workspace_id}/members", page=page, limit=limit
+    )
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_workspaces(page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List the caller's workspaces (paginated ListResult; sliced client-side)."""
+    """List the caller's workspaces (paginated ListResult)."""
     return do_list_workspaces(runtime.get_client(), page, limit)
 
 
@@ -65,7 +67,7 @@ def get_workspace(workspace_id: WorkspaceId) -> dict[str, Any]:
 def list_workspace_members(
     workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50
 ) -> ListResult:
-    """List a workspace's members (paginated ListResult; sliced client-side)."""
+    """List a workspace's members (paginated ListResult)."""
     return do_list_workspace_members(runtime.get_client(), workspace_id, page, limit)
 
 

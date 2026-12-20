@@ -85,6 +85,10 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
         Index("ix_task_assignee_id", "assignee_id"),
         Index("ix_task_workspace_assignee", "workspace_id", "assignee_id"),
         Index("ix_task_search_vector", "search_vector", postgresql_using="gin"),
+        # Filter/sort parity (EAB-87): project-scoped list predicates.
+        Index("ix_task_project_priority", "project_id", "priority"),
+        Index("ix_task_project_due_date", "project_id", "due_date"),
+        Index("ix_task_project_creator", "project_id", "creator_id"),
     )
 
 
@@ -141,6 +145,9 @@ class TaskWatcher(TimestampMixin, Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
     )
+
+    # The composite PK leads with task_id; watcher filters are user-first.
+    __table_args__ = (Index("ix_task_watcher_user_task", "user_id", "task_id"),)
 
 
 class TaskRelation(TimestampMixin, Base):

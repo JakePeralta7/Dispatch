@@ -10,7 +10,7 @@ from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import (
     deleted,
     destructive_gate,
-    paged_all,
+    paged_offset,
     require_mutable,
     write,
 )
@@ -39,9 +39,9 @@ def do_list_task_comments(
     limit: int = 50,
     resolved: bool | None = None,
 ) -> ListResult:
-    # GET /tasks/{id}/comments is unpaginated server-side, oldest first.
+    # GET /tasks/{id}/comments takes optional limit/offset, oldest first.
     params = None if resolved is None else {"resolved": str(resolved).lower()}
-    return paged_all(
+    return paged_offset(
         client, "GET", f"/tasks/{task_id}/comments", params=params, page=page, limit=limit
     )
 

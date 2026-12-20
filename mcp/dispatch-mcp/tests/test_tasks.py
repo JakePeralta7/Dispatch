@@ -76,6 +76,46 @@ class TestListTasks:
             "limit": 11,
         }
 
+    def test_advanced_filters_and_sort_pass_through(self):
+        client = FakeClient([make_response({"items": []})])
+        do_list_tasks(
+            client,
+            11,
+            priority=["high", "urgent"],
+            due_before="2026-02-01",
+            due_after="2026-01-01",
+            start_before="2026-03-01",
+            start_after="2026-02-01",
+            created_me=True,
+            watcher_id=7,
+            completed=False,
+            sort="priority:desc",
+        )
+        assert client.calls[0].params == {
+            "priority": ["high", "urgent"],
+            "due_before": "2026-02-01",
+            "due_after": "2026-01-01",
+            "start_before": "2026-03-01",
+            "start_after": "2026-02-01",
+            "created_by": "me",
+            "watcher": "7",
+            "completed": False,
+            "sort": "priority:desc",
+            "offset": 0,
+            "limit": 51,
+        }
+
+    def test_conflicting_creator_and_watcher_filters_fail_before_any_request(self):
+        client = FakeClient()
+        for kwargs in (
+            {"created_by": 1, "created_me": True},
+            {"watcher_id": 1, "watcher_me": True},
+        ):
+            with pytest.raises(DispatchMcpError) as caught:
+                do_list_tasks(client, 11, **kwargs)
+            assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
     def test_assignee_and_parent_ids_are_stringified(self):
         client = FakeClient([make_response({"items": []})])
         do_list_tasks(client, 11, assignee_id=7, parent_task_id=8)

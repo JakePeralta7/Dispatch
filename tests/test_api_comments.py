@@ -523,3 +523,32 @@ async def test_reaction_emoji_is_validated_and_normalized_on_add_and_remove(
         assert removed.status_code == 204, removed.text
         listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
         assert listed.json()["items"][0]["reactions"] == []
+
+
+async def test_comment_thread_pagination(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        task = await _task(client, env)
+        ids: list[int] = []
+        for index in range(5):
+            posted = await _post_comment(client, task["id"], f"Comment {index}")
+            assert posted.status_code == 201, posted.text
+            ids.append(posted.json()["id"])
+
+        first = await client.get(f"/api/v1/tasks/{task['id']}/comments", params={"limit": 2})
+        assert [row["id"] for row in first.json()["items"]] == ids[:2]
+        second = await client.get(
+            f"/api/v1/tasks/{task['id']}/comments", params={"limit": 2, "offset": 2}
+        )
+        assert [row["id"] for row in second.json()["items"]] == ids[2:4]
+        rest = await client.get(
+            f"/api/v1/tasks/{task['id']}/comments", params={"limit": 2, "offset": 4}
+        )
+        assert [row["id"] for row in rest.json()["items"]] == ids[4:]
+        # Omitting limit keeps the pre-pagination full-thread behaviour.
+        full = await client.get(f"/api/v1/tasks/{task['id']}/comments")
+        assert [row["id"] for row in full.json()["items"]] == ids
+        # A huge limit is clamped server-side, never rejected.
+        clamped = await client.get(f"/api/v1/tasks/{task['id']}/comments", params={"limit": 10000})
+        assert clamped.status_code == 200
+        assert len(clamped.json()["items"]) == 5

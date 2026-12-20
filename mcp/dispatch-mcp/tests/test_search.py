@@ -1,4 +1,4 @@
-"""Search tool (top-N limit only server-side; pages sliced locally)."""
+"""Search tool (cursor-paginated server-side; pages walked by cursor)."""
 
 from __future__ import annotations
 
@@ -25,13 +25,18 @@ class TestSearch:
         assert (call.method, call.path) == ("GET", "/search")
         assert call.params == {"q": "fix", "limit": 3}
 
-    def test_second_page_fetches_enough_hits_and_slices(self):
-        client = FakeClient([make_response({"items": HITS})])
+    def test_second_page_walks_the_cursor(self):
+        client = FakeClient(
+            [
+                make_response({"items": HITS[:2], "next_cursor": "cursor-1"}),
+                make_response({"items": HITS[2:]}),
+            ]
+        )
         result = do_search(client, "fix", page=2, limit=2)
         assert result["items"] == HITS[2:]
         assert result["has_more"] is False
-        # Fetch covers page 1 + page 2 + probe row.
-        assert client.calls[0].params == {"q": "fix", "limit": 5}
+        assert client.calls[0].params == {"q": "fix", "limit": 2}
+        assert client.calls[1].params == {"q": "fix", "limit": 3, "cursor": "cursor-1"}
 
     def test_page_beyond_top_hits_is_empty(self):
         client = FakeClient([make_response({"items": HITS[:2]})])
@@ -39,3 +44,29 @@ class TestSearch:
         assert result["items"] == []
         assert result["returned_count"] == 0
         assert result["has_more"] is False
+
+    def test_server_cursor_keeps_has_more_honest_at_the_page_cap(self):
+        client = FakeClient([make_response({"items": HITS[:2], "next_cursor": "cursor-1"})])
+        result = do_search(client, "fix", page=1, limit=2)
+        assert result["items"] == HITS[:2]
+        assert result["has_more"] is True
+        assert result["next_page"] == 2
+
+    def test_filters_are_forwarded(self):
+        client = FakeClient([make_response({"items": HITS[:1]})])
+        do_search(
+            client,
+            "fix",
+            project_id=[1, 2],
+            status_id=[9],
+            assignee_me=True,
+            search_type="subtask",
+        )
+        assert client.calls[0].params == {
+            "q": "fix",
+            "limit": 51,
+            "project_id": [1, 2],
+            "status_id": [9],
+            "assignee_id": "me",
+            "type": "subtask",
+        }

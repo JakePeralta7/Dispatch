@@ -13,6 +13,7 @@ from dispatch_mcp.helpers._shared import (
     destructive_gate,
     one,
     paged_all,
+    paged_offset,
     require_mutable,
     write,
 )
@@ -57,7 +58,7 @@ def do_get_project(client: DispatchClient, project_id: int) -> dict[str, Any]:
 def do_list_project_members(
     client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
 ) -> ListResult:
-    return paged_all(client, "GET", f"/projects/{project_id}/members", page=page, limit=limit)
+    return paged_offset(client, "GET", f"/projects/{project_id}/members", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
@@ -76,7 +77,7 @@ def get_project(project_id: ProjectId) -> dict[str, Any]:
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_project_members(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's members (paginated ListResult; sliced client-side)."""
+    """List a project's members (paginated ListResult)."""
     return do_list_project_members(runtime.get_client(), project_id, page, limit)
 
 

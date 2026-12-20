@@ -7,7 +7,7 @@ import type {
   InboxMarkReadPayload,
   InboxMarkResult,
   Items,
-  SearchResultRead,
+  SearchItems,
 } from '../types';
 import { primeCsrf } from './common';
 
@@ -17,7 +17,7 @@ export function useSearch(q: string, enabled = true) {
   return useQuery({
     queryKey: searchQueryKey(trimmed),
     queryFn: ({ signal }) =>
-      apiGet<Items<SearchResultRead>>(`/search?q=${encodeURIComponent(trimmed)}&limit=20`, {
+      apiGet<SearchItems>(`/search?q=${encodeURIComponent(trimmed)}&limit=20`, {
         signal,
       }),
     enabled: enabled && trimmed !== '',

@@ -20,3 +20,15 @@ class SearchResultRead(BaseModel):
     project_name: str
     project_key: str
     matched_in: Literal["key", "title", "description", "comment"]
+
+
+class SearchItems(BaseModel):
+    """Search page envelope: hits plus the opaque cursor for the next page.
+
+    The extra ``next_cursor`` member is additive over the generic
+    ``Items[T]`` shape every other collection uses, so existing clients
+    that only read ``items`` keep working.
+    """
+
+    items: list[SearchResultRead]
+    next_cursor: str | None = None

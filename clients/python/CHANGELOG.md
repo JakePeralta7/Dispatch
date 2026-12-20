@@ -45,6 +45,13 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 - `scripts/check_openapi_contract.py` cross-checking registered operations,
   path parameters and wire models against `web/openapi.json`.
 
+### Changed
+
+- Regenerated wire models from Dispatch's EAB-87 OpenAPI snapshot: the
+  search response is now the additive `SearchItems` envelope and the
+  generated `ItemsSearchResultRead` class was renamed to `SearchItems`.
+  Import `SearchItems` instead of the old generated name.
+
 ### Fixed
 
 - Error parsing follows the canonical problem envelope: `detail` (then

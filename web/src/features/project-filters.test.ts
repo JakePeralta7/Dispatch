@@ -4,7 +4,9 @@ import type { BoardColumn } from './board/board';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
+  buildTaskSortQuery,
   criteriaFromFilters,
+  defaultSortDirection,
   EMPTY_FILTERS,
   FILTER_PARAM_NAMES,
   filterBoardColumns,
@@ -12,7 +14,9 @@ import {
   filtersFromSearchParams,
   isEmptyFilters,
   type ProjectTaskFilters,
+  parseTaskSort,
   taskMatchesFilters,
+  taskSortParam,
 } from './project-filters';
 import { DUE_VALUES, STATUS_CATEGORIES } from './task-vocabulary';
 
@@ -118,6 +122,7 @@ describe('URL search-param encoding (Task 47)', () => {
       ),
     );
     expect(parsed).toEqual({
+      ...EMPTY_FILTERS,
       statusIds: [10, 20],
       statusCategory: 'in_progress',
       assigneeId: 'me',
@@ -135,12 +140,9 @@ describe('URL search-param encoding (Task 47)', () => {
       ),
     );
     expect(parsed).toEqual({
+      ...EMPTY_FILTERS,
       statusIds: [20],
-      statusCategory: null,
-      assigneeId: null,
       tagIds: [7],
-      due: null,
-      q: '',
     });
     expect(filtersFromSearchParams(new URLSearchParams('assignee_id=0')).assigneeId).toBeNull();
     expect(filtersFromSearchParams(new URLSearchParams('assignee_id=1.5')).assigneeId).toBeNull();
@@ -209,6 +211,14 @@ describe('canonical filter codec', () => {
       'tag_id',
       'due',
       'q',
+      'priority',
+      'due_before',
+      'due_after',
+      'start_before',
+      'start_after',
+      'created_by',
+      'watcher',
+      'completed',
     ]);
   });
 
@@ -304,6 +314,94 @@ describe('vocabulary round-trip', () => {
     const fromUrl = filtersFromSearchParams(new URLSearchParams({ due }));
     expect(fromUrl.due).toBe(due);
     expect(filtersFromCriteria(criteriaFromFilters(fromUrl)).due).toBe(due);
+  });
+});
+
+describe('EAB-87 list-parity filters', () => {
+  const today = '2026-01-15';
+
+  it('round-trips priority, date bounds, creator, watcher and completion', () => {
+    const value = filters({
+      priority: ['high', 'urgent'],
+      dueBefore: '2026-02-01',
+      dueAfter: '2026-01-01',
+      startBefore: '2026-02-15',
+      startAfter: '2026-01-15',
+      createdById: 7,
+      watcherId: 'me',
+      completed: false,
+    });
+    const viaUrl = filtersFromSearchParams(
+      applyFiltersToSearchParams(new URLSearchParams('view=list'), value),
+    );
+    expect(viaUrl).toEqual(value);
+    expect(filtersFromCriteria(criteriaFromFilters(value))).toEqual(value);
+    const replay = buildTaskFilterQuery(value);
+    expect(replay).toContain('&priority=high&priority=urgent');
+    expect(replay).toContain('&due_before=2026-02-01&due_after=2026-01-01');
+    expect(replay).toContain('&created_by=7&watcher=me&completed=false');
+  });
+
+  it('drops malformed values per param', () => {
+    const parsed = filtersFromSearchParams(
+      new URLSearchParams(
+        'priority=high&priority=bogus&due_before=2026-13-40&due_after=2026-01-02&created_by=abc&watcher=me&completed=maybe',
+      ),
+    );
+    expect(parsed.priority).toEqual(['high']);
+    expect(parsed.dueBefore).toBe('');
+    expect(parsed.dueAfter).toBe('2026-01-02');
+    expect(parsed.createdById).toBeNull();
+    expect(parsed.watcherId).toBe('me');
+    expect(parsed.completed).toBeNull();
+  });
+
+  it('matches the new fields client-side (inclusive bounds, unset dates excluded)', () => {
+    const task = makeTask({
+      priority: 'high',
+      due_date: '2026-01-10',
+      start_date: '2026-01-05',
+      creator_id: 7,
+      watching: true,
+      completed_at: '2026-01-11T00:00:00Z',
+    });
+    expect(taskMatchesFilters(task, filters({ priority: ['high'] }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ priority: ['low'] }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ dueAfter: '2026-01-10' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ dueAfter: '2026-01-11' }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ dueBefore: '2026-01-10' }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ startBefore: '2026-01-04' }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ createdById: 7 }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ createdById: 8 }), 42, today)).toBe(false);
+    expect(taskMatchesFilters(task, filters({ watcherId: 'me' }), 42, today)).toBe(true);
+    // A numeric watcher is exact when it is the caller, and otherwise left to
+    // the server-side list view instead of hiding board tasks.
+    expect(taskMatchesFilters(task, filters({ watcherId: 42 }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ watcherId: 7 }), 42, today)).toBe(true);
+    expect(
+      taskMatchesFilters(makeTask({ watching: false }), filters({ watcherId: 42 }), 42, today),
+    ).toBe(false);
+    expect(taskMatchesFilters(task, filters({ completed: true }), 42, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ completed: false }), 42, today)).toBe(false);
+    const undated = makeTask({ due_date: null });
+    expect(taskMatchesFilters(undated, filters({ dueBefore: '2026-01-10' }), 42, today)).toBe(
+      false,
+    );
+  });
+});
+
+describe('server sort codec', () => {
+  it('parses field:direction with defaults and drops invalid input', () => {
+    expect(parseTaskSort(null)).toBeNull();
+    expect(parseTaskSort('priority')).toEqual({ field: 'priority', direction: 'asc' });
+    expect(parseTaskSort('due_date:desc')).toEqual({ field: 'due_date', direction: 'desc' });
+    expect(parseTaskSort('bogus:asc')).toBeNull();
+    expect(parseTaskSort('priority:sideways')).toBeNull();
+    expect(taskSortParam({ field: 'title', direction: 'desc' })).toBe('title:desc');
+    expect(buildTaskSortQuery(null)).toBe('');
+    expect(buildTaskSortQuery({ field: 'priority', direction: 'asc' })).toBe('&sort=priority:asc');
+    expect(defaultSortDirection('created_at')).toBe('desc');
+    expect(defaultSortDirection('priority')).toBe('asc');
   });
 });
 

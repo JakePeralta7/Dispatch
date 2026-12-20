@@ -29,6 +29,7 @@ from app.services.anchors import (
     position_key_between,
 )
 from app.services.authz import require_project_role
+from app.services.pagination import paginate
 from app.services.task_status import sync_category_completed_at
 
 
@@ -43,17 +44,31 @@ async def ordered_statuses(
     stmt = (
         select(TaskStatus)
         .where(TaskStatus.project_id == project_id)
-        .order_by(TaskStatus.position_key)
+        .order_by(TaskStatus.position_key, TaskStatus.id)
     )
     if for_update:
         stmt = stmt.with_for_update()
     return list((await db.scalars(stmt)).all())
 
 
-async def list_statuses(db: AsyncSession, user: User, project_id: int) -> Items[StatusRead]:
+async def list_statuses(
+    db: AsyncSession,
+    user: User,
+    project_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> Items[StatusRead]:
     """List a project's statuses in board order (any member, including viewer)."""
     project, _ = await require_project_role(db, user, project_id, "viewer")
-    statuses = await ordered_statuses(db, project.id)
+    stmt = paginate(
+        select(TaskStatus)
+        .where(TaskStatus.project_id == project.id)
+        .order_by(TaskStatus.position_key, TaskStatus.id),
+        limit=limit,
+        offset=offset,
+    )
+    statuses = list((await db.scalars(stmt)).all())
     return Items(items=[status_read(status) for status in statuses])
 
 
