@@ -1465,6 +1465,63 @@
       "type": "object"
     }
   },
+  "import_project": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": true,
+      "read_only_hint": false
+    },
+    "description": "Import an exported project as a new project (dry run unless dry_run=false).",
+    "input_schema": {
+      "properties": {
+        "dry_run": {
+          "default": true,
+          "description": "Validate and map the import without writing (default true); set false to perform the import.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "export_document": {
+          "additionalProperties": true,
+          "description": "Project export JSON document (the object returned by export_project), including its versioned envelope.",
+          "title": "Export Document",
+          "type": "object"
+        },
+        "user_map": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional map from source user (username, email or id) to target username or email; unmapped optional references are dropped.",
+          "title": "User Map"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "export_document"
+      ],
+      "title": "import_projectArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "import_projectDictOutput",
+      "type": "object"
+    }
+  },
   "list_boards": {
     "annotations": {
       "destructive_hint": false,
