@@ -78,9 +78,13 @@ from app.schemas.projects import ProjectRead, project_read
 from app.schemas.statuses import StatusRead
 from app.services.authz import require_workspace_role
 from app.services.slugs import slugify, unique_project_slug
+from app.services.tasks import publish_activity_row
 
-#: The router streams the multipart file through this byte cap.
-MAX_IMPORT_BYTES = 10 * 1024 * 1024
+#: The router streams the multipart file through this byte cap. The export is
+#: uncapped, so this is a transport guard, not the semantic bound (the item
+#: caps below are): it is sized to hold an archive at those caps for ordinary
+#: projects instead of refusing a legitimate large export.
+MAX_IMPORT_BYTES = 64 * 1024 * 1024
 
 #: Item caps: an archive larger than these is rejected before mapping.
 MAX_STATUSES = 100
@@ -91,9 +95,30 @@ MAX_ATTACHMENTS = 50_000
 MAX_TAGS = 5_000
 MAX_USERS = 10_000
 
+#: Mirrors app.api.attachments.MAX_ATTACHMENTS_PER_TASK: the service layer
+#: cannot import the API layer, and a restored archive must respect the same
+#: per-task upload cap.
+MAX_ATTACHMENTS_PER_TASK = 100
+
 #: Reports stay bounded even for a hostile archive.
 MAX_WARNINGS = 200
 MAX_ERRORS = 200
+
+#: PostgreSQL ``integer`` columns (task_number, wip_limit, estimate, version,
+#: sequence next_number) are 32-bit and ``bigint`` (attachment size_bytes) is
+#: 64-bit. Values outside those ranges raise a DataError at insert time, so
+#: planning rejects them first.
+INT32_MAX = 2**31 - 1
+INT64_MAX = 2**63 - 1
+
+#: Maximum JSON nesting accepted from one archive. Real editor documents are a
+#: handful of levels deep; the bound keeps the editor walk and the JSONB bind
+#: well inside Python's recursion limit.
+MAX_ARCHIVE_DEPTH = 100
+
+#: Postgres UTF-8 text cannot store NUL or lone surrogates: reject them at the
+#: archive boundary instead of failing in the driver on insert.
+_UNSTORABLE_TEXT = re.compile("[\x00\ud800-\udfff]")
 
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -443,6 +468,47 @@ def _parse_user_map(raw: str | None) -> dict[str, str]:
     return mapping
 
 
+def _reject_json_constant(value: str) -> None:
+    """Reject NaN/Infinity, which Python's json accepts but JSON does not."""
+    raise ValueError(f"{value} is not valid JSON")
+
+
+def _check_archive_values(data: object) -> None:
+    """Reject values the database cannot store, before any planning.
+
+    Iterative on purpose: a hostile archive must not be able to recurse the
+    checker itself. Postgres text is UTF-8 (no NUL, no lone surrogates) and
+    both the editor walk and the JSONB bind recurse, so nesting is bounded.
+    """
+    stack: list[tuple[object, int]] = [(data, 1)]
+    while stack:
+        current, depth = stack.pop()
+        if depth > MAX_ARCHIVE_DEPTH:
+            raise AppError(
+                "import_invalid",
+                "The import file is nested too deeply.",
+                422,
+                fields={"file": ["The archive exceeds the supported nesting depth."]},
+            )
+        if isinstance(current, str):
+            if _UNSTORABLE_TEXT.search(current):
+                raise AppError(
+                    "import_invalid",
+                    "The import file contains text that cannot be stored.",
+                    422,
+                    fields={
+                        "file": ["Remove NUL characters and invalid Unicode from the archive."]
+                    },
+                )
+        elif isinstance(current, dict):
+            for key, value in current.items():
+                stack.append((key, depth + 1))
+                stack.append((value, depth + 1))
+        elif isinstance(current, list):
+            for value in current:
+                stack.append((value, depth + 1))
+
+
 def _parse_payload(content: bytes) -> ProjectImportFile:
     if not content:
         raise AppError(
@@ -453,7 +519,7 @@ def _parse_payload(content: bytes) -> ProjectImportFile:
         )
     try:
         text = content.decode("utf-8-sig")
-        data = json.loads(text)
+        data = json.loads(text, parse_constant=_reject_json_constant)
     except ValueError, RecursionError:
         # UnicodeDecodeError and JSONDecodeError are ValueErrors; the huge-int
         # digit limit and deeply nested documents land here too.
@@ -463,6 +529,7 @@ def _parse_payload(content: bytes) -> ProjectImportFile:
             422,
             fields={"file": ["Upload the JSON export produced by Dispatch."]},
         ) from None
+    _check_archive_values(data)
     try:
         return ProjectImportFile.model_validate(data)
     except RecursionError:
@@ -473,8 +540,23 @@ def _parse_payload(content: bytes) -> ProjectImportFile:
             fields={"file": ["The archive exceeds the supported nesting depth."]},
         ) from None
     except ValidationError as exc:
+        raw_version = data.get("format_version") if isinstance(data, dict) else None
+        parsed_version = _parse_semver(raw_version) if isinstance(raw_version, str) else None
+        if parsed_version is not None and parsed_version[0] > FORMAT_MAJOR:
+            # A newer-major archive can change shape; report the version
+            # problem instead of a pile of field errors.
+            raise AppError(
+                "format_version_unsupported",
+                f"format_version {raw_version} is newer than this Dispatch supports "
+                f"(major {FORMAT_MAJOR}); upgrade Dispatch and retry.",
+                422,
+                fields={"format_version": ["Import an archive from a supported version."]},
+            ) from None
         fields: dict[str, list[str]] = {}
-        for error in exc.errors():
+        for index, error in enumerate(exc.errors()):
+            if index >= MAX_ERRORS:
+                fields.setdefault("file", []).append("Further field errors were omitted.")
+                break
             path = ".".join(str(part) for part in error["loc"]) or "file"
             fields.setdefault(path, []).append(str(error["msg"]))
         raise AppError(
@@ -531,7 +613,9 @@ def _check_item_caps(plan: ImportPlan) -> bool:
             sum(len(task.attachments) for task in payload.tasks),
             MAX_ATTACHMENTS,
         ),
-        ("tags", sum(len(task.tags) for task in payload.tasks), MAX_TAGS),
+        # Distinct tags, not references: the cap bounds tag rows while the
+        # task and byte caps bound the links.
+        ("tags", len({tag.id for task in payload.tasks for tag in task.tags}), MAX_TAGS),
     )
     ok = True
     for name, count, cap in limits:
@@ -599,31 +683,34 @@ async def _plan_project_identity(db: AsyncSession, workspace: Workspace, plan: I
 def _plan_statuses(plan: ImportPlan) -> None:
     prepared: list[StatusPlan] = []
     names: set[str] = set()
+    seen_ids: set[int] = set()
     for status in plan.payload.statuses:
-        if status.id in plan.status_by_source_id:
+        if status.id in seen_ids:
             plan.fail("duplicate_status_id", f"Status id {status.id} appears twice.")
             continue
-        if status.name in names:
-            plan.fail("duplicate_status_name", f"Status name {status.name!r} appears twice.")
+        seen_ids.add(status.id)
+        name = status.name.strip()
+        if name in names:
+            plan.fail("duplicate_status_name", f"Status name {name!r} appears twice.")
             continue
-        names.add(status.name)
-        if len(status.name) > 100 or not status.name.strip():
+        names.add(name)
+        if len(name) > 100 or not name:
             plan.fail("invalid_status_name", f"Status name {status.name!r} is invalid.")
             continue
-        if status.wip_limit is not None and status.wip_limit < 0:
+        if status.wip_limit is not None and (status.wip_limit < 0 or status.wip_limit > INT32_MAX):
             plan.fail(
                 "invalid_status_wip_limit",
-                f"Status {status.name!r} has a negative wip_limit.",
+                f"Status {name!r} has a wip_limit outside the supported range.",
             )
         if status.color is not None and len(status.color) > 20:
             plan.fail(
                 "invalid_status_color",
-                f"Status {status.name!r} has a colour longer than 20 characters.",
+                f"Status {name!r} has a colour longer than 20 characters.",
             )
         prepared.append(
             StatusPlan(
                 source=status,
-                name=status.name,
+                name=name,
                 color=status.color,
                 category=status.category,
                 wip_limit=status.wip_limit,
@@ -668,17 +755,20 @@ def _plan_statuses(plan: ImportPlan) -> None:
 def _plan_boards(plan: ImportPlan) -> None:
     prepared: list[BoardPlan] = []
     names: set[str] = set()
+    seen_ids: set[int] = set()
     for board in plan.payload.boards:
-        if board.id in plan.board_by_source_id:
+        if board.id in seen_ids:
             plan.fail("duplicate_board_id", f"Board id {board.id} appears twice.")
             continue
-        if len(board.name) > 150 or not board.name.strip():
+        seen_ids.add(board.id)
+        name = board.name.strip()
+        if len(name) > 150 or not name:
             plan.fail("invalid_board_name", f"Board name {board.name!r} is invalid.")
             continue
-        if board.name in names:
-            plan.warn("duplicate_board_name", f"Board name {board.name!r} appears twice.")
-        names.add(board.name)
-        prepared.append(BoardPlan(source=board, name=board.name, is_default=board.is_default))
+        if name in names:
+            plan.warn("duplicate_board_name", f"Board name {name!r} appears twice.")
+        names.add(name)
+        prepared.append(BoardPlan(source=board, name=name, is_default=board.is_default))
     if not prepared:
         plan.warn("board_created", "The archive had no boards; a default 'Board' was created.")
         prepared.append(BoardPlan(source=None, name="Board", is_default=True))
@@ -771,7 +861,15 @@ def _task_status(plan: ImportPlan, task: ExportTaskRead) -> StatusPlan | None:
 
 def _task_board(plan: ImportPlan, task: ExportTaskRead) -> BoardPlan | None:
     if task.board_id is None:
-        return None
+        # Normal creation always resolves a board; a boardless task would be
+        # invisible on every board view, so repair it to the default board.
+        default = next((candidate for candidate in plan.boards if candidate.is_default), None)
+        if default is not None:
+            plan.warn(
+                "board_missing_repaired",
+                f"Task {task.key} has no board; the default board is used.",
+            )
+        return default
     board = plan.board_by_source_id.get(task.board_id)
     if board is not None:
         return board
@@ -805,17 +903,30 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
             plan.fail("duplicate_task_key", f"Task key {key!r} appears twice.")
             continue
         keys.add(key)
-        if task.task_number < 1:
-            plan.fail("invalid_task_number", f"Task {key} has task_number < 1.")
+        if task.task_number < 1 or task.task_number >= INT32_MAX:
+            # The next_number sequence is a 32-bit column too, so the largest
+            # storable task number is one below the 32-bit maximum.
+            plan.fail(
+                "invalid_task_number",
+                f"Task {key} has task_number outside 1..{INT32_MAX - 1}.",
+            )
         if task.task_number in numbers:
             plan.fail("duplicate_task_number", f"Task number {task.task_number} appears twice.")
         numbers.add(task.task_number)
-        title = task.title
-        if not title.strip() or len(title) > 500:
+        title = task.title.strip()
+        if not title or len(title) > 500:
             plan.fail("invalid_task_title", f"Task {key} has an invalid title.")
-            title = title.strip()[:500] or key
-        if task.estimate is not None and task.estimate < 0:
-            plan.fail("invalid_task_estimate", f"Task {key} has a negative estimate.")
+            title = title[:500] or key
+        if task.estimate is not None and (task.estimate < 0 or task.estimate > INT32_MAX):
+            plan.fail(
+                "invalid_task_estimate",
+                f"Task {key} has an estimate outside the supported range.",
+            )
+        if task.version > INT32_MAX:
+            plan.fail(
+                "invalid_task_version",
+                f"Task {key} has a version outside the supported range.",
+            )
 
         status = _task_status(plan, task)
         if status is None:
@@ -826,7 +937,7 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
         if task.description_json is not None:
             try:
                 description_text = derive_text(task.description_json)
-            except ValueError:
+            except ValueError, RecursionError:
                 plan.fail(
                     "invalid_editor_json",
                     f"Task {key} has an invalid description_json document.",
@@ -951,7 +1062,7 @@ def _plan_comments(plan: ImportPlan, resolver: _UserResolver, caller_id: int) ->
         if comment.body_json is not None:
             try:
                 body_text = derive_text(comment.body_json)
-            except ValueError:
+            except ValueError, RecursionError:
                 plan.fail(
                     "invalid_editor_json",
                     f"Comment {comment.id} has an invalid body_json document.",
@@ -973,6 +1084,8 @@ def _plan_comments(plan: ImportPlan, resolver: _UserResolver, caller_id: int) ->
 
 
 def _plan_attachments(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> None:
+    per_task: dict[int, int] = {}
+    reported_limit: set[int] = set()
     for task in plan.payload.tasks:
         task_plan = plan.task_by_source_id.get(task.id)
         for attachment in task.attachments:
@@ -985,6 +1098,23 @@ def _plan_attachments(plan: ImportPlan, resolver: _UserResolver, caller_id: int)
                 plan.fail(
                     "unknown_task",
                     f"Attachment {attachment.id} belongs to an unknown task id {task.id}.",
+                )
+                continue
+            count = per_task.get(task.id, 0)
+            per_task[task.id] = count + 1
+            if count >= MAX_ATTACHMENTS_PER_TASK:
+                if task.id not in reported_limit:
+                    reported_limit.add(task.id)
+                    plan.fail(
+                        "attachment_limit",
+                        f"Task {task.key} has more than {MAX_ATTACHMENTS_PER_TASK} attachments.",
+                    )
+                continue
+            if attachment.task_id != task.id:
+                plan.fail(
+                    "attachment_task_mismatch",
+                    f"Attachment {attachment.id} is listed under task id {task.id} but "
+                    f"declares task id {attachment.task_id}.",
                 )
                 continue
             comment_plan: CommentPlan | None = None
@@ -1016,10 +1146,10 @@ def _plan_attachments(plan: ImportPlan, resolver: _UserResolver, caller_id: int)
                     f"Attachment {attachment.id} has an invalid content type.",
                 )
                 continue
-            if attachment.size_bytes < 0:
+            if attachment.size_bytes < 0 or attachment.size_bytes > INT64_MAX:
                 plan.fail(
                     "invalid_attachment_size",
-                    f"Attachment {attachment.id} has a negative size.",
+                    f"Attachment {attachment.id} has a size outside the supported range.",
                 )
                 continue
             if not _SHA256.match(attachment.sha256):
@@ -1091,13 +1221,19 @@ def _plan_relations(plan: ImportPlan) -> None:
             if canonical in seen:
                 continue
             seen.add(canonical)
-            plan.relations.append(
-                RelationPlan(
-                    task=task,
-                    other=other,
-                    relation="blocks" if canonical[2] == "blocks" else "related",
+            if canonical[2] == "blocks":
+                # Store the canonical direction (blocker -> blocked), not the
+                # direction the archive happened to list first: a "blocked_by"
+                # entry on the blocked task must not be stored as "blocks".
+                plan.relations.append(
+                    RelationPlan(
+                        task=plan.task_by_source_id[canonical[0]],
+                        other=plan.task_by_source_id[canonical[1]],
+                        relation="blocks",
+                    )
                 )
-            )
+            else:
+                plan.relations.append(RelationPlan(task=task, other=other, relation="related"))
 
 
 async def _plan_import(
@@ -1128,6 +1264,12 @@ async def _plan_import(
     _plan_comments(plan, resolver, caller.id)
     _plan_attachments(plan, resolver, caller.id)
     _plan_relations(plan)
+    if any(user_id != caller.id for user_id in plan.user_by_source_id.values()):
+        plan.warn(
+            "project_access_not_granted",
+            "Some imported references point at other users; project membership is "
+            "not imported, and a reference does not grant access to the project.",
+        )
     return plan
 
 
@@ -1277,7 +1419,7 @@ async def _apply_import(
         attachment.row = attachment_row
     await db.flush()
 
-    await record_activity(
+    activity_row = await record_activity(
         db,
         workspace_id=workspace.id,
         project_id=project.id,
@@ -1291,6 +1433,9 @@ async def _apply_import(
         },
     )
     await db.commit()
+    # Realtime consumers see the import event only after the transaction is
+    # durable, like every other activity-producing mutation.
+    await publish_activity_row(db, activity_row)
     return project
 
 
