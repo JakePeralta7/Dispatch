@@ -15,18 +15,18 @@ from app.main import create_app
 
 def main() -> int:
     settings = Settings()
-    # Loopback is uvicorn's transport-level trusted-proxy default. The
-    # UI-owned trusted_proxies setting is loaded from Postgres in the app
-    # lifespan and drives request-time X-Forwarded-* / cookie decisions.
-    trusted = ",".join(settings.trusted_proxies) or "127.0.0.1"
+    # Exactly one forwarded-header authority (ADR 0019): Dispatch's own
+    # request-time resolver (app.auth.net) driven by the UI-owned
+    # trusted_proxies setting loaded in the lifespan. uvicorn's listener-level
+    # proxy handling is explicitly disabled (its default is on) so the two
+    # layers can never disagree.
     uvicorn.run(
         create_app(settings),
         host=settings.bind_host,
         port=settings.bind_port,
         access_log=False,
         log_config=uvicorn_log_config(settings.log_level),
-        proxy_headers=True,
-        forwarded_allow_ips=trusted,
+        proxy_headers=False,
         server_header=False,
     )
     return 0

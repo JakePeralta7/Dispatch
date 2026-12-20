@@ -64,6 +64,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- HTTP RED instrumentation now comes from `quoin-metrics==0.1.1`:
+  the runtime collector bootstrap, the `dispatch_http_requests_total` /
+  `dispatch_http_request_duration_seconds` pair (same label names and bucket
+  set), the fail-open raw-ASGI middleware loop and the `/metrics` text
+  render. Dispatch keeps its registry instance,
+  `dispatch_realtime_connections` gauge, full route-template resolver,
+  `/metrics` endpoint and auth policy (ADR 0021).
+- Request-trust parsing now comes from `quoin-net==0.1.0`: trusted-proxy
+  matching, the `X-Forwarded-For` walk (Dispatch keeps its
+  poison-the-header rule for any invalid hop), forwarded-scheme resolution
+  and WebSocket Origin/Host matching. Dispatch keeps its trust defaults,
+  settings storage/refresh and Host/Origin policy, and uvicorn's
+  listener-level proxy handling is disabled so the stored `trusted_proxies`
+  setting is the only forwarded-header authority (ADR 0019).
 - Backup producer now uses `quoin-backup==0.1.0` for shared pg_dump
   discovery/version checks, DSN facts, credential redaction, argv and
   `PGPASSWORD` construction, staged publication and the manifest envelope.

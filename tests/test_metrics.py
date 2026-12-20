@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import httpx
@@ -28,6 +30,7 @@ from tests.api_helpers import create_user
 # prometheus_client's ProcessCollector reads /proc, so process_* series only
 # exist on platforms that provide it (Linux in CI/production; not Windows).
 _HAS_PROC = Path("/proc/self/stat").exists()
+ROOT = Path(__file__).resolve().parents[1]
 
 # Label values may contain braces (route templates like {task_id}), so the
 # label block is matched as quoted strings, never as a naive [^}]* run.
@@ -315,3 +318,157 @@ def test_metric_label_names_remain_bounded() -> None:
             continue
         names = {name for name, _value in _LABELS.findall(line)}
         assert names <= allowed, (line, names)
+
+
+def test_quoin_metrics_pin_and_lock() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "quoin-metrics==0.1.1" in project["project"]["dependencies"]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = {entry["name"]: entry["version"] for entry in lock["package"]}
+    assert locked["quoin-metrics"] == "0.1.1"
+
+
+def test_shared_http_metrics_pair_preserves_dispatch_series() -> None:
+    from quoin_metrics import FLEET_BUCKETS, HttpMetrics
+
+    assert isinstance(metrics.HTTP_METRICS, HttpMetrics)
+    assert metrics.HTTP_REQUESTS_TOTAL is metrics.HTTP_METRICS.requests
+    assert metrics.HTTP_REQUEST_DURATION_SECONDS is metrics.HTTP_METRICS.duration
+    metrics.record_http_request("GET", "/parity-check", 200, 0.01)
+    text = generate_latest(metrics.REGISTRY).decode()
+    lines = text.splitlines()
+    assert "# HELP dispatch_http_requests_total Total HTTP requests" in text
+    assert "# TYPE dispatch_http_requests_total counter" in text
+    assert any(
+        line.startswith(
+            'dispatch_http_requests_total{method="GET",route="/parity-check",status="200"} '
+        )
+        for line in lines
+    )
+    assert any(
+        line.startswith(
+            'dispatch_http_request_duration_seconds_count{method="GET",route="/parity-check"} '
+        )
+        for line in lines
+    )
+    for bucket in FLEET_BUCKETS:
+        assert any(
+            line.startswith(
+                "dispatch_http_request_duration_seconds_bucket"
+                f'{{le="{bucket}",method="GET",route="/parity-check"}} '
+            )
+            for line in lines
+        ), bucket
+
+
+def test_render_metrics_is_the_shared_render() -> None:
+    from quoin_metrics import render
+
+    body, content_type = metrics.render_metrics()
+    shared_body, shared_content_type = render(metrics.REGISTRY)
+    assert content_type == shared_content_type
+    # Runtime collectors (process CPU/memory, GC) tick between two renders,
+    # so only the host-owned dispatch_* series are compared byte for byte.
+    host_lines = [line for line in body.decode().splitlines() if line.startswith("dispatch_")]
+    shared_host_lines = [
+        line for line in shared_body.decode().splitlines() if line.startswith("dispatch_")
+    ]
+    assert host_lines == shared_host_lines
+
+
+async def test_middleware_uses_dispatch_full_template_for_included_router_scope() -> None:
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        scope["route"] = SimpleNamespace(path="/tasks/{task_id}")
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(message: Message) -> None:
+        pass
+
+    middleware = metrics.MetricsMiddleware(inner, templates=("/api/v1/tasks/{task_id}",))
+    before = _counter_value(
+        generate_latest(metrics.REGISTRY).decode(),
+        method="GET",
+        route="/api/v1/tasks/{task_id}",
+        status="200",
+    )
+    await middleware({"type": "http", "method": "GET", "path": "/api/v1/tasks/42"}, receive, send)
+    text = generate_latest(metrics.REGISTRY).decode()
+    after = _counter_value(text, method="GET", route="/api/v1/tasks/{task_id}", status="200")
+    assert after - before == 1
+    assert 'route="/tasks/{task_id}"' not in text
+
+
+async def test_middleware_records_500_and_reraises() -> None:
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        raise RuntimeError("boom")
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(message: Message) -> None:
+        pass
+
+    middleware = metrics.MetricsMiddleware(inner, templates=("/explode",))
+    before = _counter_value(
+        generate_latest(metrics.REGISTRY).decode(),
+        method="GET",
+        route="/explode",
+        status="500",
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        await middleware({"type": "http", "method": "GET", "path": "/explode"}, receive, send)
+    after = _counter_value(
+        generate_latest(metrics.REGISTRY).decode(),
+        method="GET",
+        route="/explode",
+        status="500",
+    )
+    assert after - before == 1
+
+
+async def test_duration_recorded_at_response_start_before_body() -> None:
+    release = asyncio.Event()
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await release.wait()
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(message: Message) -> None:
+        pass
+
+    middleware = metrics.MetricsMiddleware(inner, templates=("/stream",))
+    before = _histogram_count_value(
+        generate_latest(metrics.REGISTRY).decode(), method="GET", route="/stream"
+    )
+    task = asyncio.ensure_future(
+        middleware({"type": "http", "method": "GET", "path": "/stream"}, receive, send)
+    )
+    for _ in range(10):
+        if (
+            _histogram_count_value(
+                generate_latest(metrics.REGISTRY).decode(), method="GET", route="/stream"
+            )
+            - before
+            == 1
+        ):
+            break
+        await asyncio.sleep(0)
+    # The observation exists while the body is still blocked: time to first
+    # byte, not time to last body chunk.
+    assert (
+        _histogram_count_value(
+            generate_latest(metrics.REGISTRY).decode(), method="GET", route="/stream"
+        )
+        - before
+        == 1
+    )
+    release.set()
+    await task

@@ -13,10 +13,10 @@ import json
 import logging
 import time
 from typing import Annotated, Any
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, WebSocket
 from pydantic import BaseModel
+from quoin_net import origin_matches as _shared_origin_matches
 from starlette.websockets import WebSocketDisconnect
 
 from app.auth.deps import CurrentUser, get_current_user
@@ -38,8 +38,6 @@ Caller = Annotated[CurrentUser, Depends(get_current_user)]
 CLOSE_INVALID_TICKET = 4401
 CLOSE_FORBIDDEN = 4403
 
-_DEFAULT_PORTS = {"http": 80, "ws": 80, "https": 443, "wss": 443}
-
 
 class TicketRead(BaseModel):
     ticket: str
@@ -53,22 +51,12 @@ def origin_matches(host_header: str | None, origin_header: str | None) -> bool:
     on a same-origin WebSocket handshake. Scheme default ports are
     normalised, so ``http://example.com`` matches ``Host: example.com`` and
     ``Host: example.com:80`` alike.
+
+    Delegates to ``quoin_net.origin_matches(default_ports=True)``, which also
+    rejects userinfo in the Origin or Host value instead of silently
+    reducing it. Dispatch keeps the argument order and the policy here.
     """
-    if not host_header or not origin_header:
-        return False
-    try:
-        origin = urlsplit(origin_header)
-        if origin.scheme not in _DEFAULT_PORTS or not origin.hostname:
-            return False
-        default_port = _DEFAULT_PORTS[origin.scheme]
-        origin_port = origin.port if origin.port is not None else default_port
-        host = urlsplit(f"//{host_header}")
-        if not host.hostname:
-            return False
-        host_port = host.port if host.port is not None else default_port
-    except ValueError:
-        return False
-    return (origin.hostname.lower(), origin_port) == (host.hostname.lower(), host_port)
+    return _shared_origin_matches(origin_header, host_header, default_ports=True)
 
 
 @router.post("/ws/tickets", response_model=TicketRead)
