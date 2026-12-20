@@ -263,14 +263,14 @@ describe('ImportProjectDialog', () => {
     installFetchStub({
       '/projects/import': () => ({
         status: 413,
-        body: errorBody('file_too_large', 'The import file exceeds the 10 MiB limit.'),
+        body: errorBody('file_too_large', 'The import file exceeds the 64 MiB limit.'),
       }),
     });
     renderDialog();
     selectFile(exportFile());
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('exceeds the 10 MiB limit');
+    expect(await screen.findByRole('alert')).toHaveTextContent('exceeds the 64 MiB limit');
   });
 
   it('disables Import when the preview reports errors', async () => {
@@ -350,10 +350,10 @@ describe('ImportProjectDialog', () => {
     const fetchMock = installFetchStub({ '/projects/import': () => ({ body: previewBody() }) });
     renderDialog();
     const oversize = exportFile('oversize.json');
-    Object.defineProperty(oversize, 'size', { value: 10 * 1024 * 1024 + 1 });
+    Object.defineProperty(oversize, 'size', { value: 64 * 1024 * 1024 + 1 });
     selectFile(oversize);
     expect(
-      await screen.findByText('The import file exceeds the 10 MiB limit.'),
+      await screen.findByText('The import file exceeds the 64 MiB limit.'),
     ).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });

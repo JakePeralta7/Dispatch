@@ -35,7 +35,7 @@ import {
  */
 
 /** Mirrors the backend MAX_IMPORT_BYTES so oversize files fail before upload. */
-const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+const MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 const MAX_IMPORT_MIB = MAX_IMPORT_BYTES / (1024 * 1024);
 
 const COUNT_FIELDS: ReadonlyArray<[keyof ProjectImportCounts, string]> = [
