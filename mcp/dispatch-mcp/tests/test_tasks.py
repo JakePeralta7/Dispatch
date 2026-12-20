@@ -253,13 +253,12 @@ class TestBulkTasks:
             "fields": {"status_id": 4},
         }
 
-    def test_bulk_update_omits_an_empty_field_set(self):
-        client = FakeClient([make_response({"results": []})])
-        do_bulk_update_tasks(client, 11, [1])
-        assert client.calls[0].json == {
-            "operation": "update",
-            "items": [{"task_id": 1, "expected_version": None}],
-        }
+    def test_bulk_update_rejects_an_empty_field_set(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_bulk_update_tasks(client, 11, [1])
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
 
     def test_bulk_delete_requires_confirm_then_sends_items(self):
         client = FakeClient()
@@ -275,8 +274,21 @@ class TestBulkTasks:
             "conflicts": 0,
             "failed": 0,
         }
+        preview_client = FakeClient()
+        preview = do_bulk_delete_tasks(preview_client, 11, [1, 2], dry_run=True)
+        assert preview_client.calls == []
+        assert preview["dry_run"] is True
+        assert preview["plan"]["affected_count"] == 2
+        token = preview["plan"]["plan_token"]
+
+        with pytest.raises(DispatchMcpError) as mismatched:
+            do_bulk_delete_tasks(FakeClient(), 11, [1], confirm=True, plan_token=token)
+        assert mismatched.value.code == "CONFLICT"
+
         confirmed = FakeClient([make_response(payload)])
-        assert do_bulk_delete_tasks(confirmed, 11, [1, 2], confirm=True) == payload
+        assert (
+            do_bulk_delete_tasks(confirmed, 11, [1, 2], confirm=True, plan_token=token) == payload
+        )
         assert confirmed.calls[0].json == {
             "operation": "delete",
             "items": [{"task_id": 1}, {"task_id": 2}],

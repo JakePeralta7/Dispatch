@@ -276,17 +276,38 @@
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Soft-delete many tasks (requires confirm=true); per-item results.",
+    "description": "Soft-delete many tasks; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "project_id": {
           "description": "Project id.",
@@ -315,17 +336,19 @@
       "additionalProperties": true,
       "title": "bulk_delete_tasksDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Bulk delete tasks"
   },
   "bulk_update_tasks": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Update many tasks at once; returns per-item success/conflict/error results.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "add_tag_ids": {
           "anyOf": [
@@ -463,7 +486,8 @@
       "additionalProperties": true,
       "title": "bulk_update_tasksDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Bulk update tasks"
   },
   "create_board": {
     "annotations": {

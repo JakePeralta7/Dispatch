@@ -44,9 +44,7 @@ from app.services.tasks.activity import (
 )
 from app.services.tasks.bulk import bulk_tasks
 from app.services.tasks.core import not_orphan_condition, resolve_task
-from app.services.tasks.idempotency import (
-    create_task_idempotent,
-)
+from app.services.tasks.idempotency import create_task_idempotent
 from app.services.tasks.materialize import materialize_next_occurrence
 from app.services.tasks.mutations import (
     create_task,

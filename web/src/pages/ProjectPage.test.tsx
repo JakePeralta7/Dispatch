@@ -969,8 +969,12 @@ describe('HomePage picker', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
     await waitFor(() => expect(captured.duplicatedIds).toEqual([11]));
-    expect(await screen.findByText('Task duplicated as DSP-77.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    const toastText = await screen.findByText('Task duplicated as DSP-77.');
+    const toastElement = toastText.closest('[data-sonner-toast]');
+    expect(toastElement).not.toBeNull();
+    expect(
+      within(toastElement as HTMLElement).getByRole('button', { name: 'Open' }),
+    ).toBeInTheDocument();
   });
 
   it('deletes the open task after confirmation and offers undo', async () => {

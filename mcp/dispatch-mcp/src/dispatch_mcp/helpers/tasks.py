@@ -682,6 +682,16 @@ def do_bulk_update_tasks(
 ) -> dict[str, Any]:
     # One operation over many tasks; the API answers per item
     # (success/conflict/error), so callers must read the results list.
+    require_mutable(
+        "bulk_update_tasks",
+        status_id=status_id,
+        assignee_id=assignee_id,
+        priority=priority,
+        due_date=due_date,
+        start_date=start_date,
+        add_tag_ids=add_tag_ids,
+        remove_tag_ids=remove_tag_ids,
+    )
     fields: dict[str, Any] = {}
     if status_id is not None:
         fields["status_id"] = status_id
@@ -704,11 +714,35 @@ def do_bulk_update_tasks(
     return write(client, "POST", f"/projects/{project_id}/tasks/bulk", json=body)
 
 
+def _bulk_delete_plan(project_id: int, task_ids: list[int]) -> safety.Plan:
+    return safety.Plan(
+        tool="bulk_delete_tasks",
+        action="soft-delete tasks",
+        arguments={"project_id": project_id, "task_ids": task_ids},
+        target={"project_id": project_id, "task_ids": sorted(task_ids)},
+        affected_count=len(task_ids),
+        note="Soft delete: the tasks become inaccessible; rows are kept and can be restored.",
+    )
+
+
 @runtime.dispatch_errors
 def do_bulk_delete_tasks(
-    client: DispatchClient, project_id: int, task_ids: list[int], confirm: bool = False
+    client: DispatchClient,
+    project_id: int,
+    task_ids: list[int],
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> dict[str, Any]:
-    runtime.require_confirm(confirm, "bulk_delete_tasks")
+    gate = destructive_gate(
+        "bulk_delete_tasks",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _bulk_delete_plan(project_id, task_ids),
+    )
+    if gate is not None:
+        return dict(gate)
     return write(
         client,
         "POST",
@@ -1124,7 +1158,7 @@ def _register_delete_task() -> None:
 
 
 def _register_bulk_update_tasks() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def bulk_update_tasks(
         project_id: ProjectId,
         task_ids: list[TaskId],
@@ -1154,12 +1188,18 @@ def _register_bulk_update_tasks() -> None:
 
 
 def _register_bulk_delete_tasks() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
     def bulk_delete_tasks(
-        project_id: ProjectId, task_ids: list[TaskId], confirm: Confirm = False
+        project_id: ProjectId,
+        task_ids: list[TaskId],
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
     ) -> dict[str, Any]:
-        """Soft-delete many tasks (requires confirm=true); per-item results."""
-        return do_bulk_delete_tasks(runtime.get_client(), project_id, task_ids, confirm)
+        """Soft-delete many tasks; dry_run previews, confirm=true applies."""
+        return do_bulk_delete_tasks(
+            runtime.get_client(), project_id, task_ids, confirm, dry_run, plan_token
+        )
 
 
 def _register_add_task_tag() -> None:
