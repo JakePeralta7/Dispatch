@@ -42,6 +42,7 @@ from app.services.tasks.activity import (
     list_task_activity,
     publish_activity_row,
 )
+from app.services.tasks.bulk import bulk_tasks
 from app.services.tasks.core import not_orphan_condition, resolve_task
 from app.services.tasks.idempotency import (
     create_task_idempotent,
@@ -76,6 +77,7 @@ from app.services.tasks.taxonomy import (
 __all__ = [
     "add_watcher",
     "attach_tag",
+    "bulk_tasks",
     "create_relation",
     "create_tag",
     "create_task",

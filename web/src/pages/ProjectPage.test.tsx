@@ -101,6 +101,8 @@ interface StubOptions {
   role?: string;
   /** Effective workspace role in the `/workspaces` body (default member). */
   workspaceRole?: string;
+  /** Make every bulk item after the first a version conflict. */
+  bulkConflict?: boolean;
 }
 
 function stubProjectPage(options: StubOptions = {}) {
@@ -130,9 +132,20 @@ function stubProjectPage(options: StubOptions = {}) {
   const captured: {
     moveBody?: Record<string, unknown>;
     createBody?: Record<string, unknown>;
+    bulkBodies: Record<string, unknown>[];
+    deletedIds: number[];
+    duplicatedIds: number[];
+    restoredIds: number[];
     columnsCalls: number;
     tasksUrls: string[];
-  } = { columnsCalls: 0, tasksUrls: [] };
+  } = {
+    bulkBodies: [],
+    deletedIds: [],
+    duplicatedIds: [],
+    restoredIds: [],
+    columnsCalls: 0,
+    tasksUrls: [],
+  };
 
   const column = (status: StatusSummary, tasks: TaskRead[]) => ({
     status,
@@ -214,6 +227,43 @@ function stubProjectPage(options: StubOptions = {}) {
       if (options.move) return options.move(init);
       return { body: makeTask({ id: 11, status: DONE, status_id: 30 }) };
     },
+    '/bulk': (init) => {
+      const payload = parseBody(init);
+      captured.bulkBodies.push(payload);
+      const items = (payload.items as { task_id: number }[] | undefined) ?? [];
+      const results = items.map((item, index) => ({
+        task_id: item.task_id,
+        outcome: index === 0 ? 'success' : options.bulkConflict ? 'conflict' : 'success',
+        code: index === 0 ? null : options.bulkConflict ? 'version_conflict' : null,
+        message:
+          index === 0
+            ? null
+            : options.bulkConflict
+              ? 'Version conflict: current version is 5.'
+              : null,
+        current_version: index === 0 ? null : options.bulkConflict ? 5 : null,
+        undo:
+          index === 0 || !options.bulkConflict
+            ? {
+                operation: 'update',
+                task_id: item.task_id,
+                expected_version: 4,
+                fields: { status_id: 10 },
+              }
+            : null,
+      }));
+      const succeeded = results.filter((item) => item.outcome === 'success').length;
+      const conflicts = results.filter((item) => item.outcome === 'conflict').length;
+      return {
+        body: {
+          operation: payload.operation,
+          results,
+          succeeded,
+          conflicts,
+          failed: results.length - succeeded - conflicts,
+        },
+      };
+    },
     '/comments': () => ({ body: { items: [] } }),
     '/tags': () => ({ body: { items: [] } }),
     '/saved-filters': () => ({
@@ -230,16 +280,33 @@ function stubProjectPage(options: StubOptions = {}) {
         ],
       },
     }),
-    '/tasks/11': () => ({
-      body: {
-        ...(state.todo[0] as TaskRead),
-        subtasks: [],
-        watcher_ids: [],
-        watchers: [],
-        tags: [],
-        relations: [],
-      },
-    }),
+    '/restore': () => {
+      captured.restoredIds.push(11);
+      return { body: makeTask({ id: 11, title: 'Fix the thing' }) };
+    },
+    '/duplicate': () => {
+      captured.duplicatedIds.push(11);
+      return {
+        status: 201,
+        body: makeTask({ id: 77, key: 'DSP-77', task_number: 77, title: 'Fix the thing (copy)' }),
+      };
+    },
+    '/tasks/11': (init) => {
+      if ((init.method ?? 'GET') === 'DELETE') {
+        captured.deletedIds.push(11);
+        return { status: 204, body: {} };
+      }
+      return {
+        body: {
+          ...(state.todo[0] as TaskRead),
+          subtasks: [],
+          watcher_ids: [],
+          watchers: [],
+          tags: [],
+          relations: [],
+        },
+      };
+    },
     '/tasks': (init, url) => {
       if ((init.method ?? 'GET') === 'POST') {
         captured.createBody = parseBody(init);
@@ -811,6 +878,101 @@ describe('HomePage picker', () => {
     expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Import' })).toBeInTheDocument();
+  });
+
+  it('bulk update from the selection toolbar posts items with undo', async () => {
+    const { captured } = stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const boxes = await screen.findAllByRole('checkbox', { name: /^Select DSP-/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    fireEvent.click(boxes[1] as HTMLElement);
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Status/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'In Progress' }));
+
+    await waitFor(() => expect(captured.bulkBodies).toHaveLength(1));
+    expect(captured.bulkBodies[0]).toMatchObject({
+      operation: 'update',
+      fields: { status_id: 20 },
+      items: [{ task_id: 11 }, { task_id: 12 }],
+    });
+    expect(await screen.findByText('2 tasks updated.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
+  it('bulk partial failure names conflicts and keeps failed tasks selected', async () => {
+    stubProjectPage({ bulkConflict: true });
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const boxes = await screen.findAllByRole('checkbox', { name: /^Select DSP-/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    fireEvent.click(boxes[1] as HTMLElement);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Priority/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'High' }));
+
+    expect(
+      await screen.findByText('1 of 2 tasks updated; 1 conflicted and 0 failed.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+  });
+
+  it('selection mode has no serious axe violations', async () => {
+    stubProjectPage();
+    const { container } = renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const boxes = await screen.findAllByRole('checkbox', { name: /^Select DSP-/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    await expectNoSeriousAxeViolations(container);
+  });
+
+  it('list view multi-select feeds the bulk toolbar', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const boxes = await screen.findAllByRole('checkbox', { name: /^Select DSP-/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    fireEvent.click(boxes[1] as HTMLElement);
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+  });
+
+  it('duplicates the open task and offers to open the copy', async () => {
+    const { captured } = stubProjectPage();
+    renderAt('/projects/1?task=11');
+    expect(await screen.findByLabelText('Title')).toHaveValue('Fix the thing');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await waitFor(() => expect(captured.duplicatedIds).toEqual([11]));
+    expect(await screen.findByText('Task duplicated as DSP-77.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+  });
+
+  it('deletes the open task after confirmation and offers undo', async () => {
+    const { captured } = stubProjectPage();
+    renderAt('/projects/1?task=11');
+    expect(await screen.findByLabelText('Title')).toHaveValue('Fix the thing');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete task' }));
+    await waitFor(() => expect(captured.deletedIds).toEqual([11]));
+    expect(await screen.findByText('Task DSP-1 deleted.')).toBeInTheDocument();
+
+    const toastText = await screen.findByText('Task DSP-1 deleted.');
+    const toastElement = toastText.closest('[data-sonner-toast]');
+    expect(toastElement).not.toBeNull();
+    fireEvent.click(within(toastElement as HTMLElement).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(captured.restoredIds).toEqual([11]));
   });
 
   it('hides import when the workspace role is viewer', async () => {

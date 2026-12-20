@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Literal, cast
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_serializer
 
 from app.models import ActivityEvent, Tag, Task, TaskStatus, User
 from app.schemas.common import Name50, Title500
@@ -169,6 +169,118 @@ class TaskMove(BaseModel):
 class TagCreate(BaseModel):
     name: Name50
     color: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)] | None = None
+
+
+# --- bulk task operations ----------------------------------------------------
+# One endpoint applies one operation to many tasks and answers per item:
+# every item is reported as success, conflict (a 409-class state or version
+# clash) or error (404/422/...), so a partial outcome is always explicit in
+# the body and never silently dropped. Each savepoint commits or rolls back
+# independently inside the request transaction.
+
+
+class BulkTaskUpdateFields(BaseModel):
+    """Field set shared by every item (an item may override it).
+
+    Omitted members are untouched; an explicit null clears the nullable
+    field (assignee, dates). add_tag_ids/remove_tag_ids are idempotent tag
+    links, not versioned fields.
+    """
+
+    status_id: int | None = None
+    assignee_id: int | None = None
+    priority: TaskPriority | None = None
+    due_date: date | None = None
+    start_date: date | None = None
+    add_tag_ids: list[int] | None = None
+    remove_tag_ids: list[int] | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_set_fields_only(self, handler: object) -> dict[str, object]:
+        # A bulk field set is a patch: unset members must stay absent from
+        # responses (the undo descriptor included) instead of serializing
+        # as null, which would wrongly mean "clear this field".
+        dumped: dict[str, object] = handler(self)  # type: ignore[operator]
+        return {key: value for key, value in dumped.items() if key in self.model_fields_set}
+
+
+class BulkTaskItem(BaseModel):
+    task_id: int
+    # Optional optimistic-concurrency guard for this item: when supplied and
+    # stale the item is a version_conflict; when omitted the item applies
+    # last-write-wins (the bulk contract is explicitly opt-in per item).
+    expected_version: int | None = None
+
+
+class BulkTaskUpdateItem(BulkTaskItem):
+    fields: BulkTaskUpdateFields | None = None
+
+
+class BulkTaskUpdate(BaseModel):
+    operation: Literal["update"]
+    items: Annotated[list[BulkTaskUpdateItem], Field(min_length=1, max_length=100)]
+    fields: BulkTaskUpdateFields | None = None
+
+
+class BulkTaskMoveItem(BulkTaskItem):
+    status_id: int
+    before_task_id: int | None = None
+    after_task_id: int | None = None
+
+
+class BulkTaskMove(BaseModel):
+    operation: Literal["move"]
+    items: Annotated[list[BulkTaskMoveItem], Field(min_length=1, max_length=100)]
+
+
+class BulkTaskDelete(BaseModel):
+    operation: Literal["delete"]
+    items: Annotated[list[BulkTaskItem], Field(min_length=1, max_length=100)]
+
+
+class BulkTaskRestore(BaseModel):
+    operation: Literal["restore"]
+    items: Annotated[list[BulkTaskItem], Field(min_length=1, max_length=100)]
+
+
+BulkTaskOperation = Annotated[
+    BulkTaskUpdate | BulkTaskMove | BulkTaskDelete | BulkTaskRestore,
+    Field(discriminator="operation"),
+]
+
+BulkTaskOutcome = Literal["success", "conflict", "error"]
+
+
+class BulkTaskUndo(BaseModel):
+    """Client-side inverse of one successful item.
+
+    For update/move re-apply fields with expected_version (the item's
+    post-write version); for delete restore the task; for restore delete it
+    again.
+    """
+
+    operation: Literal["update", "delete", "restore"]
+    task_id: int
+    expected_version: int | None = None
+    fields: BulkTaskUpdateFields | None = None
+
+
+class BulkTaskItemResult(BaseModel):
+    task_id: int
+    outcome: BulkTaskOutcome
+    code: str | None = None
+    message: str | None = None
+    task: TaskRead | None = None
+    current_version: int | None = None
+    undo: BulkTaskUndo | None = None
+
+
+class BulkTaskResult(BaseModel):
+    operation: str
+    results: list[BulkTaskItemResult]
+    succeeded: int
+    conflicts: int
+    failed: int
 
 
 class RelationCreate(BaseModel):

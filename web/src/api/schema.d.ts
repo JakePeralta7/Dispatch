@@ -958,6 +958,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/tasks/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Task Operation
+         * @description Apply one operation to many tasks (member+) and answer per item.
+         *
+         *     Items are independent savepoints: each result is success, conflict
+         *     (version or state clash) or error (not found, validation, ...), and the
+         *     response counts every outcome -- a partial result is never silent.
+         *     expected_version is optional per item; when omitted the item applies
+         *     last-write-wins. Successful items carry an undo descriptor.
+         */
+        post: operations["bulk_task_operation_api_v1_projects__project_id__tasks_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/tasks/key/{key}": {
         parameters: {
             query?: never;
@@ -1967,6 +1993,153 @@ export interface components {
             setup_token: string;
             /** Username */
             username: string;
+        };
+        /** BulkTaskDelete */
+        BulkTaskDelete: {
+            /** Items */
+            items: components["schemas"]["BulkTaskItem"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            operation: "delete";
+        };
+        /** BulkTaskItem */
+        BulkTaskItem: {
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Task Id */
+            task_id: number;
+        };
+        /** BulkTaskItemResult */
+        BulkTaskItemResult: {
+            /** Code */
+            code?: string | null;
+            /** Current Version */
+            current_version?: number | null;
+            /** Message */
+            message?: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "conflict" | "error";
+            task?: components["schemas"]["TaskRead"] | null;
+            /** Task Id */
+            task_id: number;
+            undo?: components["schemas"]["BulkTaskUndo"] | null;
+        };
+        /** BulkTaskMove */
+        BulkTaskMove: {
+            /** Items */
+            items: components["schemas"]["BulkTaskMoveItem"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            operation: "move";
+        };
+        /** BulkTaskMoveItem */
+        BulkTaskMoveItem: {
+            /** After Task Id */
+            after_task_id?: number | null;
+            /** Before Task Id */
+            before_task_id?: number | null;
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Status Id */
+            status_id: number;
+            /** Task Id */
+            task_id: number;
+        };
+        /** BulkTaskRestore */
+        BulkTaskRestore: {
+            /** Items */
+            items: components["schemas"]["BulkTaskItem"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            operation: "restore";
+        };
+        /** BulkTaskResult */
+        BulkTaskResult: {
+            /** Conflicts */
+            conflicts: number;
+            /** Failed */
+            failed: number;
+            /** Operation */
+            operation: string;
+            /** Results */
+            results: components["schemas"]["BulkTaskItemResult"][];
+            /** Succeeded */
+            succeeded: number;
+        };
+        /**
+         * BulkTaskUndo
+         * @description Client-side inverse of one successful item.
+         *
+         *     For update/move re-apply fields with expected_version (the item's
+         *     post-write version); for delete restore the task; for restore delete it
+         *     again.
+         */
+        BulkTaskUndo: {
+            /** Expected Version */
+            expected_version?: number | null;
+            fields?: components["schemas"]["BulkTaskUpdateFields-Output"] | null;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "update" | "delete" | "restore";
+            /** Task Id */
+            task_id: number;
+        };
+        /** BulkTaskUpdate */
+        BulkTaskUpdate: {
+            fields?: components["schemas"]["BulkTaskUpdateFields-Input"] | null;
+            /** Items */
+            items: components["schemas"]["BulkTaskUpdateItem"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            operation: "update";
+        };
+        /**
+         * BulkTaskUpdateFields
+         * @description Field set shared by every item (an item may override it).
+         *
+         *     Omitted members are untouched; an explicit null clears the nullable
+         *     field (assignee, dates). add_tag_ids/remove_tag_ids are idempotent tag
+         *     links, not versioned fields.
+         */
+        "BulkTaskUpdateFields-Input": {
+            /** Add Tag Ids */
+            add_tag_ids?: number[] | null;
+            /** Assignee Id */
+            assignee_id?: number | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Priority */
+            priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
+            /** Remove Tag Ids */
+            remove_tag_ids?: number[] | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Status Id */
+            status_id?: number | null;
+        };
+        "BulkTaskUpdateFields-Output": {
+            [key: string]: unknown;
+        };
+        /** BulkTaskUpdateItem */
+        BulkTaskUpdateItem: {
+            /** Expected Version */
+            expected_version?: number | null;
+            fields?: components["schemas"]["BulkTaskUpdateFields-Input"] | null;
+            /** Task Id */
+            task_id: number;
         };
         /** ChangePasswordCreate */
         ChangePasswordCreate: {
@@ -5928,6 +6101,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    bulk_task_operation_api_v1_projects__project_id__tasks_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTaskUpdate"] | components["schemas"]["BulkTaskMove"] | components["schemas"]["BulkTaskDelete"] | components["schemas"]["BulkTaskRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkTaskResult"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {

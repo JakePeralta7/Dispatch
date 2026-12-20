@@ -82,6 +82,10 @@ export interface BoardViewProps {
   /** Open a task's detail (card click / Enter / menu Open). Optional: board
    *  hosts without a detail surface simply omit it. */
   onOpenTask?: (taskId: number) => void;
+  /** Multi-select mode: cards toggle selection instead of opening/dragging. */
+  selectionMode?: boolean;
+  selectedTaskIds?: ReadonlySet<number>;
+  onToggleTaskSelection?: (taskId: number) => void;
 }
 
 function TaskCardMenu({
@@ -156,6 +160,9 @@ function TaskCardBody({
   onMoveToStatus,
   onOpenTask,
   showMenu = true,
+  selectionMode = false,
+  selected = false,
+  onToggleSelection,
 }: {
   task: TaskRead;
   statuses: readonly StatusSummary[];
@@ -164,6 +171,9 @@ function TaskCardBody({
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
   onOpenTask?: (taskId: number) => void;
   showMenu?: boolean;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onToggleSelection?: (taskId: number) => void;
 }) {
   return (
     <div
@@ -171,8 +181,20 @@ function TaskCardBody({
       className="rounded-md border border-border border-l-2 bg-bg-surface p-3 shadow-sm"
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="font-mono text-caption font-medium tabular-nums text-fg-muted">
-          {task.key}
+        <span className="flex items-center gap-2">
+          {selectionMode ? (
+            <input
+              type="checkbox"
+              aria-label={'Select ' + task.key}
+              checked={selected}
+              onChange={() => onToggleSelection?.(task.id)}
+              onClick={(event) => event.stopPropagation()}
+              className="size-4 cursor-pointer rounded border border-control bg-bg-surface accent-accent-500 focus-ring"
+            />
+          ) : null}
+          <span className="font-mono text-caption font-medium tabular-nums text-fg-muted">
+            {task.key}
+          </span>
         </span>
         <div className="flex items-center gap-1">
           <PriorityBadge priority={task.priority} />
@@ -207,6 +229,9 @@ function SortableTaskCard({
   readOnlyReason,
   onMoveToStatus,
   onOpenTask,
+  selectionMode = false,
+  selected = false,
+  onToggleSelection,
 }: {
   task: TaskRead;
   statuses: readonly StatusSummary[];
@@ -214,10 +239,13 @@ function SortableTaskCard({
   readOnlyReason: string;
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
   onOpenTask?: (taskId: number) => void;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onToggleSelection?: (taskId: number) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
-    disabled: readOnly,
+    disabled: readOnly || selectionMode,
   });
   // A genuine click (pointerdown/up within the PointerSensor distance
   // constraint) never starts a drag, so its click opens the detail. A
@@ -236,6 +264,13 @@ function SortableTaskCard({
   }, [isDragging]);
 
   const handleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (selectionMode) {
+      const origin = event.target as HTMLElement;
+      if (!event.currentTarget.contains(origin)) return;
+      if (origin.closest('button') !== null) return;
+      onToggleSelection?.(task.id);
+      return;
+    }
     if (!onOpenTask || isDragging) return;
     if (Date.now() - lastDragEndedAtRef.current < 500) return;
     // The card menu trigger lives inside the card; its clicks open the
@@ -259,6 +294,12 @@ function SortableTaskCard({
     const origin = event.target as HTMLElement;
     if (!event.currentTarget.contains(origin)) return;
     if (origin.closest('button') !== null) return;
+    if (event.key === 'Enter' && selectionMode) {
+      event.preventDefault();
+      event.stopPropagation();
+      onToggleSelection?.(task.id);
+      return;
+    }
     if (event.key === 'Enter' && !isDragging && onOpenTask) {
       event.preventDefault();
       event.stopPropagation();
@@ -277,9 +318,14 @@ function SortableTaskCard({
         transition,
         touchAction: 'none',
       }}
-      className={isDragging ? 'opacity-40' : onOpenTask ? 'cursor-pointer' : ''}
-      {...attributes}
-      {...listeners}
+      className={
+        isDragging ? 'opacity-40' : selectionMode || onOpenTask ? 'cursor-pointer' : undefined
+      }
+      // Selection mode is not a button: the card only hosts a checkbox, so
+      // the sortable role/tabIndex/listeners are dropped to avoid nesting
+      // interactive controls (axe nested-interactive).
+      {...(selectionMode ? {} : attributes)}
+      {...(selectionMode ? {} : listeners)}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
     >
@@ -290,6 +336,9 @@ function SortableTaskCard({
         readOnlyReason={readOnlyReason}
         onMoveToStatus={onMoveToStatus}
         onOpenTask={onOpenTask}
+        selectionMode={selectionMode}
+        selected={selected}
+        onToggleSelection={onToggleSelection}
       />
     </div>
   );
@@ -392,6 +441,9 @@ function BoardColumnSection({
   dimmed,
   onMoveToStatus,
   onOpenTask,
+  selectionMode = false,
+  selectedTaskIds,
+  onToggleTaskSelection,
 }: {
   projectId: number;
   boardId: number;
@@ -403,6 +455,9 @@ function BoardColumnSection({
   dimmed: boolean;
   onMoveToStatus: (task: TaskRead, statusId: number) => void;
   onOpenTask?: (taskId: number) => void;
+  selectionMode?: boolean;
+  selectedTaskIds?: ReadonlySet<number>;
+  onToggleTaskSelection?: (taskId: number) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `column-${column.status.id}`,
@@ -455,6 +510,9 @@ function BoardColumnSection({
               readOnlyReason={readOnlyReason}
               onMoveToStatus={onMoveToStatus}
               onOpenTask={onOpenTask}
+              selectionMode={selectionMode}
+              selected={selectedTaskIds?.has(task.id) ?? false}
+              onToggleSelection={onToggleTaskSelection}
             />
           ))}
         </SortableContext>
@@ -482,6 +540,9 @@ export function BoardView({
   highlightStatusId,
   onMoveRequest,
   onOpenTask,
+  selectionMode = false,
+  selectedTaskIds,
+  onToggleTaskSelection,
 }: BoardViewProps) {
   const statuses = columns.map((column) => column.status);
   const [activeTaskId, setActiveTaskId] = useState<UniqueIdentifier | null>(null);
@@ -595,7 +656,7 @@ export function BoardView({
   };
 
   const handleDragStart = (event: DragStartEvent) => {
-    if (readOnly) return;
+    if (readOnly || selectionMode) return;
     lastOverRef.current = null;
     setPendingDrop(null);
     setActivatorWidth(event.active.rect.current.initial?.width);
@@ -604,7 +665,7 @@ export function BoardView({
   };
 
   const handleDragOver = (event: DragOverEvent) => {
-    if (readOnly || !event.over || !localContainers) return;
+    if (readOnly || selectionMode || !event.over || !localContainers) return;
     const taskId = Number(event.active.id);
     const overRect = { top: event.over.rect.top, bottom: event.over.rect.bottom };
     const target = toOverTarget(
@@ -632,7 +693,7 @@ export function BoardView({
     const taskId = Number(event.active.id);
     const task = findTask(taskId);
     const containersAtEnd = localContainers ?? propContainers;
-    if (readOnly || !task || !event.over) {
+    if (readOnly || selectionMode || !task || !event.over) {
       clearDragState();
       return;
     }
@@ -713,6 +774,9 @@ export function BoardView({
         dimmed={highlightStatusId !== null && column.status.id !== highlightStatusId}
         onMoveToStatus={handleMoveToStatus}
         onOpenTask={onOpenTask}
+        selectionMode={selectionMode}
+        selectedTaskIds={selectedTaskIds}
+        onToggleTaskSelection={onToggleTaskSelection}
       />
     );
   });

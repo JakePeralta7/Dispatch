@@ -55,6 +55,8 @@ WRITE_TOOLS = {
     "add_task_watcher",
     "add_workspace_member",
     "archive_project",
+    "bulk_delete_tasks",
+    "bulk_update_tasks",
     "create_board",
     "create_comment",
     "create_project",
@@ -109,6 +111,7 @@ EXPECTED_TOOLS = READ_TOOLS | WRITE_TOOLS
 
 # Every DELETE-based tool: WRITE_DESTRUCTIVE annotation plus a confirm gate.
 DESTRUCTIVE_TOOLS = {
+    "bulk_delete_tasks",
     "delete_attachment",
     "delete_board",
     "delete_comment",
@@ -129,6 +132,7 @@ DESTRUCTIVE_TOOLS = {
 
 # Minimal valid arguments (sans confirm) for each destructive tool.
 DESTRUCTIVE_ARGS = {
+    "bulk_delete_tasks": {"project_id": 11, "task_ids": [5]},
     "delete_attachment": {"attachment_id": 44},
     "delete_board": {"project_id": 11, "board_id": 22},
     "delete_comment": {"comment_id": 7},
@@ -155,7 +159,8 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     assert len(READ_TOOLS) == 27
-    assert len(WRITE_TOOLS) == 54
+    # 54 on main + the two EAB-84 bulk write tools.
+    assert len(WRITE_TOOLS) == 56
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -192,7 +197,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 81
+    assert len(names) == 83
     assert helpers.writes_registered() is True
 
 

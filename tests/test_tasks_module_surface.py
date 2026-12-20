@@ -34,6 +34,7 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 104,
     "activity.py": 95,
+    "bulk.py": 533,
     "core.py": 155,
     "idempotency.py": 304,
     "materialize.py": 302,
@@ -48,6 +49,7 @@ LINE_BUDGET = sum(MODULE_LINE_BUDGETS.values())
 EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
     "add_watcher": "async",
     "attach_tag": "async",
+    "bulk_tasks": "async",
     "create_relation": "async",
     "create_tag": "async",
     "create_task": "async",

@@ -7,6 +7,8 @@ import pytest
 from dispatch_mcp.helpers.tasks import (
     do_add_task_tag,
     do_add_task_watcher,
+    do_bulk_delete_tasks,
+    do_bulk_update_tasks,
     do_create_task,
     do_create_task_relation,
     do_delete_attachment,
@@ -227,6 +229,58 @@ class TestListTaskAttachments:
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/tasks/5/attachments")
         assert call.params is None
+
+
+class TestBulkTasks:
+    def test_bulk_update_builds_items_fields_and_expected_version(self):
+        payload = {
+            "operation": "update",
+            "results": [],
+            "succeeded": 0,
+            "conflicts": 0,
+            "failed": 0,
+        }
+        client = FakeClient([make_response(payload)])
+        assert do_bulk_update_tasks(client, 11, [1, 2], status_id=4, expected_version=3) == payload
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/projects/11/tasks/bulk")
+        assert call.json == {
+            "operation": "update",
+            "items": [
+                {"task_id": 1, "expected_version": 3},
+                {"task_id": 2, "expected_version": 3},
+            ],
+            "fields": {"status_id": 4},
+        }
+
+    def test_bulk_update_omits_an_empty_field_set(self):
+        client = FakeClient([make_response({"results": []})])
+        do_bulk_update_tasks(client, 11, [1])
+        assert client.calls[0].json == {
+            "operation": "update",
+            "items": [{"task_id": 1, "expected_version": None}],
+        }
+
+    def test_bulk_delete_requires_confirm_then_sends_items(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_bulk_delete_tasks(client, 11, [1], confirm=False)
+        assert caught.value.code == "CONFIRMATION_REQUIRED"
+        assert client.calls == []
+
+        payload = {
+            "operation": "delete",
+            "results": [],
+            "succeeded": 0,
+            "conflicts": 0,
+            "failed": 0,
+        }
+        confirmed = FakeClient([make_response(payload)])
+        assert do_bulk_delete_tasks(confirmed, 11, [1, 2], confirm=True) == payload
+        assert confirmed.calls[0].json == {
+            "operation": "delete",
+            "items": [{"task_id": 1}, {"task_id": 2}],
+        }
 
 
 class TestCreateTask:

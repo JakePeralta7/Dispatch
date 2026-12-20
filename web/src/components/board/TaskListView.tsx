@@ -33,6 +33,9 @@ export interface TaskListViewProps {
   fields?: readonly ProjectCustomFieldRead[];
   groupByField?: ProjectCustomFieldRead | null;
   onGroupByChange?: (fieldId: number | null) => void;
+  /** Multi-select is controlled by the page; omitted = no checkbox column. */
+  selectedTaskIds?: ReadonlySet<number>;
+  onSelectionChange?: (ids: Set<number>) => void;
 }
 
 export function TaskListView({
@@ -49,6 +52,8 @@ export function TaskListView({
   fields = [],
   groupByField = null,
   onGroupByChange,
+  selectedTaskIds,
+  onSelectionChange,
 }: TaskListViewProps) {
   const columns: Column<TaskRead>[] = [
     {
@@ -173,6 +178,18 @@ export function TaskListView({
       onRetry={onRetry}
       caption={caption}
       emptyMessage="No tasks yet"
+      {...(selectedTaskIds !== undefined
+        ? {
+            selectedKeys: selectedTaskIds as ReadonlySet<string | number>,
+            onSelectionChange: onSelectionChange
+              ? (keys: Set<string | number>) =>
+                  onSelectionChange(
+                    new Set([...keys].filter((key): key is number => typeof key === 'number')),
+                  )
+              : undefined,
+            selectionLabel: (task: TaskRead) => 'Select ' + task.key,
+          }
+        : {})}
       renderCard={renderCard}
     />
   );

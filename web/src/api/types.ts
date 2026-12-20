@@ -89,6 +89,15 @@ export type RecurrenceUpsertPayload = Schemas['RecurrenceUpsert'];
 export type TagCreatePayload = Schemas['TagCreate'];
 export type RelationCreatePayload = Schemas['RelationCreate'];
 export type TaskKeyRead = Schemas['TaskKeyRead'];
+export type BulkTaskUpdateFieldsPayload = Schemas['BulkTaskUpdateFields-Input'];
+export type BulkTaskOperationPayload =
+  | Schemas['BulkTaskUpdate']
+  | Schemas['BulkTaskMove']
+  | Schemas['BulkTaskDelete']
+  | Schemas['BulkTaskRestore'];
+export type BulkTaskResult = Schemas['BulkTaskResult'];
+export type BulkTaskItemResult = Schemas['BulkTaskItemResult'];
+export type BulkTaskUndo = Schemas['BulkTaskUndo'];
 export type WorkspaceRead = Schemas['WorkspaceRead'];
 
 // --- custom fields ----------------------------------------------------------

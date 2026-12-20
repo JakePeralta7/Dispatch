@@ -824,6 +824,481 @@
         "title": "BootstrapCreate",
         "type": "object"
       },
+      "BulkTaskDelete": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkTaskItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "operation": {
+            "const": "delete",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "items"
+        ],
+        "title": "BulkTaskDelete",
+        "type": "object"
+      },
+      "BulkTaskItem": {
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "BulkTaskItem",
+        "type": "object"
+      },
+      "BulkTaskItemResult": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "current_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "conflict",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulkTaskUndo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "task_id",
+          "outcome"
+        ],
+        "title": "BulkTaskItemResult",
+        "type": "object"
+      },
+      "BulkTaskMove": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkTaskMoveItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "operation": {
+            "const": "move",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "items"
+        ],
+        "title": "BulkTaskMove",
+        "type": "object"
+      },
+      "BulkTaskMoveItem": {
+        "properties": {
+          "after_task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Task Id"
+          },
+          "before_task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Task Id"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "status_id": {
+            "title": "Status Id",
+            "type": "integer"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "status_id"
+        ],
+        "title": "BulkTaskMoveItem",
+        "type": "object"
+      },
+      "BulkTaskRestore": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkTaskItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "operation": {
+            "const": "restore",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "items"
+        ],
+        "title": "BulkTaskRestore",
+        "type": "object"
+      },
+      "BulkTaskResult": {
+        "properties": {
+          "conflicts": {
+            "title": "Conflicts",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/BulkTaskItemResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "succeeded": {
+            "title": "Succeeded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operation",
+          "results",
+          "succeeded",
+          "conflicts",
+          "failed"
+        ],
+        "title": "BulkTaskResult",
+        "type": "object"
+      },
+      "BulkTaskUndo": {
+        "description": "Client-side inverse of one successful item.\n\nFor update/move re-apply fields with expected_version (the item's\npost-write version); for delete restore the task; for restore delete it\nagain.",
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulkTaskUpdateFields-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "enum": [
+              "update",
+              "delete",
+              "restore"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operation",
+          "task_id"
+        ],
+        "title": "BulkTaskUndo",
+        "type": "object"
+      },
+      "BulkTaskUpdate": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulkTaskUpdateFields-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkTaskUpdateItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "operation": {
+            "const": "update",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "items"
+        ],
+        "title": "BulkTaskUpdate",
+        "type": "object"
+      },
+      "BulkTaskUpdateFields-Input": {
+        "description": "Field set shared by every item (an item may override it).\n\nOmitted members are untouched; an explicit null clears the nullable\nfield (assignee, dates). add_tag_ids/remove_tag_ids are idempotent tag\nlinks, not versioned fields.",
+        "properties": {
+          "add_tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Add Tag Ids"
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "remove_tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remove Tag Ids"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Id"
+          }
+        },
+        "title": "BulkTaskUpdateFields",
+        "type": "object"
+      },
+      "BulkTaskUpdateFields-Output": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "BulkTaskUpdateItem": {
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulkTaskUpdateFields-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "BulkTaskUpdateItem",
+        "type": "object"
+      },
       "ChangePasswordCreate": {
         "properties": {
           "current_password": {
@@ -8807,6 +9282,92 @@
           }
         },
         "summary": "Create Task",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/tasks/bulk": {
+      "post": {
+        "description": "Apply one operation to many tasks (member+) and answer per item.\n\nItems are independent savepoints: each result is success, conflict\n(version or state clash) or error (not found, validation, ...), and the\nresponse counts every outcome -- a partial result is never silent.\nexpected_version is optional per item; when omitted the item applies\nlast-write-wins. Successful items carry an undo descriptor.",
+        "operationId": "bulk_task_operation_api_v1_projects__project_id__tasks_bulk_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "delete": "#/components/schemas/BulkTaskDelete",
+                    "move": "#/components/schemas/BulkTaskMove",
+                    "restore": "#/components/schemas/BulkTaskRestore",
+                    "update": "#/components/schemas/BulkTaskUpdate"
+                  },
+                  "propertyName": "operation"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkTaskUpdate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BulkTaskMove"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BulkTaskDelete"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BulkTaskRestore"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkTaskResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Bulk Task Operation",
         "tags": [
           "tasks"
         ]

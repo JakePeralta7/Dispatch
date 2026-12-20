@@ -666,6 +666,58 @@ def do_delete_task(
 
 
 @runtime.dispatch_errors
+def do_bulk_update_tasks(
+    client: DispatchClient,
+    project_id: int,
+    task_ids: list[int],
+    *,
+    status_id: int | None = None,
+    assignee_id: int | None = None,
+    priority: TaskPriority | None = None,
+    due_date: str | None = None,
+    start_date: str | None = None,
+    add_tag_ids: list[int] | None = None,
+    remove_tag_ids: list[int] | None = None,
+    expected_version: int | None = None,
+) -> dict[str, Any]:
+    # One operation over many tasks; the API answers per item
+    # (success/conflict/error), so callers must read the results list.
+    fields: dict[str, Any] = {}
+    if status_id is not None:
+        fields["status_id"] = status_id
+    if assignee_id is not None:
+        fields["assignee_id"] = assignee_id
+    if priority is not None:
+        fields["priority"] = priority
+    if due_date is not None:
+        fields["due_date"] = due_date
+    if start_date is not None:
+        fields["start_date"] = start_date
+    if add_tag_ids:
+        fields["add_tag_ids"] = add_tag_ids
+    if remove_tag_ids:
+        fields["remove_tag_ids"] = remove_tag_ids
+    items = [{"task_id": task_id, "expected_version": expected_version} for task_id in task_ids]
+    body: dict[str, Any] = {"operation": "update", "items": items}
+    if fields:
+        body["fields"] = fields
+    return write(client, "POST", f"/projects/{project_id}/tasks/bulk", json=body)
+
+
+@runtime.dispatch_errors
+def do_bulk_delete_tasks(
+    client: DispatchClient, project_id: int, task_ids: list[int], confirm: bool = False
+) -> dict[str, Any]:
+    runtime.require_confirm(confirm, "bulk_delete_tasks")
+    return write(
+        client,
+        "POST",
+        f"/projects/{project_id}/tasks/bulk",
+        json={"operation": "delete", "items": [{"task_id": task_id} for task_id in task_ids]},
+    )
+
+
+@runtime.dispatch_errors
 def do_add_task_tag(client: DispatchClient, task_id: int, tag_id: int) -> SuccessResult:
     return success(client, "PUT", f"/tasks/{task_id}/tags/{tag_id}")
 
@@ -1071,6 +1123,45 @@ def _register_delete_task() -> None:
         return do_delete_task(runtime.get_client(), task_id, confirm, dry_run, plan_token)
 
 
+def _register_bulk_update_tasks() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    def bulk_update_tasks(
+        project_id: ProjectId,
+        task_ids: list[TaskId],
+        status_id: StatusId | None = None,
+        assignee_id: UserId | None = None,
+        priority: TaskPriority | None = None,
+        due_date: str | None = None,
+        start_date: str | None = None,
+        add_tag_ids: list[TagId] | None = None,
+        remove_tag_ids: list[TagId] | None = None,
+        expected_version: int | None = None,
+    ) -> dict[str, Any]:
+        """Update many tasks at once; returns per-item success/conflict/error results."""
+        return do_bulk_update_tasks(
+            runtime.get_client(),
+            project_id,
+            task_ids,
+            status_id=status_id,
+            assignee_id=assignee_id,
+            priority=priority,
+            due_date=due_date,
+            start_date=start_date,
+            add_tag_ids=add_tag_ids,
+            remove_tag_ids=remove_tag_ids,
+            expected_version=expected_version,
+        )
+
+
+def _register_bulk_delete_tasks() -> None:
+    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def bulk_delete_tasks(
+        project_id: ProjectId, task_ids: list[TaskId], confirm: Confirm = False
+    ) -> dict[str, Any]:
+        """Soft-delete many tasks (requires confirm=true); per-item results."""
+        return do_bulk_delete_tasks(runtime.get_client(), project_id, task_ids, confirm)
+
+
 def _register_add_task_tag() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
     def add_task_tag(task_id: TaskId, tag_id: TagId) -> SuccessResult:
@@ -1204,6 +1295,8 @@ def _register_delete_attachment() -> None:
 
 
 _WRITE_REGISTRARS = (
+    _register_bulk_delete_tasks,
+    _register_bulk_update_tasks,
     _register_create_task,
     _register_update_task,
     _register_move_task,
@@ -1233,6 +1326,8 @@ __all__ = [
     "TaskPriority",
     "do_add_task_tag",
     "do_add_task_watcher",
+    "do_bulk_delete_tasks",
+    "do_bulk_update_tasks",
     "do_create_task",
     "do_create_task_relation",
     "do_delete_attachment",

@@ -272,6 +272,199 @@
     },
     "title": "Archive project"
   },
+  "bulk_delete_tasks": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": true,
+      "read_only_hint": false
+    },
+    "description": "Soft-delete many tasks (requires confirm=true); per-item results.",
+    "input_schema": {
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "task_ids": {
+          "items": {
+            "description": "Task id.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Task Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "task_ids"
+      ],
+      "title": "bulk_delete_tasksArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "bulk_delete_tasksDictOutput",
+      "type": "object"
+    }
+  },
+  "bulk_update_tasks": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": true,
+      "read_only_hint": false
+    },
+    "description": "Update many tasks at once; returns per-item success/conflict/error results.",
+    "input_schema": {
+      "properties": {
+        "add_tag_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Tag id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Add Tag Ids"
+        },
+        "assignee_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Assignee Id"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due Date"
+        },
+        "expected_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Version"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "remove_tag_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Tag id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Remove Tag Ids"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        },
+        "status_id": {
+          "anyOf": [
+            {
+              "description": "Task status id within a project.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Id"
+        },
+        "task_ids": {
+          "items": {
+            "description": "Task id.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Task Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "task_ids"
+      ],
+      "title": "bulk_update_tasksArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "bulk_update_tasksDictOutput",
+      "type": "object"
+    }
+  },
   "create_board": {
     "annotations": {
       "destructive_hint": false,
