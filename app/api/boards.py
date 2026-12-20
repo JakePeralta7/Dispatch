@@ -6,7 +6,7 @@ survivor) live in `app.services.boards`; this module only translates HTTP.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Caller, DbSession
 from app.schemas.boards import BoardCreate, BoardPatch, BoardRead
@@ -17,9 +17,18 @@ router = APIRouter(tags=["boards"])
 
 
 @router.get("/projects/{project_id}/boards", response_model=Items[BoardRead])
-async def list_boards(project_id: int, db: DbSession, current: Caller) -> Items[BoardRead]:
-    """List a project's boards (any member, including viewer)."""
-    return await board_service.list_boards(db, current.user, project_id)
+async def list_boards(
+    project_id: int,
+    db: DbSession,
+    current: Caller,
+    limit: int | None = Query(default=None, ge=1),
+    offset: int = Query(default=0, ge=0),
+) -> Items[BoardRead]:
+    """List a project's boards (any member, including viewer).
+
+    Optional ``limit``/`offset``; omitting ``limit`` returns the whole list.
+    """
+    return await board_service.list_boards(db, current.user, project_id, limit=limit, offset=offset)
 
 
 @router.post("/projects/{project_id}/boards", response_model=BoardRead, status_code=201)

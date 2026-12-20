@@ -41,11 +41,15 @@ import type { TaskMovePayload } from '../features/board/board';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
+  buildTaskSortQuery,
   EMPTY_FILTERS,
   filterBoardColumns,
   filtersFromSearchParams,
   isEmptyFilters,
   type ProjectTaskFilters,
+  parseTaskSort,
+  type TaskSort,
+  taskSortParam,
 } from '../features/project-filters';
 import { useProjectRealtime } from '../realtime';
 
@@ -95,25 +99,36 @@ export function ProjectPage() {
   // is no ?saved= marker to go stale when the user edits afterwards.
   const filters = filtersFromSearchParams(searchParams);
   const filtersActive = !isEmptyFilters(filters);
+  const sort = parseTaskSort(searchParams.get('sort'));
   const handleFiltersChange = (next: ProjectTaskFilters) => {
-    const otherFieldsUnchanged =
-      next.statusIds.length === filters.statusIds.length &&
-      next.statusIds.every((id, index) => id === filters.statusIds[index]) &&
-      next.statusCategory === filters.statusCategory &&
-      next.assigneeId === filters.assigneeId &&
-      next.tagIds.length === filters.tagIds.length &&
-      next.tagIds.every((id, index) => id === filters.tagIds[index]) &&
-      next.due === filters.due;
-    const onlyQChanged = otherFieldsUnchanged && next.q !== filters.q;
-    if (otherFieldsUnchanged && next.q === filters.q) return;
+    // Compare everything except q generically so a new filter field cannot
+    // be forgotten here: text edits replace the history entry, the rest push.
+    const { q: nextQ, ...nextRest } = next;
+    const { q: previousQ, ...previousRest } = filters;
+    const otherFieldsUnchanged = JSON.stringify(nextRest) === JSON.stringify(previousRest);
+    if (otherFieldsUnchanged && nextQ === previousQ) return;
     setSearchParams((prev) => applyFiltersToSearchParams(prev, next), {
-      replace: onlyQChanged,
+      replace: otherFieldsUnchanged,
     });
   };
   const clearFilters = () => handleFiltersChange(EMPTY_FILTERS);
-  // The list view replays the shared filter state as server query params;
-  // the board applies the same state client-side over its columns payload.
-  const tasks = useProjectTasks(projectId, buildTaskFilterQuery(filters));
+  const handleSortChange = (next: TaskSort | null) => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === null) {
+        params.delete('sort');
+      } else {
+        params.set('sort', taskSortParam(next));
+      }
+      return params;
+    });
+  };
+  // The list view replays the shared filter state (plus the optional server
+  // sort) as query params; the board applies the filters client-side.
+  const tasks = useProjectTasks(
+    projectId,
+    buildTaskFilterQuery(filters) + buildTaskSortQuery(sort),
+  );
 
   const defaultBoardId = useMemo(() => {
     const items = boards.data?.items ?? [];
@@ -398,6 +413,8 @@ export function ProjectPage() {
           members={memberItems}
           value={filters}
           onChange={handleFiltersChange}
+          sort={view === 'list' ? sort : undefined}
+          onSortChange={view === 'list' ? handleSortChange : undefined}
         />
 
         {isArchived ? (

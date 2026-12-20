@@ -8,7 +8,7 @@ from the pre-extraction router.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Caller, DbSession
 from app.schemas.common import Items
@@ -34,9 +34,17 @@ async def create_workspace(
 
 
 @router.get("/workspaces", response_model=Items[WorkspaceRead])
-async def list_workspaces(db: DbSession, current: Caller) -> Items[WorkspaceRead]:
-    """Workspaces the caller belongs to; instance admins see all of them."""
-    return await workspace_service.list_workspaces(db, current.user)
+async def list_workspaces(
+    db: DbSession,
+    current: Caller,
+    limit: int | None = Query(default=None, ge=1),
+    offset: int = Query(default=0, ge=0),
+) -> Items[WorkspaceRead]:
+    """Workspaces the caller belongs to; instance admins see all of them.
+
+    Optional ``limit``/``offset``; omitting ``limit`` returns the whole list.
+    """
+    return await workspace_service.list_workspaces(db, current.user, limit=limit, offset=offset)
 
 
 @router.get("/workspaces/{workspace_id}", response_model=WorkspaceRead)
@@ -62,10 +70,19 @@ async def delete_workspace(workspace_id: int, db: DbSession, current: Caller) ->
 
 @router.get("/workspaces/{workspace_id}/members", response_model=Items[WorkspaceMemberRead])
 async def list_workspace_members(
-    workspace_id: int, db: DbSession, current: Caller
+    workspace_id: int,
+    db: DbSession,
+    current: Caller,
+    limit: int | None = Query(default=None, ge=1),
+    offset: int = Query(default=0, ge=0),
 ) -> Items[WorkspaceMemberRead]:
-    """List workspace members (any member, including viewers)."""
-    return await workspace_service.list_workspace_members(db, current.user, workspace_id)
+    """List workspace members (any member, including viewers).
+
+    Optional ``limit``/`offset``; omitting ``limit`` returns the whole list.
+    """
+    return await workspace_service.list_workspace_members(
+        db, current.user, workspace_id, limit=limit, offset=offset
+    )
 
 
 @router.post(

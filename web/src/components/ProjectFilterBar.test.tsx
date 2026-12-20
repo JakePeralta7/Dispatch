@@ -67,11 +67,9 @@ describe('ProjectFilterBar saved filters', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'My overload' }));
     expect(onChange).toHaveBeenCalledWith({
+      ...EMPTY_FILTERS,
       statusIds: [10],
-      statusCategory: null,
       assigneeId: 'me',
-      tagIds: [],
-      due: null,
       q: 'login',
     });
   });

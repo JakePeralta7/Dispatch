@@ -492,3 +492,32 @@ async def test_concurrent_default_creates_leave_exactly_one_default(
             assert response.status_code == 201, response.text
             boards = (await client.get(f"/api/v1/projects/{project.id}/boards")).json()["items"]
             assert [b["name"] for b in boards if b["is_default"]] == ["Endpoint Board"]
+
+
+async def test_board_and_status_lists_paginate(authed_client, db_session) -> None:
+    (
+        owner,
+        _admin,
+        _member,
+        _viewer,
+        _outsider,
+        project,
+        _todo,
+        _doing,
+        _done,
+    ) = await _project_with_roles(db_session, name="Paging")
+    for index in range(3):
+        await create_board(db_session, project, name=f"Extra {index}")
+
+    async with authed_client(owner) as client:
+        statuses = await client.get(f"/api/v1/projects/{project.id}/statuses")
+        assert len(statuses.json()["items"]) == 3
+        statuses_page = await client.get(
+            f"/api/v1/projects/{project.id}/statuses", params={"limit": 2, "offset": 1}
+        )
+        assert len(statuses_page.json()["items"]) == 2
+
+        boards = await client.get(f"/api/v1/projects/{project.id}/boards")
+        assert len(boards.json()["items"]) == 3
+        boards_page = await client.get(f"/api/v1/projects/{project.id}/boards", params={"limit": 2})
+        assert len(boards_page.json()["items"]) == 2

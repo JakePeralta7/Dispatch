@@ -12,7 +12,7 @@ from dispatch_mcp.helpers._shared import (
     deleted,
     destructive_gate,
     one,
-    paged_all,
+    paged_offset,
     require_mutable,
     write,
 )
@@ -34,13 +34,13 @@ from dispatch_mcp.schema import (
 def do_list_boards(
     client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
 ) -> ListResult:
-    # GET /projects/{project_id}/boards is unpaginated server-side.
-    return paged_all(client, "GET", f"/projects/{project_id}/boards", page=page, limit=limit)
+    # GET /projects/{project_id}/boards takes optional limit/offset.
+    return paged_offset(client, "GET", f"/projects/{project_id}/boards", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_boards(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's boards (paginated ListResult; sliced client-side)."""
+    """List a project's boards (paginated ListResult)."""
     return do_list_boards(runtime.get_client(), project_id, page, limit)
 
 

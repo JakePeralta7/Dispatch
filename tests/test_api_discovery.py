@@ -175,6 +175,93 @@ async def test_search_user_input_cannot_break_the_query(authed_client, db_sessio
         assert await _search(client, "\x00") == []
 
 
+async def test_search_filters_and_cursor_pagination(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        alpha = await _create_task(client, env, "needle alpha")
+        beta = await _create_task(
+            client,
+            env,
+            "needle beta",
+            assignee_id=env["member"].id,
+            status_id=env["doing"].id,
+        )
+        gamma = await _create_task(client, env, "needle gamma")
+        child = await _create_task(client, env, "needle child", parent_task_id=alpha["id"])
+
+        # Walk opaque cursors: no duplicates, no gaps, terminates.
+        seen: list[int] = []
+        cursor: str | None = None
+        for _ in range(10):
+            params: dict[str, object] = {"q": "needle", "limit": 2}
+            if cursor is not None:
+                params["cursor"] = cursor
+            response = await client.get("/api/v1/search", params=params)
+            assert response.status_code == 200, response.text
+            body = response.json()
+            seen.extend(hit["task_id"] for hit in body["items"])
+            cursor = body["next_cursor"]
+            if cursor is None:
+                break
+        assert cursor is None
+        assert len(seen) == len(set(seen))
+        assert set(seen) == {alpha["id"], beta["id"], gamma["id"], child["id"]}
+
+        assert [
+            hit["task_id"] for hit in await _search(client, "needle", status_id=env["doing"].id)
+        ] == [beta["id"]]
+        assert [
+            hit["task_id"] for hit in await _search(client, "needle", assignee_id=env["member"].id)
+        ] == [beta["id"]]
+        assert [hit["task_id"] for hit in await _search(client, "needle", type="subtask")] == [
+            child["id"]
+        ]
+        assert len(await _search(client, "needle", project_id=env["project"].id)) == 4
+        assert await _search(client, "needle", project_id=[999999]) == []
+
+        bad_cursor = await client.get(
+            "/api/v1/search", params={"q": "needle", "cursor": "not-a-cursor"}
+        )
+        assert bad_cursor.status_code == 422
+        assert bad_cursor.json()["code"] == "validation_error"
+
+
+async def test_saved_filter_accepts_advanced_criteria(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        criteria = {
+            "priority": ["high", "urgent"],
+            "due_before": "2026-02-01",
+            "due_after": "2026-01-01",
+            "start_before": "2026-03-01",
+            "start_after": "2026-02-01",
+            "created_by": "me",
+            "watcher": 42,
+            "completed": False,
+        }
+        created = await client.post(
+            "/api/v1/saved-filters",
+            json={"name": "Advanced", "project_id": env["project"].id, "criteria": criteria},
+        )
+        assert created.status_code == 201, created.text
+        stored = created.json()["criteria"]
+        assert stored["priority"] == ["high", "urgent"]
+        assert stored["completed"] is False
+        assert stored["due_before"] == "2026-02-01"
+
+        for bad in (
+            {"priority": ["loud"]},
+            {"due_before": "not-a-date"},
+            {"completed": "yes"},
+            {"watcher": [1]},
+            {"unknown_key": 1},
+        ):
+            response = await client.post(
+                "/api/v1/saved-filters", json={"name": "Bad", "criteria": bad}
+            )
+            assert response.status_code == 422, (bad, response.text)
+
+
 async def test_task_list_tag_and_category_filters(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:

@@ -9,10 +9,12 @@ from pydantic import BaseModel
 from app.models import SavedFilter
 from app.schemas.common import Name100
 
-# Criteria shape (validated server-side in app/api/saved_filters.py):
+# Criteria shape (validated server-side in app/services/saved_filters.py):
 # {status_ids[], status_category, assignee_id|"me", project_ids[], tag_ids[],
-#  due, q}. Saved filters are stored queries: clients replay criteria
-# against the existing list endpoints; there is no execution endpoint.
+#  due, q, priority[], due_before, due_after, start_before, start_after,
+#  created_by|"me", watcher|"me", completed}. Saved filters are stored
+#  queries: clients replay criteria against the existing list endpoints;
+#  there is no execution endpoint.
 
 
 class SavedFilterCreate(BaseModel):

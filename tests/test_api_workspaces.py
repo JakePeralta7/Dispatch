@@ -293,3 +293,26 @@ async def test_removing_workspace_member_also_removes_project_access(
         # The other workspace is untouched.
         assert (await client.get(f"/api/v1/projects/{other_project.id}")).status_code == 200
         assert (await client.get(f"/api/v1/tasks/{other_task.id}")).status_code == 200
+
+
+async def test_workspace_and_member_lists_paginate(authed_client, db_session) -> None:
+    owner = await create_user(db_session, "list-owner")
+    workspace = await create_workspace(db_session, name="List Paging")
+    await add_workspace_member(db_session, workspace, owner, "owner")
+    for index in range(3):
+        member = await create_user(db_session, f"list-member-{index}")
+        await add_workspace_member(db_session, workspace, member, "member")
+
+    async with authed_client(owner) as client:
+        workspaces = await client.get("/api/v1/workspaces", params={"limit": 1})
+        assert [item["id"] for item in workspaces.json()["items"]] == [workspace.id]
+        first_page = await client.get(
+            f"/api/v1/workspaces/{workspace.id}/members", params={"limit": 2}
+        )
+        assert len(first_page.json()["items"]) == 2
+        second_page = await client.get(
+            f"/api/v1/workspaces/{workspace.id}/members", params={"limit": 2, "offset": 2}
+        )
+        assert len(second_page.json()["items"]) == 2
+        full = await client.get(f"/api/v1/workspaces/{workspace.id}/members")
+        assert len(full.json()["items"]) == 4

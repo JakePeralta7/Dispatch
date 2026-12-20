@@ -68,7 +68,7 @@ class TestListProjectMembers:
         assert result["items"] == members
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/projects/11/members")
-        assert call.params is None
+        assert call.params == {"offset": 0, "limit": 51}
 
 
 class TestCreateProject:

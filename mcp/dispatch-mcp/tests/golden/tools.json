@@ -3177,6 +3177,35 @@
           "title": "Assignee Me",
           "type": "boolean"
         },
+        "completed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completed"
+        },
+        "created_by": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created By"
+        },
+        "created_me": {
+          "default": false,
+          "title": "Created Me",
+          "type": "boolean"
+        },
         "due": {
           "anyOf": [
             {
@@ -3193,6 +3222,28 @@
             }
           ],
           "title": "Due"
+        },
+        "due_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due After"
+        },
+        "due_before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due Before"
         },
         "limit": {
           "default": 50,
@@ -3221,6 +3272,27 @@
           ],
           "title": "Parent Task Id"
         },
+        "priority": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
         "project_id": {
           "description": "Project id.",
           "minimum": 1,
@@ -3237,6 +3309,61 @@
             }
           ],
           "title": "Q"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "enum": [
+                "status:asc",
+                "status:desc",
+                "position:asc",
+                "position:desc",
+                "priority:asc",
+                "priority:desc",
+                "due_date:asc",
+                "due_date:desc",
+                "start_date:asc",
+                "start_date:desc",
+                "created_at:asc",
+                "created_at:desc",
+                "updated_at:asc",
+                "updated_at:desc",
+                "title:asc",
+                "title:desc",
+                "key:asc",
+                "key:desc",
+                "assignee:asc",
+                "assignee:desc"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sort"
+        },
+        "start_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start After"
+        },
+        "start_before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Before"
         },
         "status_category": {
           "anyOf": [
@@ -3289,6 +3416,24 @@
         "top_level_only": {
           "default": false,
           "title": "Top Level Only",
+          "type": "boolean"
+        },
+        "watcher_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Watcher Id"
+        },
+        "watcher_me": {
+          "default": false,
+          "title": "Watcher Me",
           "type": "boolean"
         }
       },
@@ -4154,6 +4299,24 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "assignee_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Assignee Id"
+        },
+        "assignee_me": {
+          "default": false,
+          "title": "Assignee Me",
+          "type": "boolean"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
@@ -4168,9 +4331,56 @@
           "title": "Page",
           "type": "integer"
         },
+        "project_id": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Project id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
         "q": {
           "title": "Q",
           "type": "string"
+        },
+        "search_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "task",
+                "subtask"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Search Type"
+        },
+        "status_id": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Task status id within a project.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Id"
         }
       },
       "required": [

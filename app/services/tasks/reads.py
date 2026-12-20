@@ -4,9 +4,10 @@ columns, detail and key lookup.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import String, func, or_, select
+from sqlalchemy import String, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError, not_found, validation_error
@@ -236,6 +237,75 @@ def _parse_key_number(key: str, prefix: str) -> int | None:
     return number if number > 0 else None
 
 
+#: Severity order for sorting by priority (the CHECK constraint is the domain).
+_PRIORITY_RANK: dict[str, int] = {"none": 0, "low": 1, "medium": 2, "high": 3, "urgent": 4}
+
+#: Sortable task-list fields. Every sort ends with the task id as a stable
+#: tiebreak so equal keys can never reorder between requests.
+_SORT_FIELDS = frozenset(
+    {
+        "status",
+        "position",
+        "priority",
+        "due_date",
+        "start_date",
+        "created_at",
+        "updated_at",
+        "title",
+        "key",
+        "assignee",
+    }
+)
+_NULLABLE_SORT_FIELDS = frozenset({"due_date", "start_date", "assignee"})
+
+
+def parse_user_filter(value: str, field: str, me_id: int) -> int:
+    """Resolve an id-or-``me`` filter value to a user id (422 when malformed)."""
+    if value == "me":
+        return me_id
+    return _parse_int_filter(value, field)
+
+
+def _parse_sort(sort: str) -> tuple[str, str]:
+    """Split ``field:direction`` (direction defaults to asc) and validate both."""
+    field, _, direction = sort.partition(":")
+    field = field.strip()
+    direction = direction.strip().lower() or "asc"
+    if field not in _SORT_FIELDS or direction not in ("asc", "desc"):
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "sort",
+            "Use field:asc or field:desc with one of " + ", ".join(sorted(_SORT_FIELDS)) + ".",
+        )
+    return field, direction
+
+
+def _sort_expression(field: str) -> Any:
+    if field == "status":
+        return TaskStatus.position_key
+    if field == "position":
+        return Task.position_key
+    if field == "priority":
+        return case(
+            *[(Task.priority == name, rank) for name, rank in _PRIORITY_RANK.items() if rank],
+            else_=0,
+        )
+    if field == "due_date":
+        return Task.due_date
+    if field == "start_date":
+        return Task.start_date
+    if field == "created_at":
+        return Task.created_at
+    if field == "updated_at":
+        return Task.updated_at
+    if field == "title":
+        return Task.title
+    if field == "key":
+        return Task.task_number
+    return Task.assignee_id  # "assignee"
+
+
 async def list_tasks(
     db: AsyncSession,
     user: User,
@@ -248,10 +318,25 @@ async def list_tasks(
     due: str | None = None,
     tag_id: list[int] | None = None,
     q: str | None = None,
+    priority: list[str] | None = None,
+    due_before: date | None = None,
+    due_after: date | None = None,
+    start_before: date | None = None,
+    start_after: date | None = None,
+    created_by: str | None = None,
+    watcher: str | None = None,
+    completed: bool | None = None,
+    sort: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> Items[TaskRead]:
-    """List project tasks (viewer+), ordered by (status position, position key)."""
+    """List project tasks (viewer+), filtered and optionally sorted server-side.
+
+    The default order stays (status position, position key, id); ``sort``
+    accepts ``field:asc|desc`` and always appends the task id as a stable
+    tiebreak. Date-range bounds are inclusive; ``completed`` reads the
+    ``completed_at`` stamp owned by the status transition service.
+    """
     project, _ = await require_project_role(db, user, project_id, "viewer")
     stmt = (
         select(Task)
@@ -277,8 +362,9 @@ async def list_tasks(
         tagged = select(TaskTag.task_id).where(TaskTag.tag_id.in_(tag_id))
         stmt = stmt.where(Task.id.in_(tagged))
     if assignee_id is not None:
-        wanted = user.id if assignee_id == "me" else _parse_int_filter(assignee_id, "assignee_id")
-        stmt = stmt.where(Task.assignee_id == wanted)
+        stmt = stmt.where(
+            Task.assignee_id == parse_user_filter(assignee_id, "assignee_id", user.id)
+        )
     if parent_task_id is not None:
         if parent_task_id == "none":
             stmt = stmt.where(Task.parent_task_id.is_(None))
@@ -310,11 +396,45 @@ async def list_tasks(
         stmt = stmt.where(
             or_(Task.title.ilike(pattern, escape="\\"), key_expr.ilike(pattern, escape="\\"))
         )
-    stmt = (
-        stmt.order_by(TaskStatus.position_key, Task.position_key, Task.id)
-        .offset(offset)
-        .limit(min(limit, 500))
-    )
+    if priority:
+        for value in priority:
+            if value not in _PRIORITY_RANK:
+                raise validation_error(
+                    "validation_error",
+                    "Request validation failed.",
+                    "priority",
+                    "Use one of none, low, medium, high, urgent.",
+                )
+        stmt = stmt.where(Task.priority.in_(priority))
+    if due_before is not None:
+        stmt = stmt.where(Task.due_date <= due_before)
+    if due_after is not None:
+        stmt = stmt.where(Task.due_date >= due_after)
+    if start_before is not None:
+        stmt = stmt.where(Task.start_date <= start_before)
+    if start_after is not None:
+        stmt = stmt.where(Task.start_date >= start_after)
+    if created_by is not None:
+        stmt = stmt.where(Task.creator_id == parse_user_filter(created_by, "created_by", user.id))
+    if watcher is not None:
+        watched = select(TaskWatcher.task_id).where(
+            TaskWatcher.user_id == parse_user_filter(watcher, "watcher", user.id)
+        )
+        stmt = stmt.where(Task.id.in_(watched))
+    if completed is not None:
+        stmt = stmt.where(
+            Task.completed_at.is_not(None) if completed else Task.completed_at.is_(None)
+        )
+    if sort is not None:
+        field, direction = _parse_sort(sort)
+        ordering = _sort_expression(field)
+        ordered = ordering.desc() if direction == "desc" else ordering.asc()
+        if field in _NULLABLE_SORT_FIELDS:
+            ordered = ordered.nulls_last()
+        stmt = stmt.order_by(ordered, Task.id.desc() if direction == "desc" else Task.id.asc())
+    else:
+        stmt = stmt.order_by(TaskStatus.position_key, Task.position_key, Task.id)
+    stmt = stmt.offset(offset).limit(min(limit, 500))
     tasks = list((await db.scalars(stmt)).all())
     return Items(items=await _build_reads(db, user, project, tasks))
 

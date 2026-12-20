@@ -37,6 +37,10 @@ _REQUIRED_INDEXES = {
     "ix_comment_search_vector",
     "ix_app_settings_updated_by_user_id",
     "ix_task_idempotency_expires_at",
+    "ix_task_project_priority",
+    "ix_task_project_due_date",
+    "ix_task_project_creator",
+    "ix_task_watcher_user_task",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {

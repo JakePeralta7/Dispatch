@@ -5,15 +5,19 @@
  * filters (the exact API criteria shape persisted server-side).
  *
  * Criteria shape (mirrors the backend validator): {status_ids[],
- * status_category, assignee_id|'me', project_ids[], tag_ids[], due, q}.
+ * status_category, assignee_id|'me', project_ids[], tag_ids[], due, q,
+ * priority[], due_before, due_after, start_before, start_after,
+ * created_by|'me', watcher|'me', completed}.
  * Tag matching is ANY-of (a task needs at least one selected tag), the
- * same semantics as the server-side `tag_id` list filter.
+ * same semantics as the server-side `tag_id` list filter; priority
+ * matching is ANY-of too. Date bounds are inclusive and exclude unset
+ * dates, exactly like the SQL comparisons.
  */
 
-import type { StatusCategory, TaskRead } from '../api/hooks';
+import type { StatusCategory, TaskPriority, TaskRead } from '../api/hooks';
 import type { BoardColumn } from './board/board';
 import { localTodayISO } from './shared/dates';
-import { type DueFilter, isDueFilter, isStatusCategory } from './task-vocabulary';
+import { type DueFilter, isDueFilter, isStatusCategory, isTaskPriority } from './task-vocabulary';
 
 export type { DueFilter } from './task-vocabulary';
 
@@ -25,6 +29,14 @@ export interface TaskFilterCriteria {
   tag_ids?: number[];
   due?: DueFilter;
   q?: string;
+  priority?: TaskPriority[];
+  due_before?: string;
+  due_after?: string;
+  start_before?: string;
+  start_after?: string;
+  created_by?: number | 'me';
+  watcher?: number | 'me';
+  completed?: boolean;
 }
 
 export interface ProjectTaskFilters {
@@ -34,6 +46,14 @@ export interface ProjectTaskFilters {
   tagIds: number[];
   due: DueFilter | null;
   q: string;
+  priority: TaskPriority[];
+  dueBefore: string;
+  dueAfter: string;
+  startBefore: string;
+  startAfter: string;
+  createdById: number | 'me' | null;
+  watcherId: number | 'me' | null;
+  completed: boolean | null;
 }
 
 export const EMPTY_FILTERS: ProjectTaskFilters = {
@@ -43,6 +63,14 @@ export const EMPTY_FILTERS: ProjectTaskFilters = {
   tagIds: [],
   due: null,
   q: '',
+  priority: [],
+  dueBefore: '',
+  dueAfter: '',
+  startBefore: '',
+  startAfter: '',
+  createdById: null,
+  watcherId: null,
+  completed: null,
 };
 
 /**
@@ -96,6 +124,74 @@ function parseAssigneeId(raw: string | null): number | 'me' | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Strict YYYY-MM-DD (the server's date bind format); anything else drops. */
+export function isIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function parseIsoDate(raw: string | null): string {
+  return raw !== null && isIsoDate(raw) ? raw : '';
+}
+
+function parseCompleted(raw: string | null): boolean | null {
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return null;
+}
+
+/** Repeatable priority values, unknown entries dropped and duplicates collapsed. */
+function parsePriorityList(values: readonly string[]): TaskPriority[] {
+  const seen = new Set<TaskPriority>();
+  const priorities: TaskPriority[] = [];
+  for (const raw of values) {
+    if (isTaskPriority(raw) && !seen.has(raw)) {
+      seen.add(raw);
+      priorities.push(raw);
+    }
+  }
+  return priorities;
+}
+
+/** A single-value id-or-'me' field (assignee, creator, watcher). */
+function userIdField(
+  criteriaKey: 'assignee_id' | 'created_by' | 'watcher',
+  field: 'assigneeId' | 'createdById' | 'watcherId',
+  param: string,
+): FilterFieldSpec {
+  return {
+    criteriaKey,
+    field,
+    param,
+    multi: false,
+    toCriteria: (value) => value ?? undefined,
+    fromCriteria: (raw) =>
+      raw === 'me' ? 'me' : typeof raw === 'number' && Number.isFinite(raw) ? raw : null,
+    fromParams: (values) => parseAssigneeId(values[0] ?? null),
+    toParams: (value) => (value === null ? [] : [String(value)]),
+  };
+}
+
+/** A single inclusive ISO date bound ('' omits the param). */
+function dateField(
+  criteriaKey: 'due_before' | 'due_after' | 'start_before' | 'start_after',
+  field: 'dueBefore' | 'dueAfter' | 'startBefore' | 'startAfter',
+): FilterFieldSpec {
+  return {
+    criteriaKey,
+    field,
+    param: criteriaKey,
+    multi: false,
+    toCriteria: (value) => (value === '' ? undefined : value),
+    fromCriteria: (raw) => (isIsoDate(raw) ? raw : ''),
+    fromParams: (values) => parseIsoDate(values[0] ?? null),
+    toParams: (value) => (value === '' ? [] : [String(value)]),
+  };
+}
+
 /** status_ids/tag_ids share one repeatable-id codec on every surface. */
 function idListField(
   criteriaKey: 'status_ids' | 'tag_ids',
@@ -127,17 +223,7 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
     fromParams: (values) => (isStatusCategory(values[0]) ? (values[0] as StatusCategory) : null),
     toParams: (value) => (value === null ? [] : [String(value)]),
   },
-  {
-    criteriaKey: 'assignee_id',
-    field: 'assigneeId',
-    param: 'assignee_id',
-    multi: false,
-    toCriteria: (value) => value ?? undefined,
-    fromCriteria: (raw) =>
-      raw === 'me' ? 'me' : typeof raw === 'number' && Number.isFinite(raw) ? raw : null,
-    fromParams: (values) => parseAssigneeId(values[0] ?? null),
-    toParams: (value) => (value === null ? [] : [String(value)]),
-  },
+  userIdField('assignee_id', 'assigneeId', 'assignee_id'),
   idListField('tag_ids', 'tagIds', 'tag_id'),
   {
     criteriaKey: 'due',
@@ -161,6 +247,33 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
     fromCriteria: (raw) => (typeof raw === 'string' ? raw : ''),
     fromParams: (values) => values[0] ?? '',
     toParams: (value) => (typeof value === 'string' && value !== '' ? [value] : []),
+  },
+  {
+    criteriaKey: 'priority',
+    field: 'priority',
+    param: 'priority',
+    multi: true,
+    toCriteria: (value) =>
+      Array.isArray(value) && value.length > 0 ? [...(value as TaskPriority[])] : undefined,
+    fromCriteria: (raw) => (Array.isArray(raw) ? raw.filter(isTaskPriority) : []),
+    fromParams: parsePriorityList,
+    toParams: (value) => (Array.isArray(value) ? (value as TaskPriority[]).map(String) : []),
+  },
+  dateField('due_before', 'dueBefore'),
+  dateField('due_after', 'dueAfter'),
+  dateField('start_before', 'startBefore'),
+  dateField('start_after', 'startAfter'),
+  userIdField('created_by', 'createdById', 'created_by'),
+  userIdField('watcher', 'watcherId', 'watcher'),
+  {
+    criteriaKey: 'completed',
+    field: 'completed',
+    param: 'completed',
+    multi: false,
+    toCriteria: (value) => value ?? undefined,
+    fromCriteria: (raw) => (typeof raw === 'boolean' ? raw : null),
+    fromParams: (values) => parseCompleted(values[0] ?? null),
+    toParams: (value) => (value === null ? [] : [String(value)]),
   },
 ];
 
@@ -213,7 +326,15 @@ export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
     filters.assigneeId === null &&
     filters.tagIds.length === 0 &&
     filters.due === null &&
-    filters.q.trim() === ''
+    filters.q.trim() === '' &&
+    filters.priority.length === 0 &&
+    filters.dueBefore === '' &&
+    filters.dueAfter === '' &&
+    filters.startBefore === '' &&
+    filters.startAfter === '' &&
+    filters.createdById === null &&
+    filters.watcherId === null &&
+    filters.completed === null
   );
 }
 
@@ -315,6 +436,39 @@ export function taskMatchesFilters(
       return false;
     }
   }
+  if (filters.priority.length > 0 && !filters.priority.includes(task.priority)) return false;
+  // Inclusive bounds exclude unset dates, mirroring the SQL comparisons.
+  if (filters.dueBefore !== '' && (task.due_date === null || task.due_date > filters.dueBefore)) {
+    return false;
+  }
+  if (filters.dueAfter !== '' && (task.due_date === null || task.due_date < filters.dueAfter)) {
+    return false;
+  }
+  if (
+    filters.startBefore !== '' &&
+    (task.start_date === null || task.start_date > filters.startBefore)
+  ) {
+    return false;
+  }
+  if (
+    filters.startAfter !== '' &&
+    (task.start_date === null || task.start_date < filters.startAfter)
+  ) {
+    return false;
+  }
+  if (filters.createdById !== null) {
+    const wanted = filters.createdById === 'me' ? meId : filters.createdById;
+    if (wanted === null || task.creator_id !== wanted) return false;
+  }
+  if (filters.watcherId !== null) {
+    // TaskRead only exposes the caller's own watch flag (watcher ids live on
+    // the detail payload), so 'me' is exact and a numeric watcher is left to
+    // the server-side list view instead of hiding board tasks wrongly.
+    if (filters.watcherId === 'me' && !task.watching) return false;
+  }
+  if (filters.completed !== null && (task.completed_at !== null) !== filters.completed) {
+    return false;
+  }
   const needle = filters.q.trim().toLowerCase();
   if (needle !== '') {
     const haystacks = [task.key, task.title, task.description_text];
@@ -334,4 +488,68 @@ export function filterBoardColumns(
     const tasks = column.tasks.filter((task) => taskMatchesFilters(task, filters, meId, todayISO));
     return { ...column, tasks, task_count: tasks.length };
   });
+}
+
+// --- server-side sort (list view) ------------------------------------------
+
+/** Fields accepted by the API `sort=field:direction` parameter. */
+export const TASK_SORT_FIELDS = [
+  'status',
+  'position',
+  'priority',
+  'due_date',
+  'start_date',
+  'created_at',
+  'updated_at',
+  'title',
+  'key',
+  'assignee',
+] as const;
+
+export type TaskSortField = (typeof TASK_SORT_FIELDS)[number];
+export type TaskSortDirection = 'asc' | 'desc';
+
+export interface TaskSort {
+  field: TaskSortField;
+  direction: TaskSortDirection;
+}
+
+export const TASK_SORT_LABELS: Record<TaskSortField, string> = {
+  status: 'Status',
+  position: 'Board position',
+  priority: 'Priority',
+  due_date: 'Due date',
+  start_date: 'Start date',
+  created_at: 'Created',
+  updated_at: 'Updated',
+  title: 'Title',
+  key: 'Task key',
+  assignee: 'Assignee',
+};
+
+/** Sensible initial direction when a field is first picked. */
+export function defaultSortDirection(field: TaskSortField): TaskSortDirection {
+  return field === 'created_at' || field === 'updated_at' ? 'desc' : 'asc';
+}
+
+export function isTaskSortField(value: unknown): value is TaskSortField {
+  return TASK_SORT_FIELDS.some((field) => field === value);
+}
+
+/** Parse the URL/API form `field:direction` (direction defaults to asc). */
+export function parseTaskSort(raw: string | null): TaskSort | null {
+  if (raw === null || raw.trim() === '') return null;
+  const [field, direction = 'asc'] = raw.split(':');
+  if (!isTaskSortField(field) || (direction !== 'asc' && direction !== 'desc')) return null;
+  return { field, direction };
+}
+
+export function taskSortParam(sort: TaskSort | null): string {
+  return sort === null ? '' : `${sort.field}:${sort.direction}`;
+}
+
+/** Server replay suffix for the list view (empty when unsorted). */
+export function buildTaskSortQuery(sort: TaskSort | null): string {
+  const param = taskSortParam(sort);
+  return param === '' ? '' : `&sort=${param}`;
 }

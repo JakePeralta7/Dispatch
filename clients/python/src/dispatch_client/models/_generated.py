@@ -787,12 +787,13 @@ class BoardColumnsRead(BaseModel):
     project_id: Annotated[int, Field(title="Project Id")]
 
 
-class ItemsSearchResultRead(BaseModel):
-    items: Annotated[list[SearchResultRead], Field(title="Items")]
-
-
 class ItemsTaskRead(BaseModel):
     items: Annotated[list[TaskRead], Field(title="Items")]
+
+
+class SearchItems(BaseModel):
+    items: Annotated[list[SearchResultRead], Field(title="Items")]
+    next_cursor: Annotated[str | None, Field(title="Next Cursor")] = None
 
 
 class TaskDetailRead(BaseModel):

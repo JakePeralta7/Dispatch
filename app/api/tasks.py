@@ -9,6 +9,7 @@ router (OpenAPI parity is pinned by pnpm check:api).
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Query, Response
@@ -30,6 +31,7 @@ from app.schemas.tasks import (
     TaskRead,
 )
 from app.services import tasks as task_service
+from app.vocabularies import TaskPriority
 
 __all__ = ["router"]
 
@@ -121,10 +123,25 @@ async def list_tasks(
     due: str | None = None,
     tag_id: list[int] | None = Query(default=None),
     q: str | None = None,
+    priority: list[TaskPriority] | None = Query(default=None),
+    due_before: date | None = None,
+    due_after: date | None = None,
+    start_before: date | None = None,
+    start_after: date | None = None,
+    created_by: str | None = None,
+    watcher: str | None = None,
+    completed: bool | None = None,
+    sort: str | None = None,
     limit: int = Query(default=100, ge=1),
     offset: int = Query(default=0, ge=0),
 ) -> Items[TaskRead]:
-    """List project tasks (viewer+), ordered by (status position, position key)."""
+    """List project tasks (viewer+), filtered and optionally sorted server-side.
+
+    Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
+    ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
+    ``me``), ``completed``, and ``sort=field:direction`` with a stable
+    task-id tiebreak. The default order is unchanged.
+    """
     return await task_service.list_tasks(
         db,
         current.user,
@@ -136,6 +153,15 @@ async def list_tasks(
         due=due,
         tag_id=tag_id,
         q=q,
+        priority=list(priority) if priority else None,
+        due_before=due_before,
+        due_after=due_after,
+        start_before=start_before,
+        start_after=start_after,
+        created_by=created_by,
+        watcher=watcher,
+        completed=completed,
+        sort=sort,
         limit=limit,
         offset=offset,
     )

@@ -112,6 +112,7 @@ export type BoardPatchPayload = Schemas['BoardPatch'];
 
 export type AttachmentRead = Schemas['AttachmentRead'];
 export type SearchResultRead = Schemas['SearchResultRead'];
+export type SearchItems = Schemas['SearchItems'];
 export type SavedFilterRead = Schemas['SavedFilterRead'];
 export type SavedFilterCreatePayload = Schemas['SavedFilterCreate'];
 export type InboxEntryRead = Schemas['InboxEntryRead'];

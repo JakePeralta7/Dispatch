@@ -9,20 +9,32 @@ tsvector columns on task (title A + description_text B) and comment
 User input goes through ``websearch_to_tsquery`` so quotes and operators
 in ``q`` are data, never query syntax, and can never error the query;
 the resulting tsquery is made prefix-augmented on its final lexeme.
+
+Filters narrow the same visible set (project/status/assignee/type) and the
+result is cursor-paginated over the deterministic
+(relevance rank, ts_rank, task id) order: the opaque cursor carries the
+last returned row's three sort values, so pages stay stable while new
+tasks are created.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
+from typing import Literal
+
 from fastapi import APIRouter, Query
-from sqlalchemy import String, case, func, or_, select
+from sqlalchemy import String, and_, case, func, or_, select
 
 from app.api.deps import Caller, DbSession
+from app.errors import validation_error
 from app.models import Comment, Project, Task, TaskStatus
-from app.schemas.common import Items
-from app.schemas.search import SearchResultRead
+from app.schemas.search import SearchItems, SearchResultRead
 from app.schemas.statuses import status_summary
 from app.services.authz import visible_project_id_select
 from app.services.tasks import not_orphan_condition
+from app.services.tasks.reads import parse_user_filter
 
 router = APIRouter(tags=["search"])
 
@@ -32,27 +44,69 @@ _MAX_LIMIT = 50
 # illegal in Postgres text binds and would 500 the query) and the result
 # is truncated to this many characters.
 _MAX_Q_LENGTH = 200
+SearchType = Literal["task", "subtask"]
 
 
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-@router.get("/search", response_model=Items[SearchResultRead])
+def _encode_cursor(rank: int, relevance: float, task_id: int) -> str:
+    """Opaque, URL-safe cursor carrying one row's sort key."""
+    payload = json.dumps({"r": rank, "s": relevance, "i": task_id}, separators=(",", ":"))
+    return base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
+
+
+def _decode_cursor(raw: str) -> tuple[int, float, int]:
+    """Parse a cursor from :func:`_encode_cursor`; malformed input is a 422."""
+    invalid = validation_error(
+        "validation_error",
+        "Request validation failed.",
+        "cursor",
+        "Use the next_cursor value returned by the previous search page.",
+    )
+    try:
+        padded = raw + "=" * (-len(raw) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except ValueError, binascii.Error, UnicodeError:
+        raise invalid from None
+    if not isinstance(payload, dict):
+        raise invalid
+    rank, relevance, task_id = payload.get("r"), payload.get("s"), payload.get("i")
+    if (
+        type(rank) is not int
+        or rank < 0
+        or type(relevance) is not float
+        or type(task_id) is not int
+        or task_id <= 0
+    ):
+        raise invalid
+    return rank, relevance, task_id
+
+
+@router.get("/search", response_model=SearchItems)
 async def search_tasks(
     db: DbSession,
     current: Caller,
     q: str = "",
     limit: int = Query(default=_DEFAULT_LIMIT, ge=1),
-) -> Items[SearchResultRead]:
+    cursor: str | None = None,
+    project_id: list[int] | None = Query(default=None),
+    status_id: list[int] | None = Query(default=None),
+    assignee_id: str | None = None,
+    type: SearchType | None = None,
+) -> SearchItems:
     """Search visible tasks by key, title, description, or comment text.
 
     NUL bytes are stripped and the query truncated to 200 characters
     (deterministic, documented bound); blank-after-strip yields no hits.
+    Filter by repeatable project/status ids, assignee (id or ``me``), and
+    type (``task`` = top-level, ``subtask`` = has a parent), then pass
+    ``next_cursor`` back as ``cursor`` for the following page.
     """
     query_text = q.replace("\x00", "").strip()[:_MAX_Q_LENGTH]
     if not query_text:
-        return Items(items=[])
+        return SearchItems(items=[])
 
     # websearch semantics: user quotes/operators are literal input. The
     # prefix augmentation appends ':*' to the final lexeme of the rendered
@@ -87,10 +141,10 @@ async def search_tasks(
         (title_match, 1),
         else_=0,
     )
-    relevance = func.ts_rank_cd(Task.search_vector, fts_query).label("relevance")
+    relevance = func.ts_rank_cd(Task.search_vector, fts_query)
 
     stmt = (
-        select(Task, Project, TaskStatus, matched_in, relevance)
+        select(Task, Project, TaskStatus, matched_in, relevance.label("relevance"), rank_key)
         .join(Project, Project.id == Task.project_id)
         .join(TaskStatus, TaskStatus.id == Task.status_id)
         .where(
@@ -111,12 +165,37 @@ async def search_tasks(
                 .exists(),
             ),
         )
-        .order_by(rank_key.desc(), relevance.desc(), Task.id.desc())
-        .limit(min(limit, _MAX_LIMIT))
+    )
+    if project_id:
+        stmt = stmt.where(Task.project_id.in_(project_id))
+    if status_id:
+        stmt = stmt.where(Task.status_id.in_(status_id))
+    if assignee_id is not None:
+        stmt = stmt.where(
+            Task.assignee_id == parse_user_filter(assignee_id, "assignee_id", current.user.id)
+        )
+    if type == "task":
+        stmt = stmt.where(Task.parent_task_id.is_(None))
+    elif type == "subtask":
+        stmt = stmt.where(Task.parent_task_id.is_not(None))
+    if cursor is not None:
+        rank, rank_relevance, task_id = _decode_cursor(cursor)
+        stmt = stmt.where(
+            or_(
+                rank_key < rank,
+                and_(rank_key == rank, relevance < rank_relevance),
+                and_(rank_key == rank, relevance == rank_relevance, Task.id < task_id),
+            )
+        )
+    effective_limit = min(limit, _MAX_LIMIT)
+    stmt = stmt.order_by(rank_key.desc(), relevance.desc(), Task.id.desc()).limit(
+        effective_limit + 1
     )
     rows = (await db.execute(stmt)).all()
+    has_more = len(rows) > effective_limit
+    rows = rows[:effective_limit]
     items: list[SearchResultRead] = []
-    for task, project, status, hit_in, _rank in rows:
+    for task, project, status, hit_in, _rank_relevance, _rank in rows:
         items.append(
             SearchResultRead(
                 task_id=task.id,
@@ -129,4 +208,8 @@ async def search_tasks(
                 matched_in=hit_in,
             )
         )
-    return Items(items=items)
+    next_cursor = None
+    if has_more and rows:
+        last = rows[-1]
+        next_cursor = _encode_cursor(int(last[5]), float(last[4]), int(last[0].id))
+    return SearchItems(items=items, next_cursor=next_cursor)

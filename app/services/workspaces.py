@@ -30,6 +30,7 @@ from app.services.authz import (
     effective_workspace_role,
     require_workspace_role,
 )
+from app.services.pagination import paginate
 from app.services.slugs import slugify, unique_workspace_slug, workspace_slug_taken
 
 
@@ -50,25 +51,31 @@ async def create_workspace(db: AsyncSession, user: User, payload: WorkspaceCreat
     return workspace_read(workspace, "owner")
 
 
-async def list_workspaces(db: AsyncSession, user: User) -> Items[WorkspaceRead]:
+async def list_workspaces(
+    db: AsyncSession, user: User, *, limit: int | None = None, offset: int = 0
+) -> Items[WorkspaceRead]:
     """Workspaces the caller belongs to; instance admins see all of them."""
     if user.is_instance_admin:
-        workspaces = (
-            await db.scalars(
-                select(Workspace).where(Workspace.deleted_at.is_(None)).order_by(Workspace.name)
-            )
-        ).all()
+        stmt = paginate(
+            select(Workspace).where(Workspace.deleted_at.is_(None)).order_by(Workspace.name),
+            limit=limit,
+            offset=offset,
+        )
+        workspaces = (await db.scalars(stmt)).all()
         return Items(items=[workspace_read(workspace, "owner") for workspace in workspaces])
 
-    rows = await db.execute(
+    stmt = paginate(
         select(Workspace, WorkspaceMember.role)
         .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
         .where(
             WorkspaceMember.user_id == user.id,
             Workspace.deleted_at.is_(None),
         )
-        .order_by(Workspace.name)
+        .order_by(Workspace.name),
+        limit=limit,
+        offset=offset,
     )
+    rows = await db.execute(stmt)
     return Items(items=[workspace_read(workspace, role) for workspace, role in rows.all()])
 
 
@@ -104,15 +111,24 @@ async def delete_workspace(db: AsyncSession, user: User, workspace_id: int) -> N
 
 
 async def list_workspace_members(
-    db: AsyncSession, user: User, workspace_id: int
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Items[WorkspaceMemberRead]:
     """List workspace members (any member, including viewers)."""
     workspace, _ = await require_workspace_role(db, user, workspace_id, "viewer")
     rows = await db.execute(
-        select(WorkspaceMember, User)
-        .join(User, User.id == WorkspaceMember.user_id)
-        .where(WorkspaceMember.workspace_id == workspace.id)
-        .order_by(User.display_name, User.username)
+        paginate(
+            select(WorkspaceMember, User)
+            .join(User, User.id == WorkspaceMember.user_id)
+            .where(WorkspaceMember.workspace_id == workspace.id)
+            .order_by(User.display_name, User.username),
+            limit=limit,
+            offset=offset,
+        )
     )
     return Items(
         items=[workspace_member_read(member, member_user) for member, member_user in rows.all()]

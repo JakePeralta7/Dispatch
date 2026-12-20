@@ -57,3 +57,7 @@ export function isStatusCategory(value: unknown): value is StatusCategory {
 export function isDueFilter(value: unknown): value is DueFilter {
   return DUE_VALUES.some((item) => item === value);
 }
+
+export function isTaskPriority(value: unknown): value is TaskPriority {
+  return TASK_PRIORITIES.some((item) => item === value);
+}

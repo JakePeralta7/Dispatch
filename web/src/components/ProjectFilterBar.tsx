@@ -13,16 +13,23 @@ import {
 } from '../api/hooks';
 import {
   criteriaFromFilters,
+  defaultSortDirection,
   filtersFromCriteria,
   isEmptyFilters,
   type ProjectTaskFilters,
+  TASK_SORT_FIELDS,
+  TASK_SORT_LABELS,
   type TaskFilterCriteria,
+  type TaskSort,
+  taskSortParam,
 } from '../features/project-filters';
 import {
   DUE_LABELS,
   DUE_VALUES,
   STATUS_CATEGORIES,
   STATUS_CATEGORY_LABELS,
+  TASK_PRIORITIES,
+  TASK_PRIORITY_LABELS,
 } from '../features/task-vocabulary';
 
 function ToggleChip({
@@ -149,6 +156,9 @@ export interface ProjectFilterBarProps {
   members: readonly ProjectMemberRead[];
   value: ProjectTaskFilters;
   onChange: (filters: ProjectTaskFilters) => void;
+  /** Server-side sort state; omitted hides the sort controls (board view). */
+  sort?: TaskSort | null;
+  onSortChange?: (sort: TaskSort | null) => void;
 }
 
 export function ProjectFilterBar({
@@ -158,6 +168,8 @@ export function ProjectFilterBar({
   members,
   value,
   onChange,
+  sort = null,
+  onSortChange,
 }: ProjectFilterBarProps) {
   const tagsQuery = useWorkspaceTags(workspaceId);
   const tags = tagsQuery.data?.items ?? [];
@@ -183,6 +195,26 @@ export function ProjectFilterBar({
         ? value.tagIds.filter((id) => id !== tagId)
         : [...value.tagIds, tagId],
     });
+  const togglePriority = (priority: ProjectTaskFilters['priority'][number]) =>
+    set({
+      priority: value.priority.includes(priority)
+        ? value.priority.filter((item) => item !== priority)
+        : [...value.priority, priority],
+    });
+  const setDate = (
+    field: 'dueAfter' | 'dueBefore' | 'startAfter' | 'startBefore',
+    next: string,
+  ) => {
+    const patch =
+      field === 'dueAfter'
+        ? { dueAfter: next }
+        : field === 'dueBefore'
+          ? { dueBefore: next }
+          : field === 'startAfter'
+            ? { startAfter: next }
+            : { startBefore: next };
+    set(patch);
+  };
 
   const activeFilterCount =
     Number(value.q.trim() !== '') +
@@ -190,7 +222,15 @@ export function ProjectFilterBar({
     Number(value.statusCategory !== null) +
     value.statusIds.length +
     value.tagIds.length +
-    Number(value.due !== null);
+    Number(value.due !== null) +
+    value.priority.length +
+    Number(value.dueBefore !== '') +
+    Number(value.dueAfter !== '') +
+    Number(value.startBefore !== '') +
+    Number(value.startAfter !== '') +
+    Number(value.createdById !== null) +
+    Number(value.watcherId !== null) +
+    Number(value.completed !== null);
   const clearFilters = () =>
     onChange({
       ...value,
@@ -200,6 +240,14 @@ export function ProjectFilterBar({
       tagIds: [],
       due: null,
       q: '',
+      priority: [],
+      dueBefore: '',
+      dueAfter: '',
+      startBefore: '',
+      startAfter: '',
+      createdById: null,
+      watcherId: null,
+      completed: null,
     });
 
   const handleSave = (name: string) => {
@@ -220,13 +268,19 @@ export function ProjectFilterBar({
     );
   };
 
+  const memberChoices = members.map((member) => ({
+    value: String(member.user_id),
+    label: member.display_name,
+  }));
   const assigneeOptions = [
     { value: '', label: 'Anyone' },
     { value: 'me', label: 'Assigned to me' },
-    ...members.map((member) => ({
-      value: String(member.user_id),
-      label: member.display_name,
-    })),
+    ...memberChoices,
+  ];
+  const memberOptions = [
+    { value: '', label: 'Anyone' },
+    { value: 'me', label: 'Me' },
+    ...memberChoices,
   ];
 
   return (
@@ -321,6 +375,66 @@ export function ProjectFilterBar({
               ]}
             />
           </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-completed"
+              label="Completion"
+              value={value.completed === null ? '' : String(value.completed)}
+              onChange={(next) => set({ completed: next === '' ? null : next === 'true' })}
+              options={[
+                { value: '', label: 'Any completion' },
+                { value: 'false', label: 'Open' },
+                { value: 'true', label: 'Completed' },
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-creator"
+              label="Creator"
+              value={value.createdById === null ? '' : String(value.createdById)}
+              onChange={(next) =>
+                set({
+                  createdById: next === '' ? null : next === 'me' ? 'me' : Number(next),
+                })
+              }
+              options={memberOptions}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-watcher"
+              label="Watcher"
+              value={value.watcherId === null ? '' : String(value.watcherId)}
+              onChange={(next) =>
+                set({ watcherId: next === '' ? null : next === 'me' ? 'me' : Number(next) })
+              }
+              options={[
+                { value: '', label: 'Anyone' },
+                { value: 'me', label: 'Watching me' },
+              ]}
+            />
+          </div>
+          {(
+            [
+              ['due-after', 'Due on/after', 'dueAfter'],
+              ['due-before', 'Due on/before', 'dueBefore'],
+              ['start-after', 'Start on/after', 'startAfter'],
+              ['start-before', 'Start on/before', 'startBefore'],
+            ] as const
+          ).map(([id, label, field]) => (
+            <div key={id} className="w-full space-y-1.5 sm:w-40">
+              <label htmlFor={`filter-${id}`} className="block text-sm font-medium text-fg-muted">
+                {label}
+              </label>
+              <Input
+                id={`filter-${id}`}
+                type="date"
+                value={value[field]}
+                onChange={(event) => setDate(field, event.target.value)}
+              />
+            </div>
+          ))}
           {!isEmptyFilters(value) ? (
             <Button type="button" size="sm" variant="ghost" onClick={clearFilters}>
               Clear filters
@@ -336,6 +450,15 @@ export function ProjectFilterBar({
             <BookmarkPlus size={14} aria-hidden="true" /> Save filters
           </Button>
           <div className="flex w-full flex-wrap items-center gap-1 border-t border-border pt-2">
+            <span className="text-sm font-medium text-fg-muted">Priority:</span>
+            {TASK_PRIORITIES.map((priority) => (
+              <ToggleChip
+                key={priority}
+                label={TASK_PRIORITY_LABELS[priority]}
+                active={value.priority.includes(priority)}
+                onToggle={() => togglePriority(priority)}
+              />
+            ))}
             <span className="text-sm font-medium text-fg-muted">Status:</span>
             {statuses.map((status) => (
               <ToggleChip
@@ -360,6 +483,57 @@ export function ProjectFilterBar({
               <Badge variant="info">{value.tagIds.length} selected</Badge>
             ) : null}
           </div>
+          {onSortChange ? (
+            <div className="flex w-full flex-wrap items-end gap-2 border-t border-border pt-2">
+              <div className="w-full sm:w-48">
+                <SelectField
+                  id="sort-field"
+                  label="Sort by"
+                  value={sort?.field ?? ''}
+                  onChange={(next) => {
+                    if (next === '') {
+                      onSortChange(null);
+                      return;
+                    }
+                    const field = next as TaskSort['field'];
+                    onSortChange({
+                      field,
+                      direction:
+                        sort?.field === field ? sort.direction : defaultSortDirection(field),
+                    });
+                  }}
+                  options={[
+                    { value: '', label: 'Default order' },
+                    ...TASK_SORT_FIELDS.map((field) => ({
+                      value: field,
+                      label: TASK_SORT_LABELS[field],
+                    })),
+                  ]}
+                />
+              </div>
+              {sort !== null ? (
+                <div className="w-full sm:w-40">
+                  <SelectField
+                    id="sort-direction"
+                    label="Direction"
+                    value={sort.direction}
+                    onChange={(next) =>
+                      onSortChange({ ...sort, direction: next === 'desc' ? 'desc' : 'asc' })
+                    }
+                    options={[
+                      { value: 'asc', label: 'Ascending' },
+                      { value: 'desc', label: 'Descending' },
+                    ]}
+                  />
+                </div>
+              ) : null}
+              {sort !== null ? (
+                <span className="text-caption text-fg-muted">
+                  Server sort (list view): {taskSortParam(sort)}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
       <SavedFilterChips
