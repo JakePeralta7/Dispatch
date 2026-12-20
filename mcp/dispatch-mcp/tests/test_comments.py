@@ -107,6 +107,19 @@ class TestResolve:
             ("POST", "/comments/7/unresolve"),
         ]
 
+    def test_resolve_payload_keeps_the_real_author(self):
+        # Resolve is member+, not author-only: the MCP must not rewrite the
+        # API's nested author into the resolving caller.
+        payload = {
+            "id": 7,
+            "author_id": 2,
+            "author": {"id": 2, "username": "bob", "display_name": "Bob"},
+            "resolved_by_id": 3,
+            "resolved_by": {"id": 3, "username": "mina", "display_name": "Mina"},
+        }
+        client = FakeClient([make_response(payload)])
+        assert do_resolve_comment(client, 7) == payload
+
 
 class TestDeleteComment:
     def test_requires_confirm_then_deletes(self):

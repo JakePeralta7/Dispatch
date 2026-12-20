@@ -867,9 +867,10 @@
       "CommentReactionCreate": {
         "properties": {
           "emoji": {
-            "description": "Emoji to react with.",
+            "description": "Emoji to react with (1-32 characters, no '/').",
             "maxLength": 32,
             "minLength": 1,
+            "pattern": "^[^/]+$",
             "title": "Emoji",
             "type": "string"
           }

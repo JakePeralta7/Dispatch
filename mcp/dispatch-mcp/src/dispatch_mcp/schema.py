@@ -59,7 +59,12 @@ ParentCommentId = Annotated[
 
 Emoji = Annotated[
     str,
-    Field(description="Emoji reaction (1-32 characters).", min_length=1, max_length=32),
+    Field(
+        description="Emoji reaction (1-32 characters, no '/').",
+        min_length=1,
+        max_length=32,
+        pattern=r"^[^/]+$",
+    ),
 ]
 
 ResolvedFilter = Annotated[

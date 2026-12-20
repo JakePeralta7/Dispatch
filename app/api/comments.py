@@ -28,6 +28,7 @@ from app.activity import record_activity
 from app.api.deps import Caller, DbSession
 from app.api.errors import forbidden, not_found, validation_error
 from app.editor_text import derive_text_or_422
+from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
     Comment,
     CommentMention,
@@ -55,6 +56,25 @@ router = APIRouter(tags=["comments"])
 
 # @username tokens (username charset is conservative: letters, digits, _ . -).
 _MENTION_RE = re.compile(r"(?<![A-Za-z0-9_.-])@([A-Za-z0-9][A-Za-z0-9_.-]{0,149})")
+
+#: Trailing characters a sentence may glue onto a mention ("@alice." / "@bob!").
+_MENTION_TRAILING = "._-"
+
+
+def mention_usernames(text: str) -> set[str]:
+    """Usernames referenced by @tokens, lowercased with trailing punctuation stripped.
+
+    Mentions are plain text, so a sentence-ending period or hyphen is not part
+    of the name. Matching against users is case-insensitive; usernames outside
+    the supported charset (letters, digits, `_`, `.`, `-`) cannot be
+    mentioned by token.
+    """
+    names: set[str] = set()
+    for match in _MENTION_RE.finditer(text or ""):
+        name = match.group(1).rstrip(_MENTION_TRAILING)
+        if name:
+            names.add(name.lower())
+    return names
 
 
 async def _authors(db: AsyncSession, comments: Iterable[Comment]) -> dict[int, User]:
@@ -142,7 +162,7 @@ async def _mentionable_users(
     candidates = (
         await db.scalars(
             select(User).where(
-                User.username.in_(usernames),
+                func.lower(User.username).in_(usernames),
                 User.is_disabled.is_(False),
                 User.id != actor_id,
             )
@@ -177,12 +197,40 @@ async def _mentionable_users(
 async def _sync_mentions(
     db: AsyncSession, comment: Comment, project: Project, actor: User, text: str
 ) -> list[User]:
-    """Replace a comment's resolved mentions from its derived text."""
+    """Replace a comment's resolved mentions; returns the newly added users."""
+    existing_ids = set(
+        (
+            await db.scalars(
+                select(CommentMention.user_id).where(CommentMention.comment_id == comment.id)
+            )
+        ).all()
+    )
     await db.execute(delete(CommentMention).where(CommentMention.comment_id == comment.id))
-    users = await _mentionable_users(db, project, set(_MENTION_RE.findall(text)), actor.id)
+    users = await _mentionable_users(db, project, mention_usernames(text), actor.id)
     for user in users:
         db.add(CommentMention(comment_id=comment.id, user_id=user.id))
-    return users
+    return [user for user in users if user.id not in existing_ids]
+
+
+async def _record_mention_activity(
+    db: AsyncSession, task: Task, comment: Comment, actor_id: int, users: list[User]
+) -> ActivityEventRow | None:
+    """One `comment.mentioned` event for the newly mentioned users, if any.
+
+    The inbox correlates on this verb plus `mentioned_user_ids`, so a mention
+    added later never resurfaces the comment's older activity retroactively.
+    """
+    if not users:
+        return None
+    return await record_activity(
+        db,
+        workspace_id=task.workspace_id,
+        project_id=task.project_id,
+        task_id=task.id,
+        actor_id=actor_id,
+        verb="comment.mentioned",
+        changes={"comment_id": comment.id, "mentioned_user_ids": [user.id for user in users]},
+    )
 
 
 @router.get("/tasks/{task_id}/comments", response_model=Items[CommentRead])
@@ -272,7 +320,7 @@ async def create_comment(
     )
     db.add(comment)
     await db.flush()
-    await _sync_mentions(db, comment, project, current.user, body_text)
+    newly_mentioned = await _sync_mentions(db, comment, project, current.user, body_text)
     row = await record_activity(
         db,
         workspace_id=task.workspace_id,
@@ -282,8 +330,13 @@ async def create_comment(
         verb="comment.added",
         changes={"comment_id": comment.id},
     )
+    mention_row = await _record_mention_activity(
+        db, task, comment, current.user.id, newly_mentioned
+    )
     await db.commit()
     await publish_activity_row(db, row)
+    if mention_row is not None:
+        await publish_activity_row(db, mention_row)
     await db.refresh(comment)
     return await _one_comment_read(db, comment, current.user, current.user.id)
 
@@ -308,7 +361,7 @@ async def update_comment(
     comment.body_json = payload.body_json
     comment.body_text = body_text
     comment.edited_at = utcnow()
-    await _sync_mentions(db, comment, project, current.user, body_text)
+    newly_mentioned = await _sync_mentions(db, comment, project, current.user, body_text)
     row = await record_activity(
         db,
         workspace_id=task.workspace_id,
@@ -318,8 +371,13 @@ async def update_comment(
         verb="comment.edited",
         changes={"comment_id": comment.id},
     )
+    mention_row = await _record_mention_activity(
+        db, task, comment, current.user.id, newly_mentioned
+    )
     await db.commit()
     await publish_activity_row(db, row)
+    if mention_row is not None:
+        await publish_activity_row(db, mention_row)
     await db.refresh(comment)
     return await _one_comment_read(db, comment, current.user, current.user.id)
 
@@ -401,6 +459,14 @@ async def remove_reaction(comment_id: int, emoji: str, db: DbSession, current: C
     comment, _task, _project, role = await _resolve_comment(db, current.user, comment_id)
     if not has_role(role, "member"):
         raise forbidden()
+    emoji = emoji.strip()
+    if not emoji or len(emoji) > 32 or "/" in emoji:
+        raise validation_error(
+            "invalid_emoji",
+            "Reactions are 1-32 characters and cannot contain '/'.",
+            "emoji",
+            "Use the same emoji that was added.",
+        )
     await db.execute(
         delete(CommentReaction).where(
             CommentReaction.comment_id == comment.id,
@@ -454,7 +520,10 @@ async def _set_resolved(
     await db.commit()
     await publish_activity_row(db, row)
     await db.refresh(comment)
-    return await _one_comment_read(db, comment, current.user, current.user.id)
+    # Resolve is member+, not author-only: the response must describe the
+    # comment's real author, not the member who clicked resolve.
+    author = (await _users_by_id(db, {comment.author_id}))[comment.author_id]
+    return await _one_comment_read(db, comment, author, current.user.id)
 
 
 @router.post("/comments/{comment_id}/resolve", response_model=CommentRead)

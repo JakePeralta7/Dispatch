@@ -137,7 +137,14 @@ class CommentPatch(BaseModel):
 
 class CommentReactionCreate(BaseModel):
     emoji: Annotated[
-        str, Field(description="Emoji to react with.", max_length=32, min_length=1, title="Emoji")
+        str,
+        Field(
+            description="Emoji to react with (1-32 characters, no '/').",
+            max_length=32,
+            min_length=1,
+            pattern="^[^/]+$",
+            title="Emoji",
+        ),
     ]
 
 

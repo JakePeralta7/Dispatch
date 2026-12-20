@@ -32,7 +32,10 @@ export const projectStatusesQueryKey = (projectId: number) =>
 export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
 /** Prefix matching every task detail (parent rollups included); invalidation only. */
 export const taskDetailPrefixQueryKey = ['task-detail'] as const;
-export const taskCommentsQueryKey = (taskId: number) => ['task-comments', taskId] as const;
+export const taskCommentsQueryKey = (taskId: number, resolved?: boolean) =>
+  resolved === undefined
+    ? (['task-comments', taskId] as const)
+    : (['task-comments', taskId, resolved] as const);
 export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
 export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
 export const workspaceTagsQueryKey = (workspaceId: number) =>

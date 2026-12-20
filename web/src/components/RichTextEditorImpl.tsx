@@ -39,13 +39,15 @@ import {
   $getSelection,
   $isRangeSelection,
   $isTextNode,
+  COMMAND_PRIORITY_HIGH,
   type EditorState,
   FORMAT_TEXT_COMMAND,
+  KEY_DOWN_COMMAND,
   REDO_COMMAND,
   UNDO_COMMAND,
 } from 'lexical';
 import { Bold, Code, Italic, Link2, List, ListOrdered, Redo2, Undo2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   allowedLinkUrl,
   type EditorJson,
@@ -54,6 +56,7 @@ import {
   normalizeEditorJson,
   sanitizeEditorLinks,
 } from './editorJson';
+import { mentionQueryBeforeCaret } from './mentionQuery';
 import type { Mentionable, RichTextEditorProps } from './RichTextEditor';
 
 const EDITOR_THEME = {
@@ -244,6 +247,7 @@ function LinkSafetyPlugin() {
 function MentionAutocompletePlugin({ mentionables }: { mentionables: readonly Mentionable[] }) {
   const [editor] = useLexicalComposerContext();
   const [query, setQuery] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState }) => {
@@ -259,8 +263,8 @@ function MentionAutocompletePlugin({ mentionables }: { mentionables: readonly Me
           return;
         }
         const before = node.getTextContent().slice(0, selection.anchor.offset);
-        const match = /(?:^|\s)@([A-Za-z0-9_.-]*)$/.exec(before);
-        setQuery(match ? match[1] : null);
+        setQuery(mentionQueryBeforeCaret(before));
+        setActiveIndex(0);
       });
     });
   }, [editor]);
@@ -272,20 +276,57 @@ function MentionAutocompletePlugin({ mentionables }: { mentionables: readonly Me
       : mentionables
           .filter((mentionable) => mentionable.username.toLowerCase().startsWith(needle))
           .slice(0, 5);
-  if (matches.length === 0) return null;
 
-  const insert = (mentionable: Mentionable) => {
-    editor.update(() => {
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection)) return;
-      // Remove the typed "@query" before inserting the full mention.
-      for (let index = 0; index < (query?.length ?? 0) + 1; index += 1) {
-        selection.deleteCharacter(true);
-      }
-      selection.insertText('@' + mentionable.username + ' ');
-    });
-    setQuery(null);
-  };
+  const insert = useCallback(
+    (mentionable: Mentionable) => {
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return;
+        // Remove the typed "@query" before inserting the full mention.
+        for (let index = 0; index < (query?.length ?? 0) + 1; index += 1) {
+          selection.deleteCharacter(true);
+        }
+        selection.insertText('@' + mentionable.username + ' ');
+      });
+      setQuery(null);
+    },
+    [editor, query],
+  );
+
+  // Keyboard access: arrows move the active option, Enter inserts, Escape
+  // dismisses. Registered as a Lexical command so the editable keeps focus.
+  useEffect(() => {
+    if (query === null || matches.length === 0) return;
+    return editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (event: KeyboardEvent) => {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setActiveIndex((index) => (index + 1) % matches.length);
+          return true;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setActiveIndex((index) => (index - 1 + matches.length) % matches.length);
+          return true;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          insert(matches[activeIndex] ?? matches[0]);
+          return true;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setQuery(null);
+          return true;
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH,
+    );
+  }, [editor, query, matches, activeIndex, insert]);
+
+  if (matches.length === 0) return null;
 
   return (
     <div
@@ -293,13 +334,17 @@ function MentionAutocompletePlugin({ mentionables }: { mentionables: readonly Me
       aria-label="Mention suggestions"
       className="border-t border-border px-1.5 py-1"
     >
-      {matches.map((mentionable) => (
+      {matches.map((mentionable, index) => (
         <div key={mentionable.id}>
           <button
             type="button"
             role="option"
-            aria-selected={false}
-            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm text-fg hover:bg-bg-muted focus-ring"
+            aria-selected={index === activeIndex}
+            className={
+              'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm text-fg focus-ring ' +
+              (index === activeIndex ? 'bg-bg-muted' : 'hover:bg-bg-muted')
+            }
+            onMouseEnter={() => setActiveIndex(index)}
             onClick={() => insert(mentionable)}
           >
             <span className="font-medium">{mentionable.displayName}</span>

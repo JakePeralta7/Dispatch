@@ -90,7 +90,6 @@ export function TaskDetailComments({
   const membersQuery = useProjectMembers(projectId);
   const members = membersQuery.data?.items ?? [];
   const myRole = members.find((member) => member.user_id === meId)?.role ?? null;
-  const commentsQuery = useTaskComments(taskId);
   const attachmentsQuery = useTaskAttachments(taskId);
   const createComment = useCreateComment(taskId);
   const updateComment = useUpdateComment(taskId);
@@ -101,13 +100,15 @@ export function TaskDetailComments({
   const uploadAttachment = useUploadAttachment(taskId, projectId ?? -1, uploader);
   const deleteAttachment = useDeleteAttachment(taskId, projectId ?? -1);
 
-  const [deleteCommentId, setDeleteCommentId] = useState<number | null>(null);
+  const [deleteCommentTarget, setDeleteCommentTarget] = useState<CommentRead | null>(null);
   const [deleteAttachmentTarget, setDeleteAttachmentTarget] = useState<AttachmentRead | null>(null);
   const [replyingToId, setReplyingToId] = useState<number | null>(null);
   const [replyDraft, setReplyDraft] = useState<EditorJson | null>(null);
   const [replyNonce, setReplyNonce] = useState(0);
   const [reactionMenuFor, setReactionMenuFor] = useState<number | null>(null);
   const [resolvedFilter, setResolvedFilter] = useState<ResolvedFilter>('all');
+  const serverResolved = resolvedFilter === 'all' ? undefined : resolvedFilter === 'resolved';
+  const commentsQuery = useTaskComments(taskId, serverResolved);
 
   const mentionables: Mentionable[] = members.map((member) => ({
     id: member.user_id,
@@ -124,12 +125,8 @@ export function TaskDetailComments({
     bucket.push(comment);
     repliesByParent.set(comment.parent_comment_id, bucket);
   }
-  const threads = allComments.filter((comment) => {
-    if (comment.parent_comment_id !== null) return false;
-    if (resolvedFilter === 'open') return comment.resolved_at === null;
-    if (resolvedFilter === 'resolved') return comment.resolved_at !== null;
-    return true;
-  });
+  // The server applies the resolved filter; replies of matching threads follow.
+  const threads = allComments.filter((comment) => comment.parent_comment_id === null);
 
   const canDeleteAttachment = (attachment: AttachmentRead) =>
     meId !== null && (attachment.uploaded_by === meId || myRole === 'admin' || myRole === 'owner');
@@ -170,6 +167,8 @@ export function TaskDetailComments({
   const handleSaveCommentEdit = (comment: CommentRead) => {
     const bodyJson =
       drafts.commentEditDraft === undefined ? comment.body_json : drafts.commentEditDraft;
+    // No draft and no stored body: nothing to save (PATCHing null would clear).
+    if (bodyJson === null && drafts.commentEditDraft === undefined) return;
     updateComment.mutate(
       { commentId: comment.id, bodyJson },
       {
@@ -301,6 +300,7 @@ export function TaskDetailComments({
                 type="button"
                 size="sm"
                 loading={updateComment.isPending}
+                disabled={drafts.commentEditDraft === undefined && comment.body_json === null}
                 onClick={() => handleSaveCommentEdit(comment)}
               >
                 Save comment
@@ -419,7 +419,7 @@ export function TaskDetailComments({
               size="sm"
               variant="ghost"
               aria-label={'Delete comment by ' + authorName}
-              onClick={() => setDeleteCommentId(comment.id)}
+              onClick={() => setDeleteCommentTarget(comment)}
             >
               <Trash2 size={14} aria-hidden="true" />
               Delete
@@ -587,21 +587,29 @@ export function TaskDetailComments({
         )}
       </Section>
       <ConfirmDialog
-        open={deleteCommentId !== null}
-        title="Delete this comment?"
-        description="This comment and its replies will be removed from the thread."
+        open={deleteCommentTarget !== null}
+        title={
+          deleteCommentTarget?.parent_comment_id === null
+            ? 'Delete this comment?'
+            : 'Delete this reply?'
+        }
+        description={
+          deleteCommentTarget?.parent_comment_id === null
+            ? 'This comment and its replies will be removed from the thread.'
+            : 'This reply will be removed from the thread.'
+        }
         confirmLabel="Delete comment"
         onConfirm={() => {
-          if (deleteCommentId === null) return;
-          const id = deleteCommentId;
-          setDeleteCommentId(null);
+          if (deleteCommentTarget === null) return;
+          const id = deleteCommentTarget.id;
+          setDeleteCommentTarget(null);
           deleteComment.mutate(id, {
             onError: (error) =>
               toast.error(error instanceof Error ? error.message : 'Could not delete the comment.'),
           });
         }}
         onOpenChange={(open) => {
-          if (!open) setDeleteCommentId(null);
+          if (!open) setDeleteCommentTarget(null);
         }}
         loading={deleteComment.isPending}
       />

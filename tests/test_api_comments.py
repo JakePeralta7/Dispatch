@@ -418,7 +418,7 @@ async def test_mentions_resolve_visible_members_and_reach_inbox(authed_client, d
         inbox = await client.get("/api/v1/inbox")
         assert inbox.status_code == 200, inbox.text
         assert any(
-            entry["task_id"] == task["id"] and entry["verb"] == "comment.added"
+            entry["task_id"] == task["id"] and entry["verb"] == "comment.mentioned"
             for entry in inbox.json()["items"]
         )
     async with authed_client(env["outsider"]) as client:
@@ -441,3 +441,85 @@ async def test_mentions_resolve_visible_members_and_reach_inbox(authed_client, d
     async with authed_client(env["viewer"]) as client:
         inbox = await client.get("/api/v1/inbox")
         assert any(entry["task_id"] == task["id"] for entry in inbox.json()["items"])
+
+
+async def test_resolve_by_non_author_returns_the_real_author(authed_client, db_session) -> None:
+    env = await _env(db_session, name="ResolveAuthor")
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        comment = (await _post_comment(client, task["id"], "Written by member")).json()
+
+    # Resolve is member+, not author-only: the response must keep the author.
+    async with authed_client(env["other"]) as client:
+        resolved = await client.post(f"/api/v1/comments/{comment['id']}/resolve")
+        assert resolved.status_code == 200, resolved.text
+        body = resolved.json()
+        assert body["author_id"] == env["member"].id
+        assert body["author"]["username"] == env["member"].username
+        assert body["resolved_by_id"] == env["other"].id
+        assert body["resolved_by"]["username"] == env["other"].username
+
+
+async def test_mention_notification_is_scoped_to_new_mention_events(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="MentionScope")
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        created = (await _post_comment(client, task["id"], "No ping yet")).json()
+
+    async with authed_client(env["other"]) as client:
+        assert (await client.get("/api/v1/inbox")).json()["items"] == []
+
+    async with authed_client(env["member"]) as client:
+        edited = await client.patch(
+            f"/api/v1/comments/{created['id']}",
+            json={"body_json": _doc(f"Ping @{env['other'].username}")},
+        )
+        assert edited.status_code == 200, edited.text
+
+    async with authed_client(env["other"]) as client:
+        entries = (await client.get("/api/v1/inbox")).json()["items"]
+        # Only the mention event, never the comment's older added/edited rows.
+        assert [entry["verb"] for entry in entries if entry["task_id"] == task["id"]] == [
+            "comment.mentioned"
+        ]
+
+    # Keeping the same mention on a later edit does not notify again.
+    async with authed_client(env["member"]) as client:
+        again = await client.patch(
+            f"/api/v1/comments/{created['id']}",
+            json={"body_json": _doc(f"Still @{env['other'].username}")},
+        )
+        assert again.status_code == 200, again.text
+    async with authed_client(env["other"]) as client:
+        entries = (await client.get("/api/v1/inbox")).json()["items"]
+        assert [entry["verb"] for entry in entries if entry["task_id"] == task["id"]] == [
+            "comment.mentioned"
+        ]
+
+
+async def test_reaction_emoji_is_validated_and_normalized_on_add_and_remove(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="Emoji")
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env)
+        comment = (await _post_comment(client, task["id"], "React")).json()
+        with_slash = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "a/b"}
+        )
+        assert with_slash.status_code == 422, with_slash.text
+        assert "emoji" in error_fields(with_slash.json())
+
+        added = await client.post(
+            f"/api/v1/comments/{comment['id']}/reactions", json={"emoji": "  ok  "}
+        )
+        assert added.status_code == 201, added.text
+        assert added.json()["emoji"] == "ok"  # stripped on write
+
+        # Remove normalizes the path segment the same way, so the row is found.
+        removed = await client.delete(f"/api/v1/comments/{comment['id']}/reactions/%20ok%20")
+        assert removed.status_code == 204, removed.text
+        listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
+        assert listed.json()["items"][0]["reactions"] == []

@@ -18,9 +18,11 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.models import Comment, User
 from app.schemas.users import UserRef, user_ref
 
+# '/' is excluded: the emoji is a URL path segment on the remove route, so a
+# slash-bearing reaction could be added but never deleted.
 ReactionEmoji = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=32),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=32, pattern=r"^[^/]+$"),
 ]
 
 
@@ -34,7 +36,10 @@ class CommentPatch(BaseModel):
 
 
 class CommentReactionCreate(BaseModel):
-    emoji: Annotated[ReactionEmoji, Field(description="Emoji to react with.")]
+    emoji: Annotated[
+        ReactionEmoji,
+        Field(description="Emoji to react with (1-32 characters, no '/')."),
+    ]
 
 
 class CommentReactionRead(BaseModel):

@@ -2,8 +2,9 @@
 
 An entry exists when the activity's actor is not the caller (system rows
 with a NULL actor count as not-me), the caller is at read time the task's
-assignee, creator, or a watcher, the project is visible at read time, and
-neither the task nor its parent task is deleted. Read state is the
+assignee, creator, or a watcher (or the activity is the `comment.mentioned`
+event naming the caller), the project is visible at read time, and neither
+the task nor its parent task is deleted. Read state is the
 ``inbox_read`` row per (user, activity); nothing is copied into the inbox,
 so assignment/watch changes apply retroactively by construction.
 """
@@ -13,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Query
-from sqlalchemy import Integer, Select, and_, cast, exists, func, literal, or_, select
+from sqlalchemy import Integer, Select, and_, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -21,8 +22,6 @@ from sqlalchemy.orm import aliased
 from app.api.deps import Caller, DbSession
 from app.models import (
     ActivityEvent,
-    Comment,
-    CommentMention,
     InboxRead,
     Project,
     Task,
@@ -49,20 +48,12 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
     parent_deleted = exists(
         select(1).where(parent.id == Task.parent_task_id, parent.deleted_at.is_not(None))
     )
-    # A resolved @mention makes the comment's activity visible to the mentioned
-    # user even when they are not the assignee, creator or a watcher. Mention
-    # rows are only written for users who can already see the project, and the
-    # comment must still be live for the notification to survive.
-    mentioned = exists(
-        select(1)
-        .select_from(CommentMention)
-        .join(Comment, Comment.id == CommentMention.comment_id)
-        .where(
-            CommentMention.user_id == user_id,
-            Comment.task_id == Task.id,
-            Comment.deleted_at.is_(None),
-            Comment.id == cast(ActivityEvent.changes["comment_id"].astext, Integer),
-        )
+    # A resolved @mention notifies through its dedicated comment.mentioned
+    # event: the array in `changes` names exactly the newly mentioned users,
+    # so adding a mention later never resurfaces the comment's older activity.
+    mentioned = and_(
+        ActivityEvent.verb == "comment.mentioned",
+        ActivityEvent.changes["mentioned_user_ids"].contains([user_id]),
     )
     return [
         ActivityEvent.task_id.is_not(None),

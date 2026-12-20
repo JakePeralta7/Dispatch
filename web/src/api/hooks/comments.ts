@@ -5,12 +5,17 @@ import { taskActivityQueryKey, taskCommentsQueryKey } from '../queryKeys';
 import type { CommentReactionRead, CommentRead, Items } from '../types';
 import { primeCsrf } from './common';
 
-/** Comment thread for one task, oldest first (server order). */
-export function useTaskComments(taskId: number | null) {
+/**
+ * Comment thread for one task, oldest first (server order). `resolved`
+ * filters top-level threads server-side (replies follow their thread), so the
+ * filter stays correct once comments paginate.
+ */
+export function useTaskComments(taskId: number | null, resolved?: boolean) {
+  const suffix = resolved === undefined ? '' : '?resolved=' + String(resolved);
   return useQuery({
-    queryKey: taskCommentsQueryKey(taskId ?? -1),
+    queryKey: taskCommentsQueryKey(taskId ?? -1, resolved),
     queryFn: ({ signal }) =>
-      apiGet<Items<CommentRead>>('/tasks/' + taskId + '/comments', { signal }),
+      apiGet<Items<CommentRead>>('/tasks/' + taskId + '/comments' + suffix, { signal }),
     enabled: taskId !== null,
   });
 }

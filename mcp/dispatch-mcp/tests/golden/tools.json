@@ -1,4 +1,44 @@
 {
+  "add_comment_reaction": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "React to a comment with an emoji (idempotent; returns the aggregate).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "description": "Comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        },
+        "emoji": {
+          "description": "Emoji reaction (1-32 characters, no '/').",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[^/]+$",
+          "title": "Emoji",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "emoji"
+      ],
+      "title": "add_comment_reactionArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "add_comment_reactionDictOutput",
+      "type": "object"
+    },
+    "title": "Add comment reaction"
+  },
   "add_project_member": {
     "annotations": {
       "destructive_hint": false,
@@ -300,7 +340,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Post a comment on a task; editor JSON is the body (returns comment).",
+    "description": "Post a comment, or a one-level reply via parent_comment_id (returns comment).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -329,6 +369,19 @@
           ],
           "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
           "title": "Idempotency Key"
+        },
+        "parent_comment_id": {
+          "anyOf": [
+            {
+              "description": "Top-level comment id to reply to (replies are one level deep).",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Comment Id"
         },
         "task_id": {
           "description": "Task id.",
@@ -1085,7 +1138,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Soft-delete a comment; dry_run previews, confirm=true applies.",
+    "description": "Soft-delete a comment and its replies; dry_run previews, confirm=true applies.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2993,7 +3046,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List a task's comments, oldest first (paginated ListResult).",
+    "description": "List a task's comments, oldest first, optionally filtered by resolved state.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -3010,6 +3063,18 @@
           "minimum": 1,
           "title": "Page",
           "type": "integer"
+        },
+        "resolved": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Filter top-level threads by resolved state; omit for every thread (replies follow their thread).",
+          "title": "Resolved"
         },
         "task_id": {
           "description": "Task id.",
@@ -3605,6 +3670,69 @@
     },
     "title": "Move task"
   },
+  "remove_comment_reaction": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Remove your emoji reaction from a comment (absent is still a success).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "description": "Comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        },
+        "emoji": {
+          "description": "Emoji reaction (1-32 characters, no '/').",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[^/]+$",
+          "title": "Emoji",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "emoji"
+      ],
+      "title": "remove_comment_reactionArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Remove comment reaction"
+  },
   "remove_project_member": {
     "annotations": {
       "destructive_hint": true,
@@ -3953,6 +4081,37 @@
     },
     "title": "Remove workspace member"
   },
+  "resolve_comment": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Resolve a top-level comment thread (returns the comment).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "description": "Comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "comment_id"
+      ],
+      "title": "resolve_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "resolve_commentDictOutput",
+      "type": "object"
+    },
+    "title": "Resolve comment"
+  },
   "restore_task": {
     "annotations": {
       "destructive_hint": false,
@@ -4078,6 +4237,37 @@
       "type": "object"
     },
     "title": "Search"
+  },
+  "unresolve_comment": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Reopen a resolved comment thread (returns the comment).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "description": "Comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "comment_id"
+      ],
+      "title": "unresolve_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "unresolve_commentDictOutput",
+      "type": "object"
+    },
+    "title": "Unresolve comment"
   },
   "update_board": {
     "annotations": {

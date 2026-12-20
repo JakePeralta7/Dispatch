@@ -1714,7 +1714,7 @@ export interface components {
         CommentReactionCreate: {
             /**
              * Emoji
-             * @description Emoji to react with.
+             * @description Emoji to react with (1-32 characters, no '/').
              */
             emoji: string;
         };
