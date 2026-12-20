@@ -16,6 +16,8 @@ import { toast } from 'sonner';
 import { errorMessage } from '../api/errors';
 import {
   useAddWorkspaceMember,
+  useAdminUsers,
+  useMe,
   useRemoveWorkspaceMember,
   useUpdateWorkspace,
   useUpdateWorkspaceMember,
@@ -136,8 +138,12 @@ function WorkspaceDetailsForm({ workspaceId, name, description, canManage }: Det
 export function WorkspaceSettingsPage() {
   const params = useParams();
   const workspaceId = parseId(params.workspaceId);
+  const me = useMe();
   const workspace = useWorkspace(workspaceId);
   const members = useWorkspaceMembers(workspaceId);
+  // The only user directory is instance-admin-only; other workspace admins
+  // fall back to typing a numeric user id in the add dialog.
+  const adminUsers = useAdminUsers(me.data?.is_instance_admin === true);
   const addMember = useAddWorkspaceMember();
   const updateMember = useUpdateWorkspaceMember();
   const removeMember = useRemoveWorkspaceMember();
@@ -237,6 +243,7 @@ export function WorkspaceSettingsPage() {
           error={members.isError ? members.error : undefined}
           onRetry={() => void members.refetch()}
           actorRole={data.role}
+          currentUserId={me.data?.id}
           onRoleChange={handleRoleChange}
           onRemove={(member) => {
             setRemoveError(null);
@@ -257,6 +264,14 @@ export function WorkspaceSettingsPage() {
         <AddMemberDialog
           title="Add workspace member"
           description="Add an existing user account to this workspace."
+          userOptions={
+            me.data?.is_instance_admin === true
+              ? adminUsers.data?.items.map((user) => ({
+                  value: String(user.id),
+                  label: `${user.display_name} (@${user.username})`,
+                }))
+              : undefined
+          }
           roles={grantable}
           onSubmit={(userId, role) =>
             addMember.mutateAsync({ workspaceId, payload: { user_id: userId, role } })
@@ -268,7 +283,11 @@ export function WorkspaceSettingsPage() {
         <ConfirmDialog
           open
           title={`Remove ${removing.display_name}?`}
-          description={`They lose access to every project in this workspace unless they are a member of it directly.`}
+          description={
+            removing.user_id === me.data?.id
+              ? 'You will leave this workspace and lose access to its projects; your project memberships in it are removed too.'
+              : 'They lose access to every project in this workspace, and their project memberships in it are removed too.'
+          }
           confirmLabel="Remove member"
           variant="danger"
           loading={removeMember.isPending}

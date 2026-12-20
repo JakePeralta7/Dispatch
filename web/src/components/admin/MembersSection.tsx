@@ -26,6 +26,12 @@ interface MembersSectionProps {
   onRetry: () => void;
   /** The caller's effective role in this workspace/project. */
   actorRole: Role | undefined;
+  /**
+   * The caller's user id: their own row never offers a role change (the API
+   * rejects it with 409 cannot_change_own_role) and removal is labelled as
+   * leaving.
+   */
+  currentUserId?: number;
   onRoleChange: (member: MemberRow, role: Role) => void;
   onRemove: (member: MemberRow) => void;
   /** True while a role change or removal is in flight. */
@@ -52,6 +58,7 @@ export function MembersSection({
   error,
   onRetry,
   actorRole,
+  currentUserId,
   onRoleChange,
   onRemove,
   busy,
@@ -61,9 +68,11 @@ export function MembersSection({
   const grantable = assignableRoles(actorRole);
 
   const roleCell = (member: MemberRow, view: 'table' | 'card') => {
-    const options = canManageMember(actorRole, member.role)
-      ? ROLE_OPTIONS.filter((option) => grantable.includes(option.value))
-      : [];
+    const isSelf = member.user_id === currentUserId;
+    const options =
+      !isSelf && canManageMember(actorRole, member.role)
+        ? ROLE_OPTIONS.filter((option) => grantable.includes(option.value))
+        : [];
     if (options.length === 0) {
       return <Badge variant="neutral">{roleLabel(member.role)}</Badge>;
     }
@@ -85,20 +94,23 @@ export function MembersSection({
     );
   };
 
-  const removeCell = (member: MemberRow) =>
-    canManageMember(actorRole, member.role) ? (
+  const removeCell = (member: MemberRow) => {
+    if (!canManageMember(actorRole, member.role)) return null;
+    const isSelf = member.user_id === currentUserId;
+    return (
       <Button
         type="button"
         variant="danger-outline"
         size="sm"
         className="touch-target"
-        aria-label={`Remove ${member.display_name}`}
+        aria-label={isSelf ? `Leave ${member.display_name} (you)` : `Remove ${member.display_name}`}
         disabled={busy}
         onClick={() => onRemove(member)}
       >
-        Remove
+        {isSelf ? 'Leave' : 'Remove'}
       </Button>
-    ) : null;
+    );
+  };
 
   const columns: Column<MemberRow>[] = [
     {

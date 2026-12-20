@@ -122,6 +122,10 @@ export function ProjectDetailsSection({
           description: description.trim() === '' ? null : description.trim(),
         },
       });
+      // The payload is trimmed server-side; mirror it so the form is not
+      // left dirty by whitespace only.
+      setName(name.trim());
+      setDescription(description.trim());
       toast.success('Project updated');
     } catch (cause) {
       setError(errorMessage(cause, 'Could not update the project.'));
@@ -156,7 +160,8 @@ export function ProjectDetailsSection({
       ) : null}
       {project.is_archived ? (
         <Alert variant="warning" role="status">
-          This project is archived and read-only until it is unarchived.
+          This project is archived: it is hidden from active lists and its task board is read-only.
+          These settings stay editable until you unarchive it.
         </Alert>
       ) : null}
       {error !== null ? (

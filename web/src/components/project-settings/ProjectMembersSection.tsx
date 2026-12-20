@@ -5,6 +5,7 @@ import { errorMessage } from '../../api/errors';
 import {
   type ProjectRead,
   useAddProjectMember,
+  useMe,
   useProjectMembers,
   useRemoveProjectMember,
   useUpdateProjectMember,
@@ -16,8 +17,13 @@ import { type MemberRow, MembersSection } from '../admin/MembersSection';
 
 /** Project membership: roles for existing members, add from the workspace. */
 export function ProjectMembersSection({ project }: { project: ProjectRead }) {
+  const me = useMe();
+  const grantable = assignableRoles(project.role);
+  const canManage = grantable.length > 0;
   const members = useProjectMembers(project.id);
-  const workspaceMembers = useWorkspaceMembers(project.workspace_id);
+  // Only admins can add members; everyone else gets a guaranteed 404 here
+  // (project-only members are not workspace members), so do not ask.
+  const workspaceMembers = useWorkspaceMembers(project.workspace_id, canManage);
   const addMember = useAddProjectMember();
   const updateMember = useUpdateProjectMember();
   const removeMember = useRemoveProjectMember();
@@ -25,8 +31,6 @@ export function ProjectMembersSection({ project }: { project: ProjectRead }) {
   const [removing, setRemoving] = useState<MemberRow | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
-  const grantable = assignableRoles(project.role);
-  const canManage = grantable.length > 0;
   const memberIds = new Set((members.data?.items ?? []).map((member) => member.user_id));
   // The workspace member list can itself be 404 for a project-only member;
   // the dialog then falls back to the numeric user id.
@@ -72,6 +76,7 @@ export function ProjectMembersSection({ project }: { project: ProjectRead }) {
         error={members.isError ? members.error : undefined}
         onRetry={() => void members.refetch()}
         actorRole={project.role}
+        currentUserId={me.data?.id}
         onRoleChange={handleRoleChange}
         onRemove={(member) => {
           setRemoveError(null);

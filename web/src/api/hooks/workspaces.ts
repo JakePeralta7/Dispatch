@@ -5,11 +5,13 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import {
   boardColumnsQueryKey,
   myProjectsQueryKey,
+  myTasksQueryKey,
   projectBoardsQueryKey,
   projectMembersQueryKey,
   projectQueryKey,
   projectStatusesQueryKey,
   projectTasksQueryKey,
+  taskDetailPrefixQueryKey,
   workspaceMembersQueryKey,
   workspaceQueryKey,
   workspacesQueryKey,
@@ -165,12 +167,12 @@ export function useUpdateWorkspace() {
 }
 
 /** Members of one workspace with their roles (GET /workspaces/{id}/members). */
-export function useWorkspaceMembers(workspaceId: number | null) {
+export function useWorkspaceMembers(workspaceId: number | null, enabled = true) {
   return useQuery({
     queryKey: workspaceMembersQueryKey(workspaceId ?? -1),
     queryFn: ({ signal }) =>
       apiGet<Items<WorkspaceMemberRead>>(`/workspaces/${workspaceId}/members`, { signal }),
-    enabled: workspaceId !== null,
+    enabled: workspaceId !== null && enabled,
   });
 }
 
@@ -355,11 +357,17 @@ export function useProjectStatuses(projectId: number | null) {
   });
 }
 
-/** Invalidate every cached view that embeds status rows. */
+/**
+ * Invalidate every cached view that embeds status rows. Category changes also
+ * rewrite tasks' completion stamps server-side (sync_category_completed_at),
+ * so My Tasks and open task details must refresh too.
+ */
 function invalidateStatusViews(queryClient: ReturnType<typeof useQueryClient>, projectId: number) {
   void queryClient.invalidateQueries({ queryKey: projectStatusesQueryKey(projectId) });
   void queryClient.invalidateQueries({ queryKey: boardColumnsQueryKey(projectId) });
   void queryClient.invalidateQueries({ queryKey: projectTasksQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: myTasksQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: taskDetailPrefixQueryKey });
 }
 
 /** Append a status to the board (POST .../statuses; project admin+). */

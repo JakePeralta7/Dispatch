@@ -30,14 +30,18 @@ export function AddMemberDialog({
 }: AddMemberDialogProps) {
   const candidates = userOptions ?? [];
   const usePicker = candidates.length > 0;
-  const [userId, setUserId] = useState(() => candidates[0]?.value ?? '');
+  const [userId, setUserId] = useState('');
+  // The candidate list can arrive after mount (workspace member query), so
+  // derive the effective id instead of freezing the initial choice: a late
+  // picker is preselected rather than showing an empty select.
+  const effectiveUserId = userId !== '' ? userId : (candidates[0]?.value ?? '');
   const [role, setRole] = useState<Role>(() =>
     roles.includes('member') ? 'member' : (roles[0] ?? 'viewer'),
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const parsedUserId = Number.parseInt(userId, 10);
+  const parsedUserId = Number.parseInt(effectiveUserId, 10);
   const validUserId = Number.isInteger(parsedUserId) && parsedUserId > 0;
 
   const handleSubmit = async (event: FormEvent) => {
@@ -74,7 +78,7 @@ export function AddMemberDialog({
           <SelectField
             id="add-member-user"
             label="User"
-            value={userId}
+            value={effectiveUserId}
             onChange={setUserId}
             options={candidates.map((candidate) => ({
               value: candidate.value,

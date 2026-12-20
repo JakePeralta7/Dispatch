@@ -153,8 +153,20 @@ function stubProjectSettings(options: StubOptions = {}) {
           }
           return { status: 204 };
         }
-        captured.statusPatches.push({ url, body: parseBody(init) });
-        return { body: makeStatus(parseBody(init)) };
+        const body = parseBody(init);
+        // Mirror app/services/anchors.py: two anchor fields with one null is
+        // BOTH_ANCHORS_ONE_NONE -> 422 invalid_position.
+        const hasAfter = 'after_status_id' in body;
+        const hasBefore = 'before_status_id' in body;
+        if (
+          hasAfter &&
+          hasBefore &&
+          (body.after_status_id === null || body.before_status_id === null)
+        ) {
+          return { status: 422, body: errorBody('invalid_position', 'Position is ambiguous.') };
+        }
+        captured.statusPatches.push({ url, body });
+        return { body: makeStatus(body) };
       }
       if (method === 'POST') {
         const body = parseBody(init);
@@ -166,16 +178,17 @@ function stubProjectSettings(options: StubOptions = {}) {
       }
       return { body: { items: statuses } };
     },
-    '/projects/1/boards/7': (init, url) => {
-      if ((init.method ?? 'GET') === 'DELETE') {
-        captured.boardDeletes.push(url);
-        return { status: 204 };
+    '/projects/1/boards': (init, url) => {
+      const method = init.method ?? 'GET';
+      if (/\/boards\/\d+$/.test(url)) {
+        if (method === 'DELETE') {
+          captured.boardDeletes.push(url);
+          return { status: 204 };
+        }
+        captured.boardPatches.push({ url, body: parseBody(init) });
+        return { body: makeBoard({ ...parseBody(init) }) };
       }
-      captured.boardPatches.push({ url, body: parseBody(init) });
-      return { body: makeBoard({ ...parseBody(init) }) };
-    },
-    '/projects/1/boards': (init) => {
-      if ((init.method ?? 'GET') === 'POST') {
+      if (method === 'POST') {
         const body = parseBody(init);
         captured.boardPosts.push(body);
         return { status: 201, body: makeBoard({ id: 8, ...body }) };
@@ -408,6 +421,7 @@ describe('ProjectSettingsPage', () => {
     const list = within(await screen.findByRole('list', { name: 'Statuses' }));
     fireEvent.click(list.getByRole('button', { name: 'Edit Todo' }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Default status')).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText('WIP limit (optional)'), {
       target: { value: '3' },
     });
@@ -428,9 +442,67 @@ describe('ProjectSettingsPage', () => {
     await waitFor(() =>
       expect(captured.statusPatches[1]).toEqual({
         url: '/api/v1/projects/1/statuses/20',
-        body: { after_status_id: null, before_status_id: 10 },
+        body: { before_status_id: 10 },
       }),
     );
+
+    const moveDown = list.getByRole('button', { name: 'Move Todo down' });
+    await waitFor(() => expect(moveDown).toBeEnabled());
+    fireEvent.click(moveDown);
+    await waitFor(() =>
+      expect(captured.statusPatches[2]).toEqual({
+        url: '/api/v1/projects/1/statuses/10',
+        body: { after_status_id: 20 },
+      }),
+    );
+  });
+
+  it('reorders with exactly two statuses in both directions', async () => {
+    const captured = stubProjectSettings({
+      statuses: [
+        makeStatus(),
+        makeStatus({
+          id: 20,
+          name: 'Doing',
+          category: 'in_progress',
+          position_key: 'b',
+          is_default: false,
+        }),
+      ],
+    });
+    renderAt('/projects/1/settings');
+    const list = within(await screen.findByRole('list', { name: 'Statuses' }));
+
+    fireEvent.click(list.getByRole('button', { name: 'Move Doing up' }));
+    await waitFor(() =>
+      expect(captured.statusPatches[0]).toEqual({
+        url: '/api/v1/projects/1/statuses/20',
+        body: { before_status_id: 10 },
+      }),
+    );
+
+    const moveDown = list.getByRole('button', { name: 'Move Todo down' });
+    await waitFor(() => expect(moveDown).toBeEnabled());
+    fireEvent.click(moveDown);
+    await waitFor(() =>
+      expect(captured.statusPatches[1]).toEqual({
+        url: '/api/v1/projects/1/statuses/10',
+        body: { after_status_id: 20 },
+      }),
+    );
+  });
+
+  it('shows the last-status invariant error', async () => {
+    stubProjectSettings({
+      statusDeleteStatus: 409,
+      statusDeleteError: errorBody('last_status', 'A project must keep at least one status.'),
+    });
+    renderAt('/projects/1/settings');
+    const list = within(await screen.findByRole('list', { name: 'Statuses' }));
+    fireEvent.click(list.getByRole('button', { name: 'Delete Todo' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete status' }));
+    expect(await screen.findByText('A project must keep at least one status.')).toBeInTheDocument();
   });
 
   it('shows the in-use conflict when deleting a status', async () => {
@@ -453,8 +525,10 @@ describe('ProjectSettingsPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('creates, renames and deletes boards', async () => {
-    const captured = stubProjectSettings();
+  it('creates, renames, makes default and deletes boards', async () => {
+    const captured = stubProjectSettings({
+      boards: [makeBoard(), makeBoard({ id: 8, name: 'Ops', is_default: false })],
+    });
     renderAt('/projects/1/settings');
     fireEvent.click(await screen.findByRole('button', { name: 'New board' }));
     let dialog = await screen.findByRole('dialog');
@@ -470,6 +544,14 @@ describe('ProjectSettingsPage', () => {
       expect(captured.boardPatches).toEqual([
         { url: '/api/v1/projects/1/boards/7', body: { name: 'Main' } },
       ]),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make Ops the default' }));
+    await waitFor(() =>
+      expect(captured.boardPatches[1]).toEqual({
+        url: '/api/v1/projects/1/boards/8',
+        body: { is_default: true },
+      }),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Board' }));

@@ -62,6 +62,19 @@ export function HomePage() {
             ))}
           </ul>
         )}
+        {workspaces.isError ? (
+          <p className="flex flex-wrap items-center gap-2 text-small text-fg-muted" role="status">
+            Unable to load workspaces.
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void workspaces.refetch()}
+            >
+              Retry
+            </Button>
+          </p>
+        ) : null}
         {workspaceItems.length > 0 ? (
           <section aria-labelledby="workspaces-heading" className="space-y-2">
             <h2 id="workspaces-heading" className="text-label font-medium text-fg-muted">

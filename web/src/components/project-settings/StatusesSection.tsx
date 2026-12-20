@@ -5,13 +5,15 @@ import {
   Card,
   ConfirmDialog,
   Dialog,
+  ErrorSummary,
+  type ErrorSummaryItem,
   FormField,
   SelectField,
   Switch,
 } from '@ui';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
-import { errorMessage } from '../../api/errors';
+import { errorMessage, toErrorSummaryItems } from '../../api/errors';
 import {
   type ProjectRead,
   type StatusCategory,
@@ -22,6 +24,7 @@ import {
   useUpdateStatus,
 } from '../../api/hooks';
 import { assignableRoles } from '../../features/admin/roles';
+import { type StatusMoveDirection, statusMovePayload } from '../../features/admin/status-order';
 
 const CATEGORY_OPTIONS: Array<{ value: StatusCategory; label: string }> = [
   { value: 'todo', label: 'To do' },
@@ -61,17 +64,18 @@ function StatusDialog({ projectId, status, onClose }: StatusDialogProps) {
   );
   const [color, setColor] = useState(status?.color ?? '');
   const [isDefault, setIsDefault] = useState(status?.is_default ?? false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<ErrorSummaryItem[]>([]);
 
   const pending = createStatus.isPending || updateStatus.isPending;
   const parsedWip = parseWipLimit(wipLimit);
   const wipInvalid = Number.isNaN(parsedWip);
-  const canSubmit = name.trim() !== '' && !wipInvalid && !pending;
+  const colorInvalid = color.trim().length > 20;
+  const canSubmit = name.trim() !== '' && !wipInvalid && !colorInvalid && !pending;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmit) return;
-    setError(null);
+    setErrors([]);
     try {
       if (editing) {
         const payload: {
@@ -104,7 +108,15 @@ function StatusDialog({ projectId, status, onClose }: StatusDialogProps) {
       }
       onClose();
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not save the status.'));
+      setErrors(
+        toErrorSummaryItems(cause, {
+          name: 'status-name',
+          category: 'status-category',
+          wip_limit: 'status-wip-limit',
+          color: 'status-color',
+          is_default: 'status-is-default',
+        }),
+      );
     }
   };
 
@@ -118,21 +130,8 @@ function StatusDialog({ projectId, status, onClose }: StatusDialogProps) {
       description="Statuses are the board columns, shared by every board in the project."
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        {error !== null ? (
-          <Alert variant="error" role="alert">
-            {error}
-          </Alert>
-        ) : null}
-        <FormField
-          id="status-name"
-          label="Name"
-          value={name}
-          onChange={(value) => {
-            setName(value);
-            setError(null);
-          }}
-          required
-        />
+        <ErrorSummary errors={errors} />
+        <FormField id="status-name" label="Name" value={name} onChange={setName} required />
         <SelectField
           id="status-category"
           label="Category"
@@ -149,10 +148,7 @@ function StatusDialog({ projectId, status, onClose }: StatusDialogProps) {
           type="number"
           min={0}
           value={wipLimit}
-          onChange={(value) => {
-            setWipLimit(value);
-            setError(null);
-          }}
+          onChange={setWipLimit}
           hint="Warn when more tasks than this sit in the column. Leave empty for no limit."
           error={wipInvalid ? 'Use a whole number of 0 or more.' : undefined}
         />
@@ -161,7 +157,8 @@ function StatusDialog({ projectId, status, onClose }: StatusDialogProps) {
           label="Color (optional)"
           value={color}
           onChange={setColor}
-          hint="A short color name or token, for example blue."
+          hint="A short color name or token, for example blue (max 20 characters)."
+          error={colorInvalid ? 'Use at most 20 characters.' : undefined}
         />
         <div className="flex items-center gap-3">
           <Switch
@@ -216,19 +213,11 @@ export function StatusesSection({ project }: { project: ProjectRead }) {
   const canManage = assignableRoles(project.role).length > 0;
   const items = statuses.data?.items ?? [];
 
-  const move = (index: number, direction: -1 | 1) => {
+  const move = (index: number, direction: StatusMoveDirection) => {
     const status = items[index];
     if (status === undefined) return;
-    const payload =
-      direction === -1
-        ? {
-            after_status_id: index >= 2 ? items[index - 2].id : null,
-            before_status_id: items[index - 1].id,
-          }
-        : {
-            after_status_id: items[index + 1].id,
-            before_status_id: index + 2 < items.length ? items[index + 2].id : null,
-          };
+    const payload = statusMovePayload(items, index, direction);
+    if (payload === null) return;
     updateStatus.mutate(
       { projectId: project.id, statusId: status.id, payload },
       {
@@ -322,7 +311,7 @@ export function StatusesSection({ project }: { project: ProjectRead }) {
                     className="touch-target"
                     aria-label={`Move ${status.name} up`}
                     disabled={index === 0 || updateStatus.isPending}
-                    onClick={() => move(index, -1)}
+                    onClick={() => move(index, 'up')}
                   >
                     Up
                   </Button>
@@ -333,7 +322,7 @@ export function StatusesSection({ project }: { project: ProjectRead }) {
                     className="touch-target"
                     aria-label={`Move ${status.name} down`}
                     disabled={index === items.length - 1 || updateStatus.isPending}
-                    onClick={() => move(index, 1)}
+                    onClick={() => move(index, 'down')}
                   >
                     Down
                   </Button>
