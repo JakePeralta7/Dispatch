@@ -45,7 +45,7 @@ def do_list_inbox(
     )
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_inbox(
     page: Page = 1,
     limit: Limit = 50,
@@ -67,14 +67,14 @@ def do_mark_all_inbox_read(client: DispatchClient) -> dict[str, Any]:
 
 
 def _register_mark_inbox_read() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
     def mark_inbox_read(activity_ids: list[int]) -> dict[str, Any]:
         """Mark given inbox/activity ids read (returns {"marked": count})."""
         return do_mark_inbox_read(runtime.get_client(), activity_ids)
 
 
 def _register_mark_all_inbox_read() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
     def mark_all_inbox_read() -> dict[str, Any]:
         """Mark every inbox entry read (returns {"marked": count})."""
         return do_mark_all_inbox_read(runtime.get_client())

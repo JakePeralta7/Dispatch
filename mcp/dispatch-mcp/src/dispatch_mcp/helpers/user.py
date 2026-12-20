@@ -15,7 +15,7 @@ def do_get_me(client: DispatchClient) -> dict[str, Any]:
     return object_value(client.execute(Operations.AUTH_ME).data)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def get_me() -> dict[str, Any]:
     """Get the authenticated user object (GET /auth/me)."""
     return do_get_me(runtime.get_client())

@@ -3,11 +3,12 @@
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Add a workspace member to a project with a role (returns member).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "project_id": {
           "description": "Project id.",
@@ -44,17 +45,19 @@
       "additionalProperties": true,
       "title": "add_project_memberDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Add project member"
   },
   "add_task_tag": {
     "annotations": {
       "destructive_hint": false,
-      "idempotent_hint": false,
-      "open_world_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Attach a workspace tag to a task (idempotent).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "tag_id": {
           "description": "Tag id.",
@@ -94,17 +97,19 @@
       ],
       "title": "SuccessResult",
       "type": "object"
-    }
+    },
+    "title": "Add task tag"
   },
   "add_task_watcher": {
     "annotations": {
       "destructive_hint": false,
-      "idempotent_hint": false,
-      "open_world_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Add a user as a task watcher (idempotent).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "task_id": {
           "description": "Task id.",
@@ -144,17 +149,19 @@
       ],
       "title": "SuccessResult",
       "type": "object"
-    }
+    },
+    "title": "Add task watcher"
   },
   "add_workspace_member": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Add an existing user to a workspace with a role (returns member).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "role": {
           "enum": [
@@ -191,17 +198,19 @@
       "additionalProperties": true,
       "title": "add_workspace_memberDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Add workspace member"
   },
   "archive_project": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Archive a project (returns project; unarchive via update_project).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "project_id": {
           "description": "Project id.",
@@ -220,18 +229,34 @@
       "additionalProperties": true,
       "title": "archive_projectDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Archive project"
   },
   "create_board": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Create a board in a project (returns board).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
         "is_default": {
           "anyOf": [
             {
@@ -265,17 +290,19 @@
       "additionalProperties": true,
       "title": "create_boardDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create board"
   },
   "create_comment": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Post a comment on a task; editor JSON is the body (returns comment).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "body_json": {
           "anyOf": [
@@ -288,6 +315,20 @@
             }
           ],
           "title": "Body Json"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "task_id": {
           "description": "Task id.",
@@ -306,17 +347,19 @@
       "additionalProperties": true,
       "title": "create_commentDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create comment"
   },
   "create_project": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Create a project in a workspace with default board/statuses (returns project).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "description": {
           "anyOf": [
@@ -328,6 +371,20 @@
             }
           ],
           "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "key_prefix": {
           "title": "Key Prefix",
@@ -367,22 +424,38 @@
       "additionalProperties": true,
       "title": "create_projectDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create project"
   },
   "create_saved_filter": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Save a filter for the caller (returns saved filter).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "criteria": {
           "additionalProperties": true,
           "title": "Criteria",
           "type": "object"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "name": {
           "title": "Name",
@@ -413,17 +486,19 @@
       "additionalProperties": true,
       "title": "create_saved_filterDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create saved filter"
   },
   "create_status": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Create a status (board column) in a project (returns status).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "category": {
           "enum": [
@@ -444,6 +519,20 @@
             }
           ],
           "title": "Color"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "is_default": {
           "anyOf": [
@@ -490,17 +579,19 @@
       "additionalProperties": true,
       "title": "create_statusDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create status"
   },
   "create_task": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Create a task in a project (returns task; None fields omitted).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "after_task_id": {
           "anyOf": [
@@ -600,6 +691,20 @@
           ],
           "title": "Estimate"
         },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
         "parent_task_id": {
           "anyOf": [
             {
@@ -677,18 +782,34 @@
       "additionalProperties": true,
       "title": "create_taskDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create task"
   },
   "create_task_relation": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Link two tasks (blocks or related; returns resolved relation).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
         "related_task_id": {
           "description": "Task id.",
           "minimum": 1,
@@ -722,17 +843,19 @@
       "additionalProperties": true,
       "title": "create_task_relationDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create task relation"
   },
   "create_workspace": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Create a workspace; the creator becomes its owner (returns workspace).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "description": {
           "anyOf": [
@@ -744,6 +867,20 @@
             }
           ],
           "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "name": {
           "title": "Name",
@@ -771,17 +908,19 @@
       "additionalProperties": true,
       "title": "create_workspaceDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Create workspace"
   },
   "delete_attachment": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Delete attachment metadata/row only (requires confirm=true).",
+    "description": "Delete one attachment; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "attachment_id": {
           "description": "Attachment id.",
@@ -791,9 +930,29 @@
         },
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         }
       },
       "required": [
@@ -803,11 +962,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -820,17 +988,19 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete attachment"
   },
   "delete_board": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Delete a board (requires confirm=true).",
+    "description": "Delete a board; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "board_id": {
           "description": "Board id.",
@@ -840,9 +1010,29 @@
         },
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "project_id": {
           "description": "Project id.",
@@ -859,11 +1049,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -876,17 +1075,19 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete board"
   },
   "delete_comment": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Soft-delete a comment (requires confirm=true).",
+    "description": "Soft-delete a comment; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "comment_id": {
           "description": "Comment id.",
@@ -896,9 +1097,29 @@
         },
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         }
       },
       "required": [
@@ -908,11 +1129,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -925,23 +1155,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete comment"
   },
   "delete_project": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Soft-delete a project (requires confirm=true).",
+    "description": "Soft-delete a project; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "project_id": {
           "description": "Project id.",
@@ -957,11 +1209,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -974,22 +1235,30 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete project"
   },
   "delete_saved_filter": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Delete a saved filter (requires confirm=true).",
+    "description": "Delete a saved filter; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
           "type": "boolean"
         },
         "filter_id": {
@@ -997,6 +1266,20 @@
           "minimum": 1,
           "title": "Filter Id",
           "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         }
       },
       "required": [
@@ -1006,11 +1289,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -1023,23 +1315,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete saved filter"
   },
   "delete_status": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Delete a status (requires confirm=true).",
+    "description": "Delete a status; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "project_id": {
           "description": "Project id.",
@@ -1062,11 +1376,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -1079,23 +1402,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete status"
   },
   "delete_task": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Soft-delete a task (requires confirm=true).",
+    "description": "Soft-delete a task; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "task_id": {
           "description": "Task id.",
@@ -1111,11 +1456,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -1128,23 +1482,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete task"
   },
   "delete_task_relation": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Remove a task relation (requires confirm=true).",
+    "description": "Delete a relation; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "relation_id": {
           "description": "Task relation id.",
@@ -1167,11 +1543,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -1184,23 +1569,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete task relation"
   },
   "delete_workspace": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Soft-delete a workspace (requires confirm=true).",
+    "description": "Soft-delete a workspace; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "workspace_id": {
           "description": "Workspace id.",
@@ -1216,11 +1623,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -1233,17 +1649,19 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Delete workspace"
   },
   "duplicate_task": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Duplicate a task's fields into a new task (returns new task).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "task_id": {
           "description": "Task id.",
@@ -1262,17 +1680,19 @@
       "additionalProperties": true,
       "title": "duplicate_taskDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Duplicate task"
   },
   "export_project": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Export one project as JSON (tasks/comments capped, truncated flag).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "project_id": {
           "description": "Project id.",
@@ -1291,17 +1711,19 @@
       "additionalProperties": true,
       "title": "export_projectDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Export project"
   },
   "get_me": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Get the authenticated user object (GET /auth/me).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {},
       "title": "get_meArguments",
       "type": "object"
@@ -1310,17 +1732,19 @@
       "additionalProperties": true,
       "title": "get_meDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Get me"
   },
   "get_project": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Get one project by id (project object).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "project_id": {
           "description": "Project id.",
@@ -1339,17 +1763,19 @@
       "additionalProperties": true,
       "title": "get_projectDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Get project"
   },
   "get_saved_filter": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Get one of the caller's saved filters by id (saved-filter object).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "filter_id": {
           "description": "Saved filter id.",
@@ -1368,17 +1794,19 @@
       "additionalProperties": true,
       "title": "get_saved_filterDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Get saved filter"
   },
   "get_task": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Get one task by id, with subtasks/watchers/tags/relations (TaskDetail).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "task_id": {
           "description": "Task id.",
@@ -1397,17 +1825,19 @@
       "additionalProperties": true,
       "title": "get_taskDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Get task"
   },
   "get_task_by_key": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Get a lite task summary by project id and key (e.g. DSP-123).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "key": {
           "description": "Task key within its project (for example 'DSP-123').",
@@ -1434,17 +1864,19 @@
       "additionalProperties": true,
       "title": "get_task_by_keyDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Get task by key"
   },
   "get_workspace": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Get one workspace by id (workspace object).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "workspace_id": {
           "description": "Workspace id.",
@@ -1463,17 +1895,19 @@
       "additionalProperties": true,
       "title": "get_workspaceDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Get workspace"
   },
   "import_project": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Import an exported project as a new project (dry run unless dry_run=false).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "dry_run": {
           "default": true,
@@ -1520,17 +1954,19 @@
       "additionalProperties": true,
       "title": "import_projectDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Import project"
   },
   "list_boards": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a project's boards (paginated ListResult; sliced client-side).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -1615,17 +2051,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List boards"
   },
   "list_inbox": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List derived inbox entries, newest first (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "before_id": {
           "anyOf": [
@@ -1719,17 +2157,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List inbox"
   },
   "list_project_activity": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a project's activity, oldest first (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "after_id": {
           "default": 0,
@@ -1821,17 +2261,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List project activity"
   },
   "list_project_members": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a project's members (paginated ListResult; sliced client-side).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -1916,17 +2358,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List project members"
   },
   "list_projects": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List visible projects, optionally in one workspace (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2015,17 +2459,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List projects"
   },
   "list_saved_filters": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List the caller's saved filters (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2114,17 +2560,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List saved filters"
   },
   "list_statuses": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a project's statuses in board order (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2209,17 +2657,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List statuses"
   },
   "list_tags": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a workspace's tags (paginated ListResult; sliced client-side).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2304,17 +2754,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List tags"
   },
   "list_task_activity": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List one task's activity, oldest first (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "after_id": {
           "default": 0,
@@ -2406,17 +2858,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List task activity"
   },
   "list_task_attachments": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a task's attachment metadata (paginated ListResult; no download).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2501,17 +2955,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List task attachments"
   },
   "list_task_comments": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a task's comments, oldest first (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2596,17 +3052,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List task comments"
   },
   "list_tasks": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a project's tasks with API filters (paginated ListResult).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "assignee_id": {
           "anyOf": [
@@ -2803,17 +3261,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List tasks"
   },
   "list_workspace_members": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List a workspace's members (paginated ListResult; sliced client-side).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2898,17 +3358,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List workspace members"
   },
   "list_workspaces": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "List the caller's workspaces (paginated ListResult; sliced client-side).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -2984,17 +3446,19 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "List workspaces"
   },
   "mark_all_inbox_read": {
     "annotations": {
       "destructive_hint": false,
-      "idempotent_hint": false,
-      "open_world_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Mark every inbox entry read (returns {\"marked\": count}).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {},
       "title": "mark_all_inbox_readArguments",
       "type": "object"
@@ -3003,17 +3467,19 @@
       "additionalProperties": true,
       "title": "mark_all_inbox_readDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Mark all inbox read"
   },
   "mark_inbox_read": {
     "annotations": {
       "destructive_hint": false,
-      "idempotent_hint": false,
-      "open_world_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Mark given inbox/activity ids read (returns {\"marked\": count}).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "activity_ids": {
           "items": {
@@ -3033,17 +3499,19 @@
       "additionalProperties": true,
       "title": "mark_inbox_readDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Mark inbox read"
   },
   "move_task": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Move a task; ``version`` defaults to current when omitted.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "after_task_id": {
           "anyOf": [
@@ -3106,23 +3574,45 @@
       "additionalProperties": true,
       "title": "move_taskDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Move task"
   },
   "remove_project_member": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Remove a project member (requires confirm=true).",
+    "description": "Remove a member; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "project_id": {
           "description": "Project id.",
@@ -3145,11 +3635,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -3162,23 +3661,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Remove project member"
   },
   "remove_task_tag": {
     "annotations": {
       "destructive_hint": true,
-      "idempotent_hint": false,
-      "open_world_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Detach a tag from a task (requires confirm=true).",
+    "description": "Detach a tag (idempotent); dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "tag_id": {
           "description": "Tag id.",
@@ -3201,11 +3722,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -3218,23 +3748,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Remove task tag"
   },
   "remove_task_watcher": {
     "annotations": {
       "destructive_hint": true,
-      "idempotent_hint": false,
-      "open_world_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Remove a task watcher (requires confirm=true).",
+    "description": "Remove a watcher (idempotent); dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "task_id": {
           "description": "Task id.",
@@ -3257,11 +3809,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -3274,23 +3835,45 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Remove task watcher"
   },
   "remove_workspace_member": {
     "annotations": {
       "destructive_hint": true,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Remove a workspace member (requires confirm=true).",
+    "description": "Remove a member; dry_run previews, confirm=true applies.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "confirm": {
           "default": false,
-          "description": "Must be true to perform this destructive or hard-to-reverse operation.",
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and pass its plan_token back; the MCP client's tool-approval UI is the human gate.",
           "title": "Confirm",
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
         },
         "user_id": {
           "description": "User id.",
@@ -3313,11 +3896,20 @@
       "type": "object"
     },
     "output_schema": {
-      "description": "Envelope for delete operations.",
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
       "properties": {
         "deleted": {
           "title": "Deleted",
           "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
         },
         "status": {
           "title": "Status",
@@ -3330,17 +3922,19 @@
       ],
       "title": "DeletedResult",
       "type": "object"
-    }
+    },
+    "title": "Remove workspace member"
   },
   "restore_task": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Restore a soft-deleted task (returns task).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "task_id": {
           "description": "Task id.",
@@ -3359,17 +3953,19 @@
       "additionalProperties": true,
       "title": "restore_taskDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Restore task"
   },
   "search": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Search visible tasks by key/title/description/comments (paginated).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "limit": {
           "default": 50,
@@ -3452,23 +4048,37 @@
       ],
       "title": "ListResult",
       "type": "object"
-    }
+    },
+    "title": "Search"
   },
   "update_board": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Rename a board or make it default; omitted fields unchanged.",
+    "description": "Rename a board or make it default (>=1 field); omitted unchanged.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "board_id": {
           "description": "Board id.",
           "minimum": 1,
           "title": "Board Id",
           "type": "integer"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
         },
         "is_default": {
           "anyOf": [
@@ -3510,17 +4120,19 @@
       "additionalProperties": true,
       "title": "update_boardDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update board"
   },
   "update_comment": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Replace a comment body (author only; returns comment).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "body_json": {
           "anyOf": [
@@ -3551,17 +4163,19 @@
       "additionalProperties": true,
       "title": "update_commentDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update comment"
   },
   "update_project": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Update a project name/description/archive flag; omitted fields unchanged.",
+    "description": "Update a project (>=1 field); omitted fields are unchanged.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "description": {
           "anyOf": [
@@ -3573,6 +4187,18 @@
             }
           ],
           "title": "Description"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
         },
         "is_archived": {
           "anyOf": [
@@ -3613,17 +4239,19 @@
       "additionalProperties": true,
       "title": "update_projectDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update project"
   },
   "update_project_member": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Change a project member's role (returns member).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "project_id": {
           "description": "Project id.",
@@ -3660,17 +4288,19 @@
       "additionalProperties": true,
       "title": "update_project_memberDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update project member"
   },
   "update_saved_filter": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Update a saved filter; omitted (None) fields unchanged.",
+    "description": "Update a saved filter (>=1 field); omitted (None) fields unchanged.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "criteria": {
           "anyOf": [
@@ -3683,6 +4313,18 @@
             }
           ],
           "title": "Criteria"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
         },
         "filter_id": {
           "description": "Saved filter id.",
@@ -3725,17 +4367,19 @@
       "additionalProperties": true,
       "title": "update_saved_filterDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update saved filter"
   },
   "update_status": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Update or reorder a status; omitted fields unchanged (None omits).",
+    "description": "Update or reorder a status (>=1 field); omitted fields unchanged.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "after_status_id": {
           "anyOf": [
@@ -3789,6 +4433,18 @@
             }
           ],
           "title": "Color"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
         },
         "is_default": {
           "anyOf": [
@@ -3847,17 +4503,19 @@
       "additionalProperties": true,
       "title": "update_statusDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update status"
   },
   "update_task": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Patch a task; ``version`` defaults to current when omitted.",
+    "description": "Patch a task (>=1 field); version defaults to current when omitted.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "after_task_id": {
           "anyOf": [
@@ -3944,6 +4602,18 @@
           ],
           "title": "Estimate"
         },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
         "priority": {
           "anyOf": [
             {
@@ -4025,17 +4695,19 @@
       "additionalProperties": true,
       "title": "update_taskDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update task"
   },
   "update_workspace": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Update a workspace name/description; omitted fields are unchanged.",
+    "description": "Update a workspace (>=1 field); omitted fields are unchanged.",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "description": {
           "anyOf": [
@@ -4047,6 +4719,18 @@
             }
           ],
           "title": "Description"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
         },
         "name": {
           "anyOf": [
@@ -4076,17 +4760,19 @@
       "additionalProperties": true,
       "title": "update_workspaceDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update workspace"
   },
   "update_workspace_member": {
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Change a workspace member's role (returns member).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "role": {
           "enum": [
@@ -4123,6 +4809,7 @@
       "additionalProperties": true,
       "title": "update_workspace_memberDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Update workspace member"
   }
 }

@@ -91,7 +91,59 @@ Limit = Annotated[
 Confirm = Annotated[
     bool,
     Field(
-        description=("Must be true to perform this destructive or hard-to-reverse operation."),
+        description=(
+            "Second gate for a destructive tool: must be true to apply. This is not "
+            "human approval - call with dry_run=true first, review the plan, and pass its "
+            "plan_token back; the MCP client's tool-approval UI is the human gate."
+        ),
+    ),
+]
+
+DestructiveDryRun = Annotated[
+    bool,
+    Field(
+        description=(
+            "Preview only (default false): return the affected IDs/keys/names/counts "
+            "and a short-lived plan_token without changing anything."
+        ),
+    ),
+]
+
+PlanToken = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Opaque token from a dry_run=true preview. When supplied to the apply, a "
+            "target that changed since that preview fails with CONFLICT (current state "
+            "in the message) before anything is deleted."
+        ),
+        min_length=1,
+        max_length=512,
+    ),
+]
+
+IdempotencyKey = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optional 1-255 character retry key: repeating the same create with the same "
+            "key and arguments returns the first result instead of a duplicate. Task "
+            "creation forwards it to the Dispatch API; other creates replay from an "
+            "in-process cache (lost on restart)."
+        ),
+        min_length=1,
+        max_length=255,
+    ),
+]
+
+ExpectedUpdatedAt = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optimistic concurrency check: the resource updated_at you last read. A "
+            "mismatch returns CONFLICT with the current state and writes nothing. "
+            "Omitted means no precondition."
+        ),
     ),
 ]
 
@@ -132,10 +184,14 @@ __all__ = [
     "BoardId",
     "CommentId",
     "Confirm",
+    "DestructiveDryRun",
     "DryRun",
+    "ExpectedUpdatedAt",
     "ExportDocument",
+    "IdempotencyKey",
     "Limit",
     "Page",
+    "PlanToken",
     "ProjectId",
     "RelationId",
     "Role",

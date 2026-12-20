@@ -7,14 +7,17 @@ from urllib.parse import quote
 
 from pydantic import Field
 
-from dispatch_mcp import runtime
+from dispatch_mcp import idempotency, runtime, safety
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import (
+    check_updated_at,
     deleted,
+    destructive_gate,
     one,
     paged_all,
     paged_cursor,
     paged_offset,
+    require_mutable,
     success,
     write,
 )
@@ -24,8 +27,12 @@ from dispatch_mcp.schema import (
     AttachmentId,
     BoardId,
     Confirm,
+    DestructiveDryRun,
+    ExpectedUpdatedAt,
+    IdempotencyKey,
     Limit,
     Page,
+    PlanToken,
     ProjectId,
     RelationId,
     StatusId,
@@ -161,7 +168,7 @@ def do_list_task_attachments(
     return paged_all(client, "GET", f"/tasks/{task_id}/attachments", page=page, limit=limit)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_tasks(
     project_id: ProjectId,
     page: Page = 1,
@@ -195,19 +202,19 @@ def list_tasks(
     )
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def get_task(task_id: TaskId) -> dict[str, Any]:
     """Get one task by id, with subtasks/watchers/tags/relations (TaskDetail)."""
     return do_get_task(runtime.get_client(), task_id)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def get_task_by_key(project_id: ProjectId, key: TaskKey) -> dict[str, Any]:
     """Get a lite task summary by project id and key (e.g. DSP-123)."""
     return do_get_task_by_key(runtime.get_client(), project_id, key)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_task_activity(
     task_id: TaskId, page: Page = 1, limit: Limit = 50, after_id: AfterId = 0
 ) -> ListResult:
@@ -215,7 +222,7 @@ def list_task_activity(
     return do_list_task_activity(runtime.get_client(), task_id, page, limit, after_id)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_project_activity(
     project_id: ProjectId, page: Page = 1, limit: Limit = 50, after_id: AfterId = 0
 ) -> ListResult:
@@ -223,13 +230,13 @@ def list_project_activity(
     return do_list_project_activity(runtime.get_client(), project_id, page, limit, after_id)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_tags(workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50) -> ListResult:
     """List a workspace's tags (paginated ListResult; sliced client-side)."""
     return do_list_tags(runtime.get_client(), workspace_id, page, limit)
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def list_task_attachments(task_id: TaskId, page: Page = 1, limit: Limit = 50) -> ListResult:
     """List a task's attachment metadata (paginated ListResult; no download)."""
     return do_list_task_attachments(runtime.get_client(), task_id, page, limit)
@@ -252,7 +259,10 @@ def do_create_task(
     custom_fields: dict[str, Any] | None = None,
     after_task_id: int | None = None,
     before_task_id: int | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
+    if idempotency_key is not None:
+        idempotency.validate_key(idempotency_key)
     body: dict[str, Any] = {"title": title}
     if description_json is not None:
         body["description_json"] = description_json
@@ -278,10 +288,21 @@ def do_create_task(
         body["after_task_id"] = after_task_id
     if before_task_id is not None:
         body["before_task_id"] = before_task_id
-    return write(client, "POST", f"/projects/{project_id}/tasks", json=body)
+    return write(
+        client,
+        "POST",
+        f"/projects/{project_id}/tasks",
+        json=body,
+        idempotency_key=idempotency_key,
+    )
 
 
-def _task_version(client: DispatchClient, task_id: int, version: int | None) -> int:
+def _task_version(
+    client: DispatchClient,
+    task_id: int,
+    version: int | None,
+    current: dict[str, Any] | None = None,
+) -> int:
     """Resolve the version to send: caller's when given, else fetch current.
 
     The API requires ``version`` on task patch/move (omitted/null fails
@@ -291,10 +312,32 @@ def _task_version(client: DispatchClient, task_id: int, version: int | None) -> 
     """
     if version is not None:
         return version
-    fetched = one(client, "GET", f"/tasks/{task_id}").get("version")
+    fetched = (current if current is not None else one(client, "GET", f"/tasks/{task_id}")).get(
+        "version"
+    )
     if not isinstance(fetched, int) or isinstance(fetched, bool):
         raise ValueError("expected integer 'version' on the fetched task")
     return fetched
+
+
+def _task_identity(task: dict[str, Any]) -> dict[str, Any]:
+    """Stable identity fields used by plans and conflict messages."""
+    keys = ("id", "key", "title", "status_id", "version", "updated_at")
+    return {key: task[key] for key in keys if task.get(key) is not None}
+
+
+def _conflict_with_current_task(
+    client: DispatchClient, task_id: int, exc: runtime.DispatchMcpError
+) -> runtime.DispatchMcpError:
+    """Re-read a task after a 409 so the model sees the current version."""
+    try:
+        current = one(client, "GET", f"/tasks/{task_id}")
+    except Exception:  # noqa: BLE001 - the original conflict is still useful
+        return exc
+    return runtime.DispatchMcpError(
+        "CONFLICT",
+        f"{exc.message}; current state: {safety.canonical(_task_identity(current))}",
+    )
 
 
 @runtime.dispatch_errors
@@ -313,7 +356,26 @@ def do_update_task(
     after_task_id: int | None = None,
     before_task_id: int | None = None,
     version: int | None = None,
+    expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
+    require_mutable(
+        "update_task",
+        title=title,
+        description_json=description_json,
+        priority=priority,
+        assignee_id=assignee_id,
+        due_date=due_date,
+        start_date=start_date,
+        estimate=estimate,
+        custom_fields=custom_fields,
+        status_id=status_id,
+        after_task_id=after_task_id,
+        before_task_id=before_task_id,
+    )
+    current = None
+    if expected_updated_at is not None:
+        current = one(client, "GET", f"/tasks/{task_id}")
+        check_updated_at(current, expected_updated_at, "task")
     body: dict[str, Any] = {}
     if title is not None:
         body["title"] = title
@@ -337,8 +399,13 @@ def do_update_task(
         body["after_task_id"] = after_task_id
     if before_task_id is not None:
         body["before_task_id"] = before_task_id
-    body["version"] = _task_version(client, task_id, version)
-    return write(client, "PATCH", f"/tasks/{task_id}", json=body)
+    body["version"] = _task_version(client, task_id, version, current)
+    try:
+        return write(client, "PATCH", f"/tasks/{task_id}", json=body)
+    except runtime.DispatchMcpError as exc:
+        if exc.code != "CONFLICT":
+            raise
+        raise _conflict_with_current_task(client, task_id, exc) from exc
 
 
 @runtime.dispatch_errors
@@ -356,7 +423,12 @@ def do_move_task(
     if after_task_id is not None:
         body["after_task_id"] = after_task_id
     body["version"] = _task_version(client, task_id, version)
-    return write(client, "POST", f"/tasks/{task_id}/move", json=body)
+    try:
+        return write(client, "POST", f"/tasks/{task_id}/move", json=body)
+    except runtime.DispatchMcpError as exc:
+        if exc.code != "CONFLICT":
+            raise
+        raise _conflict_with_current_task(client, task_id, exc) from exc
 
 
 @runtime.dispatch_errors
@@ -369,9 +441,44 @@ def do_duplicate_task(client: DispatchClient, task_id: int) -> dict[str, Any]:
     return write(client, "POST", f"/tasks/{task_id}/duplicate")
 
 
+def _task_plan_target(task: dict[str, Any]) -> dict[str, Any]:
+    """Identity plus cheap impact counts for a task plan."""
+    target = _task_identity(task)
+    for key in ("subtask_total", "subtask_done", "attachment_count"):
+        value = task.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            target[key] = value
+    return target
+
+
+def _delete_task_plan(client: DispatchClient, task_id: int) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    return safety.Plan(
+        tool="delete_task",
+        action="soft-delete task",
+        arguments={"task_id": task_id},
+        target=_task_plan_target(task),
+        note="Soft delete: the task and its subtasks become inaccessible; rows are kept.",
+    )
+
+
 @runtime.dispatch_errors
-def do_delete_task(client: DispatchClient, task_id: int, confirm: bool = False) -> DeletedResult:
-    runtime.require_confirm(confirm, "delete_task")
+def do_delete_task(
+    client: DispatchClient,
+    task_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
+) -> DeletedResult:
+    gate = destructive_gate(
+        "delete_task",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_task_plan(client, task_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/tasks/{task_id}")
 
 
@@ -380,11 +487,43 @@ def do_add_task_tag(client: DispatchClient, task_id: int, tag_id: int) -> Succes
     return success(client, "PUT", f"/tasks/{task_id}/tags/{tag_id}")
 
 
+def _remove_task_tag_plan(client: DispatchClient, task_id: int, tag_id: int) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    raw_tags = task.get("tags")
+    tags = raw_tags if isinstance(raw_tags, list) else []
+    tag = next((item for item in tags if item.get("id") == tag_id), None)
+    return safety.Plan(
+        tool="remove_task_tag",
+        action="detach tag from task",
+        arguments={"task_id": task_id, "tag_id": tag_id},
+        target={
+            "task": _task_identity(task),
+            "tag_id": tag_id,
+            "tag": {"id": tag.get("id"), "name": tag.get("name")} if tag else None,
+        },
+        affected_count=1 if tag is not None else 0,
+        note="Idempotent in the Dispatch API: an already-absent tag is a no-op.",
+    )
+
+
 @runtime.dispatch_errors
 def do_remove_task_tag(
-    client: DispatchClient, task_id: int, tag_id: int, confirm: bool = False
+    client: DispatchClient,
+    task_id: int,
+    tag_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "remove_task_tag")
+    gate = destructive_gate(
+        "remove_task_tag",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _remove_task_tag_plan(client, task_id, tag_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/tasks/{task_id}/tags/{tag_id}")
 
 
@@ -393,11 +532,51 @@ def do_add_task_watcher(client: DispatchClient, task_id: int, user_id: int) -> S
     return success(client, "PUT", f"/tasks/{task_id}/watchers/{user_id}")
 
 
+def _remove_task_watcher_plan(client: DispatchClient, task_id: int, user_id: int) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    raw_watchers = task.get("watchers")
+    watchers = raw_watchers if isinstance(raw_watchers, list) else []
+    watcher = next((item for item in watchers if item.get("id") == user_id), None)
+    return safety.Plan(
+        tool="remove_task_watcher",
+        action="remove watcher from task",
+        arguments={"task_id": task_id, "user_id": user_id},
+        target={
+            "task": _task_identity(task),
+            "user_id": user_id,
+            "watcher": (
+                {
+                    "id": watcher.get("id"),
+                    "username": watcher.get("username"),
+                    "display_name": watcher.get("display_name"),
+                }
+                if watcher
+                else None
+            ),
+        },
+        affected_count=1 if watcher is not None else 0,
+        note="Idempotent in the Dispatch API: an already-absent watcher is a no-op.",
+    )
+
+
 @runtime.dispatch_errors
 def do_remove_task_watcher(
-    client: DispatchClient, task_id: int, user_id: int, confirm: bool = False
+    client: DispatchClient,
+    task_id: int,
+    user_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "remove_task_watcher")
+    gate = destructive_gate(
+        "remove_task_watcher",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _remove_task_watcher_plan(client, task_id, user_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/tasks/{task_id}/watchers/{user_id}")
 
 
@@ -407,33 +586,97 @@ def do_create_task_relation(
     task_id: int,
     related_task_id: int,
     relation: RelationKind,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    return write(
-        client,
-        "POST",
-        f"/tasks/{task_id}/relations",
-        json={"related_task_id": related_task_id, "relation": relation},
+    def call() -> dict[str, Any]:
+        return write(
+            client,
+            "POST",
+            f"/tasks/{task_id}/relations",
+            json={"related_task_id": related_task_id, "relation": relation},
+        )
+
+    return idempotency.run(
+        "create_task_relation",
+        idempotency_key,
+        {"task_id": task_id, "related_task_id": related_task_id, "relation": relation},
+        call,
+    )
+
+
+def _delete_task_relation_plan(
+    client: DispatchClient, task_id: int, relation_id: int
+) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    raw_relations = task.get("relations")
+    relations = raw_relations if isinstance(raw_relations, list) else []
+    relation = next((item for item in relations if item.get("id") == relation_id), None)
+    if relation is None:
+        raise runtime.DispatchMcpError("NOT_FOUND", f"task {task_id} has no relation {relation_id}")
+    return safety.Plan(
+        tool="delete_task_relation",
+        action="delete task relation",
+        arguments={"task_id": task_id, "relation_id": relation_id},
+        target={"task": _task_identity(task), "relation": relation},
     )
 
 
 @runtime.dispatch_errors
 def do_delete_task_relation(
-    client: DispatchClient, task_id: int, relation_id: int, confirm: bool = False
+    client: DispatchClient,
+    task_id: int,
+    relation_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "delete_task_relation")
+    gate = destructive_gate(
+        "delete_task_relation",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_task_relation_plan(client, task_id, relation_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/tasks/{task_id}/relations/{relation_id}")
+
+
+def _delete_attachment_plan(attachment_id: int) -> safety.Plan:
+    return safety.Plan(
+        tool="delete_attachment",
+        action="delete attachment",
+        arguments={"attachment_id": attachment_id},
+        target={"attachment_id": attachment_id},
+        note=(
+            "No single-attachment GET exists, so only the id is previewed; the "
+            "metadata row and the stored file are removed."
+        ),
+    )
 
 
 @runtime.dispatch_errors
 def do_delete_attachment(
-    client: DispatchClient, attachment_id: int, confirm: bool = False
+    client: DispatchClient,
+    attachment_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "delete_attachment")
+    gate = destructive_gate(
+        "delete_attachment",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_attachment_plan(attachment_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(client, "DELETE", f"/attachments/{attachment_id}")
 
 
 def _register_create_task() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_task(
         project_id: ProjectId,
         title: str,
@@ -449,6 +692,7 @@ def _register_create_task() -> None:
         custom_fields: dict[str, Any] | None = None,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
+        idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
         """Create a task in a project (returns task; None fields omitted)."""
         return do_create_task(
@@ -467,11 +711,12 @@ def _register_create_task() -> None:
             custom_fields=custom_fields,
             after_task_id=after_task_id,
             before_task_id=before_task_id,
+            idempotency_key=idempotency_key,
         )
 
 
 def _register_update_task() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def update_task(
         task_id: TaskId,
         title: str | None = None,
@@ -486,8 +731,9 @@ def _register_update_task() -> None:
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         version: int | None = None,
+        expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Patch a task; ``version`` defaults to current when omitted."""
+        """Patch a task (>=1 field); version defaults to current when omitted."""
         return do_update_task(
             runtime.get_client(),
             task_id,
@@ -503,11 +749,12 @@ def _register_update_task() -> None:
             after_task_id=after_task_id,
             before_task_id=before_task_id,
             version=version,
+            expected_updated_at=expected_updated_at,
         )
 
 
 def _register_move_task() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def move_task(
         task_id: TaskId,
         status_id: StatusId,
@@ -527,79 +774,116 @@ def _register_move_task() -> None:
 
 
 def _register_restore_task() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def restore_task(task_id: TaskId) -> dict[str, Any]:
         """Restore a soft-deleted task (returns task)."""
         return do_restore_task(runtime.get_client(), task_id)
 
 
 def _register_duplicate_task() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def duplicate_task(task_id: TaskId) -> dict[str, Any]:
         """Duplicate a task's fields into a new task (returns new task)."""
         return do_duplicate_task(runtime.get_client(), task_id)
 
 
 def _register_delete_task() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
-    def delete_task(task_id: TaskId, confirm: Confirm = False) -> DeletedResult:
-        """Soft-delete a task (requires confirm=true)."""
-        return do_delete_task(runtime.get_client(), task_id, confirm)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_task(
+        task_id: TaskId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Soft-delete a task; dry_run previews, confirm=true applies."""
+        return do_delete_task(runtime.get_client(), task_id, confirm, dry_run, plan_token)
 
 
 def _register_add_task_tag() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
     def add_task_tag(task_id: TaskId, tag_id: TagId) -> SuccessResult:
         """Attach a workspace tag to a task (idempotent)."""
         return do_add_task_tag(runtime.get_client(), task_id, tag_id)
 
 
 def _register_remove_task_tag() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
-    def remove_task_tag(task_id: TaskId, tag_id: TagId, confirm: Confirm = False) -> DeletedResult:
-        """Detach a tag from a task (requires confirm=true)."""
-        return do_remove_task_tag(runtime.get_client(), task_id, tag_id, confirm)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE_IDEMPOTENT)
+    def remove_task_tag(
+        task_id: TaskId,
+        tag_id: TagId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Detach a tag (idempotent); dry_run previews, confirm=true applies."""
+        return do_remove_task_tag(
+            runtime.get_client(), task_id, tag_id, confirm, dry_run, plan_token
+        )
 
 
 def _register_add_task_watcher() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
     def add_task_watcher(task_id: TaskId, user_id: UserId) -> SuccessResult:
         """Add a user as a task watcher (idempotent)."""
         return do_add_task_watcher(runtime.get_client(), task_id, user_id)
 
 
 def _register_remove_task_watcher() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE_IDEMPOTENT)
     def remove_task_watcher(
-        task_id: TaskId, user_id: UserId, confirm: Confirm = False
+        task_id: TaskId,
+        user_id: UserId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Remove a task watcher (requires confirm=true)."""
-        return do_remove_task_watcher(runtime.get_client(), task_id, user_id, confirm)
+        """Remove a watcher (idempotent); dry_run previews, confirm=true applies."""
+        return do_remove_task_watcher(
+            runtime.get_client(), task_id, user_id, confirm, dry_run, plan_token
+        )
 
 
 def _register_create_task_relation() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_task_relation(
-        task_id: TaskId, related_task_id: TaskId, relation: RelationKind
+        task_id: TaskId,
+        related_task_id: TaskId,
+        relation: RelationKind,
+        idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
         """Link two tasks (blocks or related; returns resolved relation)."""
-        return do_create_task_relation(runtime.get_client(), task_id, related_task_id, relation)
+        return do_create_task_relation(
+            runtime.get_client(), task_id, related_task_id, relation, idempotency_key
+        )
 
 
 def _register_delete_task_relation() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
     def delete_task_relation(
-        task_id: TaskId, relation_id: RelationId, confirm: Confirm = False
+        task_id: TaskId,
+        relation_id: RelationId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Remove a task relation (requires confirm=true)."""
-        return do_delete_task_relation(runtime.get_client(), task_id, relation_id, confirm)
+        """Delete a relation; dry_run previews, confirm=true applies."""
+        return do_delete_task_relation(
+            runtime.get_client(), task_id, relation_id, confirm, dry_run, plan_token
+        )
 
 
 def _register_delete_attachment() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
-    def delete_attachment(attachment_id: AttachmentId, confirm: Confirm = False) -> DeletedResult:
-        """Delete attachment metadata/row only (requires confirm=true)."""
-        return do_delete_attachment(runtime.get_client(), attachment_id, confirm)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_attachment(
+        attachment_id: AttachmentId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Delete one attachment; dry_run previews, confirm=true applies."""
+        return do_delete_attachment(
+            runtime.get_client(), attachment_id, confirm, dry_run, plan_token
+        )
 
 
 _WRITE_REGISTRARS = (

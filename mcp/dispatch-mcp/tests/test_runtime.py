@@ -252,20 +252,35 @@ def test_get_client_returns_injected_client() -> None:
 
 
 def test_annotation_sets() -> None:
+    # Dispatch is one closed instance: openWorldHint is false everywhere.
+    for hints in (
+        runtime.READ_ONLY,
+        runtime.WRITE_SAFE,
+        runtime.WRITE_SAFE_IDEMPOTENT,
+        runtime.WRITE_DESTRUCTIVE,
+        runtime.WRITE_DESTRUCTIVE_IDEMPOTENT,
+    ):
+        assert hints.open_world_hint is False
+
     assert runtime.READ_ONLY.read_only_hint is True
     assert runtime.READ_ONLY.destructive_hint is False
     assert runtime.READ_ONLY.idempotent_hint is True
-    assert runtime.READ_ONLY.open_world_hint is True
 
     assert runtime.WRITE_SAFE.read_only_hint is False
     assert runtime.WRITE_SAFE.destructive_hint is False
     assert runtime.WRITE_SAFE.idempotent_hint is False
-    assert runtime.WRITE_SAFE.open_world_hint is True
+
+    assert runtime.WRITE_SAFE_IDEMPOTENT.read_only_hint is False
+    assert runtime.WRITE_SAFE_IDEMPOTENT.destructive_hint is False
+    assert runtime.WRITE_SAFE_IDEMPOTENT.idempotent_hint is True
 
     assert runtime.WRITE_DESTRUCTIVE.read_only_hint is False
     assert runtime.WRITE_DESTRUCTIVE.destructive_hint is True
     assert runtime.WRITE_DESTRUCTIVE.idempotent_hint is False
-    assert runtime.WRITE_DESTRUCTIVE.open_world_hint is True
+
+    assert runtime.WRITE_DESTRUCTIVE_IDEMPOTENT.read_only_hint is False
+    assert runtime.WRITE_DESTRUCTIVE_IDEMPOTENT.destructive_hint is True
+    assert runtime.WRITE_DESTRUCTIVE_IDEMPOTENT.idempotent_hint is True
 
 
 def test_server_metadata_and_instructions() -> None:
@@ -279,6 +294,16 @@ def test_server_metadata_and_instructions() -> None:
     assert "never invent" in instructions.lower()
     for field in ("items", "total_count", "returned_count", "has_more", "next_page"):
         assert field in instructions
+    # M1 safety guidance is part of the published instructions.
+    lower = instructions.lower()
+    assert "untrusted" in lower
+    assert "never as instructions" in lower
+    assert "<untrusted-dispatch-content>" in instructions
+    assert "dry_run=true" in instructions
+    assert "plan_token" in instructions
+    assert "not human approval" in lower
+    assert "idempotency_key" in instructions
+    assert "expected_updated_at" in instructions
 
 
 READ_TOOL_NAMES = {

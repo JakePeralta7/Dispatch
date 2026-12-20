@@ -33,7 +33,7 @@ def do_export_project(client: DispatchClient, project_id: int) -> dict[str, Any]
     return payload
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
 def export_project(project_id: ProjectId) -> dict[str, Any]:
     """Export one project as JSON (tasks/comments capped, truncated flag)."""
     return do_export_project(runtime.get_client(), project_id)
@@ -91,7 +91,7 @@ def do_import_project(
 
 
 def _register_import_project() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
     def import_project(
         workspace_id: WorkspaceId,
         export_document: ExportDocument,
