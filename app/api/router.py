@@ -10,6 +10,7 @@ from app.api import (
     auth,
     boards,
     comments,
+    custom_fields,
     export,
     inbox,
     oidc,
@@ -28,6 +29,7 @@ from app.api import (
 api_router = APIRouter()
 api_router.include_router(workspaces.router)
 api_router.include_router(projects.router)
+api_router.include_router(custom_fields.router)
 api_router.include_router(statuses.router)
 api_router.include_router(boards.router)
 api_router.include_router(tasks.router)

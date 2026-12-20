@@ -14,6 +14,7 @@ from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
     Project,
     Task,
+    TaskCustomFieldValue,
     TaskStatus,
     User,
     utcnow,
@@ -26,6 +27,12 @@ from app.schemas.tasks import (
 )
 from app.services.authz import (
     require_project_role,
+)
+from app.services.custom_fields import (
+    apply_task_field_plan,
+    copy_task_values,
+    plan_task_fields,
+    task_value_rows,
 )
 from app.services.task_status import (
     apply_status_transition,
@@ -115,6 +122,14 @@ async def _create_task_flush(
         assignee = await _eligible_user(db, project, payload.assignee_id, "assignee_id")
 
     description_text = derive_text_or_422(payload.description_json, "description_json")
+    field_plan = await plan_task_fields(
+        db,
+        project,
+        legacy=payload.custom_fields,
+        legacy_provided=True,
+        typed=payload.custom_field_values,
+        is_create=True,
+    )
 
     await _column_locks(db, project.id, [status.id])
     after, before = await _neighbours(
@@ -148,11 +163,12 @@ async def _create_task_flush(
         estimate=payload.estimate,
         position_key=position_key,
         version=1,
-        custom_fields=payload.custom_fields,
+        custom_fields=field_plan.legacy,
     )
     stamp_initial_completed_at(task, status)
     db.add(task)
     await db.flush()
+    await apply_task_field_plan(db, task, field_plan)
     row = await _record(db, task, actor_id=user.id, verb="task.created", changes=None)
     return task, row
 
@@ -220,6 +236,22 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     data = payload.model_dump(exclude_unset=True)
 
     # Validation phase: nothing mutates until every proposal has checked out.
+    # Custom-field inputs go through the definition-aware validator; the
+    # legacy custom_fields object keeps its opaque keys and gains validated
+    # typed values for the names a project has defined.
+    existing_field_values: dict[int, TaskCustomFieldValue] = {}
+    if "custom_fields" in data or "custom_field_values" in data:
+        existing_field_values = await task_value_rows(db, task.id)
+    field_plan = await plan_task_fields(
+        db,
+        project,
+        legacy=data.get("custom_fields"),
+        legacy_provided="custom_fields" in data,
+        typed=payload.custom_field_values if "custom_field_values" in data else None,
+        current_legacy=task.custom_fields,
+        existing=existing_field_values,
+    )
+    old_custom_fields = task.custom_fields
     if "title" in data and data["title"] is None:
         raise validation_error(
             "validation_error", "Request validation failed.", "title", "Input should be a string"
@@ -292,9 +324,11 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     if "estimate" in data and data["estimate"] != task.estimate:
         record("estimate", task.estimate, data["estimate"])
         task.estimate = data["estimate"]
-    if "custom_fields" in data and data["custom_fields"] != task.custom_fields:
-        record("custom_fields", task.custom_fields, data["custom_fields"])
-        task.custom_fields = data["custom_fields"]
+    if await apply_task_field_plan(db, task, field_plan, existing_field_values):
+        changes["custom_fields"] = [
+            json_value(old_custom_fields),
+            json_value(task.custom_fields),
+        ]
     if status_changing:
         record("status_id", task.status_id, target_status.id)
     elif new_position is not None and new_position != task.position_key:
@@ -414,6 +448,7 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
     stamp_initial_completed_at(task, status, current=source.completed_at)
     db.add(task)
     await db.flush()
+    await copy_task_values(db, source, task)
     row = await _record(
         db,
         task,

@@ -88,6 +88,9 @@ _REQUIRED_JSONB_COLUMNS = {
     ("task", "description_json"),
     ("task", "custom_fields"),
     ("comment", "body_json"),
+    ("custom_field", "options"),
+    ("project_custom_field", "default_value"),
+    ("task_custom_field_value", "value_json"),
     ("activity_event", "changes"),
     ("saved_filter", "criteria"),
     ("app_settings", "values"),
@@ -704,3 +707,117 @@ async def test_upgrade_preserves_populated_baseline_data(
                     "VALUES (999, 1, 1, 99, 'Orphan', 1, 'a9')"
                 )
             )
+
+
+async def test_custom_field_backfill_maps_legacy_jsonb(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    """0007 maps every legacy custom_fields key to a typed field/value."""
+    engine = empty_database
+    cfg = alembic_config(database_url)
+    await _run_alembic(engine, cfg, command.upgrade, BASELINE_REVISION)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    'INSERT INTO "user" (id, username, display_name, password_hash) '
+                    "VALUES (1, 'owner', 'Owner', 'hash')"
+                )
+            )
+            await conn.execute(
+                text("INSERT INTO workspace (id, name, slug) VALUES (1, 'WS', 'ws')")
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO project "
+                    "(id, workspace_id, name, slug, key_prefix) "
+                    "VALUES (1, 1, 'P', 'p', 'DSP')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO task_status "
+                    "(id, project_id, name, position_key, category, is_default) "
+                    "VALUES (1, 1, 'Todo', 'a0', 'todo', true)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO task "
+                    "(id, project_id, workspace_id, status_id, task_number, title, "
+                    "creator_id, position_key, custom_fields) VALUES "
+                    "(1, 1, 1, 1, 1, 'One', 1, 'a0', "
+                    '\'{"sprint": 3, "labels": ["a", "b"], "due": "2026-01-02", '
+                    '"flag": true, "note": "hello", "mixed": {"x": 1}}\'::jsonb), '
+                    "(2, 1, 1, 1, 2, 'Two', 1, 'a1', "
+                    '\'{"sprint": 4, "labels": ["b"], "due": "2026-02-03", '
+                    '"flag": false, "note": 5}\'::jsonb)'
+                )
+            )
+    except BaseException:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        raise
+
+    await init_db(database_url, engine=engine)
+
+    async with engine.connect() as conn:
+        types = {
+            str(name): str(field_type)
+            for name, field_type in (
+                await conn.execute(text("SELECT name, field_type FROM custom_field"))
+            ).all()
+        }
+        assert types == {
+            "sprint": "number",
+            "labels": "multi_select",
+            "due": "date",
+            "flag": "checkbox",
+            "note": "text",
+            "mixed": "text",
+        }
+        options = (
+            await conn.execute(text("SELECT options FROM custom_field WHERE name = 'labels'"))
+        ).scalar_one()
+        assert options == [
+            {"id": "a", "label": "a", "color": None},
+            {"id": "b", "label": "b", "color": None},
+        ]
+        assert (
+            await conn.execute(
+                text("SELECT count(*) FROM project_custom_field WHERE project_id = 1")
+            )
+        ).scalar_one() == 6
+        assert (
+            await conn.execute(text("SELECT count(*) FROM task_custom_field_value"))
+        ).scalar_one() == 11
+
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT f.name, v.value_json, v.value_text, v.value_number, "
+                    "v.value_date, v.value_bool, v.option_ids "
+                    "FROM task_custom_field_value v "
+                    "JOIN custom_field f ON f.id = v.field_id "
+                    "WHERE v.task_id = 1 ORDER BY f.name"
+                )
+            )
+        ).all()
+        by_name = {row[0]: row[1:] for row in rows}
+        assert by_name["sprint"][0] == 3 and by_name["sprint"][2] == 3
+        assert by_name["labels"][0] == ["a", "b"] and by_name["labels"][5] == ["a", "b"]
+        assert str(by_name["due"][3]) == "2026-01-02"
+        assert by_name["flag"][4] is True
+        assert by_name["note"][1] == "hello"
+        assert by_name["mixed"][1] == '{"x":1}'
+
+        # The legacy column is deliberately untouched by the backfill.
+        assert (
+            await conn.execute(text("SELECT custom_fields FROM task WHERE id = 1"))
+        ).scalar_one() == {
+            "sprint": 3,
+            "labels": ["a", "b"],
+            "due": "2026-01-02",
+            "flag": True,
+            "note": "hello",
+            "mixed": {"x": 1},
+        }

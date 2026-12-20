@@ -249,6 +249,36 @@ class TestCreateTask:
             "custom_fields": {"k": "v"},
         }
 
+    def test_custom_field_values_map_is_converted_to_rows(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_create_task(
+            client,
+            11,
+            "Fix",
+            custom_field_values={"12": "Critical", "13": None},
+        )
+        assert client.calls[0].json == {
+            "title": "Fix",
+            "custom_field_values": [
+                {"field_id": 12, "value": "Critical"},
+                {"field_id": 13, "value": None},
+            ],
+        }
+
+    def test_non_integer_custom_field_key_is_rejected_before_request(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_create_task(client, 11, "Fix", custom_field_values={"severity": "high"})
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
+    def test_duplicate_custom_field_id_is_rejected(self):
+        client = FakeClient()
+        with pytest.raises(DispatchMcpError) as caught:
+            do_create_task(client, 11, "Fix", custom_field_values={"1": "a", "01": "b"})
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
 
 class TestUpdateTask:
     def test_patches_only_given_fields(self):
@@ -257,6 +287,16 @@ class TestUpdateTask:
         call = client.calls[0]
         assert (call.method, call.path) == ("PATCH", "/tasks/5")
         assert call.json == {"title": "New", "version": 2}
+
+    def test_custom_field_values_map_is_converted_with_explicit_version(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_update_task(client, 5, custom_field_values={"12": "Critical"}, version=2)
+        call = client.calls[0]
+        assert (call.method, call.path) == ("PATCH", "/tasks/5")
+        assert call.json == {
+            "custom_field_values": [{"field_id": 12, "value": "Critical"}],
+            "version": 2,
+        }
 
     def test_fetches_current_version_when_omitted(self):
         client = FakeClient(

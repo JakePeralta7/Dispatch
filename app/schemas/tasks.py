@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import ActivityEvent, Tag, Task, TaskStatus, User
 from app.schemas.common import Name50, Title500
+from app.schemas.custom_fields import CustomFieldValueInput, TaskCustomFieldValueRead
 from app.schemas.statuses import StatusSummary, status_summary
 from app.schemas.users import UserRef, user_ref
 from app.vocabularies import TaskPriority as TaskPriority
@@ -46,6 +47,7 @@ class TaskRead(BaseModel):
     position_key: str
     version: int
     custom_fields: dict[str, object] | None
+    custom_field_values: list[TaskCustomFieldValueRead] = Field(default_factory=list)
     subtask_total: int
     subtask_done: int
     attachment_count: int
@@ -128,6 +130,7 @@ class TaskCreate(BaseModel):
     start_date: date | None = None
     estimate: Annotated[int, Field(ge=0)] | None = None
     custom_fields: dict[str, object] | None = None
+    custom_field_values: list[CustomFieldValueInput] | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
 
@@ -141,6 +144,7 @@ class TaskPatch(BaseModel):
     start_date: date | None = None
     estimate: Annotated[int, Field(ge=0)] | None = None
     custom_fields: dict[str, object] | None = None
+    custom_field_values: list[CustomFieldValueInput] | None = None
     status_id: int | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
@@ -178,6 +182,7 @@ def task_read(
     attachment_count: int = 0,
     tag_ids: list[int] | None = None,
     watching: bool = False,
+    custom_field_values: list[TaskCustomFieldValueRead] | None = None,
 ) -> TaskRead:
     return TaskRead(
         id=task.id,
@@ -203,6 +208,7 @@ def task_read(
         position_key=task.position_key,
         version=task.version,
         custom_fields=task.custom_fields,
+        custom_field_values=custom_field_values or [],
         subtask_total=subtask_total,
         subtask_done=subtask_done,
         attachment_count=attachment_count,

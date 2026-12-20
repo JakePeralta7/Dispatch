@@ -23,6 +23,7 @@ from app.models.content import (
     CommentMention,
     CommentReaction,
 )
+from app.models.custom_fields import CustomField, ProjectCustomField, TaskCustomFieldValue
 from app.models.idempotency import TaskIdempotency
 from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
 from app.models.settings import AppSettings, AppSettingSecret
@@ -58,8 +59,10 @@ __all__ = [
     "Comment",
     "CommentMention",
     "CommentReaction",
+    "CustomField",
     "InboxRead",
     "Project",
+    "ProjectCustomField",
     "ProjectMember",
     "ProjectTaskSequence",
     "SavedFilter",
@@ -68,6 +71,7 @@ __all__ = [
     "SoftDeleteMixin",
     "Tag",
     "Task",
+    "TaskCustomFieldValue",
     "TaskIdempotency",
     "TaskRelation",
     "TaskStatus",

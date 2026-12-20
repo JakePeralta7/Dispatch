@@ -71,6 +71,9 @@ describe('ProjectFilterBar saved filters', () => {
       statusIds: [10],
       assigneeId: 'me',
       q: 'login',
+      customFieldFilters: [],
+      customFieldEmpty: [],
+      customSort: null,
     });
   });
 

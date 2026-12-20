@@ -118,6 +118,7 @@ async def test_get_settings_metadata_values_and_admin_only(
             "trusted_proxies",
             "cookie_secure",
             "attachment_max_bytes",
+            "custom_fields_per_project_limit",
             "retention_enabled",
             "retention_activity_days",
             "retention_interval_seconds",

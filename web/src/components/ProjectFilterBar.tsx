@@ -1,8 +1,10 @@
-import { Badge, Button, Dialog, FormField, Input, SelectField } from '@ui';
+import { Badge, Button, CheckboxField, Dialog, FormField, Input, SelectField } from '@ui';
 import { BookmarkPlus, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  type CustomFieldRead,
+  type ProjectCustomFieldRead,
   type ProjectMemberRead,
   type SavedFilterRead,
   type StatusSummary,
@@ -14,6 +16,7 @@ import {
 import {
   criteriaFromFilters,
   defaultSortDirection,
+  EMPTY_FILTERS,
   filtersFromCriteria,
   isEmptyFilters,
   type ProjectTaskFilters,
@@ -100,6 +103,82 @@ export function SavedFilterChips({
   );
 }
 
+const EMPTY_FILTER_OPTION = '__empty__';
+
+/**
+ * One enabled field's filter control: free-text-ish fields get an input plus
+ * an explicit "is empty" checkbox, option fields a select including the
+ * empty sentinel. Values are the raw strings the server list expects.
+ */
+function CustomFieldFilterControl({
+  field,
+  value,
+  empty,
+  onValueChange,
+  onEmptyChange,
+}: {
+  field: CustomFieldRead;
+  value: string;
+  empty: boolean;
+  onValueChange: (value: string) => void;
+  onEmptyChange: (empty: boolean) => void;
+}) {
+  const id = `filter-custom-field-${field.id}`;
+  if (
+    field.field_type === 'single_select' ||
+    field.field_type === 'multi_select' ||
+    field.field_type === 'checkbox'
+  ) {
+    const options =
+      field.field_type === 'checkbox'
+        ? [
+            { value: 'true', label: 'Checked' },
+            { value: 'false', label: 'Unchecked' },
+          ]
+        : field.options.map((option) => ({ value: option.id, label: option.label }));
+    return (
+      <div className="w-full sm:w-44">
+        <SelectField
+          id={id}
+          label={field.name}
+          value={empty ? EMPTY_FILTER_OPTION : value}
+          onChange={(next) => {
+            if (next === EMPTY_FILTER_OPTION) {
+              onEmptyChange(true);
+              return;
+            }
+            onEmptyChange(false);
+            onValueChange(next);
+          }}
+          options={[
+            { value: '', label: 'Any' },
+            ...options,
+            { value: EMPTY_FILTER_OPTION, label: 'Is empty' },
+          ]}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="w-full space-y-1.5 sm:w-44">
+      <label htmlFor={id} className="block text-sm font-medium text-fg-muted">
+        {field.name}
+      </label>
+      <Input
+        id={id}
+        type={
+          field.field_type === 'number' ? 'number' : field.field_type === 'date' ? 'date' : 'text'
+        }
+        value={empty ? '' : value}
+        disabled={empty}
+        placeholder="Any"
+        onChange={(event) => onValueChange(event.target.value)}
+      />
+      <CheckboxField id={`${id}-empty`} label="Is empty" checked={empty} onChange={onEmptyChange} />
+    </div>
+  );
+}
+
 function SaveFilterDialog({
   onClose,
   onSave,
@@ -154,6 +233,8 @@ export interface ProjectFilterBarProps {
   workspaceId: number | null;
   statuses: readonly StatusSummary[];
   members: readonly ProjectMemberRead[];
+  /** Enabled project fields, in display order (drives filter/sort controls). */
+  fields?: readonly ProjectCustomFieldRead[];
   value: ProjectTaskFilters;
   onChange: (filters: ProjectTaskFilters) => void;
   /** Server-side sort state; omitted hides the sort controls (board view). */
@@ -166,6 +247,7 @@ export function ProjectFilterBar({
   workspaceId,
   statuses,
   members,
+  fields = [],
   value,
   onChange,
   sort = null,
@@ -215,6 +297,28 @@ export function ProjectFilterBar({
             : { startBefore: next };
     set(patch);
   };
+  // One value per field: setting a value drops an "is empty" marker and
+  // vice versa, so the two controls can never contradict each other.
+  const setCustomFieldValue = (fieldId: number, nextValue: string) => {
+    const others = value.customFieldFilters.filter((pair) => pair.fieldId !== fieldId);
+    set({
+      customFieldFilters: nextValue === '' ? others : [...others, { fieldId, value: nextValue }],
+      customFieldEmpty:
+        nextValue === ''
+          ? value.customFieldEmpty
+          : value.customFieldEmpty.filter((id) => id !== fieldId),
+    });
+  };
+  const setCustomFieldEmpty = (fieldId: number, empty: boolean) => {
+    set({
+      customFieldFilters: empty
+        ? value.customFieldFilters.filter((pair) => pair.fieldId !== fieldId)
+        : value.customFieldFilters,
+      customFieldEmpty: empty
+        ? [...new Set([...value.customFieldEmpty, fieldId])]
+        : value.customFieldEmpty.filter((id) => id !== fieldId),
+    });
+  };
 
   const activeFilterCount =
     Number(value.q.trim() !== '') +
@@ -230,25 +334,10 @@ export function ProjectFilterBar({
     Number(value.startAfter !== '') +
     Number(value.createdById !== null) +
     Number(value.watcherId !== null) +
-    Number(value.completed !== null);
-  const clearFilters = () =>
-    onChange({
-      ...value,
-      statusIds: [],
-      statusCategory: null,
-      assigneeId: null,
-      tagIds: [],
-      due: null,
-      q: '',
-      priority: [],
-      dueBefore: '',
-      dueAfter: '',
-      startBefore: '',
-      startAfter: '',
-      createdById: null,
-      watcherId: null,
-      completed: null,
-    });
+    Number(value.completed !== null) +
+    value.customFieldFilters.length +
+    value.customFieldEmpty.length;
+  const clearFilters = () => onChange({ ...EMPTY_FILTERS });
 
   const handleSave = (name: string) => {
     createSaved.mutate(
@@ -435,6 +524,42 @@ export function ProjectFilterBar({
               />
             </div>
           ))}
+          {fields.map((projectField) => (
+            <CustomFieldFilterControl
+              key={projectField.field.id}
+              field={projectField.field}
+              value={
+                value.customFieldFilters.find((pair) => pair.fieldId === projectField.field.id)
+                  ?.value ?? ''
+              }
+              empty={value.customFieldEmpty.includes(projectField.field.id)}
+              onValueChange={(next) => setCustomFieldValue(projectField.field.id, next)}
+              onEmptyChange={(empty) => setCustomFieldEmpty(projectField.field.id, empty)}
+            />
+          ))}
+          {fields.length > 0 ? (
+            <div className="w-full sm:w-52">
+              <SelectField
+                id="filter-custom-sort"
+                label="Sort by field"
+                value={value.customSort ?? ''}
+                onChange={(next) => set({ customSort: next === '' ? null : next })}
+                options={[
+                  { value: '', label: 'Default order' },
+                  ...fields.flatMap((projectField) => [
+                    {
+                      value: `${projectField.field.id}:asc`,
+                      label: `${projectField.field.name} (ascending)`,
+                    },
+                    {
+                      value: `${projectField.field.id}:desc`,
+                      label: `${projectField.field.name} (descending)`,
+                    },
+                  ]),
+                ]}
+              />
+            </div>
+          ) : null}
           {!isEmptyFilters(value) ? (
             <Button type="button" size="sm" variant="ghost" onClick={clearFilters}>
               Clear filters

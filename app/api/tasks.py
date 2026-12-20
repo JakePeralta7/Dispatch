@@ -132,6 +132,10 @@ async def list_tasks(
     watcher: str | None = None,
     completed: bool | None = None,
     sort: str | None = None,
+    custom_field_id: list[int] | None = Query(default=None),
+    custom_field_value: list[str] | None = Query(default=None),
+    custom_field_empty: list[int] | None = Query(default=None),
+    custom_sort: str | None = None,
     limit: int = Query(default=100, ge=1),
     offset: int = Query(default=0, ge=0),
 ) -> Items[TaskRead]:
@@ -140,7 +144,10 @@ async def list_tasks(
     Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
     ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
     ``me``), ``completed``, and ``sort=field:direction`` with a stable
-    task-id tiebreak. The default order is unchanged.
+    task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
+    ``custom_field_value``, ``custom_field_empty`` matches missing values and
+    ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
+    is unchanged.
     """
     return await task_service.list_tasks(
         db,
@@ -162,6 +169,10 @@ async def list_tasks(
         watcher=watcher,
         completed=completed,
         sort=sort,
+        custom_field_id=custom_field_id,
+        custom_field_value=custom_field_value,
+        custom_field_empty=custom_field_empty,
+        custom_sort=custom_sort,
         limit=limit,
         offset=offset,
     )

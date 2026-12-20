@@ -7,15 +7,27 @@
  * Criteria shape (mirrors the backend validator): {status_ids[],
  * status_category, assignee_id|'me', project_ids[], tag_ids[], due, q,
  * priority[], due_before, due_after, start_before, start_after,
- * created_by|'me', watcher|'me', completed}.
+ * created_by|'me', watcher|'me', completed,
+ * custom_field_id[]/custom_field_value[] (positional pairs),
+ * custom_field_empty[] (field ids), custom_sort ("<field_id>:asc|desc")}.
  * Tag matching is ANY-of (a task needs at least one selected tag), the
  * same semantics as the server-side `tag_id` list filter; priority
  * matching is ANY-of too. Date bounds are inclusive and exclude unset
  * dates, exactly like the SQL comparisons.
+ *
+ * Custom-field filter pairs are kept as one ordered list so the positional
+ * id/value pairing of the API survives every surface (URL, saved criteria,
+ * server replay); custom_field_empty covers "field has no value" and
+ * custom_sort is the server-side field ordering.
  */
 
-import type { StatusCategory, TaskPriority, TaskRead } from '../api/hooks';
+import type { CustomFieldRead, StatusCategory, TaskPriority, TaskRead } from '../api/hooks';
 import type { BoardColumn } from './board/board';
+import {
+  customFieldValueMatches,
+  isUnsetCustomFieldValue,
+  taskCustomFieldValue,
+} from './custom-fields';
 import { localTodayISO } from './shared/dates';
 import { type DueFilter, isDueFilter, isStatusCategory, isTaskPriority } from './task-vocabulary';
 
@@ -37,6 +49,16 @@ export interface TaskFilterCriteria {
   created_by?: number | 'me';
   watcher?: number | 'me';
   completed?: boolean;
+  custom_field_id?: number[];
+  custom_field_value?: string[];
+  custom_field_empty?: number[];
+  custom_sort?: string;
+}
+
+/** One positional custom_field_id/custom_field_value filter pair. */
+export interface CustomFieldFilter {
+  fieldId: number;
+  value: string;
 }
 
 export interface ProjectTaskFilters {
@@ -54,6 +76,10 @@ export interface ProjectTaskFilters {
   createdById: number | 'me' | null;
   watcherId: number | 'me' | null;
   completed: boolean | null;
+  customFieldFilters: CustomFieldFilter[];
+  customFieldEmpty: number[];
+  /** "<field_id>:asc|desc" for the server-side field sort. */
+  customSort: string | null;
 }
 
 export const EMPTY_FILTERS: ProjectTaskFilters = {
@@ -71,6 +97,9 @@ export const EMPTY_FILTERS: ProjectTaskFilters = {
   createdById: null,
   watcherId: null,
   completed: null,
+  customFieldFilters: [],
+  customFieldEmpty: [],
+  customSort: null,
 };
 
 /**
@@ -277,8 +306,57 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
   },
 ];
 
+const CUSTOM_FIELD_PARAM_NAMES = [
+  'custom_field_id',
+  'custom_field_value',
+  'custom_field_empty',
+  'custom_sort',
+] as const;
+
 /** Every param name the codec reads or writes (cross-language contract). */
-export const FILTER_PARAM_NAMES: readonly string[] = FILTER_FIELDS.map((spec) => spec.param);
+export const FILTER_PARAM_NAMES: readonly string[] = [
+  ...FILTER_FIELDS.map((spec) => spec.param),
+  ...CUSTOM_FIELD_PARAM_NAMES,
+];
+
+const CUSTOM_SORT_PATTERN = /^[1-9]\d*:(asc|desc)$/;
+
+/** True for a well-formed custom sort param ("<field_id>:asc|desc"). */
+export function isCustomSort(value: unknown): value is string {
+  return typeof value === 'string' && CUSTOM_SORT_PATTERN.test(value);
+}
+
+/** Zip the repeatable id/value params positionally, dropping malformed pairs. */
+function parseCustomFieldFilters(
+  ids: readonly string[],
+  values: readonly string[],
+): CustomFieldFilter[] {
+  const pairs: CustomFieldFilter[] = [];
+  const seen = new Set<string>();
+  const length = Math.min(ids.length, values.length);
+  for (let index = 0; index < length; index += 1) {
+    const fieldId = Number(ids[index]);
+    const value = values[index] ?? '';
+    if (!Number.isInteger(fieldId) || fieldId <= 0 || value === '') continue;
+    const key = `${fieldId}:${value}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pairs.push({ fieldId, value });
+  }
+  return pairs;
+}
+
+/** Append the custom-field group to a params object (pairing order kept). */
+function appendCustomFieldParams(params: URLSearchParams, filters: ProjectTaskFilters): void {
+  for (const pair of filters.customFieldFilters) {
+    params.append('custom_field_id', String(pair.fieldId));
+    params.append('custom_field_value', pair.value);
+  }
+  for (const fieldId of filters.customFieldEmpty) {
+    params.append('custom_field_empty', String(fieldId));
+  }
+  if (isCustomSort(filters.customSort)) params.set('custom_sort', filters.customSort);
+}
 
 function filterValueOf(filters: ProjectTaskFilters, spec: FilterFieldSpec): FilterValue {
   return filters[spec.field];
@@ -299,6 +377,14 @@ export function criteriaFromFilters(filters: ProjectTaskFilters): TaskFilterCrit
     const encoded = spec.toCriteria(filterValueOf(filters, spec));
     if (encoded !== undefined) criteria[spec.criteriaKey] = encoded;
   }
+  if (filters.customFieldFilters.length > 0) {
+    criteria.custom_field_id = filters.customFieldFilters.map((pair) => pair.fieldId);
+    criteria.custom_field_value = filters.customFieldFilters.map((pair) => pair.value);
+  }
+  if (filters.customFieldEmpty.length > 0) {
+    criteria.custom_field_empty = [...filters.customFieldEmpty];
+  }
+  if (isCustomSort(filters.customSort)) criteria.custom_sort = filters.customSort;
   return criteria as TaskFilterCriteria;
 }
 
@@ -316,7 +402,16 @@ export function filtersFromCriteria(criteria: TaskFilterCriteria): ProjectTaskFi
   for (const spec of FILTER_FIELDS) {
     filters = withValue(filters, spec, spec.fromCriteria(raw[spec.criteriaKey]));
   }
-  return filters;
+  const ids = intList(raw.custom_field_id).map(String);
+  const values = Array.isArray(raw.custom_field_value)
+    ? raw.custom_field_value.filter((item): item is string => typeof item === 'string')
+    : [];
+  return {
+    ...filters,
+    customFieldFilters: parseCustomFieldFilters(ids, values),
+    customFieldEmpty: parsePositiveIntList(intList(raw.custom_field_empty).map(String)),
+    customSort: isCustomSort(raw.custom_sort) ? raw.custom_sort : null,
+  };
 }
 
 export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
@@ -334,7 +429,38 @@ export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
     filters.startAfter === '' &&
     filters.createdById === null &&
     filters.watcherId === null &&
-    filters.completed === null
+    filters.completed === null &&
+    filters.customFieldFilters.length === 0 &&
+    filters.customFieldEmpty.length === 0 &&
+    filters.customSort === null
+  );
+}
+
+/** Structural comparison used to decide whether a URL write is needed. */
+export function filtersEqual(a: ProjectTaskFilters, b: ProjectTaskFilters): boolean {
+  return (
+    a.statusIds.join(',') === b.statusIds.join(',') &&
+    a.statusCategory === b.statusCategory &&
+    a.assigneeId === b.assigneeId &&
+    a.tagIds.join(',') === b.tagIds.join(',') &&
+    a.due === b.due &&
+    a.q === b.q &&
+    a.priority.join(',') === b.priority.join(',') &&
+    a.dueBefore === b.dueBefore &&
+    a.dueAfter === b.dueAfter &&
+    a.startBefore === b.startBefore &&
+    a.startAfter === b.startAfter &&
+    a.createdById === b.createdById &&
+    a.watcherId === b.watcherId &&
+    a.completed === b.completed &&
+    a.customFieldFilters.length === b.customFieldFilters.length &&
+    a.customFieldFilters.every(
+      (pair, index) =>
+        pair.fieldId === b.customFieldFilters[index]?.fieldId &&
+        pair.value === b.customFieldFilters[index]?.value,
+    ) &&
+    a.customFieldEmpty.join(',') === b.customFieldEmpty.join(',') &&
+    a.customSort === b.customSort
   );
 }
 
@@ -351,6 +477,7 @@ function encodeParams(filters: ProjectTaskFilters): URLSearchParams {
       params.append(spec.param, value);
     }
   }
+  appendCustomFieldParams(params, filters);
   return params;
 }
 
@@ -368,7 +495,16 @@ export function filtersFromSearchParams(params: URLSearchParams): ProjectTaskFil
   for (const spec of FILTER_FIELDS) {
     filters = withValue(filters, spec, spec.fromParams(paramValues(spec, params)));
   }
-  return filters;
+  const sort = params.get('custom_sort');
+  return {
+    ...filters,
+    customFieldFilters: parseCustomFieldFilters(
+      params.getAll('custom_field_id'),
+      params.getAll('custom_field_value'),
+    ),
+    customFieldEmpty: parsePositiveIntList(params.getAll('custom_field_empty')),
+    customSort: isCustomSort(sort) ? sort : null,
+  };
 }
 
 /**
@@ -383,6 +519,7 @@ export function applyFiltersToSearchParams(
 ): URLSearchParams {
   const next = new URLSearchParams(params);
   for (const spec of FILTER_FIELDS) next.delete(spec.param);
+  for (const name of CUSTOM_FIELD_PARAM_NAMES) next.delete(name);
   for (const [key, value] of encodeParams(filters)) next.append(key, value);
   return next;
 }
@@ -411,6 +548,7 @@ export function taskMatchesFilters(
   filters: ProjectTaskFilters,
   meId: number | null,
   todayISO: string = localTodayISO(),
+  fields: readonly CustomFieldRead[] = [],
 ): boolean {
   if (filters.statusIds.length > 0 && !filters.statusIds.includes(task.status_id)) return false;
   if (filters.statusCategory !== null && task.status.category !== filters.statusCategory) {
@@ -471,6 +609,15 @@ export function taskMatchesFilters(
   if (filters.completed !== null && (task.completed_at !== null) !== filters.completed) {
     return false;
   }
+  for (const pair of filters.customFieldFilters) {
+    const field = fields.find((candidate) => candidate.id === pair.fieldId);
+    if (!customFieldValueMatches(field, taskCustomFieldValue(task, pair.fieldId), pair.value)) {
+      return false;
+    }
+  }
+  for (const fieldId of filters.customFieldEmpty) {
+    if (!isUnsetCustomFieldValue(taskCustomFieldValue(task, fieldId))) return false;
+  }
   const needle = filters.q.trim().toLowerCase();
   if (needle !== '') {
     const haystacks = [task.key, task.title, task.description_text];
@@ -485,9 +632,12 @@ export function filterBoardColumns(
   filters: ProjectTaskFilters,
   meId: number | null,
   todayISO?: string,
+  fields: readonly CustomFieldRead[] = [],
 ): BoardColumn[] {
   return columns.map((column) => {
-    const tasks = column.tasks.filter((task) => taskMatchesFilters(task, filters, meId, todayISO));
+    const tasks = column.tasks.filter((task) =>
+      taskMatchesFilters(task, filters, meId, todayISO, fields),
+    );
     return { ...column, tasks, task_count: tasks.length };
   });
 }

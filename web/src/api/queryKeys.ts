@@ -40,6 +40,16 @@ export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId
 export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
 export const workspaceTagsQueryKey = (workspaceId: number) =>
   ['workspace-tags', workspaceId] as const;
+/** Prefix matching every workspace custom-field library list (invalidation only). */
+export const workspaceCustomFieldsPrefixQueryKey = ['workspace-custom-fields'] as const;
+export const workspaceCustomFieldsQueryKey = (workspaceId: number, includeArchived = false) =>
+  includeArchived
+    ? (['workspace-custom-fields', workspaceId, 'archived'] as const)
+    : (['workspace-custom-fields', workspaceId] as const);
+/** Prefix matching every project's enabled-field list (invalidation only). */
+export const projectCustomFieldsPrefixQueryKey = ['project-custom-fields'] as const;
+export const projectCustomFieldsQueryKey = (projectId: number) =>
+  ['project-custom-fields', projectId] as const;
 export const searchQueryKey = (q: string) => ['search', q] as const;
 export const savedFiltersQueryKey = ['saved-filters'] as const;
 export const inboxQueryKey = ['inbox'] as const;

@@ -12,6 +12,7 @@ router in app.api.saved_filters only translates HTTP.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -49,10 +50,16 @@ _CRITERIA_KEYS = frozenset(
         "created_by",
         "watcher",
         "completed",
+        # EAB82 custom-field filters.
+        "custom_field_id",
+        "custom_field_value",
+        "custom_field_empty",
+        "custom_sort",
     }
 )
 _DATE_KEYS = frozenset({"due_before", "due_after", "start_before", "start_after"})
 _USER_FILTER_KEYS = frozenset({"assignee_id", "created_by", "watcher"})
+_CUSTOM_SORT = re.compile(r"^[1-9]\d*:(asc|desc)$")
 
 
 def _invalid(detail: str) -> Exception:
@@ -126,6 +133,22 @@ def validate_criteria(raw: Any) -> dict[str, object]:
             if not isinstance(value, str):
                 raise _invalid("q must be a string.")
             normalized[key] = value
+        elif key in ("custom_field_id", "custom_field_empty"):
+            normalized[key] = _int_list(value, key)
+        elif key == "custom_field_value":
+            if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+                raise _invalid("custom_field_value must be a list of strings.")
+            normalized[key] = list(value)
+        elif key == "custom_sort":
+            if not isinstance(value, str) or _CUSTOM_SORT.fullmatch(value) is None:
+                raise _invalid('custom_sort must be "<field_id>:asc" or "<field_id>:desc".')
+            normalized[key] = value
+    pairs = normalized.get("custom_field_id")
+    values = normalized.get("custom_field_value")
+    if (pairs is None) != (values is None):
+        raise _invalid("custom_field_id and custom_field_value must be sent together.")
+    if isinstance(pairs, list) and isinstance(values, list) and len(pairs) != len(values):
+        raise _invalid("custom_field_id and custom_field_value must have the same length.")
     return normalized
 
 

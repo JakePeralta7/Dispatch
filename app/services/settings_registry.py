@@ -311,6 +311,21 @@ _ATTACHMENT_FIELDS = (
     ),
 )
 
+_CUSTOM_FIELD_FIELDS = (
+    IntegerField(
+        key="custom_fields_per_project_limit",
+        section="custom_fields",
+        label="Custom fields per project",
+        description=(
+            "Soft cap on enabled custom fields in one project. Raising it is a "
+            "settings change, not a migration; existing enablement above the cap is kept."
+        ),
+        default=100,
+        min=1,
+        max=1000,
+    ),
+)
+
 _RETENTION_FIELDS = (
     BooleanField(
         key="retention_enabled",
@@ -388,6 +403,12 @@ SECTIONS: tuple[SettingSection, ...] = (
         title="Attachments",
         description="Attachment upload limits.",
         fields=_ATTACHMENT_FIELDS,
+    ),
+    SettingSection(
+        id="custom_fields",
+        title="Custom fields",
+        description="Limits for workspace custom-field definitions and project enablement.",
+        fields=_CUSTOM_FIELD_FIELDS,
     ),
     SettingSection(
         id="retention",

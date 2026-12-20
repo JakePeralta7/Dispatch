@@ -82,6 +82,11 @@ TagId = Annotated[
     Field(description="Tag id.", ge=1),
 ]
 
+CustomFieldId = Annotated[
+    int,
+    Field(description="Custom field id (a workspace library definition).", ge=1),
+]
+
 UserId = Annotated[
     int,
     Field(description="User id.", ge=1),
@@ -232,6 +237,7 @@ __all__ = [
     "ColumnMap",
     "CommentId",
     "Confirm",
+    "CustomFieldId",
     "DestructiveDryRun",
     "DryRun",
     "Emoji",

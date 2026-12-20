@@ -19,6 +19,10 @@ Compose file on your own machine.
 - **Tasks** — rich-text (Lexical) descriptions, subtasks (one level deep),
   priorities, assignees, start/due dates, estimates, tags, watchers, and
   relations (blocks / related). Soft-deleted tasks can be restored.
+- **Custom fields** — a workspace-level library of typed fields (text,
+  number, date, single/multi-select, checkbox) enabled per project with
+  required/default settings; typed task values are validated on write and
+  the task list filters, sorts and groups by them.
 - **Comments and activity** — comment threads with author-only edits, plus an
   append-only activity log per project and task.
 - **File attachments** — streaming uploads (25 MiB default cap) stored on
@@ -211,6 +215,63 @@ the `errors` entry for `version`) and changes nothing. Direct API clients that p
 omitted `version` must now fetch the task first and send its current
 version with each patch/move.
 
+### Custom fields
+
+Projects can define their own typed fields beyond the built-in task columns.
+Definitions live in a workspace-wide library, and each project enables the
+ones it needs:
+
+- `GET/POST /api/v1/workspaces/{workspace_id}/custom-fields` and
+  `GET/PATCH/DELETE .../{field_id}` manage the library (reads for workspace
+  members, writes for workspace admins).
+- `GET/POST /api/v1/projects/{project_id}/custom-fields` and
+  `PATCH/DELETE .../{field_id}` manage a project's enablement, required flag,
+  default value and display order (reads for project viewers, writes for
+  project admins).
+
+Supported types are `text`, `number`, `date` (ISO `YYYY-MM-DD`),
+`single_select`, `multi_select` and `checkbox`. Select fields carry options
+with a stable id, a label and an optional color; values store option ids and
+accept either an id or a unique label on write. People and formula fields are
+not implemented (they depend on multi-assignee and the deferred formula work).
+
+Task values are written through the existing task create/patch endpoints with
+`custom_field_values: [{field_id, value}]` (`value: null` clears) and are
+returned on every task payload as `custom_field_values`. They are validated
+against the project's enabled definitions, stored in a typed table with
+indexes for filtering and sorting, and exposed in the list endpoint as:
+
+- `custom_field_id` + `custom_field_value` (repeatable, paired) -- exact
+  match per field; text values also accept a `~` prefix for a
+  case-insensitive contains match; multi-select values match when the option
+  is present;
+- `custom_field_empty` (repeatable field id) -- tasks without a value;
+- `custom_sort=<field_id>:asc|desc` -- order by the field's typed column
+  (nulls last) before the default status/position order.
+
+`Task.custom_fields` remains for backward compatibility: unknown keys stay
+opaque, keys matching an enabled field name are validated as that field, and
+typed writes mirror a rendered value (option labels for selects) back into
+the object. Migration `0007` backfills definitions, project settings and
+typed values from existing objects without rewriting the legacy column:
+boolean-only keys become checkbox, number-only keys number, ISO-date-only
+keys date, list-of-strings keys multi-select (options from the distinct
+strings) and everything else text (non-string values stored as compact JSON
+text).
+
+Project archive export/import keeps carrying the legacy `custom_fields`
+object; field definitions, project enablement and typed values are not part
+of the archive (they are workspace-scoped metadata, not project content), so
+an imported project keeps its values in the legacy object until fields are
+enabled and values are re-entered.
+
+The number of enabled fields per project is capped by the runtime setting
+`custom_fields_per_project_limit` (default 100, editable in Settings). The
+cap is checked when enabling a field; lowering it never removes existing
+enablement. Disabling a field that still has task values returns
+409 `field_in_use`, and deleting a library definition a project still
+enables returns 409 as well.
+
 ## Configuration
 
 Dispatch separates two configuration classes:
@@ -267,6 +328,7 @@ them with "Restart required" badges.
 | Single sign-on | `oidc_enabled`, `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret` (write-only), `oidc_redirect_uri` | `false`, empty strings | Request-scoped live in the single-replica process: a saved change applies on the next request without restart. Disabled or incomplete configuration fails closed (404/no issuer contact); URLs must be absolute http(s) URLs. |
 | Network and cookies | `trusted_proxies` (list of addresses/CIDRs), `cookie_secure` (bool) | `[]`, `false` | Request-time app checks read the saved snapshot live (proxy trust for client IP/login throttle/cookie/OIDC decisions, Secure-cookie posture). See the listener nuance below. |
 | Attachments | `attachment_max_bytes` (int >= 1) | `26214400` (25 MiB) | Request-scoped live: saved change caps the next upload. |
+| Custom fields | `custom_fields_per_project_limit` (int 1-1000) | `100` | Request-scoped live: the next enablement check uses the saved cap. |
 | Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run` | `true`, `90`, `900`, `500`, `5000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). |
 
 **Secrets are write-only.** `GET /api/v1/settings` returns non-secret values
@@ -308,7 +370,8 @@ migrations, if the database settings document has never recorded a legacy
 import, Dispatch imports values found in the **app process environment only**
 (names: both `DISPATCH_*` and unprefixed spellings for `trusted_proxies`,
 `cookie_secure`, the five `oidc_*` fields, `log_level`, `enable_docs`,
-`attachment_max_bytes`, and the five `retention_*` fields) into PostgreSQL
+`attachment_max_bytes`, `custom_fields_per_project_limit`, and the five
+`retention_*` fields) into PostgreSQL
 for keys not already stored, logs a names-only warning (never values),
 records the import marker even when no variables are present, and ignores
 the variables on every later startup. It never overrides stored values.

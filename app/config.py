@@ -56,6 +56,7 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
     "log_level",
     "enable_docs",
     "attachment_max_bytes",
+    "custom_fields_per_project_limit",
     "retention_enabled",
     "retention_activity_days",
     "retention_interval_seconds",
@@ -198,6 +199,17 @@ class Settings(BaseSettings):
         default=25 * 1024 * 1024,
         ge=1,
         validation_alias=AliasChoices("DISPATCH_ATTACHMENT_MAX_BYTES", "ATTACHMENT_MAX_BYTES"),
+    )
+    # Soft cap on enabled custom fields per project (the workspace library is
+    # unbounded). A project admin can raise it from runtime settings; the
+    # default matches Asana's 100-field project limit.
+    custom_fields_per_project_limit: int = Field(
+        default=100,
+        ge=1,
+        le=1000,
+        validation_alias=AliasChoices(
+            "DISPATCH_CUSTOM_FIELDS_PER_PROJECT_LIMIT", "CUSTOM_FIELDS_PER_PROJECT_LIMIT"
+        ),
     )
     # Byte-storage and event-bus implementations, selected by name at
     # app startup (see app.storage.STORAGE_BACKENDS / app.events.EVENT_BUSES).

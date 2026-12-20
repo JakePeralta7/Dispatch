@@ -227,9 +227,12 @@ Read tools (all `READ_ONLY`):
 | `list_workspaces` | `GET /workspaces` |
 | `get_workspace` | `GET /workspaces/{id}` |
 | `list_workspace_members` | `GET /workspaces/{id}/members` |
+| `list_workspace_custom_fields` | `GET /workspaces/{workspace_id}/custom-fields` (optional `include_archived`) |
+| `get_workspace_custom_field` | `GET /workspaces/{workspace_id}/custom-fields/{field_id}` |
 | `list_projects` | `GET /projects`, or `GET /workspaces/{workspace_id}/projects` when `workspace_id` is given |
 | `get_project` | `GET /projects/{id}` |
 | `list_project_members` | `GET /projects/{id}/members` |
+| `list_project_custom_fields` | `GET /projects/{project_id}/custom-fields` (enabled fields in display order) |
 | `list_boards` | `GET /projects/{project_id}/boards` |
 | `list_statuses` | `GET /projects/{project_id}/statuses` |
 | `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`; `page` maps to `offset`) |
@@ -258,6 +261,9 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `add_workspace_member` | `POST /workspaces/{id}/members` |
 | `update_workspace_member` | `PATCH /workspaces/{id}/members/{user_id}` |
 | `remove_workspace_member` | `DELETE /workspaces/{id}/members/{user_id} (destructive, confirm=true)` |
+| `create_workspace_custom_field` | `POST /workspaces/{workspace_id}/custom-fields` |
+| `update_workspace_custom_field` | `PATCH /workspaces/{workspace_id}/custom-fields/{field_id}` |
+| `delete_workspace_custom_field` | `DELETE /workspaces/{workspace_id}/custom-fields/{field_id} (destructive, confirm=true)` |
 | `create_project` | `POST /workspaces/{workspace_id}/projects` |
 | `import_project` | `POST /projects/import` (multipart; `dry_run` defaults to `true` -- a validation preview with no writes; set `dry_run=false` to import) |
 | `import_tasks` | `POST /projects/import` (multipart CSV/JSON text; `source` is `auto`/`csv`/`asana`/`monday`/`trello`/`jira`; optional `column_map`, `project_name`, `user_map`; `dry_run` defaults to `true`) |
@@ -267,14 +273,17 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `add_project_member` | `POST /projects/{id}/members` |
 | `update_project_member` | `PATCH /projects/{id}/members/{user_id}` |
 | `remove_project_member` | `DELETE /projects/{id}/members/{user_id} (destructive, confirm=true)` |
+| `enable_project_custom_field` | `POST /projects/{project_id}/custom-fields` |
+| `update_project_custom_field` | `PATCH /projects/{project_id}/custom-fields/{field_id}` |
+| `disable_project_custom_field` | `DELETE /projects/{project_id}/custom-fields/{field_id} (destructive, confirm=true)` |
 | `create_board` | `POST /projects/{project_id}/boards` |
 | `update_board` | `PATCH /projects/{project_id}/boards/{board_id}` |
 | `delete_board` | `DELETE /projects/{project_id}/boards/{board_id} (destructive, confirm=true)` |
 | `create_status` | `POST /projects/{project_id}/statuses` |
 | `update_status` | `PATCH /projects/{project_id}/statuses/{status_id}` |
 | `delete_status` | `DELETE /projects/{project_id}/statuses/{status_id} (destructive, confirm=true)` |
-| `create_task` | `POST /projects/{project_id}/tasks` |
-| `update_task` | `PATCH /tasks/{id}` |
+| `create_task` | `POST /projects/{project_id}/tasks` (`custom_field_values`: field id -> value) |
+| `update_task` | `PATCH /tasks/{id}` (`custom_field_values`: field id -> value) |
 | `move_task` | `POST /tasks/{id}/move` |
 | `restore_task` | `POST /tasks/{id}/restore` |
 | `duplicate_task` | `POST /tasks/{id}/duplicate` |

@@ -3,6 +3,7 @@ import { Button, Field, FormField, Input } from '@ui';
 import { toast } from 'sonner';
 import type { TaskDetailRead, TaskPatchPayload } from '../../api/hooks';
 import { Section } from './Section';
+import { TaskDetailCustomFields } from './TaskDetailCustomFields';
 import type { TaskDrafts } from './useTaskDrafts';
 
 export interface TaskDetailFieldsProps {
@@ -48,50 +49,55 @@ export function TaskDetailFields({ detail, readOnly, drafts, patchDetail }: Task
   };
 
   return (
-    <Section title="Fields">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Field id="task-detail-due" label="Due date">
-          <Input
-            aria-label="Due date"
-            type="date"
-            value={drafts.dueDraft ?? detail.due_date ?? ''}
+    <>
+      <Section title="Fields">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Field id="task-detail-due" label="Due date">
+            <Input
+              aria-label="Due date"
+              type="date"
+              value={drafts.dueDraft ?? detail.due_date ?? ''}
+              disabled={readOnly}
+              onChange={(event) => drafts.setDueDraft(event.target.value)}
+              onBlur={commitDueDate}
+            />
+          </Field>
+          <Field id="task-detail-start" label="Start date">
+            <Input
+              aria-label="Start date"
+              type="date"
+              value={drafts.startDraft ?? detail.start_date ?? ''}
+              disabled={readOnly}
+              onChange={(event) => drafts.setStartDraft(event.target.value)}
+              onBlur={commitStartDate}
+            />
+          </Field>
+          <FormField
+            id="task-detail-estimate"
+            label="Estimate"
+            type="number"
+            min={0}
+            step={1}
+            value={
+              drafts.estimateDraft ?? (detail.estimate === null ? '' : String(detail.estimate))
+            }
             disabled={readOnly}
-            onChange={(event) => drafts.setDueDraft(event.target.value)}
-            onBlur={commitDueDate}
+            onChange={drafts.setEstimateDraft}
           />
-        </Field>
-        <Field id="task-detail-start" label="Start date">
-          <Input
-            aria-label="Start date"
-            type="date"
-            value={drafts.startDraft ?? detail.start_date ?? ''}
+        </div>
+        {drafts.estimateDraft !== null ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
             disabled={readOnly}
-            onChange={(event) => drafts.setStartDraft(event.target.value)}
-            onBlur={commitStartDate}
-          />
-        </Field>
-        <FormField
-          id="task-detail-estimate"
-          label="Estimate"
-          type="number"
-          min={0}
-          step={1}
-          value={drafts.estimateDraft ?? (detail.estimate === null ? '' : String(detail.estimate))}
-          disabled={readOnly}
-          onChange={drafts.setEstimateDraft}
-        />
-      </div>
-      {drafts.estimateDraft !== null ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          disabled={readOnly}
-          onClick={commitEstimate}
-        >
-          Save estimate
-        </Button>
-      ) : null}
-    </Section>
+            onClick={commitEstimate}
+          >
+            Save estimate
+          </Button>
+        ) : null}
+      </Section>
+      <TaskDetailCustomFields detail={detail} readOnly={readOnly} patchDetail={patchDetail} />
+    </>
   );
 }
