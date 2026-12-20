@@ -12,6 +12,14 @@ import { SetupPage } from './pages/SetupPage';
 const ProjectPage = lazy(() =>
   import('./pages/ProjectPage').then((module) => ({ default: module.ProjectPage })),
 );
+const ProjectSettingsPage = lazy(() =>
+  import('./pages/ProjectSettingsPage').then((module) => ({ default: module.ProjectSettingsPage })),
+);
+const WorkspaceSettingsPage = lazy(() =>
+  import('./pages/WorkspaceSettingsPage').then((module) => ({
+    default: module.WorkspaceSettingsPage,
+  })),
+);
 const MyTasksPage = lazy(() =>
   import('./pages/MyTasksPage').then((module) => ({ default: module.MyTasksPage })),
 );
@@ -76,6 +84,14 @@ export function AppRoutes() {
             <Route element={<AppShell />}>
               <Route index element={<HomePage />} />
               <Route path="projects/:projectId" element={withSuspense(<ProjectPage />)} />
+              <Route
+                path="projects/:projectId/settings"
+                element={withSuspense(<ProjectSettingsPage />)}
+              />
+              <Route
+                path="workspaces/:workspaceId/settings"
+                element={withSuspense(<WorkspaceSettingsPage />)}
+              />
               <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
               <Route path="inbox" element={withSuspense(<InboxPage />)} />
               <Route path="search" element={withSuspense(<SearchPage />)} />

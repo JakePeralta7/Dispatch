@@ -1,22 +1,38 @@
-/** Workspaces, projects, boards and project members. */
+/** Workspaces, projects, boards, statuses and project/workspace members. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BoardColumns } from '../../features/board/board';
-import { apiGet, apiPost } from '../client';
+import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import {
   boardColumnsQueryKey,
   myProjectsQueryKey,
   projectBoardsQueryKey,
   projectMembersQueryKey,
   projectQueryKey,
+  projectStatusesQueryKey,
+  projectTasksQueryKey,
+  workspaceMembersQueryKey,
+  workspaceQueryKey,
   workspacesQueryKey,
 } from '../queryKeys';
 import type {
+  BoardCreatePayload,
+  BoardPatchPayload,
   BoardRead,
   Items,
   ProjectCreatePayload,
+  ProjectMemberCreatePayload,
+  ProjectMemberPatchPayload,
   ProjectMemberRead,
+  ProjectPatchPayload,
   ProjectRead,
+  StatusCreatePayload,
+  StatusPatchPayload,
+  StatusRead,
   WorkspaceCreatePayload,
+  WorkspaceMemberCreatePayload,
+  WorkspaceMemberPatchPayload,
+  WorkspaceMemberRead,
+  WorkspacePatchPayload,
   WorkspaceRead,
 } from '../types';
 import { primeCsrf } from './common';
@@ -113,5 +129,343 @@ export function useProjectMembers(projectId: number | null) {
     queryFn: ({ signal }) =>
       apiGet<Items<ProjectMemberRead>>(`/projects/${projectId}/members`, { signal }),
     enabled: projectId !== null,
+  });
+}
+
+// --- workspace administration (E01) -----------------------------------------
+
+/** One workspace the caller can see (GET /workspaces/{id}). */
+export function useWorkspace(workspaceId: number | null) {
+  return useQuery({
+    queryKey: workspaceQueryKey(workspaceId ?? -1),
+    queryFn: ({ signal }) => apiGet<WorkspaceRead>(`/workspaces/${workspaceId}`, { signal }),
+    enabled: workspaceId !== null,
+  });
+}
+
+/** Rename or describe a workspace (PATCH /workspaces/{id}; admin+). */
+export function useUpdateWorkspace() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      workspaceId,
+      payload,
+    }: {
+      workspaceId: number;
+      payload: WorkspacePatchPayload;
+    }) => {
+      await primeCsrf();
+      return apiPatch<WorkspaceRead>(`/workspaces/${workspaceId}`, payload);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(workspaceQueryKey(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: workspacesQueryKey });
+    },
+  });
+}
+
+/** Members of one workspace with their roles (GET /workspaces/{id}/members). */
+export function useWorkspaceMembers(workspaceId: number | null) {
+  return useQuery({
+    queryKey: workspaceMembersQueryKey(workspaceId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<WorkspaceMemberRead>>(`/workspaces/${workspaceId}/members`, { signal }),
+    enabled: workspaceId !== null,
+  });
+}
+
+/** Add an existing user to a workspace (POST .../members; admin+). */
+export function useAddWorkspaceMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      workspaceId,
+      payload,
+    }: {
+      workspaceId: number;
+      payload: WorkspaceMemberCreatePayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<WorkspaceMemberRead>(`/workspaces/${workspaceId}/members`, payload);
+    },
+    onSuccess: (_member, { workspaceId }) => {
+      void queryClient.invalidateQueries({ queryKey: workspaceMembersQueryKey(workspaceId) });
+    },
+  });
+}
+
+/** Change a workspace member's role (PATCH .../members/{userId}; admin+). */
+export function useUpdateWorkspaceMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      workspaceId,
+      userId,
+      payload,
+    }: {
+      workspaceId: number;
+      userId: number;
+      payload: WorkspaceMemberPatchPayload;
+    }) => {
+      await primeCsrf();
+      return apiPatch<WorkspaceMemberRead>(`/workspaces/${workspaceId}/members/${userId}`, payload);
+    },
+    onSuccess: (_member, { workspaceId }) => {
+      void queryClient.invalidateQueries({ queryKey: workspaceMembersQueryKey(workspaceId) });
+    },
+  });
+}
+
+/** Remove a workspace member (DELETE .../members/{userId}; admin+). */
+export function useRemoveWorkspaceMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ workspaceId, userId }: { workspaceId: number; userId: number }) => {
+      await primeCsrf();
+      return apiDelete<void>(`/workspaces/${workspaceId}/members/${userId}`);
+    },
+    onSuccess: (_result, { workspaceId }) => {
+      void queryClient.invalidateQueries({ queryKey: workspaceMembersQueryKey(workspaceId) });
+    },
+  });
+}
+
+// --- project administration (E01) -------------------------------------------
+
+/** Rename/describe/archive a project (PATCH /projects/{id}; effective admin+). */
+export function useUpdateProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      payload,
+    }: {
+      projectId: number;
+      payload: ProjectPatchPayload;
+    }) => {
+      await primeCsrf();
+      return apiPatch<ProjectRead>(`/projects/${projectId}`, payload);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(projectQueryKey(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
+    },
+  });
+}
+
+/** Archive a project (POST /projects/{id}/archive; effective admin+). */
+export function useArchiveProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId }: { projectId: number }) => {
+      await primeCsrf();
+      return apiPost<ProjectRead>(`/projects/${projectId}/archive`);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(projectQueryKey(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
+    },
+  });
+}
+
+/** Soft-delete a project (DELETE /projects/{id}; owner or workspace admin+). */
+export function useDeleteProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId }: { projectId: number }) => {
+      await primeCsrf();
+      return apiDelete<void>(`/projects/${projectId}`);
+    },
+    onSuccess: (_result, { projectId }) => {
+      queryClient.removeQueries({ queryKey: projectQueryKey(projectId) });
+      queryClient.removeQueries({ queryKey: projectMembersQueryKey(projectId) });
+      queryClient.removeQueries({ queryKey: projectStatusesQueryKey(projectId) });
+      queryClient.removeQueries({ queryKey: projectBoardsQueryKey(projectId) });
+      queryClient.removeQueries({ queryKey: boardColumnsQueryKey(projectId) });
+      queryClient.removeQueries({ queryKey: projectTasksQueryKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: myProjectsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: workspacesQueryKey });
+    },
+  });
+}
+
+/** Add a workspace member to the project (POST .../members; project admin+). */
+export function useAddProjectMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      payload,
+    }: {
+      projectId: number;
+      payload: ProjectMemberCreatePayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<ProjectMemberRead>(`/projects/${projectId}/members`, payload);
+    },
+    onSuccess: (_member, { projectId }) => {
+      void queryClient.invalidateQueries({ queryKey: projectMembersQueryKey(projectId) });
+    },
+  });
+}
+
+/** Change a project member's role (PATCH .../members/{userId}; project admin+). */
+export function useUpdateProjectMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      userId,
+      payload,
+    }: {
+      projectId: number;
+      userId: number;
+      payload: ProjectMemberPatchPayload;
+    }) => {
+      await primeCsrf();
+      return apiPatch<ProjectMemberRead>(`/projects/${projectId}/members/${userId}`, payload);
+    },
+    onSuccess: (_member, { projectId }) => {
+      void queryClient.invalidateQueries({ queryKey: projectMembersQueryKey(projectId) });
+    },
+  });
+}
+
+/** Remove a project member (DELETE .../members/{userId}; project admin+). */
+export function useRemoveProjectMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, userId }: { projectId: number; userId: number }) => {
+      await primeCsrf();
+      return apiDelete<void>(`/projects/${projectId}/members/${userId}`);
+    },
+    onSuccess: (_result, { projectId }) => {
+      void queryClient.invalidateQueries({ queryKey: projectMembersQueryKey(projectId) });
+    },
+  });
+}
+
+/** Project statuses in board order (GET /projects/{id}/statuses). */
+export function useProjectStatuses(projectId: number | null) {
+  return useQuery({
+    queryKey: projectStatusesQueryKey(projectId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<StatusRead>>(`/projects/${projectId}/statuses`, { signal }),
+    enabled: projectId !== null,
+  });
+}
+
+/** Invalidate every cached view that embeds status rows. */
+function invalidateStatusViews(queryClient: ReturnType<typeof useQueryClient>, projectId: number) {
+  void queryClient.invalidateQueries({ queryKey: projectStatusesQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: boardColumnsQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: projectTasksQueryKey(projectId) });
+}
+
+/** Append a status to the board (POST .../statuses; project admin+). */
+export function useCreateStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      payload,
+    }: {
+      projectId: number;
+      payload: StatusCreatePayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<StatusRead>(`/projects/${projectId}/statuses`, payload);
+    },
+    onSuccess: (_status, { projectId }) => invalidateStatusViews(queryClient, projectId),
+  });
+}
+
+/** Update a status: fields, default flag or position anchors (project admin+). */
+export function useUpdateStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      statusId,
+      payload,
+    }: {
+      projectId: number;
+      statusId: number;
+      payload: StatusPatchPayload;
+    }) => {
+      await primeCsrf();
+      return apiPatch<StatusRead>(`/projects/${projectId}/statuses/${statusId}`, payload);
+    },
+    onSuccess: (_status, { projectId }) => invalidateStatusViews(queryClient, projectId),
+  });
+}
+
+/** Delete a status (DELETE .../statuses/{id}); last/default/in-use invariants apply. */
+export function useDeleteStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, statusId }: { projectId: number; statusId: number }) => {
+      await primeCsrf();
+      return apiDelete<void>(`/projects/${projectId}/statuses/${statusId}`);
+    },
+    onSuccess: (_result, { projectId }) => invalidateStatusViews(queryClient, projectId),
+  });
+}
+
+// --- board administration (E01) ---------------------------------------------
+
+/** Invalidate the board list and every board-columns payload for a project. */
+function invalidateBoardViews(queryClient: ReturnType<typeof useQueryClient>, projectId: number) {
+  void queryClient.invalidateQueries({ queryKey: projectBoardsQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: boardColumnsQueryKey(projectId) });
+}
+
+/** Create a board (POST .../boards; project admin+); the first board is default. */
+export function useCreateBoard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      payload,
+    }: {
+      projectId: number;
+      payload: BoardCreatePayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<BoardRead>(`/projects/${projectId}/boards`, payload);
+    },
+    onSuccess: (_board, { projectId }) => invalidateBoardViews(queryClient, projectId),
+  });
+}
+
+/** Rename a board or change the project default (PATCH .../boards/{id}; admin+). */
+export function useUpdateBoard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      boardId,
+      payload,
+    }: {
+      projectId: number;
+      boardId: number;
+      payload: BoardPatchPayload;
+    }) => {
+      await primeCsrf();
+      return apiPatch<BoardRead>(`/projects/${projectId}/boards/${boardId}`, payload);
+    },
+    onSuccess: (_board, { projectId }) => invalidateBoardViews(queryClient, projectId),
+  });
+}
+
+/** Delete a board (DELETE .../boards/{id}); last/default/in-use invariants apply. */
+export function useDeleteBoard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, boardId }: { projectId: number; boardId: number }) => {
+      await primeCsrf();
+      return apiDelete<void>(`/projects/${projectId}/boards/${boardId}`);
+    },
+    onSuccess: (_result, { projectId }) => invalidateBoardViews(queryClient, projectId),
   });
 }

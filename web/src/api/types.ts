@@ -89,6 +89,23 @@ export type WorkspaceRead = Schemas['WorkspaceRead'];
 export type ProjectCreatePayload = Schemas['ProjectCreate'];
 export type WorkspaceCreatePayload = Schemas['WorkspaceCreate'];
 
+// --- workspace & project administration (E01) --------------------------------
+
+/** Membership role scale shared by workspaces and projects. */
+export type Role = Schemas['WorkspaceRead']['role'];
+export type WorkspacePatchPayload = Schemas['WorkspacePatch'];
+export type WorkspaceMemberRead = Schemas['WorkspaceMemberRead'];
+export type WorkspaceMemberCreatePayload = Schemas['WorkspaceMemberCreate'];
+export type WorkspaceMemberPatchPayload = Schemas['WorkspaceMemberPatch'];
+export type ProjectPatchPayload = Schemas['ProjectPatch'];
+export type ProjectMemberCreatePayload = Schemas['ProjectMemberCreate'];
+export type ProjectMemberPatchPayload = Schemas['ProjectMemberPatch'];
+export type StatusRead = Schemas['StatusRead'];
+export type StatusCreatePayload = Schemas['StatusCreate'];
+export type StatusPatchPayload = Schemas['StatusPatch'];
+export type BoardCreatePayload = Schemas['BoardCreate'];
+export type BoardPatchPayload = Schemas['BoardPatch'];
+
 // --- attachments / search / saved filters / inbox / tokens -------------------
 
 export type AttachmentRead = Schemas['AttachmentRead'];

@@ -13,9 +13,9 @@ import {
   Skeleton,
   Tabs,
 } from '@ui';
-import { ChevronDown, Download, Upload } from 'lucide-react';
+import { ChevronDown, Download, Settings, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import { errorMessage } from '../api/errors';
@@ -332,6 +332,18 @@ export function ProjectPage() {
             variant="segmented"
             label="Project view"
           />
+          <Button
+            asChild
+            variant="secondary"
+            size="icon"
+            className="touch-target"
+            aria-label="Project settings"
+            title="Project settings"
+          >
+            <Link to={`/projects/${projectId}/settings`}>
+              <Settings size={16} aria-hidden="true" />
+            </Link>
+          </Button>
           {canImport ? (
             <Button type="button" variant="secondary" onClick={() => setImportOpen(true)}>
               <Upload size={16} aria-hidden="true" />
