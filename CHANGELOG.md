@@ -195,6 +195,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the Docker build; anchored the root `.gitignore` `lib/` entry and tracked
   `web/src/lib/nextPath.ts`; corrected the inverted `DISPATCH_READ_ONLY` comment
   in the MCP `.env.example`.
+- E09 scheduler review follow-ups: the leadership connection no longer idles
+  in a transaction (no vacuum-blocking snapshot), reminder scans page past
+  already-notified tasks instead of starving, bulk status-category completion
+  materialises recurrences through the same ledger, succeeded job history is
+  swept, and the recurrence/reminder UI plus MCP clear-field handling were
+  hardened.
 
 ### Security
 

@@ -9,10 +9,11 @@ visibility endpoints with the usual 404/403 gates.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.config import Settings
 from app.models import (
@@ -20,11 +21,15 @@ from app.models import (
     SchedulerJob,
     Task,
     TaskRecurrence,
+    TaskRecurrenceOccurrence,
     TaskReminder,
     utcnow,
 )
 from app.scheduler import (
+    _backoff,
     acquire_leadership,
+    leadership_held,
+    reclaim_stale_jobs,
     release_leadership,
     run_one_job,
     run_scheduler_tick,
@@ -249,9 +254,15 @@ async def test_completion_generates_one_successor_and_never_duplicates(
         assert len(await _tasks(db_session, env["project"])) == 2
 
 
-async def test_completion_uses_late_date_and_until_deactivates(authed_client, db_session) -> None:
+async def test_completion_uses_late_date_and_until_deactivates(
+    authed_client, db_session, monkeypatch
+) -> None:
     env = await _env(db_session)
-    today = utcnow().date()
+    # Pin the materialiser clock: the real clock before 09:00 UTC would make
+    # "next daily occurrence" today, not tomorrow.
+    fixed_now = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr("app.services.tasks.materialize.utcnow", lambda: fixed_now)
+    today = fixed_now.date()
     async with authed_client(env["owner"]) as client:
         late = await _create_task(
             client,
@@ -440,3 +451,247 @@ async def test_advisory_lock_has_one_leader(db_engine) -> None:
     second = await acquire_leadership(db_engine)
     assert second is not None
     await release_leadership(second)
+
+
+# --- leadership connection hygiene (M1) --------------------------------------
+
+
+async def test_leadership_connection_is_idle_without_a_snapshot(db_engine) -> None:
+    leader = await acquire_leadership(db_engine)
+    assert leader is not None
+    try:
+        pid = await leader.scalar(text("SELECT pg_backend_pid()"))
+        await leader.commit()
+        async with db_engine.connect() as probe:
+            row = (
+                await probe.execute(
+                    text("SELECT state, backend_xmin FROM pg_stat_activity WHERE pid = :pid"),
+                    {"pid": pid},
+                )
+            ).one()
+            await probe.rollback()
+        assert row.state == "idle", row.state
+        assert row.backend_xmin is None
+        # A session advisory lock survives commit: another process still loses.
+        assert await acquire_leadership(db_engine) is None
+    finally:
+        await release_leadership(leader)
+
+
+async def test_leadership_probe_detects_a_lost_lock(db_engine) -> None:
+    leader = await acquire_leadership(db_engine)
+    assert leader is not None
+    pid = await leader.scalar(text("SELECT pg_backend_pid()"))
+    await leader.commit()
+    try:
+        assert await leadership_held(leader) is True
+        async with db_engine.connect() as killer:
+            await killer.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+            await killer.commit()
+        assert await leadership_held(leader) is False
+    finally:
+        await release_leadership(leader)
+    replacement = await acquire_leadership(db_engine)
+    assert replacement is not None
+    await release_leadership(replacement)
+
+
+# --- reminder scan progress (M2) ---------------------------------------------
+
+
+async def test_scan_progresses_past_already_reminded_tasks(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    yesterday = NOW.date() - timedelta(days=1)
+    async with authed_client(env["owner"]) as client:
+        for index in range(5):
+            await _create_task(
+                client,
+                env["project"],
+                title=f"Overdue {index}",
+                due_date=yesterday.isoformat(),
+            )
+    total = 0
+    for _ in range(10):
+        inserted = await scan_due_reminders(db_session, Settings(), now=NOW, limit=2)
+        total += inserted
+        if inserted == 0:
+            break
+    assert total == 5
+    keys = list((await db_session.scalars(select(SchedulerJob.idempotency_key))).all())
+    assert len(keys) == len(set(keys)) == 5
+
+
+# --- bulk completion materialisation (M3) ------------------------------------
+
+
+async def test_bulk_category_completion_materialises_one_successor(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    due = utcnow().date() + timedelta(days=1)
+    async with authed_client(env["owner"]) as client:
+        source = await _create_task(
+            client,
+            env["project"],
+            title="Bulk recurring",
+            status_id=env["doing"].id,
+            due_date=due.isoformat(),
+            recurrence={"freq": "daily", "timezone": "UTC"},
+        )
+        changed = await client.patch(
+            f"/api/v1/projects/{env['project'].id}/statuses/{env['doing'].id}",
+            json={"category": "done"},
+        )
+        assert changed.status_code == 200, changed.text
+        # Toggling the same category again is a no-op, not a second successor.
+        again = await client.patch(
+            f"/api/v1/projects/{env['project'].id}/statuses/{env['doing'].id}",
+            json={"category": "done"},
+        )
+        assert again.status_code == 200
+
+    tasks = await _tasks(db_session, env["project"])
+    assert len(tasks) == 2
+    successor = next(task for task in tasks if task.id != source["id"])
+    assert successor.due_date == due + timedelta(days=1)
+    rule = await db_session.scalar(
+        select(TaskRecurrence)
+        .where(TaskRecurrence.task_id == successor.id)
+        .execution_options(populate_existing=True)
+    )
+    assert rule is not None
+    occurrences = list(
+        (
+            await db_session.scalars(
+                select(TaskRecurrenceOccurrence).execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+    assert len(occurrences) == 1
+
+
+async def test_clearing_reminder_lead_to_null(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(client, env["project"], reminder_lead_minutes=60)
+        cleared = await _patch(client, task, reminder_lead_minutes=None)
+        assert cleared["reminder_lead_minutes"] is None
+        disabled = await _patch(client, cleared, reminder_lead_minutes=0)
+        assert disabled["reminder_lead_minutes"] == 0
+
+
+# --- lifecycle edges ----------------------------------------------------------
+
+
+async def test_concurrent_completion_creates_exactly_one_successor(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(
+            client,
+            env["project"],
+            due_date=(utcnow().date() + timedelta(days=1)).isoformat(),
+            recurrence={"freq": "daily", "timezone": "UTC"},
+        )
+
+        async def complete():
+            return await client.patch(
+                f"/api/v1/tasks/{task['id']}",
+                json={"status_id": env["done"].id, "version": task["version"]},
+            )
+
+        first, second = await asyncio.gather(complete(), complete())
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    assert len(await _tasks(db_session, env["project"])) == 2
+
+
+async def test_move_completion_materialises_recurrence(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(
+            client,
+            env["project"],
+            due_date=(utcnow().date() + timedelta(days=1)).isoformat(),
+            recurrence={"freq": "weekly", "timezone": "UTC"},
+        )
+        moved = await client.post(
+            f"/api/v1/tasks/{task['id']}/move",
+            json={"status_id": env["done"].id, "version": task["version"]},
+        )
+        assert moved.status_code == 200, moved.text
+    tasks = await _tasks(db_session, env["project"])
+    assert len(tasks) == 2
+    successor = next(row for row in tasks if row.id != task["id"])
+    assert successor.due_date == date.fromisoformat(task["due_date"]) + timedelta(days=7)
+
+
+async def test_stale_running_job_is_reclaimed_and_backoff_is_bounded(db_session) -> None:
+    job = SchedulerJob(
+        kind="task.reminder",
+        status="running",
+        run_at=NOW,
+        payload={},
+        attempts=1,
+        max_attempts=3,
+        locked_at=NOW - timedelta(minutes=10),
+        locked_by="dead-worker",
+    )
+    db_session.add(job)
+    await db_session.commit()
+    assert await reclaim_stale_jobs(db_session, now=NOW) == 1
+    refreshed = await db_session.scalar(
+        select(SchedulerJob)
+        .where(SchedulerJob.id == job.id)
+        .execution_options(populate_existing=True)
+    )
+    assert refreshed is not None
+    assert refreshed.status == "pending"
+    assert refreshed.attempts == 2
+    assert refreshed.locked_at is None and refreshed.locked_by is None
+    assert _backoff(1) == timedelta(seconds=5)
+    assert _backoff(2) == timedelta(seconds=10)
+    assert _backoff(50) == timedelta(seconds=300)
+
+
+async def test_retention_purges_only_succeeded_scheduler_jobs(db_session) -> None:
+    from app.retention import purge_finished_scheduler_jobs
+
+    old = NOW - timedelta(days=100)
+    succeeded = SchedulerJob(
+        kind="task.reminder",
+        status="succeeded",
+        run_at=old,
+        payload={},
+        attempts=1,
+        max_attempts=5,
+        finished_at=old,
+    )
+    dead = SchedulerJob(
+        kind="task.reminder",
+        status="dead_letter",
+        run_at=old,
+        payload={},
+        attempts=5,
+        max_attempts=5,
+        finished_at=old,
+    )
+    fresh = SchedulerJob(
+        kind="task.reminder",
+        status="succeeded",
+        run_at=NOW,
+        payload={},
+        attempts=1,
+        max_attempts=5,
+        finished_at=NOW,
+    )
+    db_session.add_all([succeeded, dead, fresh])
+    await db_session.commit()
+    deleted = await purge_finished_scheduler_jobs(
+        db_session, now=NOW, retention_days=90, batch_size=10, max_per_run=10
+    )
+    assert deleted == 1
+    remaining = set(
+        (await db_session.scalars(select(SchedulerJob.id).order_by(SchedulerJob.id))).all()
+    )
+    assert remaining == {dead.id, fresh.id}

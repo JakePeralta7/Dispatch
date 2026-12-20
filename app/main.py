@@ -275,6 +275,8 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
                     await scheduler_task
                 except asyncio.CancelledError:
                     pass
+                except Exception:  # noqa: BLE001 - shutdown must still dispose the engine
+                    logger.exception("scheduler task failed during shutdown")
             if retention_task is not None:
                 retention_task.cancel()
                 try:

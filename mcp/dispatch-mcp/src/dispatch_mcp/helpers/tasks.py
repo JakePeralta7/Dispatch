@@ -518,6 +518,7 @@ def do_update_task(
     start_date: str | None = None,
     estimate: int | None = None,
     reminder_lead_minutes: int | None = None,
+    clear_reminder_lead: bool = False,
     custom_fields: dict[str, Any] | None = None,
     custom_field_values: dict[str, Any] | None = None,
     status_id: int | None = None,
@@ -560,7 +561,9 @@ def do_update_task(
         body["start_date"] = start_date
     if estimate is not None:
         body["estimate"] = estimate
-    if reminder_lead_minutes is not None:
+    if clear_reminder_lead:
+        body["reminder_lead_minutes"] = None
+    elif reminder_lead_minutes is not None:
         body["reminder_lead_minutes"] = reminder_lead_minutes
     if custom_fields is not None:
         body["custom_fields"] = custom_fields
@@ -959,6 +962,7 @@ def _register_update_task() -> None:
         start_date: str | None = None,
         estimate: int | None = None,
         reminder_lead_minutes: int | None = None,
+        clear_reminder_lead: bool = False,
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
         status_id: StatusId | None = None,
@@ -979,6 +983,7 @@ def _register_update_task() -> None:
             start_date=start_date,
             estimate=estimate,
             reminder_lead_minutes=reminder_lead_minutes,
+            clear_reminder_lead=clear_reminder_lead,
             custom_fields=custom_fields,
             custom_field_values=custom_field_values,
             status_id=status_id,

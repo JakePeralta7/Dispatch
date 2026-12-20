@@ -269,3 +269,34 @@ async def _finish_task_write(
         await publish_activity_row(db, row)
     for extra in extra_rows:
         await publish_activity_row(db, extra)
+
+
+async def _materialize_status_recurrences(
+    db: AsyncSession, user: User, *, status_id: int
+) -> list[ActivityEventRow]:
+    """Generate successors for recurring tasks bulk-completed in one column.
+
+    A status category rewrite stamps ``completed_at`` for every live task in
+    the column without per-task transitions; this replays the same completion
+    hook for the recurring ones. The rule row lock and the occurrence ledger
+    keep it exactly-once even if the category is toggled to done again later.
+    Rows are returned for post-commit publishing by the caller.
+    """
+    tasks = list(
+        (
+            await db.scalars(
+                select(Task)
+                .join(TaskRecurrence, TaskRecurrence.task_id == Task.id)
+                .where(Task.status_id == status_id, Task.deleted_at.is_(None))
+                .order_by(Task.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+    rows: list[ActivityEventRow] = []
+    for task in tasks:
+        row = await materialize_next_occurrence(db, user, task)
+        if row is not None:
+            rows.append(row)
+    return rows

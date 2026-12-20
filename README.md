@@ -687,6 +687,7 @@ bounded and metered basis:
 | --- | --- | --- |
 | `activity_event` (and its `inbox_read` receipts) | 90 days from `created_at` | Receipts are deleted with their activity, in the same batch. The inbox is derived from activity rows, so entries older than the horizon age out of the inbox whether read or unread. |
 | `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
+| `scheduler_job` (succeeded only) | 90 days from `finished_at` | Failed and dead-letter jobs stay for admin inspection/requeue; the `task_reminder` ledger remains the duplicate-delivery guard after a job row is swept. |
 
 Each tick deletes in batches of `retention_batch_size` rows
 per transaction (default 500), oldest first, up to `retention_max_per_run`
@@ -724,8 +725,11 @@ A scheduler loop in the app process (like the retention sweep, started by
 the lifespan and stopped gracefully on shutdown) owns durable background
 work. Leadership is a PostgreSQL session advisory lock `(0, "SCHD")`: one
 process leads, a second stays a standby and retries instead of
-double-claiming jobs. Jobs live in the `scheduler_job` table with attempts,
-backoff, a unique idempotency key and a `dead_letter` state after
+double-claiming jobs. The leadership connection commits right after taking
+the session lock, so it stays idle (no open transaction, no snapshot holding
+back vacuum), and a lost lock (killed backend, restart) is detected on the
+next tick and reacquired. Jobs live in the `scheduler_job` table with
+attempts, backoff, a unique idempotency key and a `dead_letter` state after
 `scheduler_max_attempts`; instance admins can inspect counts and history and
 requeue failed jobs at `/scheduler` (API: `/api/v1/admin/scheduler/*`).
 
@@ -734,8 +738,12 @@ inside the reminder window, then delivered as system `activity_event` rows
 (`task.due_soon` / `task.overdue`) with a NULL actor -- exactly what the
 derived inbox already shows the assignee, creator and watchers. Email
 delivery is a later epic (E06); nothing is sent outside the app today. The
-`task_reminder` ledger's unique (task, kind, due date) constraint plus the
-job idempotency key make delivery exactly-once even across retries.
+scan is a page, not a starvation cap: (task, kind, due date) triples that
+already have a job or ledger row are excluded, so later tasks are reached
+even past the page size. Due dates are calendar dates, so a minute lead
+rounds up to whole days. The `task_reminder` ledger's unique (task, kind,
+due date) constraint plus the job idempotency key make delivery exactly-once
+even across retries.
 
 Recurrence rules (`task_recurrence`) support `daily`, `weekly` (with
 weekdays), `monthly` (with month days), `yearly`, an `interval`, an optional
@@ -747,8 +755,10 @@ the successor and the `task_recurrence_occurrence` ledger's unique
 (recurrence, source task) pair guarantees exactly one successor even if the
 task is reopened and completed again. A completion later than the due date
 skips straight to the next future occurrence instead of backfilling. UNTIL
-deactivates the rule when no occurrence remains. Status transitions still
-go through the single owner in `app.services.task_status`.
+deactivates the rule when no occurrence remains. A status category change to
+done also materialises successors for the recurring tasks it bulk-completes,
+through the same ledger. Status transitions still go through the single
+owner in `app.services.task_status`.
 
 Configure a rule per task in the task detail slideover ("Repeat & reminders")
 or with `PUT /api/v1/tasks/{task_id}/recurrence` (`version` is the task's

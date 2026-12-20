@@ -482,6 +482,11 @@ class TestTaskRecurrence:
         assert (call.method, call.path) == ("DELETE", "/tasks/5/recurrence")
         assert call.params == {"version": 3}
 
+    def test_update_can_clear_reminder_lead(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_update_task(client, 5, clear_reminder_lead=True, version=2)
+        assert client.calls[0].json == {"reminder_lead_minutes": None, "version": 2}
+
     def test_create_and_update_forward_reminder_lead(self):
         client = FakeClient([make_response({"id": 5}), make_response({"id": 5})])
         do_create_task(client, 11, "T", reminder_lead_minutes=60)

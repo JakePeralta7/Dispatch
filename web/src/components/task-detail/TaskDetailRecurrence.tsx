@@ -8,8 +8,8 @@
  * server subset); the reminder lead is a plain task patch where empty
  * means "instance default" and 0 disables due-soon reminders.
  */
-import { Button, Field, FormField, Input, SelectField } from '@ui';
-import { useEffect, useState } from 'react';
+import { Button, ConfirmDialog, Field, FormField, Input, SelectField } from '@ui';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '../../api/client';
 import type { TaskDetailRead, TaskPatchPayload } from '../../api/hooks';
@@ -42,11 +42,19 @@ export function TaskDetailRecurrence({ task, readOnly, onPatch }: TaskDetailRecu
   );
   const [rrule, setRrule] = useState('');
   const [reminderDraft, setReminderDraft] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
+  const hydratedRule = useRef<{ id: number; version: number } | null>(null);
   useEffect(() => {
     // The detail fetch stub used by the section tests answers any /tasks/{id}
     // sub-path; only hydrate from a payload that actually looks like a rule.
+    // Skip refetches of the same rule version so unsaved edits survive a
+    // window-focus refetch.
     if (rule === null || typeof rule.freq !== 'string') return;
+    if (hydratedRule.current?.id === rule.id && hydratedRule.current?.version === rule.version) {
+      return;
+    }
+    hydratedRule.current = { id: rule.id, version: rule.version };
     setFreq(rule.freq);
     setIntervalValue(String(rule.interval));
     setWeekdays(rule.weekdays ?? []);
@@ -126,7 +134,7 @@ export function TaskDetailRecurrence({ task, readOnly, onPatch }: TaskDetailRecu
   return (
     <Section title="Repeat &amp; reminders">
       <div className="space-y-4">
-        <p className="text-sm text-muted">
+        <p className="text-sm text-fg-muted">
           {rule === null
             ? 'This task does not repeat.'
             : `Repeats ${rule.rrule} (${rule.timezone})`}
@@ -240,7 +248,7 @@ export function TaskDetailRecurrence({ task, readOnly, onPatch }: TaskDetailRecu
               size="sm"
               variant="secondary"
               disabled={readOnly || deleteRule.isPending}
-              onClick={removeRule}
+              onClick={() => setConfirmRemove(true)}
             >
               Remove
             </Button>
@@ -273,11 +281,24 @@ export function TaskDetailRecurrence({ task, readOnly, onPatch }: TaskDetailRecu
             Save reminder
           </Button>
         </div>
-        <p className="text-xs text-muted">
+        <p className="text-xs text-fg-muted">
           Empty uses the instance default; 0 disables the due-soon reminder for this task. Overdue
           reminders follow the instance setting.
         </p>
       </div>
+      <ConfirmDialog
+        open={confirmRemove}
+        title="Remove this recurrence?"
+        description="The series stops after the current task; already generated occurrences are kept."
+        confirmLabel="Remove recurrence"
+        onConfirm={() => {
+          setConfirmRemove(false);
+          removeRule();
+        }}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRemove(false);
+        }}
+      />
     </Section>
   );
 }

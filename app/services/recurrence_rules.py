@@ -169,7 +169,10 @@ def next_occurrence_date(spec: RecurrenceSpec, anchor: date, after: datetime) ->
 def _parse_until(raw: str) -> date:
     value = raw.strip()
     if len(value) == 8 and value.isdigit():
-        return date(int(value[0:4]), int(value[4:6]), int(value[6:8]))
+        try:
+            return date(int(value[0:4]), int(value[4:6]), int(value[6:8]))
+        except ValueError:
+            raise ValueError("UNTIL must be a valid date (YYYYMMDD or ISO).") from None
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
     except ValueError:

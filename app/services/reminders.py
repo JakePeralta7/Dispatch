@@ -19,7 +19,7 @@ import math
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,20 +71,57 @@ def _idempotency_key(kind: str, task_id: int, due_date: date) -> str:
     return f"task.reminder:{kind}:{task_id}:{due_date.isoformat()}"
 
 
+def _already_notified(kind: str):
+    """Correlated EXISTS for an enqueued job or a delivered ledger row.
+
+    The scheduler job's unique idempotency key is the durable "enqueued"
+    marker; the reminder ledger is the durable "delivered" marker (kept even
+    if job history is ever pruned). Matching either excludes the task from
+    future scans for that kind and due date, so the bounded scan always makes
+    progress instead of re-reading the same oldest rows forever.
+    """
+    key = func.concat(
+        f"task.reminder:{kind}:",
+        Task.id,
+        ":",
+        func.to_char(Task.due_date, "YYYY-MM-DD"),
+    )
+    queued = exists(select(1).where(SchedulerJob.idempotency_key == key))
+    delivered = exists(
+        select(1).where(
+            TaskReminder.task_id == Task.id,
+            TaskReminder.kind == kind,
+            TaskReminder.due_date == Task.due_date,
+        )
+    )
+    return or_(queued, delivered)
+
+
 async def scan_due_reminders(
     db: AsyncSession, settings: Settings, *, now: datetime | None = None, limit: int = SCAN_LIMIT
 ) -> int:
     """Enqueue idempotent reminder jobs for tasks inside the reminder window.
 
-    Returns the number of newly inserted jobs. Tasks in deleted projects or
-    workspaces, completed tasks and tasks past the 7-day override window are
-    not scanned; jobs are bounded per call.
+    Returns the number of newly inserted jobs. The query only returns rows
+    that can still produce a reminder (kind window matches and neither a job
+    nor a ledger row exists), so the bound is a page size, not a starvation
+    cap: successive scans advance to later tasks. Tasks in deleted projects or
+    workspaces and completed tasks are never scanned.
     """
     moment = now if now is not None else utcnow()
     zone = ZoneInfo(settings.reminder_timezone)
     today = moment.astimezone(zone).date()
     window = max(1, reminder_window_days(settings.reminder_due_soon_minutes), 7)
     horizon = today + timedelta(days=window)
+    lead_expr = func.coalesce(Task.reminder_lead_minutes, settings.reminder_due_soon_minutes)
+    due_soon_possible = and_(
+        lead_expr > 0,
+        Task.due_date >= today,
+        Task.due_date - today <= func.ceil(lead_expr / 1440.0),
+    )
+    candidates = [and_(due_soon_possible, ~_already_notified("due_soon"))]
+    if settings.reminder_overdue_enabled:
+        candidates.append(and_(Task.due_date < today, ~_already_notified("overdue")))
     rows = (
         await db.execute(
             select(Task.id, Task.due_date, Task.reminder_lead_minutes)
@@ -99,6 +136,7 @@ async def scan_due_reminders(
                 TaskStatus.category != "done",
                 Project.deleted_at.is_(None),
                 Workspace.deleted_at.is_(None),
+                or_(*candidates),
             )
             .order_by(Task.due_date, Task.id)
             .limit(limit)

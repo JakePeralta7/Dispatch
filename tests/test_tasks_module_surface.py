@@ -36,7 +36,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "activity.py": 95,
     "core.py": 155,
     "idempotency.py": 304,
-    "materialize.py": 271,
+    "materialize.py": 302,
     "mutations.py": 443,
     "positions.py": 194,
     "reads.py": 449,

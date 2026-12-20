@@ -11,6 +11,7 @@ import { useMe, useRetrySchedulerJob, useSchedulerJobs, useSchedulerStatus } fro
 import type { SchedulerJobRead } from '../api/types';
 
 const STATUSES = ['pending', 'running', 'succeeded', 'failed', 'dead_letter'] as const;
+const PAGE_SIZE = 100;
 
 function statusBadge(status: SchedulerJobRead['status']) {
   switch (status) {
@@ -35,8 +36,9 @@ export function AdminSchedulerPage() {
   const me = useMe();
   const isAdmin = me.data?.is_instance_admin === true;
   const [status, setStatus] = useState<string>('');
+  const [offset, setOffset] = useState(0);
   const statusQuery = useSchedulerStatus(isAdmin);
-  const jobs = useSchedulerJobs({ status: status || undefined, limit: 100 }, isAdmin);
+  const jobs = useSchedulerJobs({ status: status || undefined, limit: PAGE_SIZE, offset }, isAdmin);
   const retry = useRetrySchedulerJob();
 
   if (me.isLoading) {
@@ -115,20 +117,24 @@ export function AdminSchedulerPage() {
             { value: '', label: 'All statuses' },
             ...STATUSES.map((value) => ({ value, label: value })),
           ]}
-          onChange={setStatus}
+          onChange={(value) => {
+            setStatus(value);
+            setOffset(0);
+          }}
         />
       }
     >
       {summary === undefined ? (
         <Skeleton lines={1} />
       ) : (
-        <div className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-7">
+        <div className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-8">
           {[
             ['Enabled', summary.enabled ? 'yes' : 'no'],
             ['Running', summary.running ? 'yes' : 'no'],
             ['Leader', summary.leader ? 'yes' : 'no'],
             ['Pending', String(summary.pending)],
             ['Running jobs', String(summary.running_jobs)],
+            ['Succeeded', String(summary.succeeded)],
             ['Failed', String(summary.failed)],
             ['Dead letter', String(summary.dead_letter)],
           ].map(([label, value]) => (
@@ -137,7 +143,7 @@ export function AdminSchedulerPage() {
               <div className="font-medium text-fg">{value}</div>
             </div>
           ))}
-          <div className="col-span-2 rounded-md border border-border p-2 sm:col-span-4 lg:col-span-7">
+          <div className="col-span-2 rounded-md border border-border p-2 sm:col-span-4 lg:col-span-8">
             <div className="text-xs text-fg-muted">Last tick</div>
             <div className="font-medium text-fg">{when(summary.last_tick_at)}</div>
           </div>
@@ -177,6 +183,35 @@ export function AdminSchedulerPage() {
           </div>
         )}
       />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm text-fg-muted">
+          {jobs.data === undefined || jobs.data.items.length === 0
+            ? 'No rows'
+            : `Showing ${offset + 1}-${offset + jobs.data.items.length}`}
+        </span>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="touch-target"
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+          >
+            Newer
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="touch-target"
+            disabled={(jobs.data?.items.length ?? 0) < PAGE_SIZE}
+            onClick={() => setOffset(offset + PAGE_SIZE)}
+          >
+            Older
+          </Button>
+        </div>
+      </div>
     </PageLayout>
   );
 }

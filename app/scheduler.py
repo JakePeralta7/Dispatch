@@ -80,20 +80,54 @@ _WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"[:100]
 
 
 async def acquire_leadership(engine: AsyncEngine) -> AsyncConnection | None:
-    """Try to become the scheduler leader; None means another process leads."""
+    """Try to become the scheduler leader; None means another process leads.
+
+    Session advisory locks survive commit, so the implicit transaction is
+    committed as soon as the lock is acquired: the connection then sits
+    ``idle`` (no snapshot, no ``backend_xmin``) for the life of the loop
+    instead of ``idle in transaction`` holding back vacuum database-wide.
+    """
     connection = await engine.connect()
     try:
         acquired = await connection.scalar(
             text("SELECT pg_try_advisory_lock(:key1, :key2)"),
             {"key1": SCHEDULER_LOCK_KEY_1, "key2": SCHEDULER_LOCK_KEY_2},
         )
+        if not acquired:
+            await connection.rollback()
+            await connection.close()
+            return None
+        await connection.commit()
     except BaseException:
         await connection.close()
         raise
-    if not acquired:
-        await connection.close()
-        return None
     return connection
+
+
+async def leadership_held(connection: AsyncConnection) -> bool:
+    """Whether this backend still owns the scheduler advisory lock.
+
+    A killed backend, server restart or pool invalidation releases the lock
+    server-side; probing ``pg_locks`` on the held connection turns that into
+    "lost leadership" instead of a phantom leader that keeps ticking while a
+    standby can acquire the lock. The probe's transaction is committed so
+    the connection stays idle between ticks.
+    """
+    try:
+        held = await connection.scalar(
+            text(
+                "SELECT EXISTS ("
+                " SELECT 1 FROM pg_locks"
+                " WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
+                " AND classid = :key1 AND objid = :key2 AND objsubid = 2)"
+            ),
+            {"key1": SCHEDULER_LOCK_KEY_1, "key2": SCHEDULER_LOCK_KEY_2},
+        )
+        await connection.commit()
+        return bool(held)
+    except Exception:  # noqa: BLE001 - a broken probe means leadership is gone
+        logger.warning("scheduler leadership probe failed; treating lock as lost", exc_info=True)
+        return False
 
 
 async def release_leadership(connection: AsyncConnection) -> None:
@@ -103,6 +137,7 @@ async def release_leadership(connection: AsyncConnection) -> None:
             text("SELECT pg_advisory_unlock(:key1, :key2)"),
             {"key1": SCHEDULER_LOCK_KEY_1, "key2": SCHEDULER_LOCK_KEY_2},
         )
+        await connection.commit()
     except Exception:  # noqa: BLE001 - shutdown must close the connection anyway
         logger.debug("scheduler advisory unlock failed", exc_info=True)
     finally:
@@ -276,7 +311,14 @@ async def scheduler_loop(
     """
     interval = settings.scheduler_interval_seconds
     while True:
-        connection = await acquire_leadership(engine)
+        try:
+            connection = await acquire_leadership(engine)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - a standby retries; the host keeps serving
+            logger.exception("scheduler leadership acquire failed; retrying next interval")
+            await asyncio.sleep(interval)
+            continue
         if connection is None:
             state.leader = False
             logger.debug("scheduler standby: leadership held elsewhere")
@@ -286,6 +328,9 @@ async def scheduler_loop(
         logger.info("scheduler leadership acquired")
         try:
             while True:
+                if not await leadership_held(connection):
+                    logger.warning("scheduler leadership lost; reacquiring")
+                    break
                 try:
                     await run_scheduler_tick(session_factory, settings, state=state)
                 except asyncio.CancelledError:

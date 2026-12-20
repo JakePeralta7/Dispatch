@@ -439,7 +439,8 @@ _SCHEDULER_FIELDS = (
         label="Due-soon lead (minutes)",
         description=(
             "Default lead before a due date for the due-soon inbox reminder; "
-            "0 disables it. A task can override or disable it. "
+            "0 disables it. A task can override or disable it. Due dates are "
+            "calendar dates, so the lead rounds up to whole days. "
             f"{_ETC}"
         ),
         default=1440,
