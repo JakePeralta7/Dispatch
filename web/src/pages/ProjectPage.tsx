@@ -13,7 +13,7 @@ import {
   Skeleton,
   Tabs,
 } from '@ui';
-import { ChevronDown, Download } from 'lucide-react';
+import { ChevronDown, Download, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -28,11 +28,13 @@ import {
   useProjectBoards,
   useProjectMembers,
   useProjectTasks,
+  useWorkspaces,
 } from '../api/hooks';
 import { BoardView } from '../components/board/BoardView';
 import { NewTaskDialog } from '../components/board/NewTaskDialog';
 import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
+import { ImportProjectDialog } from '../components/ImportProjectDialog';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
 import type { TaskMovePayload } from '../features/board/board';
@@ -164,6 +166,9 @@ export function ProjectPage() {
   };
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  // Import is workspace-scoped and only fetched while the dialog is open.
+  const workspaces = useWorkspaces(importOpen);
 
   const projectData = project.data;
   const isArchived = projectData?.is_archived === true;
@@ -313,6 +318,12 @@ export function ProjectPage() {
             variant="segmented"
             label="Project view"
           />
+          {canExport ? (
+            <Button type="button" variant="secondary" onClick={() => setImportOpen(true)}>
+              <Upload size={16} aria-hidden="true" />
+              Import
+            </Button>
+          ) : null}
           {canExport ? (
             <Menu>
               <MenuTrigger asChild>
@@ -472,6 +483,14 @@ export function ProjectPage() {
           readOnlyReason={readOnlyReason}
           onClose={closeTaskDetail}
           onOpenTask={openTaskDetail}
+        />
+      ) : null}
+      {importOpen ? (
+        <ImportProjectDialog
+          workspaces={workspaces.data?.items ?? []}
+          workspacesLoading={workspaces.isLoading}
+          workspacesError={workspaces.error}
+          onClose={() => setImportOpen(false)}
         />
       ) : null}
       {newTaskOpen ? (
