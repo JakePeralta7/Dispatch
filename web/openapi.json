@@ -1556,22 +1556,6 @@
         "title": "Items[SavedFilterRead]",
         "type": "object"
       },
-      "Items_SearchResultRead_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/SearchResultRead"
-            },
-            "title": "Items",
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Items[SearchResultRead]",
-        "type": "object"
-      },
       "Items_StatusRead_": {
         "properties": {
           "items": {
@@ -2221,6 +2205,34 @@
           "updated_at"
         ],
         "title": "SavedFilterRead",
+        "type": "object"
+      },
+      "SearchItems": {
+        "description": "Search page envelope: hits plus the opaque cursor for the next page.\n\nThe extra ``next_cursor`` member is additive over the generic\n``Items[T]`` shape every other collection uses, so existing clients\nthat only read ``items`` keep working.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResultRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SearchItems",
         "type": "object"
       },
       "SearchResultRead": {
@@ -5880,7 +5892,7 @@
     },
     "/api/v1/projects/{project_id}/boards": {
       "get": {
-        "description": "List a project's boards (any member, including viewer).",
+        "description": "List a project's boards (any member, including viewer).\n\nOptional ``limit``/`offset``; omitting ``limit`` returns the whole list.",
         "operationId": "list_boards_api_v1_projects__project_id__boards_get",
         "parameters": [
           {
@@ -5889,6 +5901,34 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -6242,7 +6282,7 @@
     },
     "/api/v1/projects/{project_id}/members": {
       "get": {
-        "description": "List project members (any effective role, including viewer).",
+        "description": "List project members (any effective role, including viewer).\n\nOptional ``limit``/`offset``; omitting ``limit`` returns the whole list.",
         "operationId": "list_project_members_api_v1_projects__project_id__members_get",
         "parameters": [
           {
@@ -6251,6 +6291,34 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -6481,7 +6549,7 @@
     },
     "/api/v1/projects/{project_id}/statuses": {
       "get": {
-        "description": "List a project's statuses in board order (any member, including viewer).",
+        "description": "List a project's statuses in board order (any member, including viewer).\n\nOptional ``limit``/`offset``; omitting ``limit`` returns the whole list.",
         "operationId": "list_statuses_api_v1_projects__project_id__statuses_get",
         "parameters": [
           {
@@ -6490,6 +6558,34 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -6720,7 +6816,7 @@
     },
     "/api/v1/projects/{project_id}/tasks": {
       "get": {
-        "description": "List project tasks (viewer+), ordered by (status position, position key).",
+        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, and ``sort=field:direction`` with a stable\ntask-id tiebreak. The default order is unchanged.",
         "operationId": "list_tasks_api_v1_projects__project_id__tasks_get",
         "parameters": [
           {
@@ -6848,6 +6944,164 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "urgent"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            }
+          },
+          {
+            "in": "query",
+            "name": "due_before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "due_after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "watcher",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Watcher"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Completed"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
             }
           },
           {
@@ -7360,7 +7614,7 @@
     },
     "/api/v1/search": {
       "get": {
-        "description": "Search visible tasks by key, title, description, or comment text.\n\nNUL bytes are stripped and the query truncated to 200 characters\n(deterministic, documented bound); blank-after-strip yields no hits.",
+        "description": "Search visible tasks by key, title, description, or comment text.\n\nNUL bytes are stripped and the query truncated to 200 characters\n(deterministic, documented bound); blank-after-strip yields no hits.\nFilter by repeatable project/status ids, assignee (id or ``me``), and\ntype (``task`` = top-level, ``subtask`` = has a parent), then pass\n``next_cursor`` back as ``cursor`` for the following page. The cursor\nis opaque and bound to the same query and filters; it is not an\nauthorization token (visibility is re-checked on every request).",
         "operationId": "search_tasks_api_v1_search_get",
         "parameters": [
           {
@@ -7383,6 +7637,96 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "task",
+                    "subtask"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
           }
         ],
         "responses": {
@@ -7390,7 +7734,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Items_SearchResultRead_"
+                  "$ref": "#/components/schemas/SearchItems"
                 }
               }
             },
@@ -7958,7 +8302,7 @@
     },
     "/api/v1/tasks/{task_id}/comments": {
       "get": {
-        "description": "Comment thread for one task (viewer+), oldest first, deleted excluded.",
+        "description": "Comment thread for one task (viewer+), oldest first, deleted excluded.\n\n``resolved`` filters top-level threads by resolution state (replies follow\ntheir thread); optional ``limit`` (capped at the shared page size) and\n``offset`` page the filtered thread, defaulting to the whole thread.",
         "operationId": "list_comments_api_v1_tasks__task_id__comments_get",
         "parameters": [
           {
@@ -7986,6 +8330,34 @@
               ],
               "description": "Filter top-level threads by resolved state (replies follow their thread).",
               "title": "Resolved"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -8593,8 +8965,38 @@
     },
     "/api/v1/workspaces": {
       "get": {
-        "description": "Workspaces the caller belongs to; instance admins see all of them.",
+        "description": "Workspaces the caller belongs to; instance admins see all of them.\n\nOptional ``limit``/``offset``; omitting ``limit`` returns the whole list.",
         "operationId": "list_workspaces_api_v1_workspaces_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8843,7 +9245,7 @@
     },
     "/api/v1/workspaces/{workspace_id}/members": {
       "get": {
-        "description": "List workspace members (any member, including viewers).",
+        "description": "List workspace members (any member, including viewers).\n\nOptional ``limit``/`offset``; omitting ``limit`` returns the whole list.",
         "operationId": "list_workspace_members_api_v1_workspaces__workspace_id__members_get",
         "parameters": [
           {
@@ -8852,6 +9254,34 @@
             "required": true,
             "schema": {
               "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }

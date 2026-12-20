@@ -2045,7 +2045,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List a project's boards (paginated ListResult; sliced client-side).",
+    "description": "List a project's boards (paginated ListResult).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2352,7 +2352,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List a project's members (paginated ListResult; sliced client-side).",
+    "description": "List a project's members (paginated ListResult).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -3509,7 +3509,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List a workspace's members (paginated ListResult; sliced client-side).",
+    "description": "List a workspace's members (paginated ListResult).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -3606,7 +3606,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List the caller's workspaces (paginated ListResult; sliced client-side).",
+    "description": "List the caller's workspaces (paginated ListResult).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {

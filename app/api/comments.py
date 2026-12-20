@@ -266,9 +266,7 @@ async def list_comments(
                 Comment.deleted_at.is_(None),
                 Comment.parent_comment_id.is_(None),
             )
-            .where(
-                Comment.resolved_at.is_not(None) if resolved else Comment.resolved_at.is_(None)
-            )
+            .where(Comment.resolved_at.is_not(None) if resolved else Comment.resolved_at.is_(None))
         )
         stmt = stmt.where(
             or_(Comment.id.in_(thread_ids), Comment.parent_comment_id.in_(thread_ids))

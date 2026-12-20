@@ -523,6 +523,8 @@ async def test_reaction_emoji_is_validated_and_normalized_on_add_and_remove(
         assert removed.status_code == 204, removed.text
         listed = await client.get(f"/api/v1/tasks/{task['id']}/comments")
         assert listed.json()["items"][0]["reactions"] == []
+
+
 async def test_comment_thread_pagination(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:

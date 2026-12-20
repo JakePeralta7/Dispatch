@@ -607,6 +607,8 @@ export interface paths {
         /**
          * List Boards
          * @description List a project's boards (any member, including viewer).
+         *
+         *     Optional ``limit``/`offset``; omitting ``limit`` returns the whole list.
          */
         get: operations["list_boards_api_v1_projects__project_id__boards_get"];
         put?: never;
@@ -695,6 +697,8 @@ export interface paths {
         /**
          * List Project Members
          * @description List project members (any effective role, including viewer).
+         *
+         *     Optional ``limit``/`offset``; omitting ``limit`` returns the whole list.
          */
         get: operations["list_project_members_api_v1_projects__project_id__members_get"];
         put?: never;
@@ -743,6 +747,8 @@ export interface paths {
         /**
          * List Statuses
          * @description List a project's statuses in board order (any member, including viewer).
+         *
+         *     Optional ``limit``/`offset``; omitting ``limit`` returns the whole list.
          */
         get: operations["list_statuses_api_v1_projects__project_id__statuses_get"];
         put?: never;
@@ -790,7 +796,12 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @description List project tasks (viewer+), ordered by (status position, position key).
+         * @description List project tasks (viewer+), filtered and optionally sorted server-side.
+         *
+         *     Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
+         *     ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
+         *     ``me``), ``completed``, and ``sort=field:direction`` with a stable
+         *     task-id tiebreak. The default order is unchanged.
          */
         get: operations["list_tasks_api_v1_projects__project_id__tasks_get"];
         put?: never;
@@ -911,6 +922,11 @@ export interface paths {
          *
          *     NUL bytes are stripped and the query truncated to 200 characters
          *     (deterministic, documented bound); blank-after-strip yields no hits.
+         *     Filter by repeatable project/status ids, assignee (id or ``me``), and
+         *     type (``task`` = top-level, ``subtask`` = has a parent), then pass
+         *     ``next_cursor`` back as ``cursor`` for the following page. The cursor
+         *     is opaque and bound to the same query and filters; it is not an
+         *     authorization token (visibility is re-checked on every request).
          */
         get: operations["search_tasks_api_v1_search_get"];
         put?: never;
@@ -1073,6 +1089,10 @@ export interface paths {
         /**
          * List Comments
          * @description Comment thread for one task (viewer+), oldest first, deleted excluded.
+         *
+         *     ``resolved`` filters top-level threads by resolution state (replies follow
+         *     their thread); optional ``limit`` (capped at the shared page size) and
+         *     ``offset`` page the filtered thread, defaulting to the whole thread.
          */
         get: operations["list_comments_api_v1_tasks__task_id__comments_get"];
         put?: never;
@@ -1245,6 +1265,8 @@ export interface paths {
         /**
          * List Workspaces
          * @description Workspaces the caller belongs to; instance admins see all of them.
+         *
+         *     Optional ``limit``/``offset``; omitting ``limit`` returns the whole list.
          */
         get: operations["list_workspaces_api_v1_workspaces_get"];
         put?: never;
@@ -1297,6 +1319,8 @@ export interface paths {
         /**
          * List Workspace Members
          * @description List workspace members (any member, including viewers).
+         *
+         *     Optional ``limit``/`offset``; omitting ``limit`` returns the whole list.
          */
         get: operations["list_workspace_members_api_v1_workspaces__workspace_id__members_get"];
         put?: never;
@@ -2007,11 +2031,6 @@ export interface components {
             /** Items */
             items: components["schemas"]["SavedFilterRead"][];
         };
-        /** Items[SearchResultRead] */
-        Items_SearchResultRead_: {
-            /** Items */
-            items: components["schemas"]["SearchResultRead"][];
-        };
         /** Items[StatusRead] */
         Items_StatusRead_: {
             /** Items */
@@ -2268,6 +2287,20 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * SearchItems
+         * @description Search page envelope: hits plus the opaque cursor for the next page.
+         *
+         *     The extra ``next_cursor`` member is additive over the generic
+         *     ``Items[T]`` shape every other collection uses, so existing clients
+         *     that only read ``items`` keep working.
+         */
+        SearchItems: {
+            /** Items */
+            items: components["schemas"]["SearchResultRead"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
         };
         /**
          * SearchResultRead
@@ -4252,7 +4285,10 @@ export interface operations {
     };
     list_boards_api_v1_projects__project_id__boards_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
             header?: never;
             path: {
                 project_id: number;
@@ -4503,7 +4539,10 @@ export interface operations {
     };
     list_project_members_api_v1_projects__project_id__members_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
             header?: never;
             path: {
                 project_id: number;
@@ -4671,7 +4710,10 @@ export interface operations {
     };
     list_statuses_api_v1_projects__project_id__statuses_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
             header?: never;
             path: {
                 project_id: number;
@@ -4847,6 +4889,15 @@ export interface operations {
                 due?: string | null;
                 tag_id?: number[] | null;
                 q?: string | null;
+                priority?: ("none" | "low" | "medium" | "high" | "urgent")[] | null;
+                due_before?: string | null;
+                due_after?: string | null;
+                start_before?: string | null;
+                start_after?: string | null;
+                created_by?: string | null;
+                watcher?: string | null;
+                completed?: boolean | null;
+                sort?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -5227,6 +5278,11 @@ export interface operations {
             query?: {
                 q?: string;
                 limit?: number;
+                cursor?: string | null;
+                project_id?: number[] | null;
+                status_id?: number[] | null;
+                assignee_id?: string | null;
+                type?: ("task" | "subtask") | null;
             };
             header?: never;
             path?: never;
@@ -5240,7 +5296,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Items_SearchResultRead_"];
+                    "application/json": components["schemas"]["SearchItems"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -5677,6 +5733,8 @@ export interface operations {
             query?: {
                 /** @description Filter top-level threads by resolved state (replies follow their thread). */
                 resolved?: boolean | null;
+                limit?: number | null;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -6124,7 +6182,10 @@ export interface operations {
     };
     list_workspaces_api_v1_workspaces_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6326,7 +6387,10 @@ export interface operations {
     };
     list_workspace_members_api_v1_workspaces__workspace_id__members_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
             header?: never;
             path: {
                 workspace_id: number;

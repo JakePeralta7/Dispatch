@@ -38,10 +38,10 @@ class TestListTaskComments:
     def test_resolved_filter_is_a_query_param(self):
         client = FakeClient([make_response({"items": COMMENTS})])
         do_list_task_comments(client, 5, resolved=True)
-        assert client.calls[0].params == {"resolved": "true"}
+        assert client.calls[0].params == {"resolved": "true", "offset": 0, "limit": 51}
         client = FakeClient([make_response({"items": COMMENTS})])
         do_list_task_comments(client, 5, resolved=False)
-        assert client.calls[0].params == {"resolved": "false"}
+        assert client.calls[0].params == {"resolved": "false", "offset": 0, "limit": 51}
 
 
 class TestCreateComment:
