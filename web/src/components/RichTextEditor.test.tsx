@@ -12,6 +12,7 @@
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { mentionQueryBeforeCaret } from './mentionQuery';
 import {
   allowedLinkUrl,
   editorJsonIsEmpty,
@@ -135,6 +136,21 @@ describe('RichTextEditor rendering', () => {
     expect(await screen.findByRole('button', { name: 'Bold' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Code' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bulleted list' })).not.toBeInTheDocument();
+  });
+});
+
+describe('mention query helper', () => {
+  it('extracts the token after an @ trigger at the caret', () => {
+    expect(mentionQueryBeforeCaret('Hi @')).toBe('');
+    expect(mentionQueryBeforeCaret('Hi @ali')).toBe('ali');
+    expect(mentionQueryBeforeCaret('@a.b-c_1')).toBe('a.b-c_1');
+  });
+
+  it('keeps internal punctuation but stops at whitespace', () => {
+    expect(mentionQueryBeforeCaret('Hi @alice.')).toBe('alice.');
+    expect(mentionQueryBeforeCaret('Hi @alice and')).toBeNull();
+    expect(mentionQueryBeforeCaret('mail a@b.com')).toBeNull();
+    expect(mentionQueryBeforeCaret('plain text')).toBeNull();
   });
 });
 

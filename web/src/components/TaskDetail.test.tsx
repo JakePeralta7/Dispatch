@@ -276,6 +276,11 @@ function stubDetailApi(
       body_json: docWithText('Ship it Friday'),
       body_text: 'Ship it Friday',
       edited_at: null,
+      parent_comment_id: null,
+      resolved_at: null,
+      resolved_by_id: null,
+      resolved_by: null,
+      reactions: [],
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
     },
@@ -287,6 +292,11 @@ function stubDetailApi(
       body_json: docWithText('Needs legal pass'),
       body_text: 'Needs legal pass',
       edited_at: '2026-01-02T00:00:00Z',
+      parent_comment_id: null,
+      resolved_at: null,
+      resolved_by_id: null,
+      resolved_by: null,
+      reactions: [],
       created_at: '2026-01-02T00:00:00Z',
       updated_at: '2026-01-02T00:00:00Z',
     },
@@ -334,6 +344,11 @@ function stubDetailApi(
           body_json: body.body_json ?? null,
           body_text: '',
           edited_at: null,
+          parent_comment_id: null,
+          resolved_at: null,
+          resolved_by_id: null,
+          resolved_by: null,
+          reactions: [],
           created_at: '2026-01-03T00:00:00Z',
           updated_at: '2026-01-03T00:00:00Z',
         };
@@ -565,6 +580,11 @@ describe('TaskDetail', () => {
     fireEvent.change(screen.getByLabelText('Comment body'), {
       target: { value: 'Looks good' },
     });
+    // Lexical emits onChange asynchronously in jsdom; wait for the draft to
+    // land before clicking or the button can still be disabled (flake).
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Post comment' })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Post comment' }));
 
     await waitFor(() => expect(captured.commentPost).toBeDefined());

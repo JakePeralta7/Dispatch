@@ -6,7 +6,7 @@
 // queries so attachment_count stays correct everywhere it is shown.
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet } from '../client';
-import { taskActivityQueryKey, taskAttachmentsQueryKey } from '../queryKeys';
+import { taskActivityQueryKey, taskAttachmentsQueryKey, taskCommentsQueryKey } from '../queryKeys';
 import type { AttachmentRead, Items } from '../types';
 import { type AttachmentUploader, xhrUploadAttachment } from '../upload';
 import { primeCsrf } from './common';
@@ -14,6 +14,8 @@ import { invalidateProjectTaskQueries, invalidateTaskDetails } from './invalidat
 
 export interface UploadAttachmentVariables {
   file: File;
+  /** Attach the file to one comment of the task instead of the task itself. */
+  commentId?: number;
   onProgress?: (fraction: number) => void;
 }
 
@@ -33,6 +35,7 @@ function invalidateAttachmentQueries(
   projectId: number,
 ): void {
   void queryClient.invalidateQueries({ queryKey: taskAttachmentsQueryKey(taskId) });
+  void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
   void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
   invalidateTaskDetails(queryClient);
   invalidateProjectTaskQueries(queryClient, projectId);
@@ -47,9 +50,9 @@ export function useUploadAttachment(
   const queryClient = useQueryClient();
   const upload = uploader ?? xhrUploadAttachment;
   return useMutation({
-    mutationFn: async ({ file, onProgress }: UploadAttachmentVariables) => {
+    mutationFn: async ({ file, commentId, onProgress }: UploadAttachmentVariables) => {
       await primeCsrf();
-      return upload({ taskId, file, onProgress });
+      return upload({ taskId, file, commentId, onProgress });
     },
     onSuccess: () => invalidateAttachmentQueries(queryClient, taskId, projectId),
   });

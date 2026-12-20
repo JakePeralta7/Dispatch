@@ -34,6 +34,13 @@ export {
   sanitizeEditorLinks,
 } from './editorJson';
 
+/** One user the composer can autocomplete after an @ trigger. */
+export interface Mentionable {
+  id: number;
+  username: string;
+  displayName: string;
+}
+
 export interface RichTextEditorProps {
   /** Document to load at mount; ignored on later prop changes (remount via key). */
   initialJson?: EditorJson | null;
@@ -45,6 +52,8 @@ export interface RichTextEditorProps {
   placeholder?: string;
   ariaLabel?: string;
   className?: string;
+  /** When set, typing @ offers these users and inserts @username as text. */
+  mentionables?: readonly Mentionable[];
 }
 
 const RichTextEditorImpl = lazy(() => import('./RichTextEditorImpl'));

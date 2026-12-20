@@ -22,23 +22,74 @@ from app.models.base import SoftDeleteMixin, TimestampMixin
 
 
 class Comment(TimestampMixin, SoftDeleteMixin, Base):
-    """A comment on a task: Lexical JSON plus its derived plain text."""
+    """A comment on a task: Lexical JSON plus its derived plain text.
+
+    Replies are one level deep: ``parent_comment_id`` points at a top-level
+    comment and a reply can never itself be a parent. ``resolved_at`` /
+    ``resolved_by_id`` close a thread (the UI filters on them; resolved state
+    lives on the top-level comment).
+    """
 
     __tablename__ = "comment"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"), nullable=False)
     author_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    parent_comment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("comment.id", ondelete="CASCADE")
+    )
     body_json: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     body_text: Mapped[str] = mapped_column(Text, nullable=False)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
     # Maintained by the BEFORE INSERT/UPDATE trigger from migration 0003
     # (body_text weight A); ORM code never writes it.
     search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
 
     __table_args__ = (
         Index("ix_comment_task_id", "task_id"),
+        Index("ix_comment_parent_comment_id", "parent_comment_id"),
         Index("ix_comment_search_vector", "search_vector", postgresql_using="gin"),
+    )
+
+
+class CommentReaction(TimestampMixin, Base):
+    """One emoji reaction by one user on one comment (unique triple)."""
+
+    __tablename__ = "comment_reaction"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    comment_id: Mapped[int] = mapped_column(
+        ForeignKey("comment.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    emoji: Mapped[str] = mapped_column(String(32), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", "emoji", name="uq_comment_reaction_triple"),
+        Index("ix_comment_reaction_comment_id", "comment_id"),
+    )
+
+
+class CommentMention(TimestampMixin, Base):
+    """A resolved @mention: comment -> user (unique pair).
+
+    Written only for users who can already see the task's project, so the
+    inbox can surface the comment without leaking anything.
+    """
+
+    __tablename__ = "comment_mention"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    comment_id: Mapped[int] = mapped_column(
+        ForeignKey("comment.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", name="uq_comment_mention_pair"),
+        Index("ix_comment_mention_user_id", "user_id"),
     )
 
 

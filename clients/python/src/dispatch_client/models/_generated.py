@@ -128,10 +128,30 @@ class ChangePasswordCreate(BaseModel):
 
 class CommentCreate(BaseModel):
     body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
+    parent_comment_id: Annotated[int | None, Field(title="Parent Comment Id")] = None
 
 
 class CommentPatch(BaseModel):
     body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
+
+
+class CommentReactionCreate(BaseModel):
+    emoji: Annotated[
+        str,
+        Field(
+            description="Emoji to react with (1-32 characters, no '/').",
+            max_length=32,
+            min_length=1,
+            pattern="^[^/]+$",
+            title="Emoji",
+        ),
+    ]
+
+
+class CommentReactionRead(BaseModel):
+    count: Annotated[int, Field(title="Count")]
+    emoji: Annotated[str, Field(title="Emoji")]
+    reacted_by_me: Annotated[bool, Field(title="Reacted By Me")]
 
 
 class CsrfRead(BaseModel):
@@ -609,6 +629,11 @@ class CommentRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     edited_at: Annotated[AwareDatetime | None, Field(title="Edited At")]
     id: Annotated[int, Field(title="Id")]
+    parent_comment_id: Annotated[int | None, Field(title="Parent Comment Id")]
+    reactions: Annotated[list[CommentReactionRead], Field(title="Reactions")]
+    resolved_at: Annotated[AwareDatetime | None, Field(title="Resolved At")]
+    resolved_by: UserRef | None
+    resolved_by_id: Annotated[int | None, Field(title="Resolved By Id")]
     task_id: Annotated[int, Field(title="Task Id")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 

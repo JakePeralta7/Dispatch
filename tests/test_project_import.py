@@ -24,6 +24,8 @@ from app.models import (
     Attachment,
     Board,
     Comment,
+    CommentMention,
+    CommentReaction,
     Project,
     ProjectTaskSequence,
     Tag,
@@ -576,7 +578,30 @@ async def test_import_preserves_timestamps_and_relation_dedupe(authed_client, db
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:
         seeded = await _seed_content(client, env)
+        source_comment = seeded["comment"]
+        reply = (
+            await client.post(
+                f"/api/v1/tasks/{seeded['parent']['id']}/comments",
+                json={
+                    "body_json": _doc(f"reply mentioning @{env['member'].username}"),
+                    "parent_comment_id": source_comment["id"],
+                },
+            )
+        ).json()
+        reacted = await client.post(
+            f"/api/v1/comments/{source_comment['id']}/reactions", json={"emoji": "thumbsup"}
+        )
+        assert reacted.status_code == 201, reacted.text
+        resolved = await client.post(f"/api/v1/comments/{source_comment['id']}/resolve")
+        assert resolved.status_code == 200, resolved.text
         archive = await _export(client, env["project"].id)
+        exported = {comment["id"]: comment for comment in archive["comments"]}
+        assert exported[source_comment["id"]]["resolved_at"] is not None
+        assert exported[source_comment["id"]]["reactions"] == [
+            {"user_id": env["owner"].id, "emoji": "thumbsup"}
+        ]
+        assert exported[reply["id"]]["parent_comment_id"] == source_comment["id"]
+        assert exported[reply["id"]]["mentioned_user_ids"] == [env["member"].id]
         # Both directions of the one stored relation are exported.
         parent_task = next(t for t in archive["tasks"] if t["id"] == seeded["parent"]["id"])
         other_task = next(t for t in archive["tasks"] if t["id"] == seeded["other"]["id"])
@@ -585,13 +610,35 @@ async def test_import_preserves_timestamps_and_relation_dedupe(authed_client, db
         response = await _do_import(client, env["workspace"].id, archive)
         report = response.json()
         assert report["counts"]["relations"] == 1
-    source_comment = seeded["comment"]
     project_id = report["project"]["id"]
-    imported_comment = await db_session.scalar(
-        select(Comment).join(Task, Task.id == Comment.task_id).where(Task.project_id == project_id)
+    imported_task_id = await db_session.scalar(
+        select(Task.id).where(Task.project_id == project_id, Task.title == "Parent task")
     )
-    assert imported_comment is not None
+    imported_comments = (
+        await db_session.scalars(
+            select(Comment).where(Comment.task_id == imported_task_id).order_by(Comment.id)
+        )
+    ).all()
+    assert [comment.body_text.split(" ")[0] for comment in imported_comments] == ["a", "reply"]
+    imported_comment, imported_reply = imported_comments
     assert imported_comment.created_at == datetime.fromisoformat(source_comment["created_at"])
+    assert imported_comment.resolved_at is not None
+    assert imported_comment.resolved_by_id == env["owner"].id
+    assert imported_reply.parent_comment_id == imported_comment.id
+    imported_reactions = (
+        await db_session.scalars(
+            select(CommentReaction).where(CommentReaction.comment_id == imported_comment.id)
+        )
+    ).all()
+    assert [(row.user_id, row.emoji) for row in imported_reactions] == [
+        (env["owner"].id, "thumbsup")
+    ]
+    imported_mentions = (
+        await db_session.scalars(
+            select(CommentMention).where(CommentMention.comment_id == imported_reply.id)
+        )
+    ).all()
+    assert [row.user_id for row in imported_mentions] == [env["member"].id]
 
 
 # --- review fixes: relations, duplicates, bounds and caps -----------------------

@@ -239,7 +239,7 @@ Read tools (all `READ_ONLY`):
 | `list_project_activity` | `GET /projects/{project_id}/activity` (`after_id` cursor walked to the page) |
 | `list_tags` | `GET /workspaces/{workspace_id}/tags` |
 | `list_task_attachments` | `GET /tasks/{task_id}/attachments` (metadata only) |
-| `list_task_comments` | `GET /tasks/{task_id}/comments` |
+| `list_task_comments` | `GET /tasks/{task_id}/comments` (optional `resolved` filter, replies follow their thread) |
 | `search` | `GET /search` (`q` + top-hit `limit`; pages sliced from top hits) |
 | `list_inbox` | `GET /inbox` (`before_id` cursor walked to the page, `unread_only`) |
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
@@ -284,9 +284,13 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `create_task_relation` | `POST /tasks/{id}/relations` |
 | `delete_task_relation` | `DELETE /tasks/{id}/relations/{relation_id} (destructive, confirm=true)` |
 | `delete_attachment` | `DELETE /attachments/{attachment_id} (destructive, confirm=true; metadata only)` |
-| `create_comment` | `POST /tasks/{task_id}/comments` |
+| `create_comment` | `POST /tasks/{task_id}/comments` (`parent_comment_id` makes a one-level reply) |
 | `update_comment` | `PATCH /comments/{id}` |
-| `delete_comment` | `DELETE /comments/{id} (destructive, confirm=true)` |
+| `delete_comment` | `DELETE /comments/{id} (destructive, confirm=true; replies too)` |
+| `add_comment_reaction` | `POST /comments/{id}/reactions` |
+| `remove_comment_reaction` | `DELETE /comments/{id}/reactions/{emoji}` |
+| `resolve_comment` | `POST /comments/{id}/resolve` |
+| `unresolve_comment` | `POST /comments/{id}/unresolve` |
 | `mark_inbox_read` | `POST /inbox/read` |
 | `mark_all_inbox_read` | `POST /inbox/read-all` |
 | `create_saved_filter` | `POST /saved-filters` |

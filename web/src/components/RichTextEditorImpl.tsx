@@ -6,8 +6,10 @@
  * JSON (or null for an empty, paragraph-only editor) and the server derives
  * plain text; this component never sends derived text itself.
  *
- * Scope fences (Task 10): no @mentions, no inline images, no co-editing.
- * The compact variant (comments) drops the code/list toolbar buttons.
+ * Scope fences (Task 10): no inline images, no co-editing. Mentions are
+ * plain @username text with an autocomplete helper (the server resolves them);
+ * there is no custom Lexical mention node. The compact variant (comments)
+ * drops the code/list toolbar buttons.
  * Read-only mode renders the same Lexical tree with editable=false and no
  * toolbar. Callers remount via React key when the initial document changes
  * (different task/comment, or a conflict reload); Lexical only applies
@@ -36,13 +38,16 @@ import { Button } from '@ui';
 import {
   $getSelection,
   $isRangeSelection,
+  $isTextNode,
+  COMMAND_PRIORITY_HIGH,
   type EditorState,
   FORMAT_TEXT_COMMAND,
+  KEY_DOWN_COMMAND,
   REDO_COMMAND,
   UNDO_COMMAND,
 } from 'lexical';
 import { Bold, Code, Italic, Link2, List, ListOrdered, Redo2, Undo2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   allowedLinkUrl,
   type EditorJson,
@@ -51,7 +56,8 @@ import {
   normalizeEditorJson,
   sanitizeEditorLinks,
 } from './editorJson';
-import type { RichTextEditorProps } from './RichTextEditor';
+import { mentionQueryBeforeCaret } from './mentionQuery';
+import type { Mentionable, RichTextEditorProps } from './RichTextEditor';
 
 const EDITOR_THEME = {
   paragraph: 'mb-2 last:mb-0',
@@ -232,6 +238,124 @@ function LinkSafetyPlugin() {
   return null;
 }
 
+/**
+ * Plain-text @mention autocomplete: watches the text before the caret for an
+ * @token, lists matching members below the editor and replaces the token with
+ * @username when picked. The document stays ordinary text; the server parses
+ * and resolves mentions, so no custom Lexical node is involved.
+ */
+function MentionAutocompletePlugin({ mentionables }: { mentionables: readonly Mentionable[] }) {
+  const [editor] = useLexicalComposerContext();
+  const [query, setQuery] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    return editor.registerUpdateListener(({ editorState }) => {
+      editorState.read(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+          setQuery(null);
+          return;
+        }
+        const node = selection.anchor.getNode();
+        if (!$isTextNode(node)) {
+          setQuery(null);
+          return;
+        }
+        const before = node.getTextContent().slice(0, selection.anchor.offset);
+        setQuery(mentionQueryBeforeCaret(before));
+        setActiveIndex(0);
+      });
+    });
+  }, [editor]);
+
+  const needle = (query ?? '').toLowerCase();
+  const matches =
+    query === null
+      ? []
+      : mentionables
+          .filter((mentionable) => mentionable.username.toLowerCase().startsWith(needle))
+          .slice(0, 5);
+
+  const insert = useCallback(
+    (mentionable: Mentionable) => {
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return;
+        // Remove the typed "@query" before inserting the full mention.
+        for (let index = 0; index < (query?.length ?? 0) + 1; index += 1) {
+          selection.deleteCharacter(true);
+        }
+        selection.insertText('@' + mentionable.username + ' ');
+      });
+      setQuery(null);
+    },
+    [editor, query],
+  );
+
+  // Keyboard access: arrows move the active option, Enter inserts, Escape
+  // dismisses. Registered as a Lexical command so the editable keeps focus.
+  useEffect(() => {
+    if (query === null || matches.length === 0) return;
+    return editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (event: KeyboardEvent) => {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setActiveIndex((index) => (index + 1) % matches.length);
+          return true;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setActiveIndex((index) => (index - 1 + matches.length) % matches.length);
+          return true;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          insert(matches[activeIndex] ?? matches[0]);
+          return true;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setQuery(null);
+          return true;
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH,
+    );
+  }, [editor, query, matches, activeIndex, insert]);
+
+  if (matches.length === 0) return null;
+
+  return (
+    <div
+      role="listbox"
+      aria-label="Mention suggestions"
+      className="border-t border-border px-1.5 py-1"
+    >
+      {matches.map((mentionable, index) => (
+        <div key={mentionable.id}>
+          <button
+            type="button"
+            role="option"
+            aria-selected={index === activeIndex}
+            className={
+              'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm text-fg focus-ring ' +
+              (index === activeIndex ? 'bg-bg-muted' : 'hover:bg-bg-muted')
+            }
+            onMouseEnter={() => setActiveIndex(index)}
+            onClick={() => insert(mentionable)}
+          >
+            <span className="font-medium">{mentionable.displayName}</span>
+            <span className="text-fg-muted">@{mentionable.username}</span>
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function RichTextEditorImpl({
   initialJson = null,
   onChange,
@@ -240,6 +364,7 @@ export default function RichTextEditorImpl({
   placeholder,
   ariaLabel,
   className = '',
+  mentionables,
 }: RichTextEditorProps) {
   const generatedId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const namespace = `dispatch-${variant === 'compact' ? 'comment-' : 'rich-'}${generatedId}`;
@@ -300,6 +425,9 @@ export default function RichTextEditorImpl({
             <ListPlugin />
             <LinkPlugin />
           </>
+        ) : null}
+        {editable && mentionables !== undefined && mentionables.length > 0 ? (
+          <MentionAutocompletePlugin mentionables={mentionables} />
         ) : null}
         <LinkSafetyPlugin />
         <OnChangePlugin ignoreSelectionChange={true} onChange={handleChange} />

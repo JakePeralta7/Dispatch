@@ -830,6 +830,17 @@
               }
             ],
             "title": "Body Json"
+          },
+          "parent_comment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Comment Id"
           }
         },
         "title": "CommentCreate",
@@ -851,6 +862,46 @@
           }
         },
         "title": "CommentPatch",
+        "type": "object"
+      },
+      "CommentReactionCreate": {
+        "properties": {
+          "emoji": {
+            "description": "Emoji to react with (1-32 characters, no '/').",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[^/]+$",
+            "title": "Emoji",
+            "type": "string"
+          }
+        },
+        "required": [
+          "emoji"
+        ],
+        "title": "CommentReactionCreate",
+        "type": "object"
+      },
+      "CommentReactionRead": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "emoji": {
+            "title": "Emoji",
+            "type": "string"
+          },
+          "reacted_by_me": {
+            "title": "Reacted By Me",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emoji",
+          "count",
+          "reacted_by_me"
+        ],
+        "title": "CommentReactionRead",
         "type": "object"
       },
       "CommentRead": {
@@ -899,6 +950,57 @@
             "title": "Id",
             "type": "integer"
           },
+          "parent_comment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Comment Id"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/CommentReactionRead"
+            },
+            "title": "Reactions",
+            "type": "array"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By Id"
+          },
           "task_id": {
             "title": "Task Id",
             "type": "integer"
@@ -914,9 +1016,14 @@
           "task_id",
           "author_id",
           "author",
+          "parent_comment_id",
           "body_json",
           "body_text",
           "edited_at",
+          "resolved_at",
+          "resolved_by_id",
+          "resolved_by",
+          "reactions",
           "created_at",
           "updated_at"
         ],
@@ -4865,7 +4972,7 @@
     },
     "/api/v1/comments/{comment_id}": {
       "delete": {
-        "description": "Soft-delete a comment (author only, member+).",
+        "description": "Soft-delete a comment and its replies (author only, member+).",
         "operationId": "delete_comment_api_v1_comments__comment_id__delete",
         "parameters": [
           {
@@ -4965,6 +5072,230 @@
           }
         },
         "summary": "Update Comment",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/api/v1/comments/{comment_id}/reactions": {
+      "post": {
+        "description": "React to a comment (member+); the same emoji twice is idempotent.",
+        "operationId": "add_reaction_api_v1_comments__comment_id__reactions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentReactionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentReactionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Add Reaction",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/api/v1/comments/{comment_id}/reactions/{emoji}": {
+      "delete": {
+        "description": "Remove the caller's reaction (member+); absent is still 204.",
+        "operationId": "remove_reaction_api_v1_comments__comment_id__reactions__emoji__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "emoji",
+            "required": true,
+            "schema": {
+              "title": "Emoji",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Remove Reaction",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/api/v1/comments/{comment_id}/resolve": {
+      "post": {
+        "description": "Resolve a top-level comment thread (member+), stamping actor and time.",
+        "operationId": "resolve_comment_api_v1_comments__comment_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Resolve Comment",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/api/v1/comments/{comment_id}/unresolve": {
+      "post": {
+        "description": "Reopen a resolved comment thread (member+), clearing actor and time.",
+        "operationId": "unresolve_comment_api_v1_comments__comment_id__unresolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Unresolve Comment",
         "tags": [
           "comments"
         ]
@@ -7638,6 +7969,24 @@
               "title": "Task Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "Filter top-level threads by resolved state (replies follow their thread).",
+            "in": "query",
+            "name": "resolved",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter top-level threads by resolved state (replies follow their thread).",
+              "title": "Resolved"
+            }
           }
         ],
         "responses": {
@@ -7678,7 +8027,7 @@
         ]
       },
       "post": {
-        "description": "Post a comment (member+); body_text is derived server-side.",
+        "description": "Post a comment or one-level reply (member+); body_text is derived server-side.",
         "operationId": "create_comment_api_v1_tasks__task_id__comments_post",
         "parameters": [
           {

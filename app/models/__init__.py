@@ -16,7 +16,13 @@ from app.models.base import (
     TimestampMixin,
     utcnow,
 )
-from app.models.content import ActivityEvent, Attachment, Comment
+from app.models.content import (
+    ActivityEvent,
+    Attachment,
+    Comment,
+    CommentMention,
+    CommentReaction,
+)
 from app.models.idempotency import TaskIdempotency
 from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
 from app.models.settings import AppSettings, AppSettingSecret
@@ -50,6 +56,8 @@ __all__ = [
     "Attachment",
     "Board",
     "Comment",
+    "CommentMention",
+    "CommentReaction",
     "InboxRead",
     "Project",
     "ProjectMember",

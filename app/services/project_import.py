@@ -33,6 +33,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import cast
 
 from pydantic import ValidationError
@@ -47,6 +48,8 @@ from app.models import (
     Attachment,
     Board,
     Comment,
+    CommentMention,
+    CommentReaction,
     Project,
     ProjectMember,
     ProjectTaskSequence,
@@ -92,6 +95,8 @@ MAX_STATUSES = 100
 MAX_BOARDS = 100
 MAX_TASKS = 10_000
 MAX_COMMENTS = 50_000
+MAX_REACTIONS_PER_COMMENT = 100
+MAX_MENTIONS_PER_COMMENT = 100
 MAX_ATTACHMENTS = 50_000
 MAX_TAGS = 5_000
 MAX_USERS = 10_000
@@ -167,6 +172,11 @@ class CommentPlan:
     task: TaskPlan
     author_id: int
     body_text: str
+    parent: CommentPlan | None = None
+    resolved_at: datetime | None = None
+    resolved_by_id: int | None = None
+    reactions: list[tuple[int, str]] = field(default_factory=list)
+    mentioned_user_ids: list[int] = field(default_factory=list)
     row: Comment | None = None
 
 
@@ -1095,6 +1105,98 @@ def _plan_comments(plan: ImportPlan, resolver: _UserResolver, caller_id: int) ->
         )
         plan.comments.append(comment_plan)
         plan.comment_by_source_id[comment.id] = comment_plan
+    _plan_comment_metadata(plan, resolver)
+
+
+def _plan_comment_metadata(plan: ImportPlan, resolver: _UserResolver) -> None:
+    """Second pass: replies, resolution, reactions and mentions.
+
+    Parents may appear after their replies in the archive, so this runs once
+    every comment plan exists. Optional references that cannot be resolved are
+    dropped with a warning (never a fallback to the importing user): a bogus
+    reaction or mention must not attribute itself to someone else.
+    """
+    for comment_plan in plan.comments:
+        source = comment_plan.source
+        if source.parent_comment_id is not None:
+            parent = plan.comment_by_source_id.get(source.parent_comment_id)
+            if parent is None:
+                plan.warn(
+                    "comment_parent_missing",
+                    f"Comment {source.id}: parent comment {source.parent_comment_id} "
+                    "is not in the archive; imported as a top-level comment.",
+                )
+            elif parent is comment_plan or parent.parent is not None:
+                plan.warn(
+                    "comment_parent_invalid",
+                    f"Comment {source.id}: parent {source.parent_comment_id} is not a "
+                    "top-level comment; imported as a top-level comment.",
+                )
+            else:
+                comment_plan.parent = parent
+        if source.resolved_at is not None:
+            comment_plan.resolved_at = source.resolved_at
+            if source.resolved_by_id is not None:
+                resolved_by = resolver.resolve(source.resolved_by_id)
+                if resolved_by is None:
+                    plan.warn(
+                        "comment_resolver_dropped",
+                        f"Comment {source.id}: resolver "
+                        f"{resolver.label(source.resolved_by_id)} is not a member of the "
+                        "target workspace; the resolution keeps its timestamp without an actor.",
+                    )
+                comment_plan.resolved_by_id = resolved_by
+        seen_reactions: set[tuple[int, str]] = set()
+        for reaction in source.reactions:
+            user_id = resolver.resolve(reaction.user_id)
+            emoji = reaction.emoji.strip()
+            if user_id is None:
+                plan.warn(
+                    "comment_reaction_user_dropped",
+                    f"Comment {source.id}: reaction by "
+                    f"{resolver.label(reaction.user_id)} was dropped (not a target member).",
+                )
+                continue
+            if not emoji or len(emoji) > 32 or "/" in emoji:
+                plan.warn(
+                    "comment_reaction_invalid",
+                    f"Comment {source.id}: reaction {reaction.emoji!r} was dropped "
+                    "(reactions are 1-32 characters without '/').",
+                )
+                continue
+            if (user_id, emoji) in seen_reactions:
+                continue
+            if len(seen_reactions) >= MAX_REACTIONS_PER_COMMENT:
+                plan.warn(
+                    "comment_reaction_limit",
+                    f"Comment {source.id}: reactions beyond "
+                    f"{MAX_REACTIONS_PER_COMMENT} were dropped.",
+                )
+                break
+            seen_reactions.add((user_id, emoji))
+            comment_plan.reactions.append((user_id, emoji))
+        seen_mentions: set[int] = set()
+        for source_user_id in source.mentioned_user_ids:
+            if source_user_id in seen_mentions:
+                continue
+            seen_mentions.add(source_user_id)
+            user_id = resolver.resolve(source_user_id)
+            if user_id is None:
+                plan.warn(
+                    "comment_mention_user_dropped",
+                    f"Comment {source.id}: mention of "
+                    f"{resolver.label(source_user_id)} was dropped (not a target member).",
+                )
+                continue
+            if len(comment_plan.mentioned_user_ids) >= MAX_MENTIONS_PER_COMMENT:
+                plan.warn(
+                    "comment_mention_limit",
+                    f"Comment {source.id}: mentions beyond {MAX_MENTIONS_PER_COMMENT} "
+                    "were dropped.",
+                )
+                break
+            if user_id not in comment_plan.mentioned_user_ids:
+                comment_plan.mentioned_user_ids.append(user_id)
 
 
 def _plan_attachments(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> None:
@@ -1396,20 +1498,35 @@ async def _apply_import(
             )
         )
 
-    for comment in plan.comments:
+    # Parents before replies: a reply's parent_comment_id needs the parent row.
+    ordered_comments = [comment for comment in plan.comments if comment.parent is None] + [
+        comment for comment in plan.comments if comment.parent is not None
+    ]
+    for comment in ordered_comments:
         assert comment.task.row is not None
+        parent_row = comment.parent.row if comment.parent is not None else None
         comment_row = Comment(
             task_id=comment.task.row.id,
             author_id=comment.author_id,
+            parent_comment_id=parent_row.id if parent_row is not None else None,
             body_json=comment.source.body_json,
             body_text=comment.body_text,
             edited_at=comment.source.edited_at,
+            resolved_at=comment.resolved_at,
+            resolved_by_id=comment.resolved_by_id,
             created_at=comment.source.created_at,
             updated_at=comment.source.updated_at,
         )
         db.add(comment_row)
         comment.row = comment_row
     await db.flush()
+
+    for comment in plan.comments:
+        assert comment.row is not None
+        for user_id, emoji in comment.reactions:
+            db.add(CommentReaction(comment_id=comment.row.id, user_id=user_id, emoji=emoji))
+        for user_id in comment.mentioned_user_ids:
+            db.add(CommentMention(comment_id=comment.row.id, user_id=user_id))
 
     for attachment in plan.attachments:
         assert attachment.task.row is not None

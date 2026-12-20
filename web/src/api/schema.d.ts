@@ -316,7 +316,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Comment
-         * @description Soft-delete a comment (author only, member+).
+         * @description Soft-delete a comment and its replies (author only, member+).
          */
         delete: operations["delete_comment_api_v1_comments__comment_id__delete"];
         options?: never;
@@ -326,6 +326,86 @@ export interface paths {
          * @description Replace a comment body (author only, member+); stamps edited_at.
          */
         patch: operations["update_comment_api_v1_comments__comment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/comments/{comment_id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Reaction
+         * @description React to a comment (member+); the same emoji twice is idempotent.
+         */
+        post: operations["add_reaction_api_v1_comments__comment_id__reactions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comments/{comment_id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Reaction
+         * @description Remove the caller's reaction (member+); absent is still 204.
+         */
+        delete: operations["remove_reaction_api_v1_comments__comment_id__reactions__emoji__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comments/{comment_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Comment
+         * @description Resolve a top-level comment thread (member+), stamping actor and time.
+         */
+        post: operations["resolve_comment_api_v1_comments__comment_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comments/{comment_id}/unresolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unresolve Comment
+         * @description Reopen a resolved comment thread (member+), clearing actor and time.
+         */
+        post: operations["unresolve_comment_api_v1_comments__comment_id__unresolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/healthz": {
@@ -998,7 +1078,7 @@ export interface paths {
         put?: never;
         /**
          * Create Comment
-         * @description Post a comment (member+); body_text is derived server-side.
+         * @description Post a comment or one-level reply (member+); body_text is derived server-side.
          */
         post: operations["create_comment_api_v1_tasks__task_id__comments_post"];
         delete?: never;
@@ -1620,6 +1700,8 @@ export interface components {
             body_json?: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Comment Id */
+            parent_comment_id?: number | null;
         };
         /** CommentPatch */
         CommentPatch: {
@@ -1627,6 +1709,23 @@ export interface components {
             body_json?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** CommentReactionCreate */
+        CommentReactionCreate: {
+            /**
+             * Emoji
+             * @description Emoji to react with (1-32 characters, no '/').
+             */
+            emoji: string;
+        };
+        /** CommentReactionRead */
+        CommentReactionRead: {
+            /** Count */
+            count: number;
+            /** Emoji */
+            emoji: string;
+            /** Reacted By Me */
+            reacted_by_me: boolean;
         };
         /** CommentRead */
         CommentRead: {
@@ -1648,6 +1747,15 @@ export interface components {
             edited_at: string | null;
             /** Id */
             id: number;
+            /** Parent Comment Id */
+            parent_comment_id: number | null;
+            /** Reactions */
+            reactions: components["schemas"]["CommentReactionRead"][];
+            /** Resolved At */
+            resolved_at: string | null;
+            resolved_by: components["schemas"]["UserRef"] | null;
+            /** Resolved By Id */
+            resolved_by_id: number | null;
             /** Task Id */
             task_id: number;
             /**
@@ -3550,6 +3658,169 @@ export interface operations {
             };
         };
     };
+    add_reaction_api_v1_comments__comment_id__reactions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentReactionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentReactionRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_reaction_api_v1_comments__comment_id__reactions__emoji__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolve_comment_api_v1_comments__comment_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unresolve_comment_api_v1_comments__comment_id__unresolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     healthz_api_v1_healthz_get: {
         parameters: {
             query?: never;
@@ -5403,7 +5674,10 @@ export interface operations {
     };
     list_comments_api_v1_tasks__task_id__comments_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter top-level threads by resolved state (replies follow their thread). */
+                resolved?: boolean | null;
+            };
             header?: never;
             path: {
                 task_id: number;

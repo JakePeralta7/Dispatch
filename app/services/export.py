@@ -22,6 +22,8 @@ from app.models import (
     Attachment,
     Board,
     Comment,
+    CommentMention,
+    CommentReaction,
     Project,
     Tag,
     Task,
@@ -36,6 +38,7 @@ from app.schemas.boards import board_read
 from app.schemas.export import (
     FORMAT_VERSION,
     ExportAttachmentRead,
+    ExportCommentReactionRead,
     ExportCommentRead,
     ExportTaskRead,
     ExportUserRead,
@@ -246,6 +249,27 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
                 )
             ).all()
         )
+        comment_ids = [comment.id for comment in comment_rows]
+        reactions_by_comment: dict[int, list[ExportCommentReactionRead]] = {}
+        mentions_by_comment: dict[int, list[int]] = {}
+        for reaction in (
+            await db.scalars(
+                select(CommentReaction)
+                .where(CommentReaction.comment_id.in_(comment_ids))
+                .order_by(CommentReaction.created_at, CommentReaction.id)
+            )
+        ).all():
+            reactions_by_comment.setdefault(reaction.comment_id, []).append(
+                ExportCommentReactionRead(user_id=reaction.user_id, emoji=reaction.emoji)
+            )
+        for mention in (
+            await db.scalars(
+                select(CommentMention)
+                .where(CommentMention.comment_id.in_(comment_ids))
+                .order_by(CommentMention.id)
+            )
+        ).all():
+            mentions_by_comment.setdefault(mention.comment_id, []).append(mention.user_id)
         comments = [
             ExportCommentRead(
                 id=comment.id,
@@ -254,6 +278,11 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
                 body_json=comment.body_json,
                 body_text=comment.body_text or "",
                 edited_at=comment.edited_at,
+                parent_comment_id=comment.parent_comment_id,
+                resolved_at=comment.resolved_at,
+                resolved_by_id=comment.resolved_by_id,
+                reactions=reactions_by_comment.get(comment.id, []),
+                mentioned_user_ids=mentions_by_comment.get(comment.id, []),
                 created_at=comment.created_at,
                 updated_at=comment.updated_at,
             )
@@ -270,7 +299,12 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
         referenced_user_ids.add(task.creator_id)
         referenced_user_ids.update(task.watcher_ids)
         referenced_user_ids.update(attachment.uploaded_by for attachment in task.attachments)
-    referenced_user_ids.update(comment.author_id for comment in comments)
+    for comment in comments:
+        referenced_user_ids.add(comment.author_id)
+        if comment.resolved_by_id is not None:
+            referenced_user_ids.add(comment.resolved_by_id)
+        referenced_user_ids.update(reaction.user_id for reaction in comment.reactions)
+        referenced_user_ids.update(comment.mentioned_user_ids)
     users: list[ExportUserRead] = []
     if referenced_user_ids:
         user_rows = (

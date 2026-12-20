@@ -5,9 +5,13 @@ from __future__ import annotations
 import pytest
 
 from dispatch_mcp.helpers.comments import (
+    do_add_comment_reaction,
     do_create_comment,
     do_delete_comment,
     do_list_task_comments,
+    do_remove_comment_reaction,
+    do_resolve_comment,
+    do_unresolve_comment,
     do_update_comment,
 )
 from dispatch_mcp.runtime import DispatchMcpError
@@ -31,6 +35,14 @@ class TestListTaskComments:
         assert (call.method, call.path) == ("GET", "/tasks/5/comments")
         assert call.params is None
 
+    def test_resolved_filter_is_a_query_param(self):
+        client = FakeClient([make_response({"items": COMMENTS})])
+        do_list_task_comments(client, 5, resolved=True)
+        assert client.calls[0].params == {"resolved": "true"}
+        client = FakeClient([make_response({"items": COMMENTS})])
+        do_list_task_comments(client, 5, resolved=False)
+        assert client.calls[0].params == {"resolved": "false"}
+
 
 class TestCreateComment:
     def test_posts_body_json(self):
@@ -46,6 +58,11 @@ class TestCreateComment:
         do_create_comment(client, 5)
         assert client.calls[0].json == {}
 
+    def test_reply_sends_parent_comment_id(self):
+        client = FakeClient([make_response({"id": 7})])
+        do_create_comment(client, 5, body_json={"type": "doc"}, parent_comment_id=3)
+        assert client.calls[0].json == {"body_json": {"type": "doc"}, "parent_comment_id": 3}
+
 
 class TestUpdateComment:
     def test_patches_comment_route(self):
@@ -55,6 +72,53 @@ class TestUpdateComment:
         call = client.calls[0]
         assert (call.method, call.path) == ("PATCH", "/comments/7")
         assert call.json == {"body_json": body}
+
+
+class TestReactions:
+    def test_add_posts_emoji(self):
+        client = FakeClient([make_response({"emoji": "thumbsup", "count": 2})])
+        result = do_add_comment_reaction(client, 7, "thumbsup")
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/comments/7/reactions")
+        assert call.json == {"emoji": "thumbsup"}
+        assert result["count"] == 2
+
+    def test_remove_deletes_encoded_emoji_path(self):
+        client = FakeClient([make_response(None, status=204)])
+        result = do_remove_comment_reaction(client, 7, "👍")
+        call = client.calls[0]
+        assert call.method == "DELETE"
+        assert call.path == "/comments/7/reactions/%F0%9F%91%8D"
+        assert result == {"deleted": True, "status": 204}
+
+
+class TestResolve:
+    def test_resolve_and_unresolve_call_their_routes(self):
+        client = FakeClient(
+            [
+                make_response({"id": 7, "resolved_at": "2026-01-01T00:00:00Z"}),
+                make_response({"id": 7, "resolved_at": None}),
+            ]
+        )
+        assert do_resolve_comment(client, 7)["resolved_at"] is not None
+        assert do_unresolve_comment(client, 7)["resolved_at"] is None
+        assert [(call.method, call.path) for call in client.calls] == [
+            ("POST", "/comments/7/resolve"),
+            ("POST", "/comments/7/unresolve"),
+        ]
+
+    def test_resolve_payload_keeps_the_real_author(self):
+        # Resolve is member+, not author-only: the MCP must not rewrite the
+        # API's nested author into the resolving caller.
+        payload = {
+            "id": 7,
+            "author_id": 2,
+            "author": {"id": 2, "username": "bob", "display_name": "Bob"},
+            "resolved_by_id": 3,
+            "resolved_by": {"id": 3, "username": "mina", "display_name": "Mina"},
+        }
+        client = FakeClient([make_response(payload)])
+        assert do_resolve_comment(client, 7) == payload
 
 
 class TestDeleteComment:

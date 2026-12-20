@@ -44,6 +44,7 @@ READ_TOOLS = {
 }
 
 WRITE_TOOLS = {
+    "add_comment_reaction",
     "add_project_member",
     "add_task_tag",
     "add_task_watcher",
@@ -75,7 +76,10 @@ WRITE_TOOLS = {
     "remove_task_tag",
     "remove_task_watcher",
     "remove_workspace_member",
+    "remove_comment_reaction",
     "restore_task",
+    "resolve_comment",
+    "unresolve_comment",
     "update_board",
     "update_comment",
     "update_project",
@@ -131,7 +135,7 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     assert len(READ_TOOLS) == 22
-    assert len(WRITE_TOOLS) == 41
+    assert len(WRITE_TOOLS) == 45
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -168,7 +172,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 63
+    assert len(names) == 67
     assert helpers.writes_registered() is True
 
 
@@ -197,6 +201,8 @@ def test_read_only_mode_skips_write_registration(monkeypatch: pytest.MonkeyPatch
 
 
 IDEMPOTENT_WRITES = {
+    "add_comment_reaction",
+    "remove_comment_reaction",
     "add_task_tag",
     "add_task_watcher",
     "mark_all_inbox_read",

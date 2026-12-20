@@ -26,6 +26,8 @@ export type { AttachmentRead } from './types';
 export interface UploadAttachmentArgs {
   taskId: number;
   file: File;
+  /** Attach the file to one comment of the task instead of the task itself. */
+  commentId?: number;
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
 }
@@ -47,11 +49,14 @@ function toApiError(xhr: XMLHttpRequest): ApiError {
 }
 
 function uploadOnce(args: UploadAttachmentArgs): Promise<AttachmentRead> {
-  const { taskId, file, onProgress, signal } = args;
+  const { taskId, file, commentId, onProgress, signal } = args;
   return new Promise<AttachmentRead>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const formData = new FormData();
     formData.append('file', file);
+    if (commentId !== undefined) {
+      formData.append('comment_id', String(commentId));
+    }
     xhr.open('POST', `${API_BASE_URL}/tasks/${taskId}/attachments`);
     xhr.withCredentials = true;
     const csrfToken = readCsrfToken();

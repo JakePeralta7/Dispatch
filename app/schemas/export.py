@@ -91,6 +91,13 @@ class ExportTaskRead(BaseModel):
     updated_at: datetime
 
 
+class ExportCommentReactionRead(BaseModel):
+    """One user's emoji reaction on an exported comment."""
+
+    user_id: int
+    emoji: str
+
+
 class ExportCommentRead(BaseModel):
     id: int
     task_id: int
@@ -98,6 +105,13 @@ class ExportCommentRead(BaseModel):
     body_json: dict[str, object] | None
     body_text: str
     edited_at: datetime | None
+    # Collaboration fields are additive with defaults: archives written
+    # before E05 still parse, and old readers ignore the extra keys.
+    parent_comment_id: int | None = None
+    resolved_at: datetime | None = None
+    resolved_by_id: int | None = None
+    reactions: list[ExportCommentReactionRead] = Field(default_factory=list)
+    mentioned_user_ids: list[int] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
