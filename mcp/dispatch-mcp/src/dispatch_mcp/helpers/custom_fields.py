@@ -120,14 +120,22 @@ def do_update_workspace_custom_field(
     field_id: int,
     name: str | None = None,
     description: str | None = None,
+    clear_description: bool = False,
     options: list[CustomFieldOption] | None = None,
     is_archived: bool | None = None,
 ) -> dict[str, Any]:
-    # None means omit; the field type itself is immutable on the backend.
+    # None means omit; clear_description is the explicit-null path. The field
+    # type itself is immutable on the backend.
+    if clear_description and description is not None:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT", "Pass description or clear_description, not both."
+        )
     body: dict[str, Any] = {}
     if name is not None:
         body["name"] = name
-    if description is not None:
+    if clear_description:
+        body["description"] = None
+    elif description is not None:
         body["description"] = description
     if options is not None:
         body["options"] = options
@@ -213,6 +221,7 @@ def _register_update_workspace_custom_field() -> None:
         field_id: CustomFieldId,
         name: str | None = None,
         description: str | None = None,
+        clear_description: bool = False,
         options: list[CustomFieldOption] | None = None,
         is_archived: bool | None = None,
     ) -> dict[str, Any]:
@@ -223,6 +232,7 @@ def _register_update_workspace_custom_field() -> None:
             field_id,
             name,
             description,
+            clear_description,
             options,
             is_archived,
         )

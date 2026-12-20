@@ -82,7 +82,7 @@ export function formatCustomFieldValue(field: CustomFieldRead, value: unknown): 
       return ids.map((id) => optionLabel(field, id)).join(', ');
     }
     case 'number':
-      return typeof value === 'number' ? String(value) : String(value);
+      return String(value);
     case 'date':
     case 'text':
       return isUnsetCustomFieldValue(value) ? '\u2014' : String(value);
@@ -114,37 +114,57 @@ export function customFieldSortValue(field: CustomFieldRead, value: unknown): st
 }
 
 /**
- * Client-side mirror of one custom-field filter pair (the server list is
- * authoritative for the list view; the board and My Tasks replay saved
- * criteria locally). Without the definition only a generic comparison is
- * possible: option ids match exactly, free text matches case-insensitively.
+ * Client-side mirror of one custom-field filter pair, matching the server
+ * semantics exactly (the list view is authoritative; the board and My Tasks
+ * replay saved criteria locally):
+ * - text is exact, unless the value starts with "~" (case-insensitive contains);
+ * - date is exact ISO equality;
+ * - select values accept a stable option id or a unique label;
+ * - numbers compare numerically, multi-select checks containment;
+ * - checkbox accepts true/false/1/0.
  */
 export function customFieldValueMatches(
   field: CustomFieldRead | undefined,
   value: unknown,
   filterValue: string,
 ): boolean {
-  const needle = filterValue.trim();
-  if (needle === '') return true;
+  if (filterValue.trim() === '') return true;
   const values = Array.isArray(value)
     ? value.map(String)
-    : value === undefined
+    : value === undefined || value === null
       ? []
       : [String(value)];
   switch (field?.field_type) {
-    case 'checkbox':
-      return values.includes(needle) || String(value === true) === needle;
-    case 'number':
-      return values.some((item) => Number(item) === Number(needle));
+    case 'checkbox': {
+      const wanted = filterValue.trim().toLowerCase();
+      if (wanted === 'true' || wanted === '1') return value === true;
+      if (wanted === 'false' || wanted === '0') return value === false;
+      return false;
+    }
+    case 'number': {
+      const wanted = Number(filterValue.trim());
+      return Number.isFinite(wanted) && values.some((item) => Number(item) === wanted);
+    }
     case 'single_select':
     case 'multi_select': {
-      const ids = field.options.filter((option) => values.includes(option.id)).map((o) => o.id);
-      return ids.includes(needle);
+      const wanted = filterValue.trim().toLowerCase();
+      const option =
+        field.options.find((candidate) => candidate.id === filterValue) ??
+        field.options.find((candidate) => candidate.label.toLowerCase() === wanted);
+      if (option === undefined) return false;
+      return field.field_type === 'single_select'
+        ? String(value) === option.id
+        : values.includes(option.id);
     }
+    case 'date':
+      return values.includes(filterValue.trim());
     case 'text':
-      return values.some((item) => item.toLowerCase().includes(needle.toLowerCase()));
+      return filterValue.startsWith('~')
+        ? typeof value === 'string' &&
+            value.toLowerCase().includes(filterValue.slice(1).toLowerCase())
+        : value === filterValue;
     default:
-      return values.some((item) => item.toLowerCase().includes(needle.toLowerCase()));
+      return values.includes(filterValue);
   }
 }
 

@@ -102,6 +102,18 @@ class TestUpdateWorkspaceCustomField:
         assert (call.method, call.path) == ("PATCH", "/workspaces/7/custom-fields/4")
         assert call.json == {"is_archived": False}
 
+    def test_clear_description_sends_an_explicit_null(self):
+        client = FakeClient([make_response(FIELD)])
+        do_update_workspace_custom_field(client, 7, 4, clear_description=True)
+        assert client.calls[0].json == {"description": None}
+
+    def test_description_and_clear_together_are_rejected(self):
+        client = FakeClient([])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_update_workspace_custom_field(client, 7, 4, description="x", clear_description=True)
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
 
 class TestDeleteWorkspaceCustomField:
     def test_requires_confirm_then_deletes(self):

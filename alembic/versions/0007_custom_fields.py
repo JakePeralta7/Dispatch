@@ -21,7 +21,15 @@ Backfill mapping (documented, deterministic, legacy column untouched):
   are the distinct strings, option id = slugified label, deduplicated);
   anything mixed or else -> text;
 * text values keep strings, every other JSON value is stored as compact
-  JSON text; invalid values for the inferred type are skipped;
+  JSON text (truncated to the 2000-character API limit); invalid values for
+  the inferred type are skipped;
+* numbers outside the NUMERIC(24, 6) projection contract (more than 1e15 in
+  magnitude, not finite, or finer than six decimal places) are skipped -- the
+  value stays in the legacy JSONB column but has no typed row, so filters do
+  not see a rounded approximation;
+* multi-select options drop empty/whitespace labels, keep labels unique
+  case-insensitively (a numeric suffix on collision) and stop at 100 options;
+  values whose labels all dropped get no typed row;
 * each project that used the key gets an enablement row (not required, no
   default) and each task value becomes one typed value row.
 
@@ -40,14 +48,13 @@ import json
 import re
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
-from app.ordering import initial_key, key_between
 
 revision: str = "0007"
 down_revision: str | None = "0006"
@@ -58,6 +65,34 @@ JSONB = postgresql.JSONB(astext_type=sa.Text())
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _OPTION_ID_RE = re.compile(r"[^A-Za-z0-9_-]+")
+
+#: Same contract as app.services.custom_fields: the NUMERIC(24, 6) projection
+#: holds at most 1e15 and six decimal places.
+_MAX_NUMBER = Decimal("1e15")
+_NUMBER_QUANTUM = Decimal("0.000001")
+_MAX_TEXT_LENGTH = 2000
+_MAX_OPTIONS = 100
+
+#: Inlined fractional ordering (app.ordering is application code a migration
+#: must not import: applied migrations are frozen but app modules evolve).
+_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_KEY_WIDTH = 6
+_INTEGER_OFFSET = len(_ALPHABET) ** _KEY_WIDTH // 2
+
+
+def _encode_position(value: int) -> str:
+    digits = ""
+    number = value + _INTEGER_OFFSET
+    while number:
+        number, remainder = divmod(number, len(_ALPHABET))
+        digits = _ALPHABET[remainder] + digits
+    return (digits or _ALPHABET[0]).rjust(_KEY_WIDTH, _ALPHABET[0])
+
+
+def _append_position(previous: str | None) -> str:
+    if previous is None:
+        return _encode_position(0)
+    return _encode_position(int(previous, len(_ALPHABET)) - _INTEGER_OFFSET + 1)
 
 
 def _timestamps() -> list[sa.Column]:
@@ -109,6 +144,19 @@ def _option_id(label: str, used: set[str]) -> str:
     return candidate
 
 
+def _unique_label(label: str, used: set[str]) -> str:
+    """A non-empty label unique case-insensitively within one field."""
+    base = label.strip()[:100] or "Option"
+    candidate = base
+    suffix = 2
+    while candidate.casefold() in used:
+        tail = f" ({suffix})"
+        candidate = base[: 100 - len(tail)] + tail
+        suffix += 1
+    used.add(candidate.casefold())
+    return candidate
+
+
 def _text_value(value: Any) -> str:
     if isinstance(value, str):
         return value
@@ -127,7 +175,19 @@ def _canonical(
     if field_type == "number":
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return None
-        return (value, None, Decimal(str(value)), None, None, None)
+        try:
+            number = Decimal(str(value))
+            if not number.is_finite() or abs(number) > _MAX_NUMBER:
+                # Outside the projection's range: the legacy column keeps it.
+                return None
+            quantized = number.quantize(_NUMBER_QUANTUM)
+        except InvalidOperation, ValueError:
+            return None
+        if quantized != number:
+            # The runtime rejects sub-quantum precision; do not store a
+            # rounded approximation the API would never accept.
+            return None
+        return (value, None, quantized, None, None, None)
     if field_type == "date":
         if not isinstance(value, str) or not _DATE_RE.match(value.strip()):
             return None
@@ -141,13 +201,13 @@ def _canonical(
             return None
         ids: list[str] = []
         for item in value:
-            mapped = option_ids.get(item)
+            mapped = option_ids.get(item.strip())
             if mapped is not None and mapped not in ids:
                 ids.append(mapped)
         if not ids:
             return None
         return (ids, None, None, None, None, ids)
-    text = _text_value(value)
+    text = _text_value(value)[:_MAX_TEXT_LENGTH]
     return (text, text, None, None, None, None)
 
 
@@ -285,20 +345,26 @@ def _backfill() -> None:
         options: list[dict[str, object]] = []
         if field_type == "multi_select":
             used_ids: set[str] = set()
+            used_labels: set[str] = set()
             for value in values:
-                for label in value:
-                    if label in option_ids:
+                for raw_label in value:
+                    if not isinstance(raw_label, str):
                         continue
-                    option_id = _option_id(label, used_ids)
+                    label = raw_label.strip()
+                    if not label or label in option_ids or len(options) >= _MAX_OPTIONS:
+                        continue
+                    unique_label = _unique_label(label, used_labels)
+                    option_id = _option_id(unique_label, used_ids)
                     option_ids[label] = option_id
-                    options.append({"id": option_id, "label": label[:100], "color": None})
+                    options.append({"id": option_id, "label": unique_label, "color": None})
 
         field_id = int(
             bind.execute(
                 sa.text(
                     "INSERT INTO custom_field "
                     "(workspace_id, name, field_type, description, options, is_archived) "
-                    "VALUES (:workspace_id, :name, :field_type, NULL, CAST(:options AS jsonb), false) "
+                    "VALUES (:workspace_id, :name, :field_type, NULL, "
+                    "CAST(:options AS jsonb), false) "
                     "RETURNING id"
                 ),
                 {
@@ -312,8 +378,7 @@ def _backfill() -> None:
 
         project_ids = sorted({project_id for _task_id, project_id, _value in entries})
         for project_id in project_ids:
-            previous = last_position.get(project_id)
-            position_key = initial_key() if previous is None else key_between(previous, None)
+            position_key = _append_position(last_position.get(project_id))
             last_position[project_id] = position_key
             bind.execute(
                 insert_setting,

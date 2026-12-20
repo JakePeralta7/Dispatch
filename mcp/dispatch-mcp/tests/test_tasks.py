@@ -63,6 +63,10 @@ class TestListTasks:
             due="overdue",
             tag_id=[9],
             q="fix",
+            custom_field_id=[12],
+            custom_field_value=["prod"],
+            custom_field_empty=[13],
+            custom_sort="12:asc",
         )
         assert result["items"] == TASKS[:1]
         assert client.calls[0].params == {
@@ -72,6 +76,10 @@ class TestListTasks:
             "due": "overdue",
             "tag_id": [9],
             "q": "fix",
+            "custom_field_id": [12],
+            "custom_field_value": ["prod"],
+            "custom_field_empty": [13],
+            "custom_sort": "12:asc",
             "offset": 0,
             "limit": 11,
         }

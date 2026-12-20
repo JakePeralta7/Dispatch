@@ -294,6 +294,8 @@ class ProjectCustomFieldCreate(BaseModel):
 
 
 class ProjectCustomFieldPatch(BaseModel):
+    after_field_id: Annotated[int | None, Field(title="After Field Id")] = None
+    before_field_id: Annotated[int | None, Field(title="Before Field Id")] = None
     default_value: Annotated[Any | None, Field(title="Default Value")] = None
     is_required: Annotated[bool | None, Field(title="Is Required")] = None
 

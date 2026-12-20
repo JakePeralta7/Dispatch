@@ -235,7 +235,7 @@ Read tools (all `READ_ONLY`):
 | `list_project_custom_fields` | `GET /projects/{project_id}/custom-fields` (enabled fields in display order) |
 | `list_boards` | `GET /projects/{project_id}/boards` |
 | `list_statuses` | `GET /projects/{project_id}/statuses` |
-| `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`; `page` maps to `offset`) |
+| `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`, custom-field `custom_field_id`/`custom_field_value`/`custom_field_empty`/`custom_sort`; `page` maps to `offset`) |
 | `get_task` | `GET /tasks/{task_id}` (TaskDetail) |
 | `get_task_by_key` | `GET /projects/{project_id}/tasks/key/{key}` |
 | `list_task_activity` | `GET /tasks/{task_id}/activity` (`after_id` cursor walked to the page) |

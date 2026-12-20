@@ -187,6 +187,19 @@ async def test_project_enablement_cap_and_disable_rules(
         assert updated.status_code == 200
         assert updated.json()["is_required"] is False and updated.json()["default_value"] is None
 
+        reordered = await client.patch(
+            f"{project_path}/{text['id']}", json={"after_field_id": select_field["id"]}
+        )
+        assert reordered.status_code == 200, reordered.text
+        assert [
+            item["field"]["id"] for item in (await client.get(project_path)).json()["items"]
+        ] == [select_field["id"], text["id"]]
+        unknown_anchor = await client.patch(
+            f"{project_path}/{text['id']}", json={"before_field_id": 999999}
+        )
+        assert unknown_anchor.status_code == 422
+        assert unknown_anchor.json()["code"] == "invalid_position"
+
         task = await _create_task(client, env)
         await client.patch(
             f"/api/v1/tasks/{task['id']}",
@@ -552,3 +565,314 @@ async def test_saved_filter_criteria_accepts_field_filters(authed_client, db_ses
             json={"name": "Broken sort", "criteria": {"custom_sort": "1:sideways"}},
         )
         assert bad_sort.status_code == 422
+
+
+async def test_number_precision_contract(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        budget = await _create_field(client, env, name="Budget", field_type="number")
+        await _enable(client, env, budget["id"])
+        path = f"/api/v1/projects/{env['project'].id}/tasks"
+
+        def body(value: object) -> dict:
+            return {
+                "title": "Number",
+                "custom_field_values": [{"field_id": budget["id"], "value": value}],
+            }
+
+        for bad in (1.1234567, 0.0000004, 10**16, True, "12"):
+            response = await client.post(path, json=body(bad))
+            assert response.status_code == 422, (bad, response.text)
+            assert response.json()["code"] == "invalid_custom_field_value"
+
+        exact = await client.post(path, json=body(1.123456))
+        assert exact.status_code == 201, exact.text
+        assert _values(exact.json())[budget["id"]] == 1.123456
+        largest = await client.post(path, json=body(10**15))
+        assert largest.status_code == 201, largest.text
+
+        listed = (
+            await client.get(
+                f"{path}?parent_task_id=none&custom_field_id={budget['id']}"
+                "&custom_field_value=1.123456"
+            )
+        ).json()["items"]
+        assert [item["id"] for item in listed] == [exact.json()["id"]]
+        over_precise = await client.get(
+            f"{path}?parent_task_id=none&custom_field_id={budget['id']}"
+            "&custom_field_value=1.1234567"
+        )
+        assert over_precise.status_code == 422
+        nan_filter = await client.get(
+            f"{path}?parent_task_id=none&custom_field_id={budget['id']}&custom_field_value=NaN"
+        )
+        assert nan_filter.status_code == 422
+
+
+async def test_filters_cover_every_type_and_sort_ascending(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        color = await _create_field(
+            client,
+            env,
+            name="Color",
+            field_type="multi_select",
+            options=[{"id": "red", "label": "Red"}, {"id": "blue", "label": "Blue"}],
+        )
+        when = await _create_field(client, env, name="When", field_type="date")
+        done = await _create_field(client, env, name="Done", field_type="checkbox")
+        label = await _create_field(client, env, name="Label", field_type="text")
+        for field in (color, when, done, label):
+            await _enable(client, env, field["id"])
+
+        first = await _create_task(
+            client,
+            env,
+            title="First",
+            custom_field_values=[
+                {"field_id": color["id"], "value": ["red", "blue"]},
+                {"field_id": when["id"], "value": "2026-01-01"},
+                {"field_id": done["id"], "value": False},
+                {"field_id": label["id"], "value": "Alpha"},
+            ],
+        )
+        second = await _create_task(
+            client,
+            env,
+            title="Second",
+            custom_field_values=[
+                {"field_id": color["id"], "value": ["blue"]},
+                {"field_id": when["id"], "value": "2026-01-02"},
+                {"field_id": done["id"], "value": True},
+                {"field_id": label["id"], "value": "alpha beta"},
+            ],
+        )
+        unset = await _create_task(client, env, title="Unset")
+        base = f"/api/v1/projects/{env['project'].id}/tasks?parent_task_id=none"
+
+        async def ids(query: str) -> list[int]:
+            response = await client.get(base + query)
+            assert response.status_code == 200, response.text
+            return [item["id"] for item in response.json()["items"]]
+
+        assert await ids(f"&custom_field_id={color['id']}&custom_field_value=red") == [first["id"]]
+        # Option labels resolve like ids; multi-select is containment.
+        assert await ids(f"&custom_field_id={color['id']}&custom_field_value=Blue") == [
+            first["id"],
+            second["id"],
+        ]
+        assert await ids(f"&custom_field_id={when['id']}&custom_field_value=2026-01-02") == [
+            second["id"]
+        ]
+        assert await ids(f"&custom_field_id={done['id']}&custom_field_value=false") == [first["id"]]
+        assert await ids(f"&custom_field_empty={done['id']}") == [unset["id"]]
+        assert await ids(f"&custom_field_id={label['id']}&custom_field_value=Alpha") == [
+            first["id"]
+        ]
+        assert await ids(f"&custom_field_id={label['id']}&custom_field_value=~alpha") == [
+            first["id"],
+            second["id"],
+        ]
+        assert await ids(f"&custom_field_id={label['id']}&custom_field_value=alpha") == []
+        assert await ids(f"&custom_sort={when['id']}:asc") == [
+            first["id"],
+            second["id"],
+            unset["id"],
+        ]
+
+
+async def test_enablement_guards_and_cross_workspace_field(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    other_workspace = await create_workspace(db_session, name="Other")
+    await add_workspace_member(db_session, other_workspace, env["owner"], "admin")
+    other_project, *_ = await create_seeded_project(
+        db_session, other_workspace, name="Other Project", key_prefix="OTH"
+    )
+    async with authed_client(env["owner"]) as client:
+        field = await _create_field(client, env, name="Notes", field_type="text")
+        enabled = await _enable(client, env, field["id"])
+        assert enabled["field"]["id"] == field["id"]
+
+        cross = await client.post(
+            f"/api/v1/projects/{other_project.id}/custom-fields", json={"field_id": field["id"]}
+        )
+        assert cross.status_code == 404
+
+        delete_enabled = await client.delete(
+            f"/api/v1/workspaces/{env['workspace'].id}/custom-fields/{field['id']}"
+        )
+        assert delete_enabled.status_code == 409
+        assert delete_enabled.json()["code"] == "field_in_use"
+
+        archived = await _create_field(client, env, name="Old", field_type="text")
+        assert (
+            await client.patch(
+                f"/api/v1/workspaces/{env['workspace'].id}/custom-fields/{archived['id']}",
+                json={"is_archived": True},
+            )
+        ).status_code == 200
+        rejected = await client.post(
+            f"/api/v1/projects/{env['project'].id}/custom-fields",
+            json={"field_id": archived["id"]},
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["code"] == "field_archived"
+
+
+async def test_required_is_enforced_across_legacy_and_typed_paths(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        team = await _create_field(client, env, name="Team", field_type="text")
+        await _enable(client, env, team["id"], is_required=True)
+        task = await _create_task(
+            client,
+            env,
+            custom_field_values=[{"field_id": team["id"], "value": "Platform"}],
+        )
+        path = f"/api/v1/tasks/{task['id']}"
+        version = task["version"]
+
+        # An existing typed row satisfies the required check even when a legacy
+        # full replacement omits the name: no value is lost.
+        omitted = await client.patch(path, json={"custom_fields": {"other": 1}, "version": version})
+        assert omitted.status_code == 200, omitted.text
+        assert _values(omitted.json())[team["id"]] == "Platform"
+
+        typed_clear = await client.patch(
+            path,
+            json={
+                "custom_field_values": [{"field_id": team["id"], "value": None}],
+                "version": omitted.json()["version"],
+            },
+        )
+        assert typed_clear.status_code == 422
+        assert typed_clear.json()["code"] == "required_custom_field"
+
+        unrelated = await client.patch(
+            path, json={"title": "Renamed", "version": omitted.json()["version"]}
+        )
+        assert unrelated.status_code == 200
+
+        # A required field represented only by the legacy object cannot be
+        # emptied by a replacement that omits it. Owner is defined but not
+        # enabled when the task stores its value, so no typed row exists.
+        owner = await _create_field(client, env, name="Owner", field_type="text")
+        legacy_only = await _create_task(
+            client,
+            env,
+            title="Legacy only",
+            custom_fields={"Owner": "Someone", "Team": "Platform"},
+        )
+        await _enable(client, env, owner["id"])
+        assert (
+            await client.patch(
+                f"/api/v1/projects/{env['project'].id}/custom-fields/{owner['id']}",
+                json={"is_required": True},
+            )
+        ).status_code == 200
+
+        legacy_path = f"/api/v1/tasks/{legacy_only['id']}"
+        dropped = await client.patch(
+            legacy_path,
+            json={
+                "custom_fields": {"Team": "Platform", "x": 1},
+                "version": legacy_only["version"],
+            },
+        )
+        assert dropped.status_code == 422
+        assert dropped.json()["code"] == "required_custom_field"
+        nulled = await client.patch(
+            legacy_path, json={"custom_fields": None, "version": legacy_only["version"]}
+        )
+        assert nulled.status_code == 422
+        supplied = await client.patch(
+            legacy_path,
+            json={
+                "custom_fields": {"Owner": "Someone", "Team": "Platform", "x": 1},
+                "version": legacy_only["version"],
+            },
+        )
+        assert supplied.status_code == 200
+        assert _values(supplied.json())[owner["id"]] == "Someone"
+
+        # Unrelated patches never trip the required check.
+        assert (
+            await client.patch(
+                legacy_path, json={"title": "Still fine", "version": supplied.json()["version"]}
+            )
+        ).status_code == 200
+
+
+async def test_idempotent_create_replays_custom_field_values(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        stage = await _create_field(
+            client,
+            env,
+            name="Stage",
+            field_type="single_select",
+            options=[{"id": "one", "label": "One"}, {"id": "two", "label": "Two"}],
+        )
+        await _enable(client, env, stage["id"])
+        path = f"/api/v1/projects/{env['project'].id}/tasks"
+        payload = {
+            "title": "Replay",
+            "custom_field_values": [{"field_id": stage["id"], "value": "one"}],
+        }
+        headers = {"Idempotency-Key": "custom-fields-replay"}
+        first = await client.post(path, json=payload, headers=headers)
+        assert first.status_code == 201, first.text
+        replay = await client.post(path, json=payload, headers=headers)
+        assert replay.status_code == 201
+        assert replay.headers["Idempotency-Replayed"] == "true"
+        assert replay.json()["id"] == first.json()["id"]
+        reused = await client.post(
+            path,
+            json={
+                "title": "Replay",
+                "custom_field_values": [{"field_id": stage["id"], "value": "two"}],
+            },
+            headers=headers,
+        )
+        assert reused.status_code == 422
+        assert reused.json()["code"] == "idempotency_key_reused"
+        listed = (await client.get(f"{path}?parent_task_id=none")).json()["items"]
+        assert [item["id"] for item in listed] == [first.json()["id"]]
+
+
+async def test_disable_is_scoped_to_live_tasks_of_the_project(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    other, *_ = await create_seeded_project(
+        db_session, env["workspace"], name="Other Project", key_prefix="OTH"
+    )
+    async with authed_client(env["owner"]) as client:
+        field = await _create_field(client, env, name="Scoped", field_type="text")
+        await _enable(client, env, field["id"])
+        assert (
+            await client.post(
+                f"/api/v1/projects/{other.id}/custom-fields", json={"field_id": field["id"]}
+            )
+        ).status_code == 201
+        task = await _create_task(
+            client,
+            env,
+            custom_field_values=[{"field_id": field["id"], "value": "x"}],
+        )
+
+        blocked = await client.delete(
+            f"/api/v1/projects/{env['project'].id}/custom-fields/{field['id']}"
+        )
+        assert blocked.status_code == 409
+
+        # Another project's value does not block disabling it here.
+        assert (
+            await client.delete(f"/api/v1/projects/{other.id}/custom-fields/{field['id']}")
+        ).status_code == 204
+
+        # A soft-deleted task's value does not block it either.
+        assert (await client.delete(f"/api/v1/tasks/{task['id']}")).status_code == 204
+        assert (
+            await client.delete(f"/api/v1/projects/{env['project'].id}/custom-fields/{field['id']}")
+        ).status_code == 204

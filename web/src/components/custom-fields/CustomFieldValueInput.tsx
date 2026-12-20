@@ -10,7 +10,7 @@ import { CheckboxField, Field, Input, MultiSelect, Select } from '@ui';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { CustomFieldRead } from '../../api/hooks';
-import { formatCustomFieldValue, isSelectFieldType } from '../../features/custom-fields';
+import { formatCustomFieldValue } from '../../features/custom-fields';
 
 export interface CustomFieldValueInputProps {
   field: CustomFieldRead;
@@ -148,16 +148,5 @@ export function CustomFieldValueInput({
         }}
       />
     </Field>
-  );
-}
-
-/** One field's value as read-only text (used when a project field is disabled). */
-export function CustomFieldValueText({ field, value }: { field: CustomFieldRead; value: unknown }) {
-  return (
-    <span className="text-sm text-fg">
-      {isSelectFieldType(field.field_type) || field.field_type === 'checkbox'
-        ? formatCustomFieldValue(field, value)
-        : textValue(value) || formatCustomFieldValue(field, value)}
-    </span>
   );
 }

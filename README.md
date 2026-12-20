@@ -265,6 +265,10 @@ of the archive (they are workspace-scoped metadata, not project content), so
 an imported project keeps its values in the legacy object until fields are
 enabled and values are re-entered.
 
+Archiving a definition hides it from the library and blocks new enablement,
+but projects that already enabled it keep using it (with its stored values)
+until a project admin disables it there.
+
 The number of enabled fields per project is capped by the runtime setting
 `custom_fields_per_project_limit` (default 100, editable in Settings). The
 cap is checked when enabling a field; lowering it never removes existing

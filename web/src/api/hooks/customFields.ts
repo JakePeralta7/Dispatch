@@ -1,5 +1,5 @@
 /** Workspace custom-field library and per-project field enablement. */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import {
   projectCustomFieldsPrefixQueryKey,
@@ -36,12 +36,19 @@ export function useWorkspaceCustomFields(workspaceId: number | null, includeArch
   });
 }
 
+/** Query options for one project's enabled fields (shared by dynamic fans). */
+export function projectCustomFieldsQueryOptions(projectId: number) {
+  return queryOptions({
+    queryKey: projectCustomFieldsQueryKey(projectId),
+    queryFn: ({ signal }) =>
+      apiGet<Items<ProjectCustomFieldRead>>(`/projects/${projectId}/custom-fields`, { signal }),
+  });
+}
+
 /** The fields enabled on one project, in display order. */
 export function useProjectCustomFields(projectId: number | null) {
   return useQuery({
-    queryKey: projectCustomFieldsQueryKey(projectId ?? -1),
-    queryFn: ({ signal }) =>
-      apiGet<Items<ProjectCustomFieldRead>>(`/projects/${projectId}/custom-fields`, { signal }),
+    ...projectCustomFieldsQueryOptions(projectId ?? -1),
     enabled: projectId !== null,
   });
 }

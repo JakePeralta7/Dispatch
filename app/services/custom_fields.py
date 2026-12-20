@@ -15,11 +15,12 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
-from typing import cast
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import TYPE_CHECKING, cast
 
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.errors import AppError, conflict, not_found, validation_error
 from app.models import (
@@ -44,18 +45,37 @@ from app.schemas.custom_fields import (
     TaskCustomFieldValueRead,
     TaskFieldQuery,
 )
+from app.services.anchors import (
+    BOTH_ANCHORS_ONE_NONE,
+    EQUAL_ANCHORS,
+    UNKNOWN_ANCHOR,
+    AnchorError,
+    position_key_between,
+)
 from app.services.authz import require_project_role, require_workspace_role
 from app.vocabularies import SELECT_FIELD_TYPES, CustomFieldType
+
+if TYPE_CHECKING:
+    from sqlalchemy import Select
+
+    from app.schemas.tasks import TaskCreate, TaskPatch
 
 #: Longest stored text value (characters).
 MAX_TEXT_LENGTH = 2000
 #: Most options one select field may define.
 MAX_OPTIONS = 100
+#: Most custom-field filter pairs (and empty checks) one list request may send.
+MAX_FIELD_FILTERS = 20
 #: Code default for the per-project field cap; overridable at runtime.
 DEFAULT_CUSTOM_FIELD_LIMIT = 100
 #: Numbers above this magnitude cannot be represented by the NUMERIC(24, 6)
 #: projection column, so they are rejected instead of failing on insert.
 MAX_NUMBER = Decimal("1e15")
+#: Decimal places the NUMERIC(24, 6) projection stores exactly. Writes and
+#: filters share this contract: a value with more precision is a 422, never
+#: silently rounded into a value the caller did not send.
+NUMBER_SCALE = 6
+NUMBER_QUANTUM = Decimal(1).scaleb(-NUMBER_SCALE)
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -180,6 +200,35 @@ class ParsedValue:
     option_ids: list[str] | None = None
 
 
+def validate_number(number: Decimal, path: str) -> Decimal:
+    """Range- and precision-check one number; returns the exact projection value.
+
+    The projection column stores NUMBER_SCALE decimal places, so a value that
+    would need rounding is rejected: storing the rounded value while returning
+    the original JSON would make filters by the returned value miss.
+    """
+    if not number.is_finite():
+        raise _invalid(path, "Number fields take a finite JSON number.")
+    if abs(number) > MAX_NUMBER:
+        raise _invalid(path, "Number is outside the supported range.")
+    try:
+        quantized = number.quantize(NUMBER_QUANTUM, rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        raise _invalid(path, "Number is outside the supported range.") from None
+    if quantized != number:
+        raise _invalid(path, f"Numbers support at most {NUMBER_SCALE} decimal places.")
+    return quantized
+
+
+def parse_number(raw: str, path: str) -> Decimal:
+    """Parse a filter string with the same range/precision contract as writes."""
+    try:
+        number = Decimal(raw.strip())
+    except InvalidOperation:
+        raise _invalid(path, "Filter value must be a number.") from None
+    return validate_number(number, path)
+
+
 def _is_empty(raw: object) -> bool:
     if raw is None:
         return True
@@ -207,9 +256,7 @@ def parse_value(field: CustomField, raw: object, path: str) -> ParsedValue | Non
             raise _invalid(path, "Number fields take a JSON number.")
         if isinstance(raw, float) and not math.isfinite(raw):
             raise _invalid(path, "Number fields take a finite JSON number.")
-        number = Decimal(str(raw))
-        if abs(number) > MAX_NUMBER:
-            raise _invalid(path, "Number is outside the supported range.")
+        number = validate_number(Decimal(str(raw)), path)
         return ParsedValue(field=field, value_json=raw, number=number)
     if field_type == "date":
         if not isinstance(raw, str) or not _DATE_RE.match(raw.strip()):
@@ -335,7 +382,8 @@ async def plan_task_fields(
     """Validate legacy/typed inputs (and create defaults) into one plan.
 
     Raises the canonical 422 problem for unknown, disabled or ill-typed
-    fields, required fields left empty on create/clear, and duplicate ids.
+    fields, required fields left empty on create, clear or a legacy
+    full replacement that drops them, and duplicate ids.
     """
     if not legacy_provided and typed is None and not is_create:
         return TaskFieldPlan(legacy=None, legacy_provided=False, upserts=[], clears=[])
@@ -346,23 +394,12 @@ async def plan_task_fields(
     existing_rows = existing or {}
     provided: dict[int, ParsedValue | None] = {}
 
-    def check_required(field: CustomField, value: ParsedValue | None) -> None:
-        entry = by_id[field.id]
-        if entry.setting.is_required and value is None:
-            raise _invalid(
-                f"custom_field_values.{field.id}",
-                f"Field {field.name!r} is required.",
-                "required_custom_field",
-            )
-
     if legacy_provided:
         for name, raw in (legacy or {}).items():
             entry = by_name.get(name)
             if entry is None:
                 continue
-            parsed = parse_value(entry.field, raw, f"custom_fields.{name}")
-            check_required(entry.field, parsed)
-            provided[entry.field.id] = parsed
+            provided[entry.field.id] = parse_value(entry.field, raw, f"custom_fields.{name}")
 
     if typed is not None:
         for item in typed:
@@ -379,9 +416,9 @@ async def plan_task_fields(
                     "That field is not enabled in this project.",
                     "unknown_custom_field",
                 )
-            parsed = parse_value(entry.field, item.value, f"custom_field_values.{item.field_id}")
-            check_required(entry.field, parsed)
-            provided[item.field_id] = parsed
+            provided[item.field_id] = parse_value(
+                entry.field, item.value, f"custom_field_values.{item.field_id}"
+            )
 
     if is_create:
         for entry in enabled:
@@ -396,15 +433,25 @@ async def plan_task_fields(
             )
             if parsed is not None:
                 provided[entry.field.id] = parsed
-        for entry in enabled:
-            if not entry.setting.is_required:
-                continue
-            if entry.field.id not in provided or provided[entry.field.id] is None:
-                raise _invalid(
-                    f"custom_field_values.{entry.field.id}",
-                    f"Field {entry.field.name!r} is required.",
-                    "required_custom_field",
-                )
+
+    # Required is checked on the effective post-write state, not just on the
+    # keys a request happens to mention: a legacy full replacement that omits
+    # a required field must not bypass it, while a field already holding a
+    # value stays satisfied when an unrelated request leaves it untouched.
+    for entry in enabled:
+        if not entry.setting.is_required:
+            continue
+        if entry.field.id in provided:
+            satisfied = provided[entry.field.id] is not None
+        else:
+            row = existing_rows.get(entry.field.id)
+            satisfied = row is not None and not _is_empty(row.value_json)
+        if not satisfied:
+            raise _invalid(
+                f"custom_field_values.{entry.field.id}",
+                f"Field {entry.field.name!r} is required.",
+                "required_custom_field",
+            )
 
     merged: dict[str, object] | None
     if legacy_provided:
@@ -492,6 +539,83 @@ async def copy_task_values(db: AsyncSession, source: Task, target: Task) -> None
                 option_ids=list(row.option_ids) if row.option_ids is not None else None,
             )
         )
+
+
+async def apply_create_task_fields(
+    db: AsyncSession, project: Project, task: Task, payload: TaskCreate
+) -> None:
+    """Validate and write a new task's legacy, typed and default values."""
+    plan = await plan_task_fields(
+        db,
+        project,
+        legacy=payload.custom_fields,
+        legacy_provided=True,
+        typed=payload.custom_field_values,
+        is_create=True,
+    )
+    await apply_task_field_plan(db, task, plan)
+
+
+async def plan_task_patch_fields(
+    db: AsyncSession, project: Project, task: Task, data: dict[str, object], payload: TaskPatch
+) -> tuple[TaskFieldPlan, dict[int, TaskCustomFieldValue]]:
+    """Plan a patch's custom-field writes against the task's current rows.
+
+    Only loads value rows when the patch actually carries custom-field input,
+    so an ordinary title/status patch pays no extra query.
+    """
+    existing: dict[int, TaskCustomFieldValue] = {}
+    if "custom_fields" in data or "custom_field_values" in data:
+        existing = await task_value_rows(db, task.id)
+    plan = await plan_task_fields(
+        db,
+        project,
+        legacy=cast(dict[str, object] | None, data.get("custom_fields")),
+        legacy_provided="custom_fields" in data,
+        typed=payload.custom_field_values if "custom_field_values" in data else None,
+        current_legacy=task.custom_fields,
+        existing=existing,
+    )
+    return plan, existing
+
+
+async def apply_task_field_query[Stmt](
+    db: AsyncSession,
+    project_id: int,
+    stmt: Select[Stmt],
+    field_ids: list[int] | None = None,
+    values: list[str] | None = None,
+    empty_ids: list[int] | None = None,
+    sort: str | None = None,
+) -> Select[Stmt]:
+    """Apply the validated custom-field filters and sort to a task select.
+
+    The sort joins the value row for one field; callers append their stable
+    default ordering afterwards, so it is the tiebreak and not the reverse.
+    """
+    conditions, sort_spec = await resolve_task_field_query(
+        db,
+        project_id,
+        field_ids=field_ids,
+        values=values,
+        empty_ids=empty_ids,
+        sort=sort,
+    )
+    for condition in conditions:
+        stmt = stmt.where(condition)
+    if sort_spec is None:
+        return stmt
+    value_alias = aliased(TaskCustomFieldValue)
+    stmt = stmt.outerjoin(
+        value_alias,
+        and_(
+            value_alias.task_id == Task.id,
+            value_alias.field_id == sort_spec.field_id,
+        ),
+    )
+    sort_column = getattr(value_alias, sort_spec.column)
+    ordered = sort_column.desc() if sort_spec.descending else sort_column.asc()
+    return stmt.order_by(ordered.nulls_last())
 
 
 # --- workspace library CRUD ---------------------------------------------------
@@ -686,6 +810,9 @@ async def enable_project_field(
             "field_id",
             "Unarchive it in the workspace library first.",
         )
+    # Serialise enablement per project: the cap is a count-then-insert, so two
+    # concurrent enables would otherwise both read the same under-cap count.
+    await db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
     existing = await db.get(ProjectCustomField, (project.id, field.id))
     if existing is not None:
         raise conflict("field_already_enabled", "That field is already enabled in this project.")
@@ -737,6 +864,46 @@ async def update_project_field(
     field = await db.get(CustomField, field_id)
     assert field is not None  # FK guarantees the definition exists
     data = payload.model_dump(exclude_unset=True)
+    if "after_field_id" in data or "before_field_id" in data:
+        others = list(
+            (
+                await db.scalars(
+                    select(ProjectCustomField)
+                    .where(
+                        ProjectCustomField.project_id == project.id,
+                        ProjectCustomField.field_id != setting.field_id,
+                    )
+                    .order_by(ProjectCustomField.position_key, ProjectCustomField.field_id)
+                )
+            ).all()
+        )
+        try:
+            setting.position_key = position_key_between(
+                others,
+                data,
+                after_field="after_field_id",
+                before_field="before_field_id",
+                id_of=lambda row: row.field_id,
+                key_of=lambda row: row.position_key,
+            )
+        except AnchorError as error:
+            if error.reason == UNKNOWN_ANCHOR:
+                raise validation_error(
+                    "invalid_position",
+                    "The anchor field is not enabled in this project.",
+                    error.field,
+                    "Use a field id from this project's enabled fields.",
+                ) from None
+            detail = (
+                "Provide both anchors (between) or exactly one (head/tail)."
+                if error.reason == BOTH_ANCHORS_ONE_NONE
+                else "The before and after anchors must be different fields in order."
+            )
+            if error.reason == EQUAL_ANCHORS:
+                detail = "The before and after anchors must be different fields."
+            raise validation_error(
+                "invalid_position", "Position is ambiguous.", "position", detail
+            ) from None
     if "is_required" in data and data["is_required"] is not None:
         setting.is_required = bool(data["is_required"])
     if "default_value" in data:
@@ -758,17 +925,26 @@ async def disable_project_field(
     setting = await db.get(ProjectCustomField, (project.id, field_id))
     if setting is None:
         raise not_found("Project custom field")
+    # Scoped to live tasks of THIS project: the same workspace field enabled in
+    # another project (or a value on a soft-deleted task) must not block
+    # disabling it here.
     if (
         await db.scalar(
             select(TaskCustomFieldValue.task_id)
-            .where(TaskCustomFieldValue.field_id == field_id)
+            .join(Task, Task.id == TaskCustomFieldValue.task_id)
+            .where(
+                TaskCustomFieldValue.field_id == field_id,
+                Task.project_id == project.id,
+                Task.deleted_at.is_(None),
+            )
             .limit(1)
         )
         is not None
     ):
         raise conflict(
             "field_in_use",
-            "Tasks still carry values for this field; clear them before disabling it.",
+            "Live tasks in this project still carry values for this field; "
+            "clear them before disabling it.",
         )
     await db.delete(setting)
     await db.commit()
@@ -793,16 +969,14 @@ def _filter_condition(field: CustomField, raw: str, path: str) -> ColumnElement[
             return TaskCustomFieldValue.value_text.ilike(f"%{escaped}%", escape="\\")
         return TaskCustomFieldValue.value_text == raw
     if field_type == "number":
-        try:
-            number = Decimal(raw.strip())
-        except InvalidOperation:
-            raise _invalid(path, "Filter value must be a number.") from None
-        return TaskCustomFieldValue.value_number == number
+        return TaskCustomFieldValue.value_number == parse_number(raw, path)
     if field_type == "date":
+        if not _DATE_RE.match(raw.strip()):
+            raise _invalid(path, "Filter value must be an ISO date (YYYY-MM-DD).")
         try:
             parsed = date.fromisoformat(raw.strip())
         except ValueError:
-            raise _invalid(path, "Filter value must be an ISO date (YYYY-MM-DD).") from None
+            raise _invalid(path, "Filter value must be a valid ISO date (YYYY-MM-DD).") from None
         return TaskCustomFieldValue.value_date == parsed
     if field_type == "checkbox":
         lowered = raw.strip().lower()
@@ -839,6 +1013,13 @@ async def resolve_task_field_query(
             "Request validation failed.",
             "custom_field_value",
             "Supply one custom_field_value per custom_field_id, in the same order.",
+        )
+    if len(field_ids) > MAX_FIELD_FILTERS or len(empty_ids) > MAX_FIELD_FILTERS:
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "custom_field_id",
+            f"At most {MAX_FIELD_FILTERS} custom-field filters are allowed.",
         )
     conditions: list[ColumnElement[bool]] = []
     for field_id, raw in zip(field_ids, values, strict=True):

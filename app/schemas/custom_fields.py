@@ -72,10 +72,17 @@ class ProjectCustomFieldCreate(BaseModel):
 
 
 class ProjectCustomFieldPatch(BaseModel):
-    """Project-local settings; explicit null clears the default value."""
+    """Project-local settings; explicit null clears the default value.
+
+    Positioning uses stable field ids like status/task ordering: an explicit
+    null anchor means head (after_field_id) or tail (before_field_id), and
+    supplying both places the field between them.
+    """
 
     is_required: bool | None = None
     default_value: Any = None
+    after_field_id: int | None = None
+    before_field_id: int | None = None
 
 
 class ProjectCustomFieldRead(BaseModel):

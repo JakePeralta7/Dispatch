@@ -143,14 +143,43 @@ describe('custom field values', () => {
     expect(customFieldSortValue(makeField(), 'missing')).toBe(2);
   });
 
-  it('matches per type, falling back to a generic comparison without a definition', () => {
+  it('matches per type, mirroring the server filter semantics', () => {
     expect(customFieldValueMatches(makeField(), 'prod', 'prod')).toBe(true);
+    expect(customFieldValueMatches(makeField(), 'prod', 'Production')).toBe(true);
     expect(customFieldValueMatches(makeField(), 'prod', 'dev')).toBe(false);
-    expect(customFieldValueMatches(makeField({ field_type: 'text' }), 'Bug fix', 'bug')).toBe(true);
+    // Text is exact unless the filter starts with ~ (case-insensitive contains).
+    expect(customFieldValueMatches(makeField({ field_type: 'text' }), 'Bug fix', 'bug')).toBe(
+      false,
+    );
+    expect(customFieldValueMatches(makeField({ field_type: 'text' }), 'Bug fix', '~bug')).toBe(
+      true,
+    );
+    expect(customFieldValueMatches(makeField({ field_type: 'text' }), 'Bug fix', 'Bug fix')).toBe(
+      true,
+    );
+    // Dates compare as exact ISO strings, not substrings.
+    expect(
+      customFieldValueMatches(makeField({ field_type: 'date' }), '2026-02-01', '2026-02-01'),
+    ).toBe(true);
+    expect(
+      customFieldValueMatches(makeField({ field_type: 'date' }), '2026-02-01', '2026-02'),
+    ).toBe(false);
+    // Numbers compare numerically ('1' must not match 10).
     expect(customFieldValueMatches(makeField({ field_type: 'number' }), 12, '12')).toBe(true);
+    expect(customFieldValueMatches(makeField({ field_type: 'number' }), 10, '1')).toBe(false);
     expect(customFieldValueMatches(makeField({ field_type: 'checkbox' }), true, 'true')).toBe(true);
+    expect(customFieldValueMatches(makeField({ field_type: 'checkbox' }), false, 'true')).toBe(
+      false,
+    );
+    // Multi-select is containment, not substring.
+    expect(
+      customFieldValueMatches(makeField({ field_type: 'multi_select' }), ['prod', 'dev'], 'dev'),
+    ).toBe(true);
+    expect(
+      customFieldValueMatches(makeField({ field_type: 'multi_select' }), ['prod'], 'dev'),
+    ).toBe(false);
     expect(customFieldValueMatches(undefined, ['a', 'b'], 'b')).toBe(true);
-    expect(customFieldValueMatches(undefined, 'Hello', 'ell')).toBe(true);
+    expect(customFieldValueMatches(undefined, 'Hello', 'ell')).toBe(false);
     expect(customFieldValueMatches(makeField(), 'prod', '')).toBe(true);
   });
 });

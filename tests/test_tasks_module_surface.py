@@ -22,9 +22,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 
-# Post-split sizes; lowered whenever a module shrinks and raised only by an
-# intentional feature wave (EAB82 added custom-field planning to mutations,
-# field filters to reads and one fingerprint field to idempotency).
+# Post-split sizes. Every budget is the module's actual size, so growth fails
+# until it is deliberately accounted for. EAB82 moved the custom-field
+# planning out of mutations (443) into app.services.custom_fields; reads (477)
+# keeps only the four list params, the batched value read and one query helper
+# call, a +10 net feature cost pinned here rather than hidden.
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 104,
     "activity.py": 94,
@@ -32,7 +34,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "idempotency.py": 304,
     "mutations.py": 443,
     "positions.py": 194,
-    "reads.py": 440,
+    "reads.py": 477,
     "taxonomy.py": 253,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.

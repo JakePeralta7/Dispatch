@@ -77,6 +77,11 @@ function newOptionId(): string {
   return `opt-${Date.now().toString(36)}-${optionSequence}`;
 }
 
+/** Stable DOM id from parts (keeps JSX free of flagged concatenation). */
+function elementId(...parts: Array<string | number>): string {
+  return parts.join('-');
+}
+
 type ConfirmTarget =
   | { kind: 'disable'; projectField: ProjectCustomFieldRead }
   | { kind: 'delete'; field: CustomFieldRead };
@@ -130,6 +135,10 @@ export function ProjectFieldsDialog({
   const [createOptions, setCreateOptions] = useState<DraftOption[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
+  const [editingLibraryId, setEditingLibraryId] = useState<number | null>(null);
+  const [libraryName, setLibraryName] = useState('');
+  const [libraryDescription, setLibraryDescription] = useState('');
+  const [libraryOptions, setLibraryOptions] = useState<DraftOption[]>([]);
 
   const validEnableChoice = enableable.some((field) => String(field.id) === enableChoice)
     ? enableChoice
@@ -205,6 +214,67 @@ export function ProjectFieldsDialog({
     );
   };
 
+  const startLibraryEdit = (field: CustomFieldRead) => {
+    setEditingLibraryId(field.id);
+    setLibraryName(field.name);
+    setLibraryDescription(field.description ?? '');
+    setLibraryOptions(
+      field.options.map((option) => ({
+        id: option.id,
+        label: option.label,
+        color: option.color ?? '',
+      })),
+    );
+  };
+
+  const saveLibraryEdit = (field: CustomFieldRead) => {
+    const labelled = libraryOptions.filter((option) => option.label.trim() !== '');
+    if (isSelectFieldType(field.field_type) && labelled.length === 0) {
+      toast.error('Select fields need at least one labelled option.');
+      return;
+    }
+    updateField.mutate(
+      {
+        fieldId: field.id,
+        payload: {
+          name: libraryName.trim(),
+          description: libraryDescription.trim() === '' ? null : libraryDescription.trim(),
+          options: isSelectFieldType(field.field_type)
+            ? labelled.map((option) => ({
+                id: option.id,
+                label: option.label.trim(),
+                color: option.color.trim() === '' ? null : option.color.trim(),
+              }))
+            : undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success(`Updated ${libraryName.trim()}`);
+          setEditingLibraryId(null);
+        },
+        onError: (error) => toast.error(errorMessage(error, 'Could not update the field.')),
+      },
+    );
+  };
+
+  const reorderProjectField = (index: number, direction: -1 | 1) => {
+    const target = projectFields[index + direction];
+    if (target === undefined) return;
+    updateProjectField.mutate(
+      {
+        fieldId: projectFields[index].field.id,
+        payload:
+          direction === -1
+            ? { before_field_id: target.field.id }
+            : { after_field_id: target.field.id },
+      },
+      {
+        onError: (error) => toast.error(errorMessage(error, 'Could not reorder the field.')),
+      },
+    );
+  };
+
   const toggleArchive = (field: CustomFieldRead) => {
     updateField.mutate(
       { fieldId: field.id, payload: { is_archived: !field.is_archived } },
@@ -271,7 +341,7 @@ export function ProjectFieldsDialog({
               <p className="text-sm text-fg-muted">No fields are enabled yet.</p>
             ) : (
               <ul className="space-y-2">
-                {projectFields.map((projectField) => {
+                {projectFields.map((projectField, index) => {
                   const field = projectField.field;
                   const editing = editingId === field.id;
                   return (
@@ -292,6 +362,30 @@ export function ProjectFieldsDialog({
                         ) : null}
                         {canManageProject ? (
                           <span className="ms-auto flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="touch-target"
+                              aria-label={`Move ${field.name} up`}
+                              disabled={index === 0 || updateProjectField.isPending}
+                              onClick={() => reorderProjectField(index, -1)}
+                            >
+                              ↑
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="touch-target"
+                              aria-label={`Move ${field.name} down`}
+                              disabled={
+                                index === projectFields.length - 1 || updateProjectField.isPending
+                              }
+                              onClick={() => reorderProjectField(index, 1)}
+                            >
+                              ↓
+                            </Button>
                             <Button
                               type="button"
                               size="sm"
@@ -554,6 +648,21 @@ export function ProjectFieldsDialog({
                           size="sm"
                           variant="secondary"
                           className="touch-target"
+                          aria-expanded={editingLibraryId === field.id}
+                          aria-label={`Edit library field ${field.name}`}
+                          onClick={() =>
+                            editingLibraryId === field.id
+                              ? setEditingLibraryId(null)
+                              : startLibraryEdit(field)
+                          }
+                        >
+                          {editingLibraryId === field.id ? 'Close' : 'Edit'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="touch-target"
                           onClick={() => toggleArchive(field)}
                         >
                           {field.is_archived ? 'Restore' : 'Archive'}
@@ -568,6 +677,127 @@ export function ProjectFieldsDialog({
                           Delete
                         </Button>
                       </span>
+                    ) : null}
+                    {editingLibraryId === field.id ? (
+                      <fieldset
+                        aria-label="Edit field definition"
+                        className="w-full space-y-3 border-t border-border pt-3"
+                      >
+                        <FormField
+                          id={elementId('library-field', field.id, 'name')}
+                          label="Name"
+                          value={libraryName}
+                          onChange={setLibraryName}
+                          required
+                        />
+                        <FormField
+                          id={elementId('library-field', field.id, 'description')}
+                          label="Description"
+                          value={libraryDescription}
+                          onChange={setLibraryDescription}
+                          placeholder="Optional help text"
+                        />
+                        {isSelectFieldType(field.field_type) ? (
+                          <fieldset className="space-y-2">
+                            <legend className="text-label font-medium text-fg-muted">
+                              Options (ids are stable; relabel freely)
+                            </legend>
+                            {libraryOptions.map((option, optionIndex) => (
+                              <div key={option.id} className="flex flex-wrap items-end gap-2">
+                                <div className="min-w-40 flex-1">
+                                  <Field
+                                    id={elementId('library-option', option.id, 'label')}
+                                    label="Label"
+                                  >
+                                    <Input
+                                      id={elementId('library-option', option.id, 'label')}
+                                      value={option.label}
+                                      onChange={(event) =>
+                                        setLibraryOptions((current) =>
+                                          current.map((item, itemIndex) =>
+                                            itemIndex === optionIndex
+                                              ? { ...item, label: event.target.value }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  </Field>
+                                </div>
+                                <div className="w-32">
+                                  <Field
+                                    id={elementId('library-option', option.id, 'color')}
+                                    label="Color"
+                                  >
+                                    <Input
+                                      id={elementId('library-option', option.id, 'color')}
+                                      value={option.color}
+                                      placeholder="Optional color"
+                                      onChange={(event) =>
+                                        setLibraryOptions((current) =>
+                                          current.map((item, itemIndex) =>
+                                            itemIndex === optionIndex
+                                              ? { ...item, color: event.target.value }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  </Field>
+                                </div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="touch-target"
+                                  aria-label={['Remove option', optionIndex + 1].join(' ')}
+                                  onClick={() =>
+                                    setLibraryOptions((current) =>
+                                      current.filter((_, itemIndex) => itemIndex !== optionIndex),
+                                    )
+                                  }
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </Button>
+                              </div>
+                            ))}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="touch-target"
+                              onClick={() =>
+                                setLibraryOptions((current) => [
+                                  ...current,
+                                  { id: newOptionId(), label: '', color: '' },
+                                ])
+                              }
+                            >
+                              <Plus size={16} aria-hidden="true" /> Add option
+                            </Button>
+                          </fieldset>
+                        ) : null}
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="touch-target"
+                            onClick={() => setEditingLibraryId(null)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="touch-target"
+                            loading={updateField.isPending}
+                            onClick={() => saveLibraryEdit(field)}
+                          >
+                            Save definition
+                          </Button>
+                        </div>
+                      </fieldset>
                     ) : null}
                   </li>
                 ))}

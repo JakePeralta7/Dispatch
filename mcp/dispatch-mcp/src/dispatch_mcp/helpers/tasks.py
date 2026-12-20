@@ -27,6 +27,7 @@ from dispatch_mcp.schema import (
     AttachmentId,
     BoardId,
     Confirm,
+    CustomFieldId,
     DestructiveDryRun,
     ExpectedUpdatedAt,
     IdempotencyKey,
@@ -114,6 +115,10 @@ def do_list_tasks(
     watcher_me: bool = False,
     completed: bool | None = None,
     sort: TaskSort | None = None,
+    custom_field_id: list[int] | None = None,
+    custom_field_value: list[str] | None = None,
+    custom_field_empty: list[int] | None = None,
+    custom_sort: str | None = None,
 ) -> ListResult:
     # GET /projects/{id}/tasks paginates server-side with limit/offset
     # (no page param), so paged_offset maps page -> offset=(page-1)*limit.
@@ -166,6 +171,14 @@ def do_list_tasks(
         params["completed"] = completed
     if sort is not None:
         params["sort"] = sort
+    if custom_field_id:
+        params["custom_field_id"] = custom_field_id
+    if custom_field_value:
+        params["custom_field_value"] = custom_field_value
+    if custom_field_empty:
+        params["custom_field_empty"] = custom_field_empty
+    if custom_sort:
+        params["custom_sort"] = custom_sort
     return paged_offset(
         client,
         "GET",
@@ -262,6 +275,10 @@ def list_tasks(
     watcher_me: bool = False,
     completed: bool | None = None,
     sort: TaskSort | None = None,
+    custom_field_id: list[CustomFieldId] | None = None,
+    custom_field_value: list[str] | None = None,
+    custom_field_empty: list[CustomFieldId] | None = None,
+    custom_sort: str | None = None,
 ) -> ListResult:
     """List a project's tasks with API filters (paginated ListResult)."""
     return do_list_tasks(
@@ -289,6 +306,10 @@ def list_tasks(
         watcher_me=watcher_me,
         completed=completed,
         sort=sort,
+        custom_field_id=custom_field_id,
+        custom_field_value=custom_field_value,
+        custom_field_empty=custom_field_empty,
+        custom_sort=custom_sort,
     )
 
 
