@@ -2,45 +2,30 @@
 
 from __future__ import annotations
 
-import ipaddress
+from quoin_net import (
+    HopFormat,
+    InvalidEntryPolicy,
+    InvalidHopPolicy,
+    SchemePolicy,
+    TrustedNetworks,
+    resolve_client,
+    resolve_scheme,
+)
+from quoin_net import is_trusted_peer as _shared_is_trusted_peer
 
 from app.auth.protocols import RequestLike
 from app.config import Settings
 
-IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
+def _trusted_networks(trusted_proxies: list[str]) -> TrustedNetworks:
+    """Compiled matcher for the configured proxy entries.
 
-def _parse_ip(value: str) -> IpAddress | None:
-    try:
-        return ipaddress.ip_address(value.strip())
-    except ValueError:
-        return None
-
-
-def _trusted_networks(
-    trusted_proxies: list[str],
-) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
-    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
-    for entry in trusted_proxies:
-        candidate = entry.strip()
-        if not candidate:
-            continue
-        try:
-            if "/" in candidate:
-                networks.append(ipaddress.ip_network(candidate, strict=False))
-            else:
-                address = ipaddress.ip_address(candidate)
-                networks.append(ipaddress.ip_network(address))
-        except ValueError:
-            continue
-    return networks
-
-
-def _ip_is_trusted(
-    ip: IpAddress,
-    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network],
-) -> bool:
-    return any(ip in network for network in networks)
+    Dispatch keeps its lenient configuration policy: an entry that is not an
+    IP address or CIDR range is ignored rather than failing startup. The
+    shared matcher canonicalizes and de-duplicates entries internally, which
+    does not change which addresses are trusted.
+    """
+    return TrustedNetworks(trusted_proxies, policy=InvalidEntryPolicy.SKIP)
 
 
 def peer_host(request: RequestLike) -> str:
@@ -52,10 +37,7 @@ def peer_host(request: RequestLike) -> str:
 
 def is_trusted_peer(request: RequestLike, trusted_proxies: list[str]) -> bool:
     """Whether the direct peer matches a configured proxy address or CIDR."""
-    peer = _parse_ip(peer_host(request))
-    if peer is None:
-        return False
-    return _ip_is_trusted(peer, _trusted_networks(trusted_proxies))
+    return _shared_is_trusted_peer(peer_host(request), _trusted_networks(trusted_proxies))
 
 
 def client_ip(request: RequestLike, settings: Settings) -> str:
@@ -68,40 +50,37 @@ def client_ip(request: RequestLike, settings: Settings) -> str:
     are never reached. Every candidate must parse as an IP: any invalid
     entry poisons the header and the peer is used. If the whole chain is
     trusted, the left-most (original) entry is the client.
+
+    The walk is `quoin_net.resolve_client` with Dispatch's
+    `InvalidHopPolicy.PEER` (poison-the-header) policy; Dispatch still owns
+    the trust defaults and the `unknown` fallback for an absent peer.
     """
-    peer = _parse_ip(peer_host(request))
-    if peer is None:
-        return peer_host(request) or "unknown"
-    peer_text = str(peer)
-    networks = _trusted_networks(settings.trusted_proxies)
-    if not _ip_is_trusted(peer, networks):
-        return peer_text
-
-    forwarded = request.headers.get("x-forwarded-for", "")
-    entries = [part.strip() for part in forwarded.split(",")]
-    parsed: list[IpAddress] = []
-    for entry in entries:
-        if not entry:
-            continue
-        address = _parse_ip(entry)
-        if address is None:
-            return peer_text
-        parsed.append(address)
-    if not parsed:
-        return peer_text
-
-    for candidate in reversed([*parsed, peer]):
-        if not _ip_is_trusted(candidate, networks):
-            return str(candidate)
-    return str(parsed[0])
+    resolved = resolve_client(
+        peer_host(request),
+        request.headers.get("x-forwarded-for", ""),
+        _trusted_networks(settings.trusted_proxies),
+        invalid_hop=InvalidHopPolicy.PEER,
+        hop_format=HopFormat.IP,
+    )
+    return resolved or "unknown"
 
 
 def cookie_secure_for(request: RequestLike, settings: Settings) -> bool:
-    """Secure iff configured, the scheme is https, or a trusted proxy says so."""
+    """Secure iff configured, the scheme is https, or a trusted proxy says so.
+
+    The forwarded scheme follows `quoin_net.SchemePolicy.WHOLE`: exactly one
+    scheme value is accepted and a comma-joined header is rejected as
+    ambiguous. The shared core also normalizes `ws`/`wss` to
+    `http`/`https` and strips surrounding whitespace.
+    """
     if settings.cookie_secure:
         return True
     if request.url.scheme == "https":
         return True
-    if is_trusted_peer(request, settings.trusted_proxies):
-        return request.headers.get("x-forwarded-proto", "").lower() == "https"
-    return False
+    scheme = resolve_scheme(
+        peer_host(request),
+        request.headers.get("x-forwarded-proto", ""),
+        _trusted_networks(settings.trusted_proxies),
+        scheme_policy=SchemePolicy.WHOLE,
+    )
+    return scheme == "https"

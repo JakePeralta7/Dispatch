@@ -64,6 +64,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Request-trust parsing now comes from `quoin-net==0.1.0`: trusted-proxy
+  matching, the `X-Forwarded-For` walk (Dispatch keeps its
+  poison-the-header rule for any invalid hop), forwarded-scheme resolution
+  and WebSocket Origin/Host matching. Dispatch keeps its trust defaults,
+  settings storage/refresh and Host/Origin policy, and uvicorn's
+  listener-level proxy handling is disabled so the stored `trusted_proxies`
+  setting is the only forwarded-header authority (ADR 0019).
 - Backup producer now uses `quoin-backup==0.1.0` for shared pg_dump
   discovery/version checks, DSN facts, credential redaction, argv and
   `PGPASSWORD` construction, staged publication and the manifest envelope.

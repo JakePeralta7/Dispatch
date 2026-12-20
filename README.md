@@ -321,15 +321,14 @@ the variables on every later startup. It never overrides stored values.
   import and a names-only warning records that the secret was not imported;
   set the key and enter the secret in Settings afterwards.
 
-#### Trusted proxies listener nuance
+#### Trusted proxies
 
-`trusted_proxies` drives Dispatch's own request-time checks (client IP,
-login throttling, cookie and OIDC state-cookie decisions) live after Save.
-uvicorn's listener-level `forwarded_allow_ips` proxy-header handling is
-chosen at boot and remains loopback-only (`127.0.0.1`) in `python -m app`;
-saving `trusted_proxies` does not change that boot-time listener setting,
-so do not rely on uvicorn rewriting forwarded headers from non-loopback
-proxies.
+`trusted_proxies` is the single forwarded-header authority: it drives
+Dispatch's request-time checks (client IP, login throttling, cookie and OIDC
+state-cookie decisions) and applies live after Save. uvicorn's listener-level
+proxy-header handling is disabled in `python -m app`, so there is no
+boot-time `forwarded_allow_ips` layer to disagree with the stored setting
+(ADR 0019). An empty list trusts nobody: the direct peer is used.
 
 #### Single-replica live refresh
 

@@ -43,6 +43,11 @@ dependencies = [
   # pinned; Dispatch keeps its snapshot orchestration, attachments tarball,
   # settings and manifest payload fields (ADR 0020).
   "quoin-backup==0.1.0",
+  # Shared request-trust primitives (trusted-proxy matching, forwarded
+  # client/scheme resolution, bracket-aware Host parsing and Origin
+  # matching), exact-pinned; Dispatch keeps its trust defaults, settings
+  # storage/refresh and Host/Origin policy (ADR 0019).
+  "quoin-net==0.1.0",
   # Fernet encryption for UI-owned secrets in the settings store
   # (DISPATCH_SETTINGS_KEY-derived key; same 50.x line as Plogger).
   "cryptography>=51.0.1,<52",
