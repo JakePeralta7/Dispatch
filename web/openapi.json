@@ -690,6 +690,42 @@
         "title": "BoardRead",
         "type": "object"
       },
+      "Body_import_project_api_v1_projects_import_post": {
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "user_map": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Map"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "file"
+        ],
+        "title": "Body_import_project_api_v1_projects_import_post",
+        "type": "object"
+      },
       "Body_upload_attachment_api_v1_tasks__task_id__attachments_post": {
         "properties": {
           "comment_id": {
@@ -992,6 +1028,145 @@
           "detail"
         ],
         "title": "FieldError",
+        "type": "object"
+      },
+      "ImportCounts": {
+        "description": "How many entities an import created (or would create, on a dry run).",
+        "properties": {
+          "attachments": {
+            "default": 0,
+            "title": "Attachments",
+            "type": "integer"
+          },
+          "boards": {
+            "default": 0,
+            "title": "Boards",
+            "type": "integer"
+          },
+          "comments": {
+            "default": 0,
+            "title": "Comments",
+            "type": "integer"
+          },
+          "relations": {
+            "default": 0,
+            "title": "Relations",
+            "type": "integer"
+          },
+          "statuses": {
+            "default": 0,
+            "title": "Statuses",
+            "type": "integer"
+          },
+          "subtasks": {
+            "default": 0,
+            "title": "Subtasks",
+            "type": "integer"
+          },
+          "tags_created": {
+            "default": 0,
+            "title": "Tags Created",
+            "type": "integer"
+          },
+          "tags_reused": {
+            "default": 0,
+            "title": "Tags Reused",
+            "type": "integer"
+          },
+          "tasks": {
+            "default": 0,
+            "title": "Tasks",
+            "type": "integer"
+          },
+          "watchers": {
+            "default": 0,
+            "title": "Watchers",
+            "type": "integer"
+          }
+        },
+        "title": "ImportCounts",
+        "type": "object"
+      },
+      "ImportIdMap": {
+        "description": "Source id -> target id for everything the import mapped.\n\nOn a dry run, entities that would be created map to `0` (they have no id\nyet); existing rows (reused tags, matched users) carry their real id.\n`task_keys` maps source task keys to the keys in the new project.",
+        "properties": {
+          "attachments": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Attachments",
+            "type": "object"
+          },
+          "boards": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Boards",
+            "type": "object"
+          },
+          "comments": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Comments",
+            "type": "object"
+          },
+          "statuses": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Statuses",
+            "type": "object"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Tags",
+            "type": "object"
+          },
+          "task_keys": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Task Keys",
+            "type": "object"
+          },
+          "tasks": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Tasks",
+            "type": "object"
+          },
+          "users": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Users",
+            "type": "object"
+          }
+        },
+        "title": "ImportIdMap",
+        "type": "object"
+      },
+      "ImportMessage": {
+        "description": "One warning or error entry: a stable code plus a human message.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ImportMessage",
         "type": "object"
       },
       "InboxEntryRead": {
@@ -1466,6 +1641,55 @@
           "key_prefix"
         ],
         "title": "ProjectCreate",
+        "type": "object"
+      },
+      "ProjectImportRead": {
+        "description": "The import report: dry runs and real imports share this shape.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ImportCounts"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportMessage"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "id_map": {
+            "$ref": "#/components/schemas/ImportIdMap"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ImportMessage"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run",
+          "valid"
+        ],
+        "title": "ProjectImportRead",
         "type": "object"
       },
       "ProjectMemberCreate": {
@@ -4982,6 +5206,58 @@
         "summary": "List My Projects",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/import": {
+      "post": {
+        "description": "Import a project archive into a workspace (member+).\n\nWith dry_run=true nothing is written: the report carries the planned\ncounts, warnings, errors and an id_map preview. A real import is\nall-or-nothing and records a project.imported activity event.",
+        "operationId": "import_project_api_v1_projects_import_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_project_api_v1_projects_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectImportRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Import Project",
+        "tags": [
+          "import"
         ]
       }
     },

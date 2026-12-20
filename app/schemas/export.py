@@ -1,15 +1,48 @@
-"""Project export models (JSON export and its CSV source rows)."""
+"""Project export/import wire models (JSON archive and its CSV source rows).
+
+The JSON archive is a versioned envelope around a project snapshot:
+````
+{
+  "project": {...}, "statuses": [...], "boards": [...],
+  "tasks": [...], "comments": [...],
+  "format_version": "1.0.0", "exported_at": "...", "app_version": "0.1.0",
+  "source_project_key": "DSP", "users": [{id, username, email, display_name}]
+}
+```
+`users` carries only the users referenced by the snapshot (assignees,
+creators, watchers, comment authors and attachment uploaders) and never
+credentials: there is no password hash, token or session field anywhere in
+this module. `ProjectImportFile` is the lenient reader for that envelope
+(the metadata fields are optional so the import service can report a
+specific "old export" error instead of a generic Pydantic failure) and
+`ProjectImportRead` is the import report shared by dry runs and real
+imports.
+"""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.boards import BoardRead
 from app.schemas.projects import ProjectRead
 from app.schemas.statuses import StatusRead, StatusSummary
 from app.schemas.tasks import RelationRead, TagRead, TaskPriority
+
+#: Current archive format. Additive fields keep the major version; a
+#: breaking shape change bumps it and import starts rejecting it.
+FORMAT_VERSION = "1.0.0"
+FORMAT_MAJOR = 1
+
+
+class ExportUserRead(BaseModel):
+    """A user referenced by the snapshot: identity only, never credentials."""
+
+    id: int
+    username: str
+    email: str | None = None
+    display_name: str
 
 
 class ExportAttachmentRead(BaseModel):
@@ -69,9 +102,90 @@ class ExportCommentRead(BaseModel):
     updated_at: datetime
 
 
-class ProjectExportRead(BaseModel):
+class ProjectArchivePayload(BaseModel):
+    """The project snapshot itself, shared by export and import readers."""
+
     project: ProjectRead
     statuses: list[StatusRead]
     boards: list[BoardRead]
     tasks: list[ExportTaskRead]
     comments: list[ExportCommentRead]
+
+
+class ProjectExportRead(ProjectArchivePayload):
+    """The full JSON export envelope (see the module docstring)."""
+
+    format_version: str = FORMAT_VERSION
+    exported_at: datetime
+    app_version: str
+    source_project_key: str
+    users: list[ExportUserRead] = Field(default_factory=list)
+
+
+class ProjectImportFile(ProjectArchivePayload):
+    """Lenient reader for an uploaded archive.
+
+    The envelope fields are optional on purpose: a pre-envelope export parses
+    and then fails the import service's explicit `format_version` check with
+    a clear error, instead of dying on a missing-field Pydantic error. The
+    `users` list may be absent (every user reference then falls back or is
+    dropped with a warning).
+    """
+
+    format_version: str | None = None
+    exported_at: datetime | None = None
+    app_version: str | None = None
+    source_project_key: str | None = None
+    users: list[ExportUserRead] = Field(default_factory=list)
+
+
+class ImportCounts(BaseModel):
+    """How many entities an import created (or would create, on a dry run)."""
+
+    statuses: int = 0
+    boards: int = 0
+    tasks: int = 0
+    subtasks: int = 0
+    tags_created: int = 0
+    tags_reused: int = 0
+    comments: int = 0
+    attachments: int = 0
+    relations: int = 0
+    watchers: int = 0
+
+
+class ImportMessage(BaseModel):
+    """One warning or error entry: a stable code plus a human message."""
+
+    code: str
+    message: str
+
+
+class ImportIdMap(BaseModel):
+    """Source id -> target id for everything the import mapped.
+
+    On a dry run, entities that would be created map to `0` (they have no id
+    yet); existing rows (reused tags, matched users) carry their real id.
+    `task_keys` maps source task keys to the keys in the new project.
+    """
+
+    statuses: dict[str, int] = Field(default_factory=dict)
+    boards: dict[str, int] = Field(default_factory=dict)
+    tasks: dict[str, int] = Field(default_factory=dict)
+    comments: dict[str, int] = Field(default_factory=dict)
+    attachments: dict[str, int] = Field(default_factory=dict)
+    tags: dict[str, int] = Field(default_factory=dict)
+    users: dict[str, int] = Field(default_factory=dict)
+    task_keys: dict[str, str] = Field(default_factory=dict)
+
+
+class ProjectImportRead(BaseModel):
+    """The import report: dry runs and real imports share this shape."""
+
+    dry_run: bool
+    valid: bool
+    project: ProjectRead | None = None
+    counts: ImportCounts = Field(default_factory=ImportCounts)
+    warnings: list[ImportMessage] = Field(default_factory=list)
+    errors: list[ImportMessage] = Field(default_factory=list)
+    id_map: ImportIdMap = Field(default_factory=ImportIdMap)

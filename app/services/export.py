@@ -17,6 +17,7 @@ from typing import cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import __version__
 from app.models import (
     Attachment,
     Board,
@@ -29,12 +30,15 @@ from app.models import (
     TaskTag,
     TaskWatcher,
     User,
+    utcnow,
 )
 from app.schemas.boards import board_read
 from app.schemas.export import (
+    FORMAT_VERSION,
     ExportAttachmentRead,
     ExportCommentRead,
     ExportTaskRead,
+    ExportUserRead,
     ProjectExportRead,
 )
 from app.schemas.projects import ProjectRead, project_read
@@ -255,12 +259,44 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
             )
             for comment in comment_rows
         ]
+    # Only users the snapshot actually references: assignees, creators,
+    # watchers, comment authors and attachment uploaders. Identity fields
+    # only -- User rows also carry password_hash/oidc_subject, which the
+    # ExportUserRead projection never copies.
+    referenced_user_ids: set[int] = set()
+    for task in task_reads:
+        if task.assignee_id is not None:
+            referenced_user_ids.add(task.assignee_id)
+        referenced_user_ids.add(task.creator_id)
+        referenced_user_ids.update(task.watcher_ids)
+        referenced_user_ids.update(attachment.uploaded_by for attachment in task.attachments)
+    referenced_user_ids.update(comment.author_id for comment in comments)
+    users: list[ExportUserRead] = []
+    if referenced_user_ids:
+        user_rows = (
+            await db.scalars(select(User).where(User.id.in_(referenced_user_ids)).order_by(User.id))
+        ).all()
+        users = [
+            ExportUserRead(
+                id=user.id,
+                username=user.username,
+                email=user.email,
+                display_name=user.display_name,
+            )
+            for user in user_rows
+        ]
+
     return ProjectExportRead(
         project=cast(ProjectRead, project_read(project, role)),
         statuses=[status_read(status) for status in statuses],
         boards=[board_read(board) for board in boards],
         tasks=task_reads,
         comments=comments,
+        format_version=FORMAT_VERSION,
+        exported_at=utcnow(),
+        app_version=__version__,
+        source_project_key=project.key_prefix,
+        users=users,
     )
 
 
