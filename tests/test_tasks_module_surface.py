@@ -34,7 +34,7 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 104,
     "activity.py": 95,
-    "bulk.py": 533,
+    "bulk.py": 634,
     "core.py": 155,
     "idempotency.py": 304,
     "materialize.py": 302,

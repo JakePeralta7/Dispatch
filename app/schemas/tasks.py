@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Literal, cast
 
-from pydantic import BaseModel, Field, StringConstraints, model_serializer
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import ActivityEvent, Tag, Task, TaskStatus, User
 from app.schemas.common import Name50, Title500
@@ -192,16 +192,10 @@ class BulkTaskUpdateFields(BaseModel):
     priority: TaskPriority | None = None
     due_date: date | None = None
     start_date: date | None = None
-    add_tag_ids: list[int] | None = None
-    remove_tag_ids: list[int] | None = None
-
-    @model_serializer(mode="wrap")
-    def _serialize_set_fields_only(self, handler: object) -> dict[str, object]:
-        # A bulk field set is a patch: unset members must stay absent from
-        # responses (the undo descriptor included) instead of serializing
-        # as null, which would wrongly mean "clear this field".
-        dumped: dict[str, object] = handler(self)  # type: ignore[operator]
-        return {key: value for key, value in dumped.items() if key in self.model_fields_set}
+    # Tag lists share the item cap so one request cannot fan out unbounded
+    # tag lookups; duplicates are deduplicated by the service.
+    add_tag_ids: Annotated[list[int], Field(max_length=100)] | None = None
+    remove_tag_ids: Annotated[list[int], Field(max_length=100)] | None = None
 
 
 class BulkTaskItem(BaseModel):

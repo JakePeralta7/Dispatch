@@ -26,7 +26,8 @@ from collections.abc import Awaitable, Callable, Iterable
 from functools import partial
 from typing import NoReturn
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import json_value
@@ -65,9 +66,9 @@ from app.services.tasks.core import (
     _parent_deleted,
     _recheck_live,
     _validate_status,
-    resolve_task,
 )
 from app.services.tasks.mutations import _resolve_status_position
+from app.services.tasks.positions import _column_locks
 from app.services.tasks.reads import _build_read
 
 logger = logging.getLogger("dispatch.tasks.bulk")
@@ -125,31 +126,28 @@ def _reject_overlapping_tags(data: BulkTaskUpdateFields) -> None:
         )
 
 
-async def _resolve_live(db: AsyncSession, user: User, project: Project, task_id: int) -> Task:
-    """Resolve a live task of *project* (item-level 404 otherwise)."""
+async def _resolve_live(db: AsyncSession, project: Project, task_id: int) -> Task:
+    """Resolve a live task of *project* (item-level 404 otherwise).
+
+    Project visibility and the member role are already established once for
+    the whole request, so an item only checks the task's project, its
+    soft-delete/orphan state and takes the row lock -- no per-item authz
+    queries.
+    """
     candidate = await db.get(Task, task_id)
     if candidate is None or candidate.project_id != project.id:
         raise not_found("Task")
-    task, resolved_project, role = await resolve_task(db, user, task_id)
-    if resolved_project.id != project.id:  # pragma: no cover - guarded above
+    if candidate.deleted_at is not None or await _parent_deleted(db, candidate):
         raise not_found("Task")
-    if not has_role(role, "member"):
-        raise AppError("forbidden", "You do not have permission to perform this action.", 403)
-    return await _lock_task(db, task.id)
+    return await _lock_task(db, candidate.id)
 
 
-async def _resolve_deleted(db: AsyncSession, user: User, project: Project, task_id: int) -> Task:
+async def _resolve_deleted(db: AsyncSession, project: Project, task_id: int) -> Task:
+    """Resolve any task of *project* for restore (item-level 404 otherwise)."""
     candidate = await db.get(Task, task_id)
     if candidate is None or candidate.project_id != project.id:
         raise not_found("Task")
-    task, resolved_project, role = await resolve_task(
-        db, user, task_id, minimum="member", allow_deleted=True
-    )
-    if resolved_project.id != project.id:  # pragma: no cover - guarded above
-        raise not_found("Task")
-    if not has_role(role, "member"):
-        raise AppError("forbidden", "You do not have permission to perform this action.", 403)
-    return await _lock_task(db, task.id)
+    return await _lock_task(db, candidate.id)
 
 
 async def _validate_base_fields(
@@ -189,7 +187,7 @@ async def _apply_update_item(
     fields: BulkTaskUpdateFields,
     pending_rows: list[ActivityEventRow],
 ) -> BulkTaskItemResult:
-    task = await _resolve_live(db, user, project, item.task_id)
+    task = await _resolve_live(db, project, item.task_id)
     await _recheck_live(db, task)
     _check_expected_version(task, item.expected_version)
 
@@ -306,11 +304,15 @@ async def _apply_update_item(
         task_id=item.task_id,
         outcome="success",
         task=read,
-        undo=BulkTaskUndo(
+        # A no-op item has nothing to revert; emitting an empty undo would
+        # make Undo send a no_fields item and report a false failure.
+        undo=None
+        if not undo.model_fields_set
+        else BulkTaskUndo(
             operation="update",
             task_id=task.id,
             expected_version=task.version,
-            fields=undo if undo.model_fields_set else None,
+            fields=undo,
         ),
     )
 
@@ -322,7 +324,7 @@ async def _apply_move_item(
     item: BulkTaskMoveItem,
     pending_rows: list[ActivityEventRow],
 ) -> BulkTaskItemResult:
-    task = await _resolve_live(db, user, project, item.task_id)
+    task = await _resolve_live(db, project, item.task_id)
     await _recheck_live(db, task)
     _check_expected_version(task, item.expected_version)
     current_status, target_status, position_key = await _resolve_status_position(
@@ -353,7 +355,11 @@ async def _apply_move_item(
         task_id=item.task_id,
         outcome="success",
         task=read,
-        undo=BulkTaskUndo(
+        # A same-status reorder cannot be undone by a status write (the
+        # position would only append), so it carries no undo descriptor.
+        undo=None
+        if current_status.id == target_status.id
+        else BulkTaskUndo(
             operation="update",
             task_id=task.id,
             expected_version=task.version,
@@ -369,7 +375,7 @@ async def _apply_delete_item(
     item: BulkTaskItem,
     pending_rows: list[ActivityEventRow],
 ) -> BulkTaskItemResult:
-    task = await _resolve_live(db, user, project, item.task_id)
+    task = await _resolve_live(db, project, item.task_id)
     await _recheck_live(db, task)
     _check_expected_version(task, item.expected_version)
     task.deleted_at = utcnow()
@@ -391,7 +397,7 @@ async def _apply_restore_item(
     item: BulkTaskItem,
     pending_rows: list[ActivityEventRow],
 ) -> BulkTaskItemResult:
-    task = await _resolve_deleted(db, user, project, item.task_id)
+    task = await _resolve_deleted(db, project, item.task_id)
     if task.deleted_at is None:
         raise AppError("not_deleted", "This task is not deleted.", 409)
     if await _parent_deleted(db, task):
@@ -407,8 +413,71 @@ async def _apply_restore_item(
         task_id=item.task_id,
         outcome="success",
         task=read,
-        undo=BulkTaskUndo(operation="delete", task_id=task.id),
+        undo=BulkTaskUndo(operation="delete", task_id=task.id, expected_version=task.version),
     )
+
+
+async def _prelock_tasks(
+    db: AsyncSession,
+    project: Project,
+    items: Iterable[BulkTaskItem],
+    target_status_ids: Iterable[int],
+) -> None:
+    """Take every row and column lock this request needs in a fixed order.
+
+    Row locks come first, in ascending task id, then the per-column advisory
+    locks, in ascending status id (the ordering _column_locks documents).
+    That matches the single-task writers' row-then-column order and makes it
+    global for the request, so two bulk requests over the same tasks or
+    columns cannot acquire them in opposite orders and deadlock. Later
+    per-item _lock_task/_column_locks calls re-acquire locks this request
+    already holds.
+    """
+    task_ids = [item.task_id for item in items]
+    status_ids = {int(status_id) for status_id in target_status_ids}
+    if task_ids:
+        rows = await db.execute(
+            select(Task.id, Task.status_id)
+            .where(Task.project_id == project.id, Task.id.in_(task_ids))
+            .order_by(Task.id)
+            .with_for_update()
+        )
+        status_ids.update(int(status_id) for _, status_id in rows.all())
+    if status_ids:
+        await _column_locks(db, project.id, status_ids)
+
+
+async def _prelock_or_retry(
+    db: AsyncSession,
+    project: Project,
+    items: Iterable[BulkTaskItem],
+    target_status_ids: Iterable[int],
+) -> None:
+    """Pre-lock, mapping a rare lock abort to a retryable 409 instead of a 500."""
+    try:
+        await _prelock_tasks(db, project, items, target_status_ids)
+    except OperationalError as exc:
+        code = _retryable_transaction_code(exc)
+        if code is None:
+            raise
+        raise AppError(
+            code,
+            "The database aborted the request to resolve a lock conflict; retry.",
+            409,
+        ) from None
+
+
+_RETRYABLE_PG_CODES = {"40P01": "deadlock", "40001": "serialization_failure"}
+
+
+def _retryable_transaction_code(exc: OperationalError) -> str | None:
+    """The retryable code for a Postgres deadlock/serialization abort."""
+    original = exc.orig
+    for attribute in ("pgcode", "sqlstate"):
+        code = getattr(original, attribute, None)
+        if isinstance(code, str) and code in _RETRYABLE_PG_CODES:
+            return _RETRYABLE_PG_CODES[code]
+    return None
 
 
 async def _run_item(
@@ -418,6 +487,23 @@ async def _run_item(
         async with db.begin_nested():
             result = await apply()
         return result
+    except OperationalError as exc:
+        code = _retryable_transaction_code(exc)
+        if code is None:
+            raise
+        # Postgres aborted this item to break a lock cycle. The savepoint
+        # rollback restores the transaction, so report a retryable item
+        # error instead of failing the whole request with a 500.
+        logger.warning(
+            "bulk item hit a retryable database abort",
+            extra={"task_id": item.task_id, "code": code},
+        )
+        return BulkTaskItemResult(
+            task_id=item.task_id,
+            outcome="error",
+            code=code,
+            message="The database aborted this item to resolve a lock conflict; retry.",
+        )
     except _VersionConflict as conflict:
         return BulkTaskItemResult(
             task_id=item.task_id,
@@ -473,8 +559,18 @@ async def bulk_tasks(
 
     if isinstance(payload, BulkTaskUpdate):
         await _validate_base_fields(db, project, payload.fields)
-        for update_item in payload.items:
-            fields = _merge_fields(payload.fields, update_item.fields)
+        planned = [
+            (update_item, _merge_fields(payload.fields, update_item.fields))
+            for update_item in payload.items
+        ]
+        target_status_ids = [
+            int(data["status_id"])
+            for _, fields in planned
+            for data in [fields.model_dump(exclude_unset=True)]
+            if data.get("status_id") is not None
+        ]
+        await _prelock_or_retry(db, project, payload.items, target_status_ids)
+        for update_item, fields in planned:
             results.append(
                 await _run_item(
                     db,
@@ -491,6 +587,9 @@ async def bulk_tasks(
                 )
             )
     elif isinstance(payload, BulkTaskMove):
+        await _prelock_or_retry(
+            db, project, payload.items, [item.status_id for item in payload.items]
+        )
         for move_item in payload.items:
             results.append(
                 await _run_item(
@@ -500,6 +599,7 @@ async def bulk_tasks(
                 )
             )
     elif isinstance(payload, BulkTaskDelete):
+        await _prelock_or_retry(db, project, payload.items, [])
         for delete_item in payload.items:
             results.append(
                 await _run_item(
@@ -509,6 +609,7 @@ async def bulk_tasks(
                 )
             )
     elif isinstance(payload, BulkTaskRestore):
+        await _prelock_or_retry(db, project, payload.items, [])
         for restore_item in payload.items:
             results.append(
                 await _run_item(

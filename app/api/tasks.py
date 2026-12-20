@@ -175,7 +175,15 @@ async def list_tasks(
     )
 
 
-@router.post("/projects/{project_id}/tasks/bulk", response_model=BulkTaskResult)
+@router.post(
+    "/projects/{project_id}/tasks/bulk",
+    response_model=BulkTaskResult,
+    # A bulk field set is a patch: unset members stay absent from the
+    # response (undo descriptors included) instead of serializing as null,
+    # which would mean "clear this field". The schema itself stays fully
+    # typed for generated clients.
+    response_model_exclude_unset=True,
+)
 async def bulk_task_operation(
     project_id: int, payload: BulkTaskOperation, db: DbSession, current: Caller
 ) -> BulkTaskResult:
@@ -185,7 +193,9 @@ async def bulk_task_operation(
     (version or state clash) or error (not found, validation, ...), and the
     response counts every outcome -- a partial result is never silent.
     expected_version is optional per item; when omitted the item applies
-    last-write-wins. Successful items carry an undo descriptor.
+    last-write-wins. Successful items carry an undo descriptor. Items apply
+    in payload order, so order-dependent requests (deleting a parent before
+    its subtask, move anchors) see the earlier items' effects.
     """
     return await task_service.bulk_tasks(db, current.user, project_id, payload)
 

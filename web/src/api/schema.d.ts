@@ -975,7 +975,9 @@ export interface paths {
          *     (version or state clash) or error (not found, validation, ...), and the
          *     response counts every outcome -- a partial result is never silent.
          *     expected_version is optional per item; when omitted the item applies
-         *     last-write-wins. Successful items carry an undo descriptor.
+         *     last-write-wins. Successful items carry an undo descriptor. Items apply
+         *     in payload order, so order-dependent requests (deleting a parent before
+         *     its subtask, move anchors) see the earlier items' effects.
          */
         post: operations["bulk_task_operation_api_v1_projects__project_id__tasks_bulk_post"];
         delete?: never;
@@ -2086,7 +2088,7 @@ export interface components {
         BulkTaskUndo: {
             /** Expected Version */
             expected_version?: number | null;
-            fields?: components["schemas"]["BulkTaskUpdateFields-Output"] | null;
+            fields?: components["schemas"]["BulkTaskUpdateFields"] | null;
             /**
              * Operation
              * @enum {string}
@@ -2097,7 +2099,7 @@ export interface components {
         };
         /** BulkTaskUpdate */
         BulkTaskUpdate: {
-            fields?: components["schemas"]["BulkTaskUpdateFields-Input"] | null;
+            fields?: components["schemas"]["BulkTaskUpdateFields"] | null;
             /** Items */
             items: components["schemas"]["BulkTaskUpdateItem"][];
             /**
@@ -2114,7 +2116,7 @@ export interface components {
          *     field (assignee, dates). add_tag_ids/remove_tag_ids are idempotent tag
          *     links, not versioned fields.
          */
-        "BulkTaskUpdateFields-Input": {
+        BulkTaskUpdateFields: {
             /** Add Tag Ids */
             add_tag_ids?: number[] | null;
             /** Assignee Id */
@@ -2130,14 +2132,11 @@ export interface components {
             /** Status Id */
             status_id?: number | null;
         };
-        "BulkTaskUpdateFields-Output": {
-            [key: string]: unknown;
-        };
         /** BulkTaskUpdateItem */
         BulkTaskUpdateItem: {
             /** Expected Version */
             expected_version?: number | null;
-            fields?: components["schemas"]["BulkTaskUpdateFields-Input"] | null;
+            fields?: components["schemas"]["BulkTaskUpdateFields"] | null;
             /** Task Id */
             task_id: number;
         };

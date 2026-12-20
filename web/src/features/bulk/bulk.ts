@@ -67,7 +67,14 @@ function undoDescriptor(result: BulkTaskItemResult): BulkTaskUndo | null {
 export function buildUndoPayload(result: BulkTaskResult): BulkTaskOperationPayload | null {
   const undos = result.results
     .map(undoDescriptor)
-    .filter((undo): undo is BulkTaskUndo => undo !== null);
+    .filter((undo): undo is BulkTaskUndo => undo !== null)
+    // A no-op update carries no fields to revert; sending it back would be a
+    // no_fields error and a false partial-failure report.
+    .filter(
+      (undo) =>
+        undo.operation !== 'update' ||
+        (undo.fields !== null && undo.fields !== undefined && Object.keys(undo.fields).length > 0),
+    );
   if (undos.length === 0) return null;
   const operation = undos[0]?.operation;
   if (!undos.every((undo) => undo.operation === operation)) return null;
@@ -81,10 +88,32 @@ export function buildUndoPayload(result: BulkTaskResult): BulkTaskOperationPaylo
       })),
     };
   }
+  const versioned = (undo: BulkTaskUndo) =>
+    undo.expected_version === null || undo.expected_version === undefined
+      ? { task_id: undo.task_id }
+      : { task_id: undo.task_id, expected_version: undo.expected_version };
   if (operation === 'restore') {
-    return { operation: 'restore', items: undos.map((undo) => ({ task_id: undo.task_id })) };
+    return { operation: 'restore', items: undos.map(versioned) };
   }
-  return { operation: 'delete', items: undos.map((undo) => ({ task_id: undo.task_id })) };
+  return { operation: 'delete', items: undos.map(versioned) };
+}
+
+/**
+ * One-line reason summary for failed items (keys resolved by the caller),
+ * so a partial result names why instead of only counting.
+ */
+export function bulkFailureDetail(
+  result: BulkTaskResult,
+  keyById: ReadonlyMap<number, string>,
+): string | null {
+  const failures = result.results
+    .filter((item) => item.outcome !== 'success')
+    .slice(0, 3)
+    .map(
+      (item) =>
+        (keyById.get(item.task_id) ?? '#' + item.task_id) + ': ' + (item.code ?? item.outcome),
+    );
+  return failures.length > 0 ? failures.join(', ') : null;
 }
 
 /** Items that did not succeed, so the UI can keep them selected. */

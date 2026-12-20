@@ -231,6 +231,18 @@ function stubProjectPage(options: StubOptions = {}) {
       const payload = parseBody(init);
       captured.bulkBodies.push(payload);
       const items = (payload.items as { task_id: number }[] | undefined) ?? [];
+      const undoFor = (taskId: number) => {
+        if (payload.operation === 'delete') return { operation: 'restore', task_id: taskId };
+        if (payload.operation === 'restore') {
+          return { operation: 'delete', task_id: taskId, expected_version: 6 };
+        }
+        return {
+          operation: 'update',
+          task_id: taskId,
+          expected_version: 4,
+          fields: { status_id: 10 },
+        };
+      };
       const results = items.map((item, index) => ({
         task_id: item.task_id,
         outcome: index === 0 ? 'success' : options.bulkConflict ? 'conflict' : 'success',
@@ -242,15 +254,7 @@ function stubProjectPage(options: StubOptions = {}) {
               ? 'Version conflict: current version is 5.'
               : null,
         current_version: index === 0 ? null : options.bulkConflict ? 5 : null,
-        undo:
-          index === 0 || !options.bulkConflict
-            ? {
-                operation: 'update',
-                task_id: item.task_id,
-                expected_version: 4,
-                fields: { status_id: 10 },
-              }
-            : null,
+        undo: index === 0 || !options.bulkConflict ? undoFor(item.task_id) : null,
       }));
       const succeeded = results.filter((item) => item.outcome === 'success').length;
       const conflicts = results.filter((item) => item.outcome === 'conflict').length;
@@ -900,8 +904,19 @@ describe('HomePage picker', () => {
       fields: { status_id: 20 },
       items: [{ task_id: 11 }, { task_id: 12 }],
     });
-    expect(await screen.findByText('2 tasks updated.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    const toastText = await screen.findByText('2 tasks updated.');
+    const toastElement = toastText.closest('[data-sonner-toast]');
+    expect(toastElement).not.toBeNull();
+    fireEvent.click(within(toastElement as HTMLElement).getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(captured.bulkBodies).toHaveLength(2));
+    expect(captured.bulkBodies[1]).toMatchObject({
+      operation: 'update',
+      items: [
+        { task_id: 11, expected_version: 4, fields: { status_id: 10 } },
+        { task_id: 12, expected_version: 4, fields: { status_id: 10 } },
+      ],
+    });
   });
 
   it('bulk partial failure names conflicts and keeps failed tasks selected', async () => {
@@ -973,6 +988,50 @@ describe('HomePage picker', () => {
     expect(toastElement).not.toBeNull();
     fireEvent.click(within(toastElement as HTMLElement).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(captured.restoredIds).toEqual([11]));
+  });
+
+  it('hides the selection toggle from project viewers', async () => {
+    stubProjectPage({ role: 'viewer' });
+    renderAt('/projects/1');
+    expect(await screen.findByRole('heading', { name: 'Alpha Project' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
+  });
+
+  it('drops board selections hidden by an active filter', async () => {
+    stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const boxes = await screen.findAllByRole('checkbox', { name: /^Select DSP-/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
+    await waitFor(() => expect(screen.queryByText('1 selected')).not.toBeInTheDocument());
+  });
+
+  it('bulk delete confirms and offers restore undo', async () => {
+    const { captured } = stubProjectPage();
+    renderAt('/projects/1');
+    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const boxes = await screen.findAllByRole('checkbox', { name: /^Select DSP-/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    fireEvent.click(boxes[1] as HTMLElement);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete tasks' }));
+
+    await waitFor(() => expect(captured.bulkBodies).toHaveLength(1));
+    expect(captured.bulkBodies[0]).toMatchObject({ operation: 'delete' });
+    const toastText = await screen.findByText('2 tasks deleted.');
+    const toastElement = toastText.closest('[data-sonner-toast]');
+    expect(toastElement).not.toBeNull();
+    fireEvent.click(within(toastElement as HTMLElement).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(captured.bulkBodies).toHaveLength(2));
+    expect(captured.bulkBodies[1]).toMatchObject({ operation: 'restore' });
   });
 
   it('hides import when the workspace role is viewer', async () => {

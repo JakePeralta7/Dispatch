@@ -89,7 +89,7 @@ export type RecurrenceUpsertPayload = Schemas['RecurrenceUpsert'];
 export type TagCreatePayload = Schemas['TagCreate'];
 export type RelationCreatePayload = Schemas['RelationCreate'];
 export type TaskKeyRead = Schemas['TaskKeyRead'];
-export type BulkTaskUpdateFieldsPayload = Schemas['BulkTaskUpdateFields-Input'];
+export type BulkTaskUpdateFieldsPayload = Schemas['BulkTaskUpdateFields'];
 export type BulkTaskOperationPayload =
   | Schemas['BulkTaskUpdate']
   | Schemas['BulkTaskMove']

@@ -64,6 +64,8 @@ export function BulkActionBar({
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (selectedCount === 0) return null;
+  const overLimit = selectedCount > 100;
+  const actionsDisabled = busy || overLimit;
 
   const tagOptions = tags.map((tag) => ({ value: String(tag.id), label: tag.name }));
 
@@ -83,10 +85,15 @@ export function BulkActionBar({
       <span className="px-2 text-sm font-medium text-fg" aria-live="polite">
         {selectedCount} selected
       </span>
+      {overLimit ? (
+        <span className="text-caption font-medium text-danger-700" role="status">
+          Select at most 100 tasks per action.
+        </span>
+      ) : null}
 
       <Menu>
         <MenuTrigger asChild>
-          <Button type="button" size="sm" variant="secondary" disabled={busy}>
+          <Button type="button" size="sm" variant="secondary" disabled={actionsDisabled}>
             Status
             <ChevronDown size={14} aria-hidden="true" />
           </Button>
@@ -103,7 +110,7 @@ export function BulkActionBar({
 
       <Menu>
         <MenuTrigger asChild>
-          <Button type="button" size="sm" variant="secondary" disabled={busy}>
+          <Button type="button" size="sm" variant="secondary" disabled={actionsDisabled}>
             <UserRound size={14} aria-hidden="true" />
             Assignee
             <ChevronDown size={14} aria-hidden="true" />
@@ -125,7 +132,7 @@ export function BulkActionBar({
 
       <Menu>
         <MenuTrigger asChild>
-          <Button type="button" size="sm" variant="secondary" disabled={busy}>
+          <Button type="button" size="sm" variant="secondary" disabled={actionsDisabled}>
             Priority
             <ChevronDown size={14} aria-hidden="true" />
           </Button>
@@ -142,7 +149,7 @@ export function BulkActionBar({
 
       <Menu>
         <MenuTrigger asChild>
-          <Button type="button" size="sm" variant="secondary" disabled={busy}>
+          <Button type="button" size="sm" variant="secondary" disabled={actionsDisabled}>
             <CalendarDays size={14} aria-hidden="true" />
             Due
             <ChevronDown size={14} aria-hidden="true" />
@@ -167,7 +174,12 @@ export function BulkActionBar({
 
       <Menu>
         <MenuTrigger asChild>
-          <Button type="button" size="sm" variant="secondary" disabled={busy || tags.length === 0}>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={actionsDisabled || tags.length === 0}
+          >
             <Tags size={14} aria-hidden="true" />
             Tags
             <ChevronDown size={14} aria-hidden="true" />
@@ -196,7 +208,7 @@ export function BulkActionBar({
 
       <Menu>
         <MenuTrigger asChild>
-          <Button type="button" size="sm" variant="secondary" disabled={busy}>
+          <Button type="button" size="sm" variant="secondary" disabled={actionsDisabled}>
             Move
             <ChevronDown size={14} aria-hidden="true" />
           </Button>
@@ -216,7 +228,7 @@ export function BulkActionBar({
           type="button"
           size="sm"
           variant="danger"
-          disabled={busy}
+          disabled={actionsDisabled}
           onClick={() => setDeleteOpen(true)}
         >
           <Trash2 size={14} aria-hidden="true" />

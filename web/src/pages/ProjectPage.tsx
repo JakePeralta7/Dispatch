@@ -50,7 +50,12 @@ import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
 import { TaskDetailActions } from '../components/task-detail/TaskDetailActions';
 import type { TaskMovePayload } from '../features/board/board';
-import { buildUndoPayload, bulkOutcomeMessage, failedTaskIds } from '../features/bulk/bulk';
+import {
+  buildUndoPayload,
+  bulkFailureDetail,
+  bulkOutcomeMessage,
+  failedTaskIds,
+} from '../features/bulk/bulk';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
@@ -292,8 +297,26 @@ export function ProjectPage() {
     ? 'Clear the active filters to rearrange tasks on the board.'
     : readOnlyReason;
 
-  // Resolve selected ids against what is loaded (list page + every board
-  // column), so a filter change can never leave a hidden id in a bulk call.
+  // Only tasks the active view actually shows count as selected: the board
+  // prunes against its visible columns (filters can hide cards), the list
+  // against its server-filtered page. A hidden id can never reach a bulk call.
+  const visibleSelectionIds = useMemo(() => {
+    const ids = new Set<number>();
+    if (view === 'board') {
+      for (const column of visibleColumns) {
+        for (const task of column.tasks) ids.add(task.id);
+      }
+    } else {
+      for (const task of filteredTasks) ids.add(task.id);
+    }
+    return ids;
+  }, [view, visibleColumns, filteredTasks]);
+
+  const listVisibleIds = useMemo(
+    () => new Set(filteredTasks.map((task) => task.id)),
+    [filteredTasks],
+  );
+
   const selectedTasks = useMemo(() => {
     const byId = new Map<number, TaskRead>();
     for (const task of filteredTasks) byId.set(task.id, task);
@@ -301,10 +324,11 @@ export function ProjectPage() {
       for (const task of column.tasks) byId.set(task.id, task);
     }
     return [...selectedTaskIds].flatMap((id) => {
+      if (!visibleSelectionIds.has(id)) return [];
       const task = byId.get(id);
       return task ? [task] : [];
     });
-  }, [selectedTaskIds, filteredTasks, columns.data]);
+  }, [selectedTaskIds, filteredTasks, columns.data, visibleSelectionIds]);
   const effectiveSelectedIds = useMemo(
     () => new Set(selectedTasks.map((task) => task.id)),
     [selectedTasks],
@@ -325,13 +349,31 @@ export function ProjectPage() {
   };
 
   const runBulk = (payload: BulkTaskOperationPayload, verb: string) => {
+    if (payload.items.length > 100) {
+      toast.warning('Apply bulk actions to at most 100 tasks at a time.');
+      return;
+    }
     bulkTasks.mutate(payload, {
       onSuccess: (result) => {
         const undo = buildUndoPayload(result);
-        setSelectedTaskIds(new Set(failedTaskIds(result)));
-        const options = undo
-          ? { action: { label: 'Undo', onClick: () => runBulk(undo, 'reverted') } }
-          : undefined;
+        // Keep anything selected meanwhile, drop succeeded items and keep
+        // failed ones selected for a retry.
+        setSelectedTaskIds((current) => {
+          const next = new Set(current);
+          for (const item of result.results) {
+            if (item.outcome === 'success') next.delete(item.task_id);
+          }
+          for (const taskId of failedTaskIds(result)) next.add(taskId);
+          return next;
+        });
+        const failureDetail = bulkFailureDetail(
+          result,
+          new Map(selectedTasks.map((task) => [task.id, task.key])),
+        );
+        const options = {
+          ...(failureDetail ? { description: failureDetail } : {}),
+          ...(undo ? { action: { label: 'Undo', onClick: () => runBulk(undo, 'reverted') } } : {}),
+        };
         const message = bulkOutcomeMessage(result, verb);
         if (result.conflicts > 0 || result.failed > 0) toast.warning(message, options);
         else toast.success(message, options);
@@ -739,7 +781,14 @@ export function ProjectPage() {
               {...(selectionMode
                 ? {
                     selectedTaskIds: effectiveSelectedIds,
-                    onSelectionChange: (ids: Set<number>) => setSelectedTaskIds(ids),
+                    // DataTable reports the full next set for its visible
+                    // rows; ids outside the list (a board selection) survive.
+                    onSelectionChange: (ids: Set<number>) =>
+                      setSelectedTaskIds((current) => {
+                        const next = new Set([...current].filter((id) => !listVisibleIds.has(id)));
+                        for (const id of ids) next.add(id);
+                        return next;
+                      }),
                   }
                 : {})}
             />

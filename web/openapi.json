@@ -1100,7 +1100,7 @@
           "fields": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/BulkTaskUpdateFields-Output"
+                "$ref": "#/components/schemas/BulkTaskUpdateFields"
               },
               {
                 "type": "null"
@@ -1133,7 +1133,7 @@
           "fields": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/BulkTaskUpdateFields-Input"
+                "$ref": "#/components/schemas/BulkTaskUpdateFields"
               },
               {
                 "type": "null"
@@ -1162,7 +1162,7 @@
         "title": "BulkTaskUpdate",
         "type": "object"
       },
-      "BulkTaskUpdateFields-Input": {
+      "BulkTaskUpdateFields": {
         "description": "Field set shared by every item (an item may override it).\n\nOmitted members are untouched; an explicit null clears the nullable\nfield (assignee, dates). add_tag_ids/remove_tag_ids are idempotent tag\nlinks, not versioned fields.",
         "properties": {
           "add_tag_ids": {
@@ -1171,6 +1171,7 @@
                 "items": {
                   "type": "integer"
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {
@@ -1226,6 +1227,7 @@
                 "items": {
                   "type": "integer"
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {
@@ -1261,10 +1263,6 @@
         "title": "BulkTaskUpdateFields",
         "type": "object"
       },
-      "BulkTaskUpdateFields-Output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
       "BulkTaskUpdateItem": {
         "properties": {
           "expected_version": {
@@ -1281,7 +1279,7 @@
           "fields": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/BulkTaskUpdateFields-Input"
+                "$ref": "#/components/schemas/BulkTaskUpdateFields"
               },
               {
                 "type": "null"
@@ -9289,7 +9287,7 @@
     },
     "/api/v1/projects/{project_id}/tasks/bulk": {
       "post": {
-        "description": "Apply one operation to many tasks (member+) and answer per item.\n\nItems are independent savepoints: each result is success, conflict\n(version or state clash) or error (not found, validation, ...), and the\nresponse counts every outcome -- a partial result is never silent.\nexpected_version is optional per item; when omitted the item applies\nlast-write-wins. Successful items carry an undo descriptor.",
+        "description": "Apply one operation to many tasks (member+) and answer per item.\n\nItems are independent savepoints: each result is success, conflict\n(version or state clash) or error (not found, validation, ...), and the\nresponse counts every outcome -- a partial result is never silent.\nexpected_version is optional per item; when omitted the item applies\nlast-write-wins. Successful items carry an undo descriptor. Items apply\nin payload order, so order-dependent requests (deleting a parent before\nits subtask, move anchors) see the earlier items' effects.",
         "operationId": "bulk_task_operation_api_v1_projects__project_id__tasks_bulk_post",
         "parameters": [
           {

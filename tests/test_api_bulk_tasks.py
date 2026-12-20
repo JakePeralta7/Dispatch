@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+
+from sqlalchemy.exc import OperationalError
+
+from app.models import Tag
+from app.services.tasks import bulk as bulk_module
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -9,6 +15,7 @@ from tests.api_helpers import (
     create_user,
     create_workspace,
 )
+from tests.api_helpers import create_task as create_task_row
 
 
 async def _env(db_session, *, name: str = "Bulk", prefix: str = "BLK"):
@@ -62,7 +69,8 @@ async def _bulk(client, env, payload: dict):
 
 
 def _outcomes(body: dict) -> list[tuple[int, str, str | None]]:
-    return [(item["task_id"], item["outcome"], item["code"]) for item in body["results"]]
+    # code is omitted when the item succeeded (response_model_exclude_unset).
+    return [(item["task_id"], item["outcome"], item.get("code")) for item in body["results"]]
 
 
 async def _activity(client, task_id: int) -> list[dict]:
@@ -315,7 +323,7 @@ async def test_bulk_partial_failures_are_explicit(authed_client, db_session) -> 
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["succeeded"] == 1 and body["failed"] == 3 and body["conflicts"] == 0
-        assert [item["code"] for item in body["results"]] == [
+        assert [item.get("code") for item in body["results"]] == [
             None,
             "not_found",
             "not_found",
@@ -324,6 +332,18 @@ async def test_bulk_partial_failures_are_explicit(authed_client, db_session) -> 
         # The foreign task was not touched through the wrong project.
         untouched = (await client.get(f"/api/v1/tasks/{foreign['id']}")).json()
         assert untouched["priority"] == "none"
+        # Failed items leave no activity behind (their savepoints rolled back).
+        project_activity = (
+            await client.get(f"/api/v1/projects/{env['project'].id}/activity")
+        ).json()["items"]
+        assert not any(
+            entry["verb"] == "task.field_changed" and entry["task_id"] == deleted["id"]
+            for entry in project_activity
+        )
+        other_activity = (await client.get(f"/api/v1/projects/{other_project.id}/activity")).json()[
+            "items"
+        ]
+        assert not any(entry["verb"] == "task.field_changed" for entry in other_activity)
 
 
 async def test_bulk_permissions_and_visibility(authed_client, db_session) -> None:
@@ -380,6 +400,37 @@ async def test_bulk_delete_restore_and_soft_delete_rules(authed_client, db_sessi
         )
         assert restored.status_code == 200
         assert restored.json()["succeeded"] == 2
+        first_undo = restored.json()["results"][0]["undo"]
+        assert first_undo["operation"] == "delete"
+        assert first_undo["expected_version"] is not None
+
+        # The restore undo is a version-guarded delete: a stale guard is a
+        # conflict, the current one deletes (and can be restored again).
+        stale_undo = await _bulk(
+            client,
+            env,
+            {
+                "operation": "delete",
+                "items": [{"task_id": first["id"], "expected_version": 1}],
+            },
+        )
+        assert stale_undo.json()["results"][0]["outcome"] == "conflict"
+        assert (await client.get(f"/api/v1/tasks/{first['id']}")).status_code == 200
+        guarded = await _bulk(
+            client,
+            env,
+            {
+                "operation": "delete",
+                "items": [
+                    {
+                        "task_id": first["id"],
+                        "expected_version": first_undo["expected_version"],
+                    }
+                ],
+            },
+        )
+        assert guarded.json()["succeeded"] == 1
+        assert (await client.post(f"/api/v1/tasks/{first['id']}/restore")).status_code == 200
 
         live_restore = await _bulk(
             client, env, {"operation": "restore", "items": [{"task_id": first["id"]}]}
@@ -512,3 +563,222 @@ async def test_bulk_request_validation(authed_client, db_session) -> None:
         assert no_fields.status_code == 200
         assert no_fields.json()["results"][0]["outcome"] == "error"
         assert no_fields.json()["results"][0]["code"] == "no_fields"
+
+
+def test_bulk_update_fields_openapi_schema_is_fully_typed() -> None:
+    from app.main import app
+
+    schema = app.openapi()["components"]["schemas"]["BulkTaskUpdateFields"]
+    assert set(schema.get("properties") or {}) == {
+        "status_id",
+        "assignee_id",
+        "priority",
+        "due_date",
+        "start_date",
+        "add_tag_ids",
+        "remove_tag_ids",
+    }
+    assert schema.get("additionalProperties") is not True
+
+
+async def test_bulk_noop_update_has_no_undo_descriptor(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkNoop", prefix="BNO")
+    async with authed_client(env["owner"]) as client:
+        already_high = await _create(client, env, "Already high", priority="high")
+        plain = await _create(client, env, "Plain")
+        response = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"priority": "high"},
+                "items": [{"task_id": already_high["id"]}, {"task_id": plain["id"]}],
+            },
+        )
+        assert response.status_code == 200
+        first, second = response.json()["results"]
+        assert first["outcome"] == "success" and first["undo"] is None
+        assert second["outcome"] == "success"
+        assert second["undo"]["fields"] == {"priority": "none"}
+
+
+async def test_bulk_item_override_wins_and_failed_tag_rolls_back(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkOverride", prefix="BOV")
+    other_workspace = await create_workspace(db_session, name="Other Tags")
+    foreign_tag = Tag(workspace_id=other_workspace.id, name="foreign")
+    db_session.add(foreign_tag)
+    await db_session.commit()
+    async with authed_client(env["owner"]) as client:
+        task = await _create(client, env, "Override")
+        overridden = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"priority": "high"},
+                "items": [{"task_id": task["id"], "fields": {"priority": "low"}}],
+            },
+        )
+        assert overridden.json()["results"][0]["task"]["priority"] == "low"
+
+        failed = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"priority": "urgent"},
+                "items": [
+                    {
+                        "task_id": task["id"],
+                        "fields": {"add_tag_ids": [foreign_tag.id]},
+                    }
+                ],
+            },
+        )
+        assert failed.status_code == 200
+        assert failed.json()["results"][0]["outcome"] == "error"
+        assert failed.json()["results"][0]["code"] == "not_found"
+        unchanged = (await client.get(f"/api/v1/tasks/{task['id']}")).json()
+        # The whole item rolled back: neither the tag nor the base priority
+        # change was applied.
+        assert unchanged["priority"] == "low" and unchanged["tag_ids"] == []
+
+
+async def test_bulk_tag_lists_are_capped(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkTagCap", prefix="BTC")
+    async with authed_client(env["owner"]) as client:
+        task = await _create(client, env, "Capped")
+        response = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"add_tag_ids": list(range(1, 102))},
+                "items": [{"task_id": task["id"]}],
+            },
+        )
+        assert response.status_code == 422
+
+
+async def test_bulk_prelocks_all_touched_columns_in_ascending_order(
+    authed_client, db_session, monkeypatch
+) -> None:
+    env = await _env(db_session, name="BulkLocks", prefix="BLK")
+    calls: list[list[int]] = []
+    original = bulk_module._column_locks
+
+    async def spy(db, project_id, status_ids):
+        calls.append(sorted(set(status_ids)))
+        await original(db, project_id, status_ids)
+
+    monkeypatch.setattr(bulk_module, "_column_locks", spy)
+    async with authed_client(env["owner"]) as client:
+        todo_task = await _create(client, env, "Todo task")
+        doing_task = await _create(client, env, "Doing task", status_id=env["doing"].id)
+        response = await _bulk(
+            client,
+            env,
+            {
+                "operation": "move",
+                "items": [
+                    {"task_id": doing_task["id"], "status_id": env["todo"].id},
+                    {"task_id": todo_task["id"], "status_id": env["done"].id},
+                ],
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["succeeded"] == 2
+    # One pre-lock for the whole request, covering every current and target
+    # column, in ascending status id order.
+    assert calls == [sorted({env["todo"].id, env["doing"].id, env["done"].id})]
+
+
+async def test_bulk_item_deadlock_is_reported_as_retryable_error(
+    authed_client, db_session, monkeypatch
+) -> None:
+    env = await _env(db_session, name="BulkDeadlock", prefix="BDL")
+
+    class FakeOriginal(Exception):
+        pgcode = "40P01"
+
+    async def boom(*args, **kwargs):
+        raise OperationalError("SELECT 1", {}, FakeOriginal())
+
+    monkeypatch.setattr(bulk_module, "_apply_update_item", boom)
+    async with authed_client(env["owner"]) as client:
+        task = await _create(client, env, "Deadlocked")
+        response = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"priority": "high"},
+                "items": [{"task_id": task["id"]}],
+            },
+        )
+        assert response.status_code == 200
+        result = response.json()["results"][0]
+        assert result["outcome"] == "error"
+        assert result["code"] == "deadlock"
+        assert "retry" in result["message"].lower()
+
+
+async def test_concurrent_bulk_requests_in_opposite_order_both_succeed(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="BulkConcurrent", prefix="BCN")
+    async with authed_client(env["owner"]) as client:
+        first = await _create(client, env, "First")
+        second = await _create(client, env, "Second")
+        left, right = await asyncio.gather(
+            _bulk(
+                client,
+                env,
+                {
+                    "operation": "update",
+                    "fields": {"priority": "high"},
+                    "items": [{"task_id": second["id"]}, {"task_id": first["id"]}],
+                },
+            ),
+            _bulk(
+                client,
+                env,
+                {
+                    "operation": "update",
+                    "fields": {"assignee_id": env["assignee"].id},
+                    "items": [{"task_id": first["id"]}, {"task_id": second["id"]}],
+                },
+            ),
+        )
+    assert left.status_code == 200, left.text
+    assert right.status_code == 200, right.text
+    assert left.json()["succeeded"] == 2
+    assert right.json()["succeeded"] == 2
+
+
+async def test_bulk_accepts_the_item_cap_and_rejects_more(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkCap", prefix="BCP")
+    ids = [
+        (
+            await create_task_row(
+                db_session, env["project"], env["todo"], env["owner"], number=number
+            )
+        ).id
+        for number in range(1, 101)
+    ]
+    async with authed_client(env["owner"]) as client:
+        at_cap = await _bulk(
+            client, env, {"operation": "delete", "items": [{"task_id": task_id} for task_id in ids]}
+        )
+        assert at_cap.status_code == 200
+        assert at_cap.json()["succeeded"] == 100
+
+        over_cap = await _bulk(
+            client,
+            env,
+            {
+                "operation": "delete",
+                "items": [{"task_id": task_id} for task_id in [*ids, 999999]],
+            },
+        )
+        assert over_cap.status_code == 422
