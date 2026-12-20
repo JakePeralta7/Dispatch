@@ -6,15 +6,19 @@ set, never a raw path, id, or user input; unmatched requests collapse to the
 single ``unmatched`` fallback. ``method`` is the HTTP verb and ``status`` the
 numeric response code, both drawn from small finite sets.
 
+The registry bootstrap, the RED counter/histogram pair, the fail-open
+middleware loop and the text render come from ``quoin-metrics`` (ADR 0021).
+Dispatch keeps the registry instance, the domain gauge, its full route-template
+resolver, the ``/metrics`` endpoint and its auth policy.
+
 The process/platform/GC collectors are attached explicitly to the custom
-``REGISTRY`` served at ``/metrics`` (Plogger T66c pattern) rather than the
-prometheus_client default registry, so a scrape never double-serves
-default-registry duplicates and re-imports/app-factory reuse cannot register
-them twice. Dispatch is a single app process by design (compose pins
-``replicas: 1``; the realtime bus is in-process), so the default in-process
-collectors are correct: multiprocess mode (``PROMETHEUS_MULTIPROC_DIR``) is
-intentionally not configured or supported, and each scrape reads the serving
-process's own statistics.
+``REGISTRY`` served at ``/metrics`` rather than the prometheus_client default
+registry, so a scrape never double-serves default-registry duplicates and
+re-imports/app-factory reuse cannot register them twice. Dispatch is a single
+app process by design (compose pins ``replicas: 1``; the realtime bus is
+in-process), so the default in-process collectors are correct: multiprocess
+mode (``PROMETHEUS_MULTIPROC_DIR``) is intentionally not configured or
+supported, and each scrape reads the serving process's own statistics.
 
 Instrumentation is fail-open: recording failures are swallowed (debug log)
 so metrics can never break request handling. The one exception is the
@@ -27,66 +31,46 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Sequence
-from threading import Lock
-from weakref import WeakSet
 
-from prometheus_client import (
-    CONTENT_TYPE_LATEST,
-    CollectorRegistry,
-    Counter,
-    Gauge,
-    GCCollector,
-    Histogram,
-    PlatformCollector,
-    ProcessCollector,
-    generate_latest,
+from prometheus_client import CollectorRegistry, Gauge
+from quoin_metrics import KNOWN_METHODS as KNOWN_METHODS
+from quoin_metrics import (
+    METRICS_PATH,
+    UNMATCHED_ROUTE,
+    HttpMetrics,
+    render,
 )
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from quoin_metrics import OTHER_METHOD as OTHER_METHOD
+from quoin_metrics import MetricsMiddleware as SharedMetricsMiddleware
+from quoin_metrics import register_runtime_collectors as _register_runtime_collectors
+from starlette.types import ASGIApp, Scope
 
 logger = logging.getLogger("dispatch.metrics")
-
-METRICS_PATH = "/metrics"
-UNMATCHED_ROUTE = "unmatched"
 
 # auto_describe is required for the platform and GC collectors: they only
 # implement collect(), not describe(), so the registry discovers their series
 # by collecting once at registration (and rejects duplicate names).
 REGISTRY = CollectorRegistry(auto_describe=True)
 
-_runtime_collector_registries: WeakSet[CollectorRegistry] = WeakSet()
-_runtime_collector_lock = Lock()
-
 
 def register_runtime_collectors(registry: CollectorRegistry = REGISTRY) -> None:
     """Attach process/platform/GC collectors to ``registry`` once.
 
-    Idempotent per registry: re-importing/reloading the module or reusing the
-    app factory never registers duplicate collectors or timeseries.
+    Thin default-registry adapter over ``quoin_metrics.register_runtime_collectors``:
+    the shared implementation is idempotent per registry (lock plus weak set),
+    so re-importing/reloading the module or reusing the app factory never
+    registers duplicate collectors or timeseries.
     """
-    with _runtime_collector_lock:
-        if registry in _runtime_collector_registries:
-            return
-        ProcessCollector(registry=registry)
-        PlatformCollector(registry=registry)
-        GCCollector(registry=registry)
-        _runtime_collector_registries.add(registry)
+    _register_runtime_collectors(registry)
 
 
 register_runtime_collectors()
 
-HTTP_REQUESTS_TOTAL = Counter(
-    "dispatch_http_requests_total",
-    "Total HTTP requests",
-    ["method", "route", "status"],
-    registry=REGISTRY,
-)
-HTTP_REQUEST_DURATION_SECONDS = Histogram(
-    "dispatch_http_request_duration_seconds",
-    "HTTP request duration in seconds (time to response start)",
-    ["method", "route"],
-    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0),
-    registry=REGISTRY,
-)
+HTTP_METRICS = HttpMetrics("dispatch", REGISTRY)
+# Historical module attributes (the exact series objects the endpoint serves).
+HTTP_REQUESTS_TOTAL = HTTP_METRICS.requests
+HTTP_REQUEST_DURATION_SECONDS = HTTP_METRICS.duration
+
 # The one domain gauge: live realtime connections in this process. Read
 # synchronously from WsManager.connection_count at scrape time (an O(1) set
 # length) -- genuinely live state with no polling thread and no labels.
@@ -97,33 +81,9 @@ REALTIME_CONNECTIONS = Gauge(
 )
 
 
-# The method label is whitelisted at this single recording seam, which both
-# RED series share: the middleware is outermost/pre-auth, so a
-# sender-supplied scope method must never mint a series of its own. Known
-# methods pass through after uppercasing (ASGI methods are conventionally
-# uppercase; normalizing keeps the set closed regardless of sender casing);
-# anything else, including empty, collapses to OTHER.
-KNOWN_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
-OTHER_METHOD = "OTHER"
-
-
-def _bounded_method(method: str) -> str:
-    normalized = (method or "").upper()
-    return normalized if normalized in KNOWN_METHODS else OTHER_METHOD
-
-
 def record_http_request(method: str, route: str, status: int, duration: float) -> None:
-    """Record one RED observation. Fail-open: never raises to the caller.
-
-    ``method`` is whitelisted via :func:`_bounded_method` (uppercased;
-    unknown/empty -> ``OTHER``) so the label set stays finite.
-    """
-    bounded_method = _bounded_method(method)
-    try:
-        HTTP_REQUESTS_TOTAL.labels(method=bounded_method, route=route, status=str(status)).inc()
-        HTTP_REQUEST_DURATION_SECONDS.labels(method=bounded_method, route=route).observe(duration)
-    except Exception:  # noqa: BLE001 - metrics degrade, requests still serve
-        logger.debug("http metrics recording failed", exc_info=True)
+    """Record one RED observation through the shared pair (fail-open)."""
+    HTTP_METRICS.record(method, route, status, duration)
 
 
 def refresh_realtime_connections(connection_count: int) -> None:
@@ -140,7 +100,7 @@ def render_metrics() -> tuple[bytes, str]:
     Unlike recording, a failure here propagates: a broken ``/metrics``
     scrape itself may 500 (normal request handling is unaffected).
     """
-    return generate_latest(REGISTRY), CONTENT_TYPE_LATEST
+    return render(REGISTRY)
 
 
 def _literal_segment_count(template: str) -> int:
@@ -207,36 +167,20 @@ def route_template(scope: Scope, templates: Sequence[str] = ()) -> str:
     )
 
 
-def _record_safely(
-    scope: Scope, middleware: MetricsMiddleware, status: int, started: float
-) -> None:
-    """Record one request, swallowing every metrics failure (fail-open)."""
-    try:
-        record_http_request(
-            str(scope.get("method") or ""),
-            middleware.template_for(scope),
-            status,
-            time.perf_counter() - started,
-        )
-    except Exception:  # noqa: BLE001 - metrics degrade, requests still serve
-        logger.debug("http metrics recording failed", exc_info=True)
+class MetricsMiddleware(SharedMetricsMiddleware):
+    """Raw ASGI RED recorder with Dispatch's full route-template labels.
 
-
-class MetricsMiddleware:
-    """Raw ASGI RED recorder with bounded route-template labels.
-
-    Raw ASGI (Gateway ``middleware/metrics.py`` pattern) rather than
-    ``BaseHTTPMiddleware`` so streaming responses are untouched: latency is
-    measured until the response *starts* (time to first byte), so a streamed
-    body never skews the histogram for its whole duration. Non-HTTP scopes
-    (websockets, lifespan) pass through unrecorded -- live sockets are
-    represented by the ``dispatch_realtime_connections`` gauge instead of
-    HTTP RED. Scrapes of ``/metrics`` itself are excluded so instrumentation
-    never feeds on its own traffic.
+    The shared middleware owns skip-prefix handling, time-to-first-byte
+    timing, exception-to-500 recording and fail-open semantics. Dispatch
+    supplies only its template resolver: included-router
+    ``scope["route"].path`` values are relative, so the known full template
+    set wins by segment match. Non-HTTP scopes pass through unrecorded --
+    live sockets are represented by the ``dispatch_realtime_connections``
+    gauge instead of HTTP RED.
     """
 
     def __init__(self, app: ASGIApp, *, templates: Sequence[str] = ()) -> None:
-        self.app = app
+        super().__init__(app, HTTP_METRICS, skip_prefixes=(METRICS_PATH,))
         self.templates: tuple[str, ...] = tuple(templates)
         self._template_set: frozenset[str] = frozenset(self.templates)
 
@@ -251,24 +195,19 @@ class MetricsMiddleware:
             self._template_set,
         )
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope.get("type") != "http":
-            await self.app(scope, receive, send)
-            return
-        started = time.perf_counter()
-        recorded = False
+    def _record_safely(self, scope: Scope, status: int, started: float) -> None:
+        """Record with the host resolver, swallowing metrics failures.
 
-        async def send_wrapper(message: Message) -> None:
-            nonlocal recorded
-            if message["type"] == "http.response.start" and not recorded:
-                recorded = True
-                if scope.get("path") != METRICS_PATH:
-                    _record_safely(scope, self, int(message["status"]), started)
-            await send(message)
-
+        quoin-metrics 0.1.1 exposes no public resolver hook; this single
+        overridden seam keeps Dispatch's route labels while the shared
+        ``__call__`` keeps the timing/skip/exception contract.
+        """
         try:
-            await self.app(scope, receive, send_wrapper)
-        except Exception:
-            if not recorded and scope.get("path") != METRICS_PATH:
-                _record_safely(scope, self, 500, started)
-            raise
+            record_http_request(
+                str(scope.get("method") or ""),
+                self.template_for(scope),
+                status,
+                time.perf_counter() - started,
+            )
+        except Exception:  # noqa: BLE001 - metrics degrade, requests still serve
+            logger.debug("http metrics recording failed", exc_info=True)

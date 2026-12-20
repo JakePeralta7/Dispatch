@@ -43,6 +43,10 @@ dependencies = [
   # pinned; Dispatch keeps its snapshot orchestration, attachments tarball,
   # settings and manifest payload fields (ADR 0020).
   "quoin-backup==0.1.0",
+  # Shared Prometheus bootstrap and HTTP RED instrumentation, exact-pinned;
+  # Dispatch keeps its registry instance, domain gauge, route-template
+  # resolver, /metrics endpoint and auth policy (ADR 0021).
+  "quoin-metrics==0.1.1",
   # Shared request-trust primitives (trusted-proxy matching, forwarded
   # client/scheme resolution, bracket-aware Host parsing and Origin
   # matching), exact-pinned; Dispatch keeps its trust defaults, settings
