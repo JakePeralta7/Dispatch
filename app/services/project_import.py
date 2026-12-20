@@ -30,6 +30,7 @@ written to the archive.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from typing import cast
@@ -479,6 +480,9 @@ def _check_archive_values(data: object) -> None:
     Iterative on purpose: a hostile archive must not be able to recurse the
     checker itself. Postgres text is UTF-8 (no NUL, no lone surrogates) and
     both the editor walk and the JSONB bind recurse, so nesting is bounded.
+    Non-finite floats are rejected here too: json.loads turns an exponent
+    overflow such as 1e999 into inf without calling parse_constant, and JSONB
+    cannot store it.
     """
     stack: list[tuple[object, int]] = [(data, 1)]
     while stack:
@@ -500,6 +504,16 @@ def _check_archive_values(data: object) -> None:
                         "file": ["Remove NUL characters and invalid Unicode from the archive."]
                     },
                 )
+        elif isinstance(current, float) and not math.isfinite(current):
+            # json.loads maps 1e999 (and NaN/Infinity via parse_constant) to a
+            # non-finite float; asyncpg would bind it into JSONB and Postgres
+            # would reject it after a dry run reported the archive as valid.
+            raise AppError(
+                "import_invalid",
+                "The import file contains a number that cannot be stored.",
+                422,
+                fields={"file": ["Remove NaN, Infinity or overflowing numbers from the archive."]},
+            )
         elif isinstance(current, dict):
             for key, value in current.items():
                 stack.append((key, depth + 1))

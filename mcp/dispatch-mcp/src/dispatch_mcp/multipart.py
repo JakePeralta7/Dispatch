@@ -92,12 +92,17 @@ def encode_multipart(
     """Encode form fields and files as a multipart/form-data body.
 
     Field values are sent as text; file parts carry their filename and
-    content type. The boundary must be a non-empty ASCII single-line string.
+    content type. The boundary must be a non-empty ASCII RFC 2046 boundary
+    (at most 70 characters, no trailing space) so multipart_boundary can
+    detect the body again.
     """
     if boundary is None:
         boundary = uuid.uuid4().hex
-    if not boundary or not boundary.isascii() or _has_control_characters(boundary):
-        raise ValueError("boundary must be a non-empty ASCII single-line string")
+    if not boundary.isascii() or not _valid_boundary(boundary.encode("ascii")):
+        raise ValueError(
+            "boundary must be a non-empty ASCII RFC 2046 boundary "
+            "(at most 70 characters, no trailing space)"
+        )
     marker = f"--{boundary}".encode("ascii")
     chunks: list[bytes] = []
     for name, value in (fields or {}).items():

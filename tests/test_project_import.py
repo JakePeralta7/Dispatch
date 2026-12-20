@@ -798,6 +798,85 @@ async def test_unstorable_json_values_are_rejected_before_insert(
         assert await _project_count(db_session) == before
 
 
+def _raw_number_archive(archive: dict, token: str) -> tuple[bytes, str]:
+    """Serialise the archive with one raw JSON number token spliced in.
+
+    json.dumps cannot emit 1e999 as a float (it becomes Infinity), so the token
+    is inserted as text to exercise Python's json exponent-overflow parsing.
+    """
+    tampered = copy.deepcopy(archive)
+    task = tampered["tasks"][0]
+    task["custom_fields"] = {"nested": {"deep": ["__NUMBER__"]}}
+    return json.dumps(tampered).replace('"__NUMBER__"', token).encode(), task["title"]
+
+
+_NON_FINITE_NUMBER_CASES = [
+    ("1e999", "import_invalid"),
+    ("-1e999", "import_invalid"),
+    ("1e309", "import_invalid"),
+    ("-1e309", "import_invalid"),
+    ("NaN", "import_invalid_json"),
+    ("Infinity", "import_invalid_json"),
+    ("-Infinity", "import_invalid_json"),
+    ("1e", "import_invalid_json"),
+]
+
+
+@pytest.mark.parametrize(
+    ("token", "code"),
+    _NON_FINITE_NUMBER_CASES,
+    ids=[case[0] for case in _NON_FINITE_NUMBER_CASES],
+)
+async def test_non_finite_json_numbers_are_rejected_in_dry_run_and_import(
+    authed_client, db_session, token, code
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        content, _title = _raw_number_archive(archive, token)
+        before = await _project_count(db_session)
+        for dry_run in (True, False):
+            response = await _do_import(client, env["workspace"].id, content, dry_run=dry_run)
+            assert response.status_code == 422, response.text
+            assert response.json()["code"] == code
+        assert await _project_count(db_session) == before
+
+
+_FINITE_NUMBER_TOKENS = [
+    "1e308",
+    "-1e308",
+    "1.7976931348623157e308",
+    "5e-324",
+    "0.0",
+    "-0.0",
+]
+
+
+@pytest.mark.parametrize("token", _FINITE_NUMBER_TOKENS)
+async def test_finite_boundary_json_numbers_round_trip(authed_client, db_session, token) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        content, title = _raw_number_archive(archive, token)
+        preview = await _do_import(client, env["workspace"].id, content, dry_run=True)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["valid"] is True
+        imported = await _do_import(client, env["workspace"].id, content)
+        assert imported.status_code == 200, imported.text
+        result = imported.json()
+        assert result["valid"] is True
+        task = await db_session.scalar(
+            select(Task).where(Task.project_id == result["project"]["id"], Task.title == title)
+        )
+        assert task is not None
+        # JSONB normalises numbers to numeric, so an integral value comes back
+        # as int; compare the float it represents with the parsed token.
+        stored = task.custom_fields["nested"]["deep"][0]
+        assert float(stored) == float(token)
+
+
 async def test_item_caps_count_distinct_tags_not_references(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:

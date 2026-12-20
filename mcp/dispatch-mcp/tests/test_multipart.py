@@ -56,10 +56,22 @@ class TestEncodeMultipart:
         assert b'name="na\\"me"' in body
         assert b'filename="a\\"b\\\\c.json"' in body
 
-    @pytest.mark.parametrize("boundary", ["", "a\r\nb", "\u00e9"])
+    @pytest.mark.parametrize(
+        "boundary",
+        ["", "a\r\nb", "\u00e9", 'a"b', "x" * 71, "trailing-space "],
+    )
     def test_invalid_boundaries_are_rejected(self, boundary):
         with pytest.raises(ValueError, match="boundary"):
             encode_multipart({}, boundary=boundary)
+
+    @pytest.mark.parametrize(
+        "boundary",
+        ["B", "abc-123", "odd--", "a b", "x" * 70, "a'()+_,-./:=?"],
+    )
+    def test_accepted_boundaries_are_detectable(self, boundary):
+        # encode_multipart and multipart_boundary share one RFC 2046 check, so
+        # whatever the encoder accepts must round-trip through detection.
+        assert multipart_boundary(encode_multipart({"a": "1"}, boundary=boundary)) == boundary
 
     def test_empty_body_is_just_the_closing_marker(self):
         assert encode_multipart(boundary="B") == b"--B--\r\n"
