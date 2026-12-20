@@ -95,7 +95,17 @@ class TestRouteTable:
             for method in ("GET", "POST", "PUT", "PATCH", "DELETE", "TRACE")
             if method not in taken
         )
-        assert operations.resolve(wrong, rendered) is None
+        wrong_resolved = operations.resolve(wrong, rendered)
+        if (declared.method, declared.path) == ("POST", "/projects/import") and wrong == "GET":
+            # The static import path is also captured by
+            # GET /projects/{project_id}: the backend rejects a non-numeric
+            # id and no helper issues that request. Every other route must
+            # not be shadowed for a method it does not declare.
+            assert wrong_resolved is not None
+            assert wrong_resolved.operation_id == "projects.get"
+            assert wrong_resolved.path_params == {"project_id": "import"}
+        else:
+            assert wrong_resolved is None
 
 
 class TestRegistryParity:

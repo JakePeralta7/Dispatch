@@ -1,10 +1,52 @@
-"""Project export tool (single JSON document; tasks/comments capped)."""
+"""Project export/import tools (single JSON document; export capped)."""
 
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from dispatch_mcp import runtime
-from dispatch_mcp.helpers.export import do_export_project
+from dispatch_mcp.helpers.export import do_export_project, do_import_project
+from dispatch_mcp.runtime import DispatchMcpError
 from tests.fakes import FakeClient, make_response
+
+_DOCUMENT = {
+    "format_version": "1.0.0",
+    "source_project_key": "DSP",
+    "project": {"id": 11, "name": "Dispatch"},
+    "tasks": [{"id": 1, "key": "DSP-1"}],
+}
+
+_REPORT = {
+    "dry_run": False,
+    "valid": True,
+    "project": {"id": 42, "name": "Dispatch (imported)"},
+    "counts": {
+        "statuses": 3,
+        "boards": 1,
+        "tasks": 1,
+        "subtasks": 0,
+        "tags_created": 0,
+        "tags_reused": 0,
+        "comments": 0,
+        "attachments": 0,
+        "relations": 0,
+        "watchers": 0,
+    },
+    "warnings": [{"code": "user_unmapped", "message": "dropped watcher 3"}],
+    "errors": [],
+    "id_map": {
+        "statuses": {"1": 10},
+        "boards": {"2": 20},
+        "tasks": {"1": 30},
+        "comments": {},
+        "attachments": {},
+        "tags": {},
+        "users": {},
+        "task_keys": {"DSP-1": "IMP-1"},
+    },
+}
 
 
 def _payload(tasks: int, comments: int) -> dict[str, object]:
@@ -38,3 +80,52 @@ class TestExportProject:
         assert result["statuses"] == _payload(0, 0)["statuses"]
         assert result["boards"] == _payload(0, 0)["boards"]
         assert result["project"] == {"id": 11, "name": "Dispatch"}
+
+
+class TestImportProject:
+    def test_multipart_request_and_report_passthrough(self):
+        client = FakeClient([make_response(_REPORT)])
+        result = do_import_project(client, 7, _DOCUMENT, dry_run=False)
+        assert result == _REPORT
+        call = client.calls[0]
+        assert (call.method, call.path) == ("POST", "/projects/import")
+        assert call.params is None
+        body = call.content
+        assert body is not None
+        assert b'name="workspace_id"\r\n\r\n7\r\n' in body
+        assert b'name="dry_run"\r\n\r\nfalse\r\n' in body
+        encoded = json.dumps(_DOCUMENT, ensure_ascii=False, separators=(",", ":")).encode()
+        assert (
+            b'name="file"; filename="export.json"\r\n'
+            b"Content-Type: application/json\r\n\r\n" + encoded + b"\r\n"
+        ) in body
+        assert b"user_map" not in body
+
+    def test_dry_run_defaults_to_true(self):
+        client = FakeClient([make_response({**_REPORT, "dry_run": True, "project": None})])
+        do_import_project(client, 7, _DOCUMENT)
+        assert b'name="dry_run"\r\n\r\ntrue\r\n' in (client.calls[0].content or b"")
+
+    def test_user_map_is_sent_as_a_json_string_field(self):
+        client = FakeClient([make_response(_REPORT)])
+        do_import_project(client, 7, _DOCUMENT, user_map={"alice": "bob", "2": "carol@example.com"})
+        body = client.calls[0].content or b""
+        expected = json.dumps(
+            {"alice": "bob", "2": "carol@example.com"}, sort_keys=True, separators=(",", ":")
+        ).encode()
+        assert b'name="user_map"\r\n\r\n' + expected + b"\r\n" in body
+
+    def test_read_only_mode_blocks_before_the_request(self):
+        runtime.set_read_only(True)
+        client = FakeClient([make_response(_REPORT)])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_import_project(client, 7, _DOCUMENT)
+        assert caught.value.code == "READ_ONLY"
+        assert client.calls == []
+
+    def test_non_json_document_fails_before_the_request(self):
+        client = FakeClient([make_response(_REPORT)])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_import_project(client, 7, {"bad": float("nan")})
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []

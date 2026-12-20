@@ -67,6 +67,7 @@ WRITE_TOOLS = {
     "delete_task_relation",
     "delete_workspace",
     "duplicate_task",
+    "import_project",
     "mark_all_inbox_read",
     "mark_inbox_read",
     "move_task",
@@ -130,7 +131,7 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     assert len(READ_TOOLS) == 22
-    assert len(WRITE_TOOLS) == 40
+    assert len(WRITE_TOOLS) == 41
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -167,7 +168,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 62
+    assert len(names) == 63
     assert helpers.writes_registered() is True
 
 

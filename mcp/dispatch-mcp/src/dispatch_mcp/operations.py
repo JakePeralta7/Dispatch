@@ -68,6 +68,7 @@ class Operations:
     PROJECTS_BOARDS_UPDATE = "mcp.projects.boards.update"
     PROJECTS_CREATE = "mcp.projects.create"
     PROJECTS_DELETE = "mcp.projects.delete"
+    PROJECTS_IMPORT = "mcp.projects.import"
     PROJECTS_LIST = "mcp.projects.list"
     PROJECTS_LIST_WORKSPACE = "mcp.projects.list_workspace"
     PROJECTS_MEMBERS_ADD = "mcp.projects.members.add"
@@ -259,6 +260,7 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         "/workspaces/{workspace_id}/projects",
         "projects",
     ),
+    Route(Operations.PROJECTS_IMPORT, "POST", "/projects/import", "projects"),
     Route(
         Operations.PROJECTS_MEMBERS_LIST,
         "GET",
