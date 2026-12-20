@@ -2,6 +2,7 @@
   "list_boards",
   "list_task_comments",
   "export_project",
+  "export_workspace",
   "list_inbox",
   "list_projects",
   "get_project",
@@ -65,5 +66,6 @@
   "create_saved_filter",
   "update_saved_filter",
   "delete_saved_filter",
-  "import_project"
+  "import_project",
+  "import_tasks"
 ]

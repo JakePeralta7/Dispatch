@@ -1785,11 +1785,12 @@
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": true,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": true
     },
     "description": "Export every project archive in a workspace (row-capped, truncated flag).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "workspace_id": {
           "description": "Workspace id.",
@@ -1808,7 +1809,8 @@
       "additionalProperties": true,
       "title": "export_workspaceDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Export workspace"
   },
   "get_me": {
     "annotations": {
@@ -2071,11 +2073,12 @@
     "annotations": {
       "destructive_hint": false,
       "idempotent_hint": false,
-      "open_world_hint": true,
+      "open_world_hint": false,
       "read_only_hint": false
     },
     "description": "Import a CSV/JSON task export (dry run unless dry_run=false).",
     "input_schema": {
+      "additionalProperties": false,
       "properties": {
         "column_map": {
           "anyOf": [
@@ -2099,6 +2102,20 @@
         "file_text": {
           "title": "File Text",
           "type": "string"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
         },
         "project_name": {
           "anyOf": [
@@ -2158,7 +2175,8 @@
       "additionalProperties": true,
       "title": "import_tasksDictOutput",
       "type": "object"
-    }
+    },
+    "title": "Import tasks"
   },
   "list_boards": {
     "annotations": {
