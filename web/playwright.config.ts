@@ -1,3 +1,4 @@
+import { createHostPlaywrightConfig } from '@jakeperalta7/ui-components/tooling/playwright.mjs';
 import { defineConfig } from '@playwright/test';
 
 /**
@@ -7,50 +8,22 @@ import { defineConfig } from '@playwright/test';
  * desktop project and a 320px mobile project (the Wave 4 narrow-width
  * gate). The spec mocks every /api/v1 response via page.route, so the
  * run needs no backend; the Vite dev server is started by webServer
- * (dedicated port 5317, never reused — parallel sessions share this host).
+ * (dedicated port 5317, never reused - parallel sessions share this host).
  * Screenshots land in test-results/320/ (gitignored evidence, listed in
  * the task report).
+ *
+ * The shared factory (EAB-46) supplies the config shell; Dispatch keeps
+ * only its port, project presets and webServer command.
  */
-export default defineConfig({
-  testDir: './e2e',
-  fullyParallel: false,
-  forbidOnly: !!process.env.CI,
-  retries: 0,
-  reporter: 'list',
-  outputDir: 'test-results',
-  expect: { timeout: 10_000 },
-  use: {
+export default defineConfig(
+  createHostPlaywrightConfig({
     baseURL: 'http://127.0.0.1:5317',
-    deviceScaleFactor: 1,
-    locale: 'en-US',
-    timezoneId: 'UTC',
-    reducedMotion: 'reduce',
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
-  },
-  projects: [
-    {
-      name: 'chromium-desktop',
-      use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    projects: ['desktop', 'tablet', 'mobile'],
+    webServer: {
+      command: 'pnpm exec vite --port 5317 --strictPort --host 127.0.0.1',
+      url: 'http://127.0.0.1:5317/',
+      reuseExistingServer: false,
+      timeout: 60_000,
     },
-    {
-      name: 'chromium-tablet-768',
-      use: { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 1 },
-    },
-    {
-      name: 'chromium-mobile-320',
-      use: {
-        viewport: { width: 320, height: 568 },
-        deviceScaleFactor: 1,
-        hasTouch: true,
-        isMobile: true,
-      },
-    },
-  ],
-  webServer: {
-    command: 'pnpm exec vite --port 5317 --strictPort --host 127.0.0.1',
-    url: 'http://127.0.0.1:5317/',
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
-});
+  }),
+);

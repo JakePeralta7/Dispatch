@@ -1,5 +1,9 @@
-import { fileURLToPath } from 'node:url';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expectMinTouchTarget,
+  expectNoSeriousAxe,
+  screenshot,
+} from '@jakeperalta7/ui-components/tooling/playwright.mjs';
+import { expect, type Page, test } from '@playwright/test';
 
 /**
  * 320px responsive verification (T74-D): primary pages must not scroll
@@ -401,6 +405,11 @@ async function mockApi(page: Page, signedIn: boolean) {
   });
 }
 
+// Kept host-local: the shared expectNoHorizontalScroll measures
+// documentElement.clientWidth (excluding the vertical scrollbar), while this
+// suite has always compared against window.innerWidth. Adopting the stricter
+// metric is a behavior change for the desktop/tablet projects, so it is left
+// for a dedicated re-baseline rather than this tooling migration.
 async function expectNoPageHorizontalScroll(page: Page) {
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -410,39 +419,6 @@ async function expectNoPageHorizontalScroll(page: Page) {
     metrics.scrollWidth,
     `scrollWidth ${metrics.scrollWidth} <= innerWidth ${metrics.innerWidth}`,
   ).toBeLessThanOrEqual(metrics.innerWidth);
-}
-
-async function expectMinHeight44(locator: Locator, label: string) {
-  const box = await locator.boundingBox();
-  expect(box, `${label} has a bounding box`).not.toBeNull();
-  expect(box?.height ?? 0, `${label} height ${box?.height}`).toBeGreaterThanOrEqual(44);
-}
-
-const axePath = fileURLToPath(new URL('../node_modules/axe-core/axe.min.js', import.meta.url));
-interface AxeViolation {
-  id: string;
-  impact: string | null;
-  nodes: unknown[];
-}
-async function expectNoSeriousAxe(page: Page) {
-  await page.addScriptTag({ path: axePath });
-  const violations = await page.evaluate(async () => {
-    const axe = (
-      window as Window & {
-        axe?: { run: (ctx: Document, opts: object) => Promise<{ violations: AxeViolation[] }> };
-      }
-    ).axe;
-    if (!axe) throw new Error('axe not injected');
-    const result = await axe.run(document, { resultTypes: ['violations'] });
-    return result.violations
-      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-      .map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length }));
-  });
-  expect(violations, JSON.stringify(violations)).toEqual([]);
-}
-
-async function shot(page: Page, name: string) {
-  await page.screenshot({ path: `test-results/320/${name}.png`, fullPage: true });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -455,14 +431,15 @@ test('login page: no h-scroll, primary buttons meet 44px touch target', async ({
   await mockApi(page, false);
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
-  await expectMinHeight44(page.getByRole('button', { name: 'Log in' }), 'Log in button');
-  await expectMinHeight44(
-    page.getByRole('link', { name: 'Continue with single sign-on' }),
-    'SSO button',
-  );
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Log in' }), {
+    label: 'Log in button',
+  });
+  await expectMinTouchTarget(page.getByRole('link', { name: 'Continue with single sign-on' }), {
+    label: 'SSO button',
+  });
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
-    await shot(page, 'login-320');
+    await screenshot(page, 'login-320');
     await expectNoSeriousAxe(page);
   }
 });
@@ -471,10 +448,12 @@ test('home page: no h-scroll, New project meets touch target', async ({ page }, 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'My Projects' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Dispatch Ops/ })).toBeVisible();
-  await expectMinHeight44(page.getByRole('button', { name: 'New project' }), 'New project button');
+  await expectMinTouchTarget(page.getByRole('button', { name: 'New project' }), {
+    label: 'New project button',
+  });
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
-    await shot(page, 'home-320');
+    await screenshot(page, 'home-320');
     await expectNoSeriousAxe(page);
   }
 });
@@ -483,14 +462,13 @@ test('inbox page: entries reflow, actions meet touch target', async ({ page }, t
   await page.goto('/inbox');
   const entry = page.getByRole('button', { name: /Fix the thing/ });
   await expect(entry).toBeVisible();
-  await expectMinHeight44(entry, 'Inbox entry');
-  await expectMinHeight44(
-    page.getByRole('button', { name: 'Mark all read' }),
-    'Mark all read button',
-  );
+  await expectMinTouchTarget(entry, { label: 'Inbox entry' });
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Mark all read' }), {
+    label: 'Mark all read button',
+  });
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
-    await shot(page, 'inbox-320');
+    await screenshot(page, 'inbox-320');
     await expectNoSeriousAxe(page);
   }
 });
@@ -504,17 +482,18 @@ test('admin users: cards at 320, table at desktop, actions >= 44px', async ({ pa
   } else {
     await expect(page.getByText('Bob Member').first()).toBeVisible();
   }
-  await expectMinHeight44(page.getByRole('button', { name: 'Add user' }), 'Add user button');
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Add user' }), {
+    label: 'Add user button',
+  });
   if (is320) {
     await expect(page.locator('table')).toBeHidden();
     const cardEdit = page.locator('li button[aria-label="Edit bob"]');
     await expect(cardEdit).toBeVisible();
-    await expectMinHeight44(cardEdit, 'Card Edit button');
-    await expectMinHeight44(
-      page.locator('li button[aria-label="Reset password for bob"]'),
-      'Card Reset password button',
-    );
-    await shot(page, 'admin-users-320');
+    await expectMinTouchTarget(cardEdit, { label: 'Card Edit button' });
+    await expectMinTouchTarget(page.locator('li button[aria-label="Reset password for bob"]'), {
+      label: 'Card Reset password button',
+    });
+    await screenshot(page, 'admin-users-320');
   } else {
     await expect(page.locator('table')).toBeVisible();
     await expect(page.locator('li button[aria-label="Edit bob"]')).toBeHidden();
@@ -547,8 +526,8 @@ test('project list view: task cards at 320, table at desktop, keyboard opens', a
     await expect(page.locator('table')).toBeHidden();
     const card = page.getByRole('button', { name: /Fix the thing/ });
     await expect(card).toBeVisible();
-    await expectMinHeight44(card, 'Task card button');
-    await shot(page, 'project-list-320');
+    await expectMinTouchTarget(card, { label: 'Task card button' });
+    await screenshot(page, 'project-list-320');
     await card.focus();
     await expect(card).toBeFocused();
     await page.keyboard.press('Enter');
@@ -564,7 +543,7 @@ test('project board view: no page h-scroll at 320 (columns stack)', async ({ pag
   await page.goto('/projects/1?view=board');
   await expect(page.getByText('Fix the thing').first()).toBeVisible();
   await expectNoPageHorizontalScroll(page);
-  if (testInfo.project.name === 'chromium-mobile-320') await shot(page, 'project-board-320');
+  if (testInfo.project.name === 'chromium-mobile-320') await screenshot(page, 'project-board-320');
 });
 
 test('my tasks page: no h-scroll at 320', async ({ page }, testInfo) => {
@@ -573,7 +552,7 @@ test('my tasks page: no h-scroll at 320', async ({ page }, testInfo) => {
   await expect(page.getByRole('link', { name: /Fix the thing/ })).toBeVisible();
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
-    await shot(page, 'my-tasks-320');
+    await screenshot(page, 'my-tasks-320');
     await expectNoSeriousAxe(page);
   }
 });
@@ -581,17 +560,15 @@ test('my tasks page: no h-scroll at 320', async ({ page }, testInfo) => {
 test('tokens page: primary actions meet touch target, no h-scroll', async ({ page }, testInfo) => {
   await page.goto('/settings/tokens');
   await expect(page.getByRole('heading', { name: 'API tokens' })).toBeVisible();
-  await expectMinHeight44(
-    page.getByRole('button', { name: 'Create token' }),
-    'Create token button',
-  );
-  await expectMinHeight44(
-    page.getByRole('button', { name: 'Revoke CI pipeline' }),
-    'Revoke button',
-  );
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Create token' }), {
+    label: 'Create token button',
+  });
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Revoke CI pipeline' }), {
+    label: 'Revoke button',
+  });
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
-    await shot(page, 'tokens-320');
+    await screenshot(page, 'tokens-320');
     await expectNoSeriousAxe(page);
   }
 });
@@ -606,21 +583,18 @@ test('settings page: grouped one-column layout, touch targets, no h-scroll', asy
   await expect(page.getByRole('heading', { name: 'Retention' })).toBeVisible();
   await expect(page.getByLabel('Client secret')).toHaveValue('');
   await expect(page.getByText('Configured')).toBeVisible();
-  await expectMinHeight44(
-    page.getByRole('button', { name: 'Save changes' }),
-    'Save changes button',
-  );
-  await expectMinHeight44(
-    page.getByRole('button', { name: 'Discard changes' }),
-    'Discard changes button',
-  );
-  await expectMinHeight44(
-    page.getByRole('button', { name: 'Clear secret' }),
-    'Clear secret button',
-  );
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Save changes' }), {
+    label: 'Save changes button',
+  });
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Discard changes' }), {
+    label: 'Discard changes button',
+  });
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Clear secret' }), {
+    label: 'Clear secret button',
+  });
   await expectNoPageHorizontalScroll(page);
   if (testInfo.project.name === 'chromium-mobile-320') {
-    await shot(page, 'settings-320');
+    await screenshot(page, 'settings-320');
     await expectNoSeriousAxe(page);
   }
 });
