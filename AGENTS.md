@@ -131,7 +131,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
   `pnpm check:tokens`, `pnpm check:contrast`. The `@ui` alias compiles the
-  `@jakeperalta7/ui-components@1.0.3` package source installed from the public
+  `@jakeperalta7/ui-components@1.2.0` package source installed from the public
   npm registry (no install auth), and the `sharedIcons` Vite plugin emits only
   `*.svg` files from the `web/icons` submodule into `dist/`. `web/tsconfig.json`
   and `web/biome.json` extend the ui-components `tooling/` bases; deviations are
@@ -139,9 +139,8 @@ task by task — check what exists at HEAD before assuming a feature works.
   JSON with no comments, recorded here: `noLabelWithoutControl` keeps its
   `Input` component option, `useOptionalChain` stays `error`, and
   `useExhaustiveDependencies` stays `error` (the base sets `warn`).
-  `pnpm check:icons:canonical` additionally runs the shared ui-components
-  icon check with `--no-favicon`, matching the stricter local `check:icons`
-  public-dir rule (the local script remains in place and stricter).
+  `pnpm check:icons` runs the shared ui-components icon check from
+  `node_modules` with `--no-favicon`, the stricter public-dir rule.
 - `docker compose config` validates the deployment (set `DATABASE_PASSWORD`
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on
