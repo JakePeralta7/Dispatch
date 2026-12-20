@@ -25,7 +25,9 @@ Compose file on your own machine.
   local disk with content-type sniffing, scoped downloads, and soft delete.
 - **Search, inbox, saved filters** — full-text search across tasks and
   comments, a personal inbox, and reusable saved filters.
-- **Project export** — CSV export of a project's tasks.
+- **Import/export** - project JSON archive import (dry run, user mapping)
+  and CSV/JSON export, importers for Asana/Monday/Trello/Jira exports, and a
+  streaming workspace/instance NDJSON export; see `docs/import-export.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
 - **Instance administration** — instance admins manage user accounts

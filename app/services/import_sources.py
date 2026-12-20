@@ -1,0 +1,1409 @@
+"""Convert external task-manager exports into a Dispatch project archive.
+
+The archive-import pipeline (``app.services.project_import``) already owns
+validation, user mapping, dry runs and the atomic insert. This module only
+translates a source file into the same versioned ``ProjectImportFile``
+envelope, so every source (generic CSV, Asana/Monday/Jira CSV exports, Trello
+JSON and Monday XLSX) reuses that pipeline unchanged.
+
+Column mapping is target-oriented: ``column_map`` is a JSON object mapping a
+Dispatch field (``title``, ``status``, ``assignee``, ...) to the source column
+header. ``custom_fields`` maps source headers to custom-field names. Without an
+explicit map, headers are matched against the alias table below; unknown
+columns fall back to custom fields only for the Monday preset (its columns are
+user-defined) and for headers that look like Jira/Asana custom fields.
+
+Row-level problems never abort the whole file: each one is reported with its
+1-based data row number (the header is row 1) as a warning or error on the
+result, and the dry-run report shows them. A file with errors is rejected by
+the pipeline before anything is written.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import zipfile
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree
+
+from app import __version__
+from app.models import User, utcnow
+from app.ordering import initial_key, key_between
+from app.schemas.boards import BoardRead
+from app.schemas.export import (
+    ExportCommentRead,
+    ExportTaskRead,
+    ExportUserRead,
+    ImportMessage,
+    ProjectImportFile,
+)
+from app.schemas.projects import ProjectRead
+from app.schemas.statuses import StatusRead, StatusSummary
+from app.schemas.tasks import TagRead, TaskPriority
+from app.vocabularies import StatusCategory
+
+#: ``dispatch`` is the native JSON archive (the endpoint default, kept for
+#: compatibility); the rest are external sources.
+IMPORT_SOURCES = ("dispatch", "csv", "asana", "monday", "trello", "jira", "auto")
+CSV_SOURCES = ("csv", "asana", "monday", "jira")
+
+#: Row caps mirror the archive pipeline's item caps; a source with more rows
+#: stops parsing and reports one error instead of building an unbounded plan.
+MAX_SOURCE_ROWS = 10_000
+
+_MAX_TITLE = 500
+_MAX_STATUS_NAME = 100
+_MAX_BOARD_NAME = 150
+_MAX_TAG_NAME = 50
+
+#: Targets a column_map may name. ``custom_fields`` is the one nested target.
+MAPPING_TARGETS = (
+    "title",
+    "description",
+    "status",
+    "priority",
+    "assignee",
+    "assignee_email",
+    "creator",
+    "due_date",
+    "start_date",
+    "estimate",
+    "tags",
+    "parent_key",
+    "task_key",
+    "section",
+    "comment",
+    "created_at",
+    "updated_at",
+    "completed_at",
+)
+
+# Fixed order: the first target that claims a header wins, so a header named
+# both "status" and "section" is a status, not a board.
+_ALIASES: dict[str, tuple[str, ...]] = {
+    "title": ("title", "name", "task", "task name", "summary", "card", "subject", "item"),
+    "description": ("description", "notes", "note", "details", "body", "content"),
+    "status": ("status", "state", "stage", "column", "list"),
+    "priority": ("priority", "importance"),
+    "assignee_email": ("assignee email", "email"),
+    "assignee": (
+        "assignee",
+        "owner",
+        "assigned to",
+        "assigned",
+        "person",
+        "members",
+        "team member",
+    ),
+    "creator": ("creator", "reporter", "created by", "author", "requested by"),
+    "due_date": ("due", "due date", "deadline", "date"),
+    "start_date": ("start", "start date"),
+    "estimate": ("estimate", "points", "story points", "effort", "time estimate"),
+    "tags": ("tags", "labels", "label"),
+    "parent_key": (
+        "parent",
+        "parent key",
+        "parent task",
+        "parent task id",
+        "parent key",
+        "parent issue",
+        "epic",
+        "epic link",
+    ),
+    "task_key": ("key", "task id", "issue key", "issue id", "id", "card id"),
+    "section": ("section", "section/column", "group", "sprint", "milestone"),
+    "comment": ("comment", "comments", "updates", "latest comment"),
+    "created_at": ("created at", "created", "created date", "date created"),
+    "updated_at": ("last modified", "updated", "modified", "updated at", "last updated"),
+    "completed_at": ("completed at", "completed", "closed at", "done at", "date completed"),
+}
+
+#: Extra per-preset aliases (Monday's group column, Jira's issue type, ...).
+_PRESET_ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
+    "asana": {"status": ("section/column",)},
+    "jira": {"tags": ("issue type", "component/s", "components")},
+    "monday": {"section": ("group",)},
+}
+
+#: Extra columns merged into a task's tags (one column is the tags target).
+_PRESET_EXTRA_TAGS: dict[str, tuple[str, ...]] = {
+    "jira": ("issue type", "component/s", "components"),
+}
+
+#: Headers that are never imported as custom fields for the Monday preset.
+_MONDAY_IGNORED = frozenset(
+    {
+        "subitems",
+        "subitem",
+        "updates",
+        "last updated",
+        "creation log",
+        "item id",
+        "item name",
+        "group",
+    }
+)
+
+#: A CSV header with this prefix is a custom field in Jira/Asana exports.
+_CUSTOM_FIELD_PREFIX = re.compile(r"^\s*custom\s*field\s*[:(]?\s*", re.IGNORECASE)
+
+_PRIORITY_ALIASES: dict[str, TaskPriority] = {
+    "urgent": "urgent",
+    "highest": "urgent",
+    "critical": "urgent",
+    "blocker": "urgent",
+    "p0": "urgent",
+    "high": "high",
+    "major": "high",
+    "p1": "high",
+    "medium": "medium",
+    "normal": "medium",
+    "p2": "medium",
+    "low": "low",
+    "minor": "low",
+    "lowest": "low",
+    "trivial": "low",
+    "p3": "low",
+    "none": "none",
+    "no priority": "none",
+    "": "none",
+}
+
+_DONE_NAMES = frozenset(
+    {
+        "done",
+        "complete",
+        "completed",
+        "closed",
+        "resolved",
+        "released",
+        "cancelled",
+        "canceled",
+        "archived",
+        "won't do",
+        "wont do",
+    }
+)
+_IN_PROGRESS_NAMES = frozenset(
+    {
+        "in progress",
+        "in-progress",
+        "doing",
+        "in review",
+        "review",
+        "in development",
+        "development",
+        "blocked",
+        "active",
+        "in testing",
+        "qa",
+    }
+)
+
+_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%m/%d/%Y",
+    "%m/%d/%y",
+    "%d/%m/%Y",
+    "%d.%m.%Y",
+    "%d-%b-%y",
+    "%d/%b/%y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
+)
+
+_TRUTHY = frozenset({"1", "true", "yes", "y", "x", "done", "completed", "closed"})
+
+
+@dataclass
+class SourceParseResult:
+    """One translated source: the archive plus the messages and mapping."""
+
+    source: str
+    payload: ProjectImportFile
+    mapping: dict[str, str] = field(default_factory=dict)
+    warnings: list[ImportMessage] = field(default_factory=list)
+    errors: list[ImportMessage] = field(default_factory=list)
+
+
+@dataclass
+class _TaskEntry:
+    task: ExportTaskRead
+    row: int
+    parent_key: str | None = None
+
+
+class _ArchiveBuilder:
+    """Assembles one consistent archive from source rows.
+
+    Ids are synthetic but unique inside the archive (the import pipeline
+    remaps them): the caller is user 1, statuses/boards/tags are numbered in
+    encounter order, and task ids double as task numbers so a source with
+    fewer than INT32_MAX rows always respects the planner's integer bounds.
+    """
+
+    def __init__(self, caller: User, *, project_name: str, prefix: str, description: str | None):
+        self.now = utcnow()
+        self.caller = caller
+        self.project_name = project_name
+        self.prefix = prefix
+        self.description = description
+        self.statuses: dict[str, StatusRead] = {}
+        self.boards: dict[str, BoardRead] = {}
+        self.tags: dict[str, TagRead] = {}
+        self.users: dict[str, ExportUserRead] = {}
+        self.tasks: list[_TaskEntry] = []
+        self.comments: list[ExportCommentRead] = []
+        self.warnings: list[ImportMessage] = []
+        self.errors: list[ImportMessage] = []
+        self._user_identities: dict[str, int] = {}
+        self._task_by_key: dict[str, _TaskEntry] = {}
+        self._task_number = 0
+        self._position_by_status: dict[str, str] = {}
+        self._attachment_mentions = 0
+        caller_id = self._add_user(
+            caller.username,
+            email=caller.email,
+            display_name=caller.display_name,
+        )
+        assert caller_id is not None
+        self.caller_id: int = caller_id
+
+    # -- warnings/errors -------------------------------------------------
+
+    def warn(self, code: str, message: str, row: int | None = None) -> None:
+        self.warnings.append(ImportMessage(code=code, message=message, row=row))
+
+    def fail(self, code: str, message: str, row: int | None = None) -> None:
+        self.errors.append(ImportMessage(code=code, message=message, row=row))
+
+    # -- entities --------------------------------------------------------
+
+    def _add_user(
+        self,
+        name: str,
+        *,
+        email: str | None = None,
+        display_name: str | None = None,
+    ) -> int | None:
+        raw = (name or "").strip()
+        address = (email or "").strip()
+        if not raw and not address:
+            return None
+        if not raw:
+            raw = address
+        identities = [raw.lower()]
+        if address:
+            identities.append(address.lower())
+        for identity in identities:
+            existing = self._user_identities.get(identity)
+            if existing is not None:
+                return existing
+        user_id = len(self.users) + 1
+        entry = ExportUserRead(
+            id=user_id,
+            username=raw[:150],
+            email=address or (raw if "@" in raw else None),
+            display_name=(display_name or raw)[:150],
+        )
+        self.users[str(user_id)] = entry
+        for identity in identities:
+            self._user_identities.setdefault(identity, user_id)
+        return user_id
+
+    def assignee(self, name: str, email: str | None = None) -> int | None:
+        return self._add_user(name, email=email)
+
+    def status(self, name: str | None) -> StatusRead:
+        label = (name or "").strip()[:_MAX_STATUS_NAME]
+        if not label:
+            label = "Todo"
+        existing = self.statuses.get(label)
+        if existing is not None:
+            return existing
+        previous = next(reversed(self.statuses.values()), None) if self.statuses else None
+        status_id = len(self.statuses) + 1
+        entry = StatusRead(
+            id=status_id,
+            project_id=0,
+            name=label,
+            color=None,
+            position_key=(
+                initial_key() if previous is None else key_between(previous.position_key, None)
+            ),
+            category=_status_category(label),
+            wip_limit=None,
+            is_default=not self.statuses,
+            created_at=self.now,
+            updated_at=self.now,
+        )
+        self.statuses[label] = entry
+        return entry
+
+    def board(self, name: str | None) -> BoardRead:
+        label = (name or "").strip()[:_MAX_BOARD_NAME]
+        if not label:
+            label = "Board"
+        existing = self.boards.get(label)
+        if existing is not None:
+            return existing
+        entry = BoardRead(
+            id=len(self.boards) + 1,
+            project_id=0,
+            name=label,
+            is_default=not self.boards,
+            created_at=self.now,
+            updated_at=self.now,
+        )
+        self.boards[label] = entry
+        return entry
+
+    def tag(self, name: str) -> TagRead | None:
+        label = (name or "").strip()
+        if not label:
+            return None
+        if len(label) > _MAX_TAG_NAME:
+            self.warn(
+                "tag_name_truncated",
+                f"Tag {label[:40]!r}... is longer than {_MAX_TAG_NAME} characters "
+                "and was truncated.",
+            )
+            label = label[:_MAX_TAG_NAME]
+        existing = self.tags.get(label)
+        if existing is not None:
+            return existing
+        entry = TagRead(
+            id=len(self.tags) + 1,
+            workspace_id=0,
+            name=label,
+            color=None,
+            created_at=self.now,
+            updated_at=self.now,
+        )
+        self.tags[label] = entry
+        return entry
+
+    def _position(self, status: StatusRead) -> str:
+        previous = self._position_by_status.get(status.name)
+        key = initial_key() if previous is None else key_between(previous, None)
+        self._position_by_status[status.name] = key
+        return key
+
+    def task(
+        self,
+        *,
+        row: int,
+        title: str,
+        status: StatusRead,
+        board: BoardRead | None = None,
+        description: str | None = None,
+        priority: TaskPriority = "none",
+        assignee_id: int | None = None,
+        creator_id: int | None = None,
+        due_date: date | None = None,
+        start_date: date | None = None,
+        estimate: int | None = None,
+        tags: list[TagRead] | None = None,
+        custom_fields: dict[str, object] | None = None,
+        created_at: datetime | None = None,
+        updated_at: datetime | None = None,
+        completed_at: datetime | None = None,
+        source_key: str | None = None,
+        parent_key: str | None = None,
+        watcher_ids: list[int] | None = None,
+    ) -> _TaskEntry:
+        self._task_number += 1
+        number = self._task_number
+        key = (source_key or f"ROW-{number}").strip()[:200] or f"ROW-{number}"
+        if key in self._task_by_key:
+            self.fail(
+                "row_duplicate_key",
+                f"Task key {key!r} appears more than once; the duplicate "
+                "was renamed and parent references to it resolve to the first row.",
+                row,
+            )
+            key = f"{key}#{row}"
+        title = (title or "").strip()
+        if len(title) > _MAX_TITLE:
+            self.warn("row_title_truncated", "The title was truncated.", row)
+            title = title[:_MAX_TITLE]
+        text = description or ""
+        entry = _TaskEntry(
+            row=row,
+            parent_key=(parent_key or "").strip() or None,
+            task=ExportTaskRead(
+                id=number,
+                key=key,
+                task_number=number,
+                project_id=0,
+                workspace_id=0,
+                board_id=board.id if board is not None else None,
+                parent_task_id=None,
+                title=title,
+                description_json=_document(text),
+                description_text=text,
+                priority=priority,
+                status=_status_summary(status),
+                status_id=status.id,
+                assignee_id=assignee_id,
+                creator_id=creator_id or self.caller_id,
+                due_date=due_date,
+                start_date=start_date,
+                estimate=estimate,
+                completed_at=completed_at,
+                position_key=self._position(status),
+                version=1,
+                custom_fields=custom_fields or None,
+                attachment_count=0,
+                tags=tags or [],
+                watcher_ids=watcher_ids or [],
+                relations=[],
+                attachments=[],
+                created_at=created_at or self.now,
+                updated_at=updated_at or created_at or self.now,
+            ),
+        )
+        self.tasks.append(entry)
+        self._task_by_key[key] = entry
+        return entry
+
+    def comment(
+        self,
+        task: _TaskEntry,
+        *,
+        author_id: int | None,
+        body: str,
+        created_at: datetime | None = None,
+    ) -> None:
+        text = (body or "").strip()
+        if not text:
+            return
+        entry = ExportCommentRead(
+            id=len(self.comments) + 1,
+            task_id=task.task.id,
+            author_id=author_id or self.caller_id,
+            body_json=_document(text),
+            body_text=text,
+            edited_at=None,
+            created_at=created_at or self.now,
+            updated_at=created_at or self.now,
+        )
+        self.comments.append(entry)
+
+    def note_attachments(self, count: int) -> None:
+        self._attachment_mentions += count
+
+    def build(self) -> SourceParseResult:
+        # Parent links resolve after every row exists; the archive keys are the
+        # only stable references a CSV row can carry.
+        by_title: dict[str, list[_TaskEntry]] = {}
+        for entry in self.tasks:
+            by_title.setdefault(entry.task.title, []).append(entry)
+        for entry in self.tasks:
+            if entry.parent_key is None:
+                continue
+            parent = self._task_by_key.get(entry.parent_key)
+            if parent is None:
+                candidates = by_title.get(entry.parent_key, [])
+                parent = candidates[0] if len(candidates) == 1 else None
+            if parent is None:
+                # A parent filtered out of the export is common (Jira subtask
+                # exports, Trello archived cards): flatten explicitly with a
+                # warning instead of failing the whole import.
+                self.warn(
+                    "row_parent_missing",
+                    f"The parent {entry.parent_key!r} does not match any "
+                    "imported task key or unique title; the task was imported at "
+                    "the top level.",
+                    entry.row,
+                )
+                continue
+            if parent is entry:
+                self.fail(
+                    "row_parent_self",
+                    "A task cannot be its own parent.",
+                    entry.row,
+                )
+                continue
+            entry.task.parent_task_id = parent.task.id
+        if self._attachment_mentions:
+            self.warn(
+                "attachments_not_imported",
+                f"{self._attachment_mentions} attachment reference(s) were skipped: "
+                "external exports carry no binaries, and attachment metadata is only "
+                "imported from Dispatch archives.",
+            )
+        if not self.statuses:
+            self.status("Todo")
+        if not self.boards:
+            self.board("Board")
+        project = ProjectRead(
+            id=0,
+            workspace_id=0,
+            name=self.project_name,
+            slug="",
+            key_prefix=self.prefix,
+            description=self.description,
+            is_archived=False,
+            created_at=self.now,
+            updated_at=self.now,
+            role="member",
+        )
+        payload = ProjectImportFile(
+            project=project,
+            statuses=list(self.statuses.values()),
+            boards=list(self.boards.values()),
+            tasks=[entry.task for entry in self.tasks],
+            comments=self.comments,
+            format_version="1.0.0",
+            exported_at=self.now,
+            app_version=__version__,
+            source_project_key=self.prefix,
+            users=list(self.users.values()),
+        )
+        return SourceParseResult(
+            source="",
+            payload=payload,
+            warnings=self.warnings,
+            errors=self.errors,
+        )
+
+
+def _status_summary(status: StatusRead) -> StatusSummary:
+    return StatusSummary(
+        id=status.id,
+        name=status.name,
+        color=status.color,
+        position_key=status.position_key,
+        category=status.category,
+        wip_limit=status.wip_limit,
+        is_default=status.is_default,
+    )
+
+
+def _status_category(name: str) -> StatusCategory:
+    lowered = name.strip().lower()
+    if lowered in _DONE_NAMES:
+        return "done"
+    if lowered in _IN_PROGRESS_NAMES:
+        return "in_progress"
+    if "progress" in lowered or "review" in lowered or "doing" in lowered:
+        return "in_progress"
+    return "todo"
+
+
+def _document(text: str) -> dict[str, object] | None:
+    """A minimal Lexical document (one paragraph per line) for plain text."""
+    if not text.strip():
+        return None
+    paragraphs: list[dict[str, object]] = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        children: list[dict[str, object]] = [{"type": "text", "text": line}] if line else []
+        paragraphs.append({"type": "paragraph", "children": children})
+    return {"root": {"type": "root", "children": paragraphs}}
+
+
+# ---------------------------------------------------------------------------
+# Value parsing
+# ---------------------------------------------------------------------------
+
+
+def _first(value: str) -> str:
+    return (value or "").strip()
+
+
+def parse_priority(value: str, *, row: int, builder: _ArchiveBuilder) -> TaskPriority:
+    raw = _first(value).lower()
+    mapped = _PRIORITY_ALIASES.get(raw)
+    if mapped is not None:
+        return mapped
+    builder.warn(
+        "row_unknown_priority",
+        f"The priority {value!r} is not recognised; 'none' was used.",
+        row,
+    )
+    return "none"
+
+
+def parse_estimate(value: str, *, row: int, builder: _ArchiveBuilder) -> int | None:
+    raw = _first(value)
+    if not raw:
+        return None
+    match = re.match(r"^\s*(\d+)", raw)
+    if match is None:
+        builder.warn(
+            "row_invalid_estimate",
+            f"The estimate {value!r} is not a number; it was skipped.",
+            row,
+        )
+        return None
+    return min(int(match.group(1)), 2**31 - 1)
+
+
+def parse_date(value: str, *, row: int, field_name: str, builder: _ArchiveBuilder) -> date | None:
+    raw = _first(value)
+    if not raw:
+        return None
+    parsed = _try_datetime(raw)
+    if parsed is None:
+        builder.warn(
+            "row_invalid_date",
+            f"The {field_name} {value!r} is not a recognised date; it was skipped.",
+            row,
+        )
+        return None
+    return parsed.date()
+
+
+def parse_datetime(
+    value: str, *, row: int, field_name: str, builder: _ArchiveBuilder
+) -> datetime | None:
+    raw = _first(value)
+    if not raw:
+        return None
+    parsed = _try_datetime(raw)
+    if parsed is None:
+        builder.warn(
+            "row_invalid_date",
+            f"The {field_name} {value!r} is not a recognised date; it was skipped.",
+            row,
+        )
+        return None
+    return parsed
+
+
+def _try_datetime(raw: str) -> datetime | None:
+    candidate = raw.strip()
+    try:
+        parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+    except ValueError:
+        parsed = None
+    if parsed is not None:
+        return _ensure_utc(parsed)
+    for pattern in _DATE_FORMATS:
+        try:
+            return _ensure_utc(datetime.strptime(candidate, pattern))
+        except ValueError:
+            continue
+    return None
+
+
+def _ensure_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _truthy(value: str) -> bool:
+    raw = _first(value).lower()
+    if not raw:
+        return False
+    if raw in _TRUTHY:
+        return True
+    if raw in {"0", "false", "no", "n", "open", "todo", "incomplete"}:
+        return False
+    # Asana's "Completed At" is a timestamp: any parseable date is a yes.
+    return _try_datetime(raw) is not None
+
+
+def _split_tags(value: str) -> list[str]:
+    return [part.strip() for part in re.split(r"[,;|]", value or "") if part.strip()]
+
+
+# ---------------------------------------------------------------------------
+# CSV / XLSX reading
+# ---------------------------------------------------------------------------
+
+
+def _decode_text(content: bytes, builder: _ArchiveBuilder) -> str:
+    for encoding in ("utf-8-sig", "utf-8"):
+        try:
+            return content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    builder.warn(
+        "encoding_fallback",
+        "The file is not UTF-8; it was decoded as Windows-1252.",
+    )
+    return content.decode("cp1252", errors="replace")
+
+
+def _read_csv_rows(
+    content: bytes, builder: _ArchiveBuilder
+) -> tuple[list[str], list[dict[str, str]]]:
+    text = _decode_text(content, builder)
+    if not text.strip():
+        raise _invalid("The import file is empty.", "Upload a CSV export with a header row.")
+    sample = text[:8192]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    try:
+        reader = csv.reader(io.StringIO(text), dialect)
+        header_row = next(reader, None)
+        if header_row is None:
+            raise _invalid("The CSV has no header row.", "Add a header row naming each column.")
+        headers = [cell.strip() for cell in header_row]
+        seen: set[str] = set()
+        for header in headers:
+            normalised = _normalise_header(header)
+            if not normalised:
+                continue
+            if normalised in seen:
+                raise _invalid(
+                    f"The CSV header {header!r} appears more than once.",
+                    "Rename duplicate columns so every mapping is unambiguous.",
+                )
+            seen.add(normalised)
+        rows: list[dict[str, str]] = []
+        for values in reader:
+            if not any(cell.strip() for cell in values):
+                continue
+            rows.append(
+                {
+                    header: (values[index] if index < len(values) else "")
+                    for index, header in enumerate(headers)
+                    if header
+                }
+            )
+            if len(rows) > MAX_SOURCE_ROWS:
+                builder.fail(
+                    "too_many_rows",
+                    f"The file has more than {MAX_SOURCE_ROWS} data rows; the rest were ignored.",
+                )
+                break
+    except csv.Error as exc:
+        raise _invalid(f"The CSV could not be parsed: {exc}", "Fix the malformed CSV.") from None
+    return [header for header in headers if header], rows
+
+
+def _read_xlsx_rows(
+    content: bytes, builder: _ArchiveBuilder
+) -> tuple[list[str], list[dict[str, str]]]:
+    """Read the first worksheet of an XLSX file with the standard library only."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile:
+        raise _invalid(
+            "The Excel file is not a valid .xlsx archive.", "Re-export it as CSV or XLSX."
+        ) from None
+    shared: list[str] = []
+    with archive:
+        names = set(archive.namelist())
+        if "xl/sharedStrings.xml" in names:
+            root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+            for item in _elements(root, "si"):
+                shared.append("".join(node.text or "" for node in _elements(item, "t")))
+        worksheets = sorted(
+            (name for name in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)),
+            key=_sheet_number,
+        )
+        if not worksheets:
+            raise _invalid("The Excel file has no worksheet.", "Export a sheet with a header row.")
+        root = ElementTree.fromstring(archive.read(worksheets[0]))
+    table: list[list[str]] = []
+    for row in _elements(root, "row"):
+        values: dict[int, str] = {}
+        for cell in _elements(row, "c"):
+            reference = cell.get("r") or ""
+            match = re.match(r"([A-Za-z]+)", reference)
+            if match is None:
+                continue
+            values[_column_index(match.group(1).upper())] = _cell_text(cell, shared)
+        width = max(values) + 1 if values else 0
+        table.append([values.get(index, "") for index in range(width)])
+    while table and not any(cell.strip() for cell in table[0]):
+        table.pop(0)
+    if not table:
+        raise _invalid("The Excel sheet is empty.", "Export a sheet with a header row.")
+    headers = [cell.strip() for cell in table[0]]
+    rows: list[dict[str, str]] = []
+    for row_values in table[1:]:
+        if not any(cell.strip() for cell in row_values):
+            continue
+        rows.append(
+            {
+                header: (row_values[index] if index < len(row_values) else "")
+                for index, header in enumerate(headers)
+                if header
+            }
+        )
+        if len(rows) > MAX_SOURCE_ROWS:
+            builder.fail(
+                "too_many_rows",
+                f"The file has more than {MAX_SOURCE_ROWS} data rows; the rest were ignored.",
+            )
+            break
+    return [header for header in headers if header], rows
+
+
+def _sheet_number(name: str) -> int:
+    match = re.search(r"(\d+)", Path(name).stem)
+    return int(match.group(1)) if match else 0
+
+
+def _elements(root: ElementTree.Element, local_name: str) -> list[ElementTree.Element]:
+    return [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] == local_name]
+
+
+def _column_index(letters: str) -> int:
+    index = 0
+    for letter in letters:
+        index = index * 26 + (ord(letter) - ord("A") + 1)
+    return index - 1
+
+
+def _cell_text(cell: ElementTree.Element, shared: list[str]) -> str:
+    kind = cell.get("t")
+    if kind == "inlineStr":
+        return "".join(node.text or "" for node in _elements(cell, "t"))
+    value = next((node.text or "" for node in _elements(cell, "v")), "")
+    if kind == "s" and value.isdigit() and int(value) < len(shared):
+        return shared[int(value)]
+    return value
+
+
+# ---------------------------------------------------------------------------
+# Column mapping
+# ---------------------------------------------------------------------------
+
+
+def _normalise_header(header: str) -> str:
+    # Underscores and spaces are interchangeable: a Dispatch CSV export writes
+    # parent_key/due while a Jira export writes "Parent"/"Due date".
+    return re.sub(r"\s+", " ", (header or "").strip().lower().replace("_", " "))
+
+
+def _normalise_target(target: str) -> str:
+    return target.strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def _parse_column_map(raw: str | None) -> tuple[dict[str, str], dict[str, str]]:
+    if raw is None or not raw.strip():
+        return {}, {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        raise _invalid(
+            "column_map is not valid JSON.",
+            'Send a JSON object such as {"title": "Task Name", "status": "State"}.',
+        ) from None
+    if not isinstance(data, dict):
+        raise _invalid("column_map must be a JSON object.", "Map target fields to source headers.")
+    mapping: dict[str, str] = {}
+    custom: dict[str, str] = {}
+    for key, value in data.items():
+        target = _normalise_target(str(key))
+        if target == "custom_fields":
+            if not isinstance(value, dict) or not all(
+                isinstance(source, str) and isinstance(field, str)
+                for source, field in value.items()
+            ):
+                raise _invalid(
+                    "column_map.custom_fields must map source headers to field names.",
+                    'Example: {"custom_fields": {"Story Points": "story_points"}}.',
+                )
+            custom.update({source: field for source, field in value.items()})
+            continue
+        if target not in MAPPING_TARGETS:
+            raise _invalid(
+                f"column_map target {key!r} is not supported.",
+                "Supported targets: " + ", ".join(MAPPING_TARGETS) + ", custom_fields.",
+            )
+        if not isinstance(value, str) or not value.strip():
+            raise _invalid(
+                f"column_map target {key!r} must name a source column.",
+                "Use the exact CSV header text.",
+            )
+        mapping[target] = value
+    return mapping, custom
+
+
+def _auto_mapping(headers: list[str], source: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Best-effort target -> header map from the alias table."""
+    by_normalised = {_normalise_header(header): header for header in headers}
+    aliases = {target: list(values) for target, values in _ALIASES.items()}
+    for target, values in _PRESET_ALIASES.get(source, {}).items():
+        aliases.setdefault(target, []).extend(values)
+    mapping: dict[str, str] = {}
+    used: set[str] = set()
+    for target in MAPPING_TARGETS:
+        for alias in aliases.get(target, ()):
+            header = by_normalised.get(_normalise_header(alias))
+            if header is None or header in used:
+                continue
+            mapping[target] = header
+            used.add(header)
+            break
+    custom: dict[str, str] = {}
+    for header in headers:
+        if header in used:
+            continue
+        match = _CUSTOM_FIELD_PREFIX.match(header)
+        if match is not None:
+            field_name = header[match.end() :].strip().strip(")").strip() or header
+            custom[header] = field_name[:100]
+            continue
+        if source == "monday" and _normalise_header(header) not in _MONDAY_IGNORED:
+            custom[header] = header.strip()[:100]
+    return mapping, custom
+
+
+def _resolve_extra_tags(headers: list[str], source: str) -> list[str]:
+    """Additional tag columns for a preset (Jira issue type, components)."""
+    by_normalised = {_normalise_header(header): header for header in headers}
+    resolved: list[str] = []
+    for alias in _PRESET_EXTRA_TAGS.get(source, ()):
+        header = by_normalised.get(_normalise_header(alias))
+        if header is not None and header not in resolved:
+            resolved.append(header)
+    return resolved
+
+
+def _resolve_mapping(
+    headers: list[str],
+    source: str,
+    raw_map: str | None,
+) -> tuple[dict[str, str], dict[str, str]]:
+    auto, auto_custom = _auto_mapping(headers, source)
+    explicit, explicit_custom = _parse_column_map(raw_map)
+    by_exact = {header: header for header in headers}
+    by_normalised = {_normalise_header(header): header for header in headers}
+
+    def resolve(header: str, target: str) -> str:
+        found = by_exact.get(header) or by_normalised.get(_normalise_header(header))
+        if found is None:
+            raise _invalid(
+                f"column_map target {target!r} names {header!r}, which is not a column "
+                "in this file.",
+                "Use one of: " + ", ".join(headers) + ".",
+            )
+        return found
+
+    mapping = dict(auto)
+    for target, header in explicit.items():
+        mapping[target] = resolve(header, target)
+    custom = dict(auto_custom)
+    for header, field_name in explicit_custom.items():
+        custom[resolve(header, "custom_fields")] = field_name
+    return mapping, custom
+
+
+# ---------------------------------------------------------------------------
+# Row translation
+# ---------------------------------------------------------------------------
+
+
+def _cell(row: dict[str, str], header: str | None) -> str:
+    if header is None:
+        return ""
+    value = row.get(header)
+    return "" if value is None else str(value)
+
+
+def _translate_table(
+    *,
+    source: str,
+    rows: list[dict[str, str]],
+    mapping: dict[str, str],
+    custom: dict[str, str],
+    extra_tags: list[str],
+    caller: User,
+    project_name: str,
+    prefix: str,
+    description: str | None,
+) -> SourceParseResult:
+    builder = _ArchiveBuilder(
+        caller, project_name=project_name, prefix=prefix, description=description
+    )
+
+    def get(target: str) -> str | None:
+        return mapping.get(target)
+
+    if get("title") is None:
+        raise _invalid(
+            "No title column was found.",
+            "Map a column to 'title' (column_map) or rename one to Title/Name/Summary.",
+        )
+    status_header = get("status")
+    section_header = get("section")
+    completed_header = get("completed_at")
+
+    for index, row in enumerate(rows, start=2):
+        title = _cell(row, get("title")).strip()
+        if not title:
+            builder.fail(
+                "row_missing_title",
+                "The title column is empty; the row was skipped.",
+                index,
+            )
+            continue
+        status_name = _cell(row, status_header).strip()
+        completed = _cell(row, completed_header).strip()
+        if not status_name and not completed:
+            status_name = "Todo"
+        completed_at: datetime | None = None
+        if completed and _truthy(completed):
+            status_name = "Done"
+            completed_at = parse_datetime(
+                completed, row=index, field_name="completed", builder=builder
+            )
+        status = builder.status(status_name)
+        section = _cell(row, section_header).strip()
+        board = builder.board(section) if section else None
+
+        assignee_email = _cell(row, get("assignee_email")).strip() or None
+        assignee_name = _cell(row, get("assignee")).strip()
+        assignee_id = (
+            builder.assignee(assignee_name, assignee_email)
+            if (assignee_name or assignee_email)
+            else None
+        )
+        creator_name = _cell(row, get("creator")).strip()
+        creator_id = builder._add_user(creator_name) if creator_name else None
+
+        tags: list[TagRead] = []
+        tag_values = [_cell(row, get("tags")), *(_cell(row, header) for header in extra_tags)]
+        for name in (part for value in tag_values for part in _split_tags(value)):
+            tag = builder.tag(name)
+            if tag is not None and tag not in tags:
+                tags.append(tag)
+
+        custom_fields: dict[str, object] = {}
+        for header, field_name in custom.items():
+            value = _cell(row, header).strip()
+            if value:
+                custom_fields[field_name] = value
+
+        entry = builder.task(
+            row=index,
+            title=title,
+            status=status,
+            board=board,
+            description=_cell(row, get("description")),
+            priority=parse_priority(_cell(row, get("priority")), row=index, builder=builder),
+            assignee_id=assignee_id,
+            creator_id=creator_id,
+            due_date=parse_date(
+                _cell(row, get("due_date")), row=index, field_name="due date", builder=builder
+            ),
+            start_date=parse_date(
+                _cell(row, get("start_date")), row=index, field_name="start date", builder=builder
+            ),
+            estimate=parse_estimate(_cell(row, get("estimate")), row=index, builder=builder),
+            tags=tags,
+            custom_fields=custom_fields,
+            created_at=parse_datetime(
+                _cell(row, get("created_at")), row=index, field_name="created", builder=builder
+            ),
+            updated_at=parse_datetime(
+                _cell(row, get("updated_at")), row=index, field_name="updated", builder=builder
+            ),
+            completed_at=completed_at,
+            source_key=_cell(row, get("task_key")).strip() or None,
+            parent_key=_cell(row, get("parent_key")).strip() or None,
+        )
+        comment_text = _cell(row, get("comment"))
+        if comment_text.strip():
+            builder.comment(entry, author_id=creator_id, body=comment_text)
+
+    if not rows:
+        builder.fail("empty_source", "The file has a header but no data rows.")
+    result = builder.build()
+    result.source = source
+    result.mapping = {
+        **mapping,
+        **{f"tags.{header}": header for header in extra_tags},
+        **{f"custom_fields.{name}": header for header, name in custom.items()},
+    }
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Trello JSON
+# ---------------------------------------------------------------------------
+
+
+def _translate_trello(
+    payload: dict[str, Any],
+    *,
+    caller: User,
+    project_name: str,
+    prefix: str,
+) -> SourceParseResult:
+    builder = _ArchiveBuilder(caller, project_name=project_name, prefix=prefix, description=None)
+    members = {
+        str(member.get("id")): (
+            str(member.get("username") or member.get("fullName") or member.get("id")),
+            member.get("fullName"),
+        )
+        for member in payload.get("members") or []
+        if isinstance(member, dict)
+    }
+
+    def member_id(raw: Any) -> int | None:
+        if raw is None:
+            return None
+        username, display = members.get(str(raw), (str(raw), None))
+        return builder._add_user(username, display_name=display)
+
+    lists = {
+        str(item.get("id")): str(item.get("name") or "List")
+        for item in payload.get("lists") or []
+        if isinstance(item, dict)
+    }
+    labels: dict[str, TagRead | None] = {}
+    for label in payload.get("labels") or []:
+        if not isinstance(label, dict):
+            continue
+        name = str(label.get("name") or label.get("color") or "label")
+        labels[str(label.get("id"))] = builder.tag(name)
+
+    custom_names = {
+        str(item.get("id")): str(item.get("name") or item.get("id"))
+        for item in payload.get("customFields") or []
+        if isinstance(item, dict)
+    }
+
+    create_dates: dict[str, datetime] = {}
+    comment_rows: dict[str, list[tuple[str, int | None, datetime | None]]] = {}
+    for action in payload.get("actions") or []:
+        if not isinstance(action, dict):
+            continue
+        data = action.get("data") or {}
+        card = data.get("card") or {}
+        card_id = str(card.get("id")) if isinstance(card, dict) else ""
+        when = _try_datetime(str(action.get("date") or ""))
+        if action.get("type") == "createCard" and card_id and when is not None:
+            create_dates.setdefault(card_id, when)
+        if action.get("type") == "commentCard" and card_id:
+            creator = action.get("memberCreator") or {}
+            author = member_id(creator.get("id")) if isinstance(creator, dict) else None
+            comment_rows.setdefault(card_id, []).append((str(data.get("text") or ""), author, when))
+
+    checklist_items: dict[str, list[str]] = {}
+    for checklist in payload.get("checklists") or []:
+        if not isinstance(checklist, dict):
+            continue
+        for item in checklist.get("checkItems") or []:
+            if not isinstance(item, dict):
+                continue
+            checklist_items.setdefault(str(checklist.get("id")), []).append(
+                str(item.get("name") or "")
+            )
+
+    cards = [card for card in payload.get("cards") or [] if isinstance(card, dict)]
+    if not cards:
+        builder.fail("empty_source", "The Trello export has no cards.")
+    attachment_total = 0
+    for index, card in enumerate(cards, start=2):
+        title = str(card.get("name") or "").strip()
+        if not title:
+            builder.fail(
+                "row_missing_title",
+                "The card has no name; it was skipped.",
+                index,
+            )
+            continue
+        list_name = lists.get(str(card.get("idList")), "Todo")
+        if card.get("closed") is True:
+            list_name = "Done"
+        status = builder.status(list_name)
+        description_parts = [str(card.get("desc") or "")]
+        for checklist_id in card.get("idChecklists") or []:
+            items = checklist_items.get(str(checklist_id)) or []
+            if items:
+                description_parts.append("Checklist:\n" + "\n".join(f"- {item}" for item in items))
+        raw_members = [member_id(raw) for raw in card.get("idMembers") or []]
+        card_members: list[int] = [member for member in raw_members if member is not None]
+        tags: list[TagRead] = []
+        for raw in card.get("idLabels") or []:
+            tag = labels.get(str(raw))
+            if tag is not None and tag not in tags:
+                tags.append(tag)
+        custom_fields: dict[str, object] = {}
+        for item in card.get("customFieldItems") or []:
+            if not isinstance(item, dict):
+                continue
+            field_name = custom_names.get(
+                str(item.get("idCustomField")), str(item.get("idCustomField"))
+            )
+            value = item.get("value") or {}
+            if isinstance(value, dict):
+                chosen = next(
+                    (
+                        value[key]
+                        for key in ("text", "number", "date", "checked")
+                        if value.get(key) not in (None, "")
+                    ),
+                    None,
+                )
+                if chosen is not None:
+                    custom_fields[field_name] = chosen
+        created = create_dates.get(str(card.get("id")))
+        updated = _try_datetime(str(card.get("dateLastActivity") or "")) or created
+        due = _try_datetime(str(card.get("due") or ""))
+        attachments = card.get("attachments") or []
+        if isinstance(attachments, list):
+            attachment_total += len(attachments)
+        entry = builder.task(
+            row=index,
+            title=title,
+            status=status,
+            description="\n\n".join(part for part in description_parts if part.strip()),
+            assignee_id=card_members[0] if card_members else None,
+            watcher_ids=card_members[1:],
+            due_date=due.date() if due is not None else None,
+            tags=tags,
+            custom_fields=custom_fields,
+            created_at=created,
+            updated_at=updated,
+            completed_at=(updated or builder.now) if card.get("closed") is True else None,
+            source_key=str(card.get("idShort") or card.get("id") or "") or None,
+        )
+        for text, author, when in comment_rows.get(str(card.get("id")), []):
+            builder.comment(entry, author_id=author, body=text, created_at=when)
+    builder.note_attachments(attachment_total)
+    result = builder.build()
+    result.source = "trello"
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+
+def _invalid(message: str, detail: str) -> Exception:
+    from app.errors import AppError
+
+    return AppError(
+        "import_invalid",
+        message,
+        422,
+        fields={"file": [detail]},
+    )
+
+
+def _project_name(raw: str | None, file_name: str | None, source: str) -> str:
+    if raw is not None and raw.strip():
+        return raw.strip()[:150]
+    stem = Path(Path(file_name or "").name).stem.strip()
+    if stem:
+        cleaned = re.sub(r"[_\-.]+", " ", stem).strip()
+        if cleaned:
+            return cleaned[:150]
+    return f"{source.capitalize()} import"
+
+
+def _prefix_from_name(name: str) -> str:
+    cleaned = re.sub(r"[^0-9A-Z]", "", name.upper())[:5]
+    if len(cleaned) < 2:
+        cleaned = (cleaned + "IMP")[:5]
+    return cleaned
+
+
+def detect_import_source(file_name: str | None, content: bytes) -> str:
+    """Best-effort source detection for ``source=auto`` imports."""
+    return _detect_source(file_name, content)
+
+
+def _detect_source(file_name: str | None, content: bytes) -> str:
+    suffix = Path(file_name or "").suffix.lower()
+    if content[:4] == b"PK\x03\x04":
+        return "monday"
+    if suffix == ".json" or content.lstrip()[:1] in (b"{", b"["):
+        try:
+            data = json.loads(content.decode("utf-8-sig"))
+        except ValueError, UnicodeDecodeError:
+            return "dispatch"
+        if isinstance(data, dict) and ("cards" in data or "lists" in data):
+            return "trello"
+        return "dispatch"
+    return "csv"
+
+
+def parse_import_source(
+    source: str,
+    content: bytes,
+    *,
+    caller: User,
+    column_map: str | None = None,
+    project_name: str | None = None,
+    file_name: str | None = None,
+) -> SourceParseResult:
+    """Translate one uploaded file into a project archive.
+
+    ``source`` is one of :data:`IMPORT_SOURCES`; ``auto`` detects from the file
+    name and content. Row-level issues are returned on the result, not raised;
+    an unusable file (empty, unparsable, bad mapping) raises the canonical
+    ``import_invalid`` problem.
+    """
+    chosen = (source or "dispatch").strip().lower()
+    if chosen == "auto":
+        chosen = _detect_source(file_name, content)
+    if chosen not in IMPORT_SOURCES or chosen == "auto":
+        raise _invalid(
+            f"source {source!r} is not supported.",
+            "Use one of: " + ", ".join(name for name in IMPORT_SOURCES if name != "auto") + ".",
+        )
+    if chosen == "dispatch":
+        raise _invalid(
+            "source=dispatch is parsed by the archive pipeline, not this module.",
+            "Upload a Dispatch JSON export.",
+        )
+    if content[:4] == b"PK\x03\x04" and chosen != "monday":
+        raise _invalid(
+            "Excel files are only supported for the Monday source.",
+            "Re-export as CSV or choose the Monday source.",
+        )
+    name = _project_name(project_name, file_name, chosen)
+    prefix = _prefix_from_name(name)
+    if chosen == "trello":
+        try:
+            data = json.loads(content.decode("utf-8-sig"))
+        except ValueError, UnicodeDecodeError:
+            raise _invalid(
+                "The Trello export is not valid UTF-8 JSON.",
+                "Upload the board JSON downloaded from Trello.",
+            ) from None
+        if not isinstance(data, dict):
+            raise _invalid(
+                "The Trello export must be a JSON object.",
+                "Upload the board JSON downloaded from Trello.",
+            )
+        return _translate_trello(data, caller=caller, project_name=name, prefix=prefix)
+
+    probe = _ArchiveBuilder(caller, project_name=name, prefix=prefix, description=None)
+    if chosen == "monday" and content[:4] == b"PK\x03\x04":
+        headers, rows = _read_xlsx_rows(content, probe)
+    else:
+        headers, rows = _read_csv_rows(content, probe)
+    mapping, custom = _resolve_mapping(headers, chosen, column_map)
+    extra_tags = _resolve_extra_tags(headers, chosen)
+    result = _translate_table(
+        source=chosen,
+        rows=rows,
+        mapping=mapping,
+        custom=custom,
+        extra_tags=extra_tags,
+        caller=caller,
+        project_name=name,
+        prefix=prefix,
+        description=None,
+    )
+    # The probe only collected decode-level warnings before the real builder
+    # existed; carry them over so encoding fallbacks are never lost.
+    result.warnings = probe.warnings + result.warnings
+    result.errors = probe.errors + result.errors
+    return result

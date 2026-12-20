@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pagination; comment and workspace/member/board/status list pagination;
   migration `0008` filter indexes; the web filter bar/sort controls;
   OpenAPI, TypeScript, MCP and `dispatch-client` surfaces regenerated.
+- Import/export breadth (EAB-88): CSV import with column mapping, preview and
+  row-level error reporting; Asana CSV, Monday CSV/XLSX (standard library),
+  Trello JSON and Jira CSV importers on the same atomic archive pipeline;
+  streaming workspace/instance NDJSON export with tasks, comments, attachment
+  metadata and activity; MCP `import_tasks` and `export_workspace` tools; see
+  `docs/import-export.md` for the fidelity table.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that
@@ -82,6 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused instead of importing a partial project.
 
 ### Changed
+
+- `POST /api/v1/projects/import` accepts optional `source`, `column_map` and
+  `project_name` form fields (the default stays the native archive); the import
+  report adds `source`/`mapping` and each import message an optional `row`.
 
 - HTTP RED instrumentation now comes from `quoin-metrics==0.1.1`:
   the runtime collector bootstrap, the `dispatch_http_requests_total` /

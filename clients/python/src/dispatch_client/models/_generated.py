@@ -96,11 +96,14 @@ class BoardRead(BaseModel):
 
 
 class BodyImportProjectApiV1ProjectsImportPost(BaseModel):
+    column_map: Annotated[str | None, Field(title="Column Map")] = None
     dry_run: Annotated[bool | None, Field(title="Dry Run")] = False
     file: Annotated[
         bytes,
         Field(json_schema_extra={"contentMediaType": "application/octet-stream"}, title="File"),
     ]
+    project_name: Annotated[str | None, Field(title="Project Name")] = None
+    source: Annotated[str | None, Field(title="Source")] = "dispatch"
     user_map: Annotated[str | None, Field(title="User Map")] = None
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
@@ -191,6 +194,7 @@ class ImportIdMap(BaseModel):
 class ImportMessage(BaseModel):
     code: Annotated[str, Field(title="Code")]
     message: Annotated[str, Field(title="Message")]
+    row: Annotated[int | None, Field(title="Row")] = None
 
 
 class InboxMarkRead(BaseModel):
@@ -719,7 +723,9 @@ class ProjectImportRead(BaseModel):
     dry_run: Annotated[bool, Field(title="Dry Run")]
     errors: Annotated[list[ImportMessage] | None, Field(title="Errors")] = None
     id_map: ImportIdMap | None = None
+    mapping: Annotated[dict[str, str] | None, Field(title="Mapping")] = None
     project: ProjectRead | None = None
+    source: Annotated[str | None, Field(title="Source")] = "dispatch"
     valid: Annotated[bool, Field(title="Valid")]
     warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
 

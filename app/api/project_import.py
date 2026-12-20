@@ -50,12 +50,23 @@ async def import_project(
     file: Annotated[UploadFile, File()],
     dry_run: Annotated[bool, Form()] = False,
     user_map: Annotated[str | None, Form()] = None,
+    source: Annotated[str, Form()] = "dispatch",
+    column_map: Annotated[str | None, Form()] = None,
+    project_name: Annotated[str | None, Form()] = None,
 ) -> ProjectImportRead:
-    """Import a project archive into a workspace (member+).
+    """Import a project archive or external export into a workspace (member+).
+
+    ``source`` defaults to the native Dispatch JSON archive; ``csv``,
+    ``asana``, ``monday``, ``trello``, ``jira`` and ``auto`` translate the
+    uploaded file into the same archive envelope first (see
+    ``docs/import-export.md``). ``column_map`` is a JSON target->header map
+    for CSV sources and ``project_name`` overrides the name derived from the
+    file name.
 
     With dry_run=true nothing is written: the report carries the planned
-    counts, warnings, errors and an id_map preview. A real import is
-    all-or-nothing and records a project.imported activity event.
+    counts, warnings, errors (with source row numbers) and an id_map preview.
+    A real import is all-or-nothing and records a project.imported activity
+    event.
     """
     content = await _read_capped(file)
     return await import_service.import_project(
@@ -65,4 +76,8 @@ async def import_project(
         content=content,
         dry_run=dry_run,
         user_map=user_map,
+        source=source,
+        column_map=column_map,
+        project_name=project_name,
+        file_name=file.filename,
     )

@@ -13,7 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, type ProjectRead, type WorkspaceRead } from '../api/hooks';
 import type { ProjectImportRead } from '../api/project-import';
 import { errorBody, installFetchStub, jsonResponse, setCsrfCookie } from '../test/fetchStub';
-import { ImportProjectDialog } from './ImportProjectDialog';
+import {
+  autoMapping,
+  columnMapPayload,
+  ImportProjectDialog,
+  parseCsvHeader,
+} from './ImportProjectDialog';
 
 const WORKSPACES: WorkspaceRead[] = [
   {
@@ -53,6 +58,7 @@ function previewBody(overrides: Partial<ProjectImportRead> = {}): ProjectImportR
   return {
     dry_run: true,
     valid: true,
+    source: 'dispatch',
     project: null,
     counts: {
       statuses: 3,
@@ -340,7 +346,7 @@ describe('ImportProjectDialog', () => {
     renderDialog();
     selectFile(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
     expect(
-      await screen.findByText('Only Dispatch JSON exports (.json) are supported.'),
+      await screen.findByText('Only Dispatch JSON exports (.json) are supported for this source.'),
     ).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
@@ -439,5 +445,103 @@ describe('ImportProjectDialog', () => {
     expect(
       await screen.findByText('Preview ready. Nothing has been written yet.'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('CSV import mapping', () => {
+  beforeEach(() => {
+    setCsrfCookie('test-csrf');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function csvFile(name = 'export.csv', body = 'Task,State\nHello,Doing\n'): File {
+    return new File([body], name, { type: 'text/csv' });
+  }
+
+  it('reads CSV headers and pre-fills the mapping from common names', async () => {
+    installFetchStub({ '/projects/import': () => ({ body: previewBody() }) });
+    renderDialog();
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'csv' } });
+    selectFile(csvFile());
+    expect(await screen.findByLabelText('Title (required)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Title (required)')).toHaveValue('Task');
+    expect(screen.getByLabelText('Status')).toHaveValue('State');
+    expect(screen.getByLabelText('Project name (optional)')).toBeInTheDocument();
+  });
+
+  it('sends source, column_map and project_name on preview', async () => {
+    const captured: FormData[] = [];
+    installFetchStub({
+      '/projects/import': (init) => {
+        captured.push(init.body as FormData);
+        return { body: previewBody({ source: 'csv', mapping: { title: 'Task' } }) };
+      },
+    });
+    renderDialog();
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'csv' } });
+    selectFile(csvFile());
+    fireEvent.change(await screen.findByLabelText('Project name (optional)'), {
+      target: { value: 'CSV Project' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+
+    await waitFor(() => expect(captured).toHaveLength(1));
+    const form = captured[0] as FormData;
+    expect(form.get('source')).toBe('csv');
+    expect(JSON.parse(form.get('column_map') as string)).toEqual({
+      title: 'Task',
+      status: 'State',
+    });
+    expect(form.get('project_name')).toBe('CSV Project');
+  });
+
+  it('requires a title mapping before previewing', async () => {
+    const fetchMock = installFetchStub({ '/projects/import': () => ({ body: previewBody() }) });
+    renderDialog();
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'csv' } });
+    selectFile(csvFile('export.csv', 'Foo,Bar\nA,B\n'));
+
+    expect(await screen.findByText('Map a column to Title before previewing.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('renders per-row errors from the preview', async () => {
+    installFetchStub({
+      '/projects/import': () => ({
+        body: previewBody({
+          valid: false,
+          errors: [
+            {
+              code: 'row_missing_title',
+              message: 'The title column is empty; the row was skipped.',
+              row: 3,
+            },
+          ],
+        }),
+      }),
+    });
+    renderDialog();
+    selectFile(exportFile());
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+
+    expect(await screen.findByText(/The title column is empty/)).toHaveTextContent('Row 3:');
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
+  });
+
+  it('parses quoted headers with the detected delimiter', () => {
+    expect(parseCsvHeader('"Name, full";Status;Owner\nA;Todo;x')).toEqual([
+      'Name, full',
+      'Status',
+      'Owner',
+    ]);
+    expect(parseCsvHeader('a,b\n1,2')).toEqual(['a', 'b']);
+  });
+
+  it('auto-maps aliases without reusing one column for two fields', () => {
+    const mapping = autoMapping(['Name', 'Status']);
+    expect(mapping.title).toBe('Name');
+    expect(mapping.status).toBe('Status');
+    expect(columnMapPayload({ ...mapping, comment: '' })).not.toHaveProperty('comment');
   });
 });

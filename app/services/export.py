@@ -10,15 +10,17 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Sequence
+import json
+from collections.abc import AsyncIterator, Sequence
 from datetime import date, datetime
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
 from app.models import (
+    ActivityEvent,
     Attachment,
     Board,
     Comment,
@@ -32,6 +34,8 @@ from app.models import (
     TaskTag,
     TaskWatcher,
     User,
+    Workspace,
+    WorkspaceMember,
     utcnow,
 )
 from app.schemas.boards import board_read
@@ -393,3 +397,215 @@ async def project_export(
 ) -> tuple[Project, str, ProjectExportRead]:
     project, role = await require_project_role(db, user, project_id, "member")
     return project, role, await _build_export(db, project, role)
+
+
+# ---------------------------------------------------------------------------
+# Workspace / instance export: a streaming NDJSON document
+# ---------------------------------------------------------------------------
+
+#: Version of the NDJSON record stream (independent of the project archive's
+#: FORMAT_VERSION: each project record embeds a complete project archive).
+WORKSPACE_EXPORT_FORMAT_VERSION = "1.0.0"
+
+_ACTIVITY_BATCH = 500
+
+
+def _json_default(value: object) -> str:
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    raise TypeError(f"{type(value).__name__} is not JSON serializable")
+
+
+def _line(record: dict[str, object]) -> str:
+    """One compact NDJSON line (datetime/date values become ISO strings)."""
+    return (
+        json.dumps(
+            record,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+            default=_json_default,
+        )
+        + "\n"
+    )
+
+
+def _workspace_meta(workspace: Workspace) -> dict[str, object]:
+    return {
+        "id": workspace.id,
+        "name": workspace.name,
+        "slug": workspace.slug,
+        "description": workspace.description,
+        "created_at": workspace.created_at,
+        "updated_at": workspace.updated_at,
+    }
+
+
+async def _workspace_record(db: AsyncSession, workspace: Workspace) -> dict[str, object]:
+    members = (
+        await db.execute(
+            select(WorkspaceMember, User)
+            .join(User, User.id == WorkspaceMember.user_id)
+            .where(WorkspaceMember.workspace_id == workspace.id)
+            .order_by(User.id)
+        )
+    ).all()
+    tags = (
+        await db.scalars(
+            select(Tag).where(Tag.workspace_id == workspace.id).order_by(Tag.name, Tag.id)
+        )
+    ).all()
+    return {
+        "type": "workspace",
+        "workspace": _workspace_meta(workspace),
+        "members": [
+            {
+                "user_id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "display_name": user.display_name,
+                "is_disabled": user.is_disabled,
+                "role": member.role,
+            }
+            for member, user in members
+        ],
+        "tags": [{"id": tag.id, "name": tag.name, "color": tag.color} for tag in tags],
+    }
+
+
+async def _activity_high_water(db: AsyncSession, workspace_id: int | None) -> int:
+    stmt = select(func.max(ActivityEvent.id))
+    if workspace_id is not None:
+        stmt = stmt.where(ActivityEvent.workspace_id == workspace_id)
+    return int(await db.scalar(stmt) or 0)
+
+
+async def _iter_activity(
+    db: AsyncSession, *, workspace_id: int | None, high_water: int
+) -> AsyncIterator[ActivityEvent]:
+    """Activity rows up to the high-water mark, page by page (id cursor)."""
+    after = 0
+    while after < high_water:
+        stmt = select(ActivityEvent).where(ActivityEvent.id > after, ActivityEvent.id <= high_water)
+        if workspace_id is not None:
+            stmt = stmt.where(ActivityEvent.workspace_id == workspace_id)
+        page = await db.scalars(stmt.order_by(ActivityEvent.id).limit(_ACTIVITY_BATCH))
+        rows = list(page.all())
+        if not rows:
+            return
+        for row in rows:
+            yield row
+        after = rows[-1].id
+
+
+def _activity_record(event: ActivityEvent) -> dict[str, object]:
+    return {
+        "type": "activity",
+        "id": event.id,
+        "workspace_id": event.workspace_id,
+        "project_id": event.project_id,
+        "task_id": event.task_id,
+        "actor_id": event.actor_id,
+        "verb": event.verb,
+        "changes": event.changes,
+        "created_at": event.created_at,
+    }
+
+
+async def _workspace_section(
+    db: AsyncSession, workspace: Workspace, counts: dict[str, int]
+) -> AsyncIterator[str]:
+    """Workspace metadata, every project archive, then its activity stream."""
+    counts["workspaces"] += 1
+    yield _line(await _workspace_record(db, workspace))
+    project_ids = list(
+        (
+            await db.scalars(
+                select(Project.id)
+                .where(Project.workspace_id == workspace.id, Project.deleted_at.is_(None))
+                .order_by(Project.id)
+            )
+        ).all()
+    )
+    for project_id in project_ids:
+        project = await db.get(Project, project_id)
+        if project is None:  # pragma: no cover - deleted between the two queries
+            continue
+        archive = await _build_export(db, project, "admin")
+        counts["projects"] += 1
+        counts["tasks"] += len(archive.tasks)
+        counts["comments"] += len(archive.comments)
+        counts["attachments"] += sum(len(task.attachments) for task in archive.tasks)
+        yield _line(
+            {
+                "type": "project",
+                "workspace_id": workspace.id,
+                "archive": archive.model_dump(mode="json"),
+            }
+        )
+    high_water = await _activity_high_water(db, workspace.id)
+    async for event in _iter_activity(db, workspace_id=workspace.id, high_water=high_water):
+        counts["activity"] += 1
+        yield _line(_activity_record(event))
+
+
+def _header(kind: str) -> dict[str, object]:
+    return {
+        "type": "header",
+        "kind": kind,
+        "format_version": WORKSPACE_EXPORT_FORMAT_VERSION,
+        "exported_at": utcnow(),
+        "app_version": __version__,
+    }
+
+
+def _footer(counts: dict[str, int]) -> dict[str, object]:
+    return {"type": "footer", "complete": True, "counts": counts}
+
+
+async def iter_workspace_export(db: AsyncSession, workspace: Workspace) -> AsyncIterator[str]:
+    """Stream one workspace as NDJSON (workspace, project archives, activity).
+
+    Authorization is the caller's: the route requires workspace admin+.
+    Each project record embeds the exact project-archive envelope the project
+    import accepts, so a consumer can extract one and re-import it.
+    """
+    counts = {
+        "workspaces": 0,
+        "projects": 0,
+        "tasks": 0,
+        "comments": 0,
+        "attachments": 0,
+        "activity": 0,
+    }
+    yield _line(_header("workspace"))
+    async for line in _workspace_section(db, workspace, counts):
+        yield line
+    yield _line(_footer(counts))
+
+
+async def iter_instance_export(db: AsyncSession) -> AsyncIterator[str]:
+    """Stream every workspace on the instance as NDJSON (instance admin)."""
+    counts = {
+        "workspaces": 0,
+        "projects": 0,
+        "tasks": 0,
+        "comments": 0,
+        "attachments": 0,
+        "activity": 0,
+    }
+    yield _line(_header("instance"))
+    workspace_ids = list(
+        (
+            await db.scalars(
+                select(Workspace.id).where(Workspace.deleted_at.is_(None)).order_by(Workspace.id)
+            )
+        ).all()
+    )
+    for workspace_id in workspace_ids:
+        workspace = await db.get(Workspace, workspace_id)
+        if workspace is None:  # pragma: no cover - deleted between the two queries
+            continue
+        async for line in _workspace_section(db, workspace, counts):
+            yield line
+    yield _line(_footer(counts))

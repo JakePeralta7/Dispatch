@@ -245,6 +245,7 @@ Read tools (all `READ_ONLY`):
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
+| `export_workspace` | `GET /workspaces/{workspace_id}/projects` then one `GET /projects/{project_id}/export?format=json` per project (combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped) |
 
 
 Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools are WRITE_DESTRUCTIVE and accept `dry_run`/`plan_token` plus `confirm=true`, the rest are WRITE_SAFE). Optional fields left as None are omitted from the request body:
@@ -259,6 +260,7 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `remove_workspace_member` | `DELETE /workspaces/{id}/members/{user_id} (destructive, confirm=true)` |
 | `create_project` | `POST /workspaces/{workspace_id}/projects` |
 | `import_project` | `POST /projects/import` (multipart; `dry_run` defaults to `true` -- a validation preview with no writes; set `dry_run=false` to import) |
+| `import_tasks` | `POST /projects/import` (multipart CSV/JSON text; `source` is `auto`/`csv`/`asana`/`monday`/`trello`/`jira`; optional `column_map`, `project_name`, `user_map`; `dry_run` defaults to `true`) |
 | `update_project` | `PATCH /projects/{id}` |
 | `archive_project` | `POST /projects/{id}/archive` |
 | `delete_project` | `DELETE /projects/{id} (destructive, confirm=true)` |

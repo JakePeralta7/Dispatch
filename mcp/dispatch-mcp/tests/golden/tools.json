@@ -1781,6 +1781,35 @@
     },
     "title": "Export project"
   },
+  "export_workspace": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": true,
+      "read_only_hint": true
+    },
+    "description": "Export every project in a workspace (row-capped, truncated flag).",
+    "input_schema": {
+      "properties": {
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "export_workspaceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "export_workspaceDictOutput",
+      "type": "object"
+    }
+  },
   "get_me": {
     "annotations": {
       "destructive_hint": false,
@@ -2037,6 +2066,99 @@
       "type": "object"
     },
     "title": "Import project"
+  },
+  "import_tasks": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": true,
+      "read_only_hint": false
+    },
+    "description": "Import a CSV/JSON task export (dry run unless dry_run=false).",
+    "input_schema": {
+      "properties": {
+        "column_map": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional CSV column mapping from Dispatch field (title, status, assignee, due_date, ...) to source header; custom_fields maps source headers to custom-field names.",
+          "title": "Column Map"
+        },
+        "dry_run": {
+          "default": true,
+          "description": "Validate and map the import without writing (default true); set false to perform the import.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "file_text": {
+          "title": "File Text",
+          "type": "string"
+        },
+        "project_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Name"
+        },
+        "source": {
+          "default": "auto",
+          "description": "External export format: csv (generic), asana, monday (CSV or XLSX), trello (JSON) or jira; auto detects from the content.",
+          "enum": [
+            "auto",
+            "csv",
+            "asana",
+            "monday",
+            "trello",
+            "jira"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "user_map": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional map from source user (username, email or id) to target username or email; unmapped optional references are dropped.",
+          "title": "User Map"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "file_text"
+      ],
+      "title": "import_tasksArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "import_tasksDictOutput",
+      "type": "object"
+    }
   },
   "list_boards": {
     "annotations": {
