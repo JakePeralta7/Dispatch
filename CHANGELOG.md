@@ -43,7 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0009` backfills existing `Task.custom_fields` JSONB with a documented
   mapping while keeping the legacy column; web management/editors/list
   columns; MCP tools and OpenAPI/TypeScript types.
-=======
 - Scheduler, recurring tasks and reminders (E09, migration `0010`): an
   advisory-lock-led in-process scheduler with graceful shutdown, a durable
   `scheduler_job` queue with retry/backoff and dead-letter tracking,
@@ -52,7 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   materialises exactly one successor on completion, per-task reminder
   overrides, recurrence and scheduler APIs, the `/scheduler` admin page,
   MCP recurrence tools and OpenAPI/TypeScript types.
->>>>>>> 105a377 (E09: scheduler, recurring tasks and reminders (EAB-89))
+- Outbound webhooks (migration `0011`, `webhook_subscription` +
+  `webhook_delivery`): project-scoped subscriptions with encrypted HMAC
+  secrets, an event outbox fed from the committed activity bus, a
+  Postgres-advisory-lock dispatcher with exponential-backoff retries,
+  dead-lettering, a delivery log with replay/test actions, SSRF protection
+  (private targets denied unless explicitly allowlisted), signed requests,
+  project-admin API + web management UI, and MCP tools.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

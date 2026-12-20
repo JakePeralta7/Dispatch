@@ -43,6 +43,9 @@ const AdminSchedulerPage = lazy(() =>
     default: module.AdminSchedulerPage,
   })),
 );
+const WebhooksPage = lazy(() =>
+  import('./pages/WebhooksPage').then((module) => ({ default: module.WebhooksPage })),
+);
 
 /** Shared non-blocking fallback for every lazily loaded route. */
 function RouteFallback() {
@@ -97,6 +100,7 @@ export function AppRoutes() {
                 path="workspaces/:workspaceId/settings"
                 element={withSuspense(<WorkspaceSettingsPage />)}
               />
+              <Route path="projects/:projectId/webhooks" element={withSuspense(<WebhooksPage />)} />
               <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
               <Route path="inbox" element={withSuspense(<InboxPage />)} />
               <Route path="search" element={withSuspense(<SearchPage />)} />

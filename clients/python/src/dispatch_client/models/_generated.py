@@ -804,6 +804,109 @@ class UserRef(BaseModel):
     username: Annotated[str, Field(title="Username")]
 
 
+class WebhookDeliveryDetail(BaseModel):
+    activity_id: Annotated[int | None, Field(title="Activity Id")]
+    attempt_count: Annotated[int, Field(title="Attempt Count")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    delivered_at: Annotated[AwareDatetime | None, Field(title="Delivered At")]
+    error: Annotated[str | None, Field(title="Error")]
+    event_type: Annotated[str, Field(title="Event Type")]
+    id: Annotated[int, Field(title="Id")]
+    last_attempt_at: Annotated[AwareDatetime | None, Field(title="Last Attempt At")]
+    next_attempt_at: Annotated[AwareDatetime, Field(title="Next Attempt At")]
+    payload: Annotated[dict[str, Any], Field(title="Payload")]
+    replay_of_id: Annotated[int | None, Field(title="Replay Of Id")]
+    response_body: Annotated[str | None, Field(title="Response Body")]
+    response_status: Annotated[int | None, Field(title="Response Status")]
+    status: Annotated[str, Field(title="Status")]
+    subscription_id: Annotated[int, Field(title="Subscription Id")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+
+
+class WebhookDeliveryRead(BaseModel):
+    activity_id: Annotated[int | None, Field(title="Activity Id")]
+    attempt_count: Annotated[int, Field(title="Attempt Count")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    delivered_at: Annotated[AwareDatetime | None, Field(title="Delivered At")]
+    error: Annotated[str | None, Field(title="Error")]
+    event_type: Annotated[str, Field(title="Event Type")]
+    id: Annotated[int, Field(title="Id")]
+    last_attempt_at: Annotated[AwareDatetime | None, Field(title="Last Attempt At")]
+    next_attempt_at: Annotated[AwareDatetime, Field(title="Next Attempt At")]
+    replay_of_id: Annotated[int | None, Field(title="Replay Of Id")]
+    response_body: Annotated[str | None, Field(title="Response Body")]
+    response_status: Annotated[int | None, Field(title="Response Status")]
+    status: Annotated[str, Field(title="Status")]
+    subscription_id: Annotated[int, Field(title="Subscription Id")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+
+
+class EventType(StrEnum):
+    task_created = "task.created"
+    task_updated = "task.updated"
+    task_moved = "task.moved"
+    task_deleted = "task.deleted"
+    task_restored = "task.restored"
+    comment_created = "comment.created"
+    comment_updated = "comment.updated"
+    comment_deleted = "comment.deleted"
+    attachment_created = "attachment.created"
+    attachment_deleted = "attachment.deleted"
+    project_updated = "project.updated"
+    project_archived = "project.archived"
+    project_deleted = "project.deleted"
+    project_imported = "project.imported"
+    status_created = "status.created"
+    status_updated = "status.updated"
+    status_deleted = "status.deleted"
+    webhook_test = "webhook.test"
+
+
+class WebhookSubscriptionCreate(BaseModel):
+    event_types: Annotated[list[EventType], Field(max_length=18, min_length=1, title="Event Types")]
+    is_active: Annotated[bool | None, Field(title="Is Active")] = True
+    url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
+
+
+class WebhookSubscriptionCreated(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    event_types: Annotated[list[EventType], Field(title="Event Types")]
+    id: Annotated[int, Field(title="Id")]
+    is_active: Annotated[bool, Field(title="Is Active")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    secret: Annotated[str, Field(title="Secret")]
+    secret_set: Annotated[bool, Field(title="Secret Set")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    url: Annotated[str, Field(title="Url")]
+
+
+class EventTypes(RootModel[list[EventType]]):
+    root: Annotated[list[EventType], Field(max_length=18, min_length=1, title="Event Types")]
+
+
+class Url(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
+
+
+class WebhookSubscriptionPatch(BaseModel):
+    event_types: Annotated[EventTypes | None, Field(title="Event Types")] = None
+    is_active: Annotated[bool | None, Field(title="Is Active")] = None
+    url: Annotated[Url | None, Field(title="Url")] = None
+
+
+class WebhookSubscriptionRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    event_types: Annotated[list[EventType], Field(title="Event Types")]
+    id: Annotated[int, Field(title="Id")]
+    is_active: Annotated[bool, Field(title="Is Active")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    secret_set: Annotated[bool, Field(title="Secret Set")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    url: Annotated[str, Field(title="Url")]
+
+
 class WorkspaceCreate(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
     name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
@@ -995,6 +1098,14 @@ class ItemsTagRead(BaseModel):
 
 class ItemsUserRead(BaseModel):
     items: Annotated[list[UserRead], Field(title="Items")]
+
+
+class ItemsWebhookDeliveryRead(BaseModel):
+    items: Annotated[list[WebhookDeliveryRead], Field(title="Items")]
+
+
+class ItemsWebhookSubscriptionRead(BaseModel):
+    items: Annotated[list[WebhookSubscriptionRead], Field(title="Items")]
 
 
 class ItemsWorkspaceMemberRead(BaseModel):

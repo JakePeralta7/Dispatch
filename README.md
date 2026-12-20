@@ -45,6 +45,9 @@ Compose file on your own machine.
   streaming workspace/instance NDJSON export; see `docs/import-export.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
+- **Outbound webhooks** — project-scoped subscriptions to task, comment,
+  project and status events, delivered as signed JSON with retries, a
+  delivery log, replay and dead letters (see "Webhooks" below).
 - **Instance administration** — instance admins manage user accounts
   (create, disable, reset passwords) and runtime settings from the admin UI
   (`/users`, `/settings`). Runtime settings are stored in Postgres; secrets
@@ -319,6 +322,7 @@ database and is edited in the UI/API.
 | `DATABASE_URL` | no | Full DSN for local (non-Compose) runs; Compose assembles it from the discrete `DATABASE_*` variables. |
 | `DISPATCH_SETTINGS_KEY` | optional | Bootstrap-only encryption key for UI-owned secrets stored in Postgres (for example the OIDC client secret). High-entropy string of at least 32 characters; the Fernet key is derived as `urlsafe_base64(sha256(key))`. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`, store only in the gitignored `.env`/deployment secret store, and back it up separately from the database. Empty/unset still allows non-secret settings; saving/replacing a secret returns `settings_key_missing` and stored secrets fail closed (see "Secrets and the settings key"). |
 | `DISPATCH_STORAGE_BACKEND` / `DISPATCH_EVENT_BUS` | no | Bootstrap-only implementation selectors; defaults `local` / `inprocess` (the only built-in implementations). |
+| `DISPATCH_WEBHOOK_*` | no | Outbound-webhook dispatcher plumbing and SSRF policy: `WEBHOOKS_ENABLED`, `DISPATCH_INTERVAL_SECONDS`, `TIMEOUT_SECONDS`, `MAX_ATTEMPTS`, `RETRY_BASE_SECONDS`, `RETRY_MAX_SECONDS`, `ALLOW_PRIVATE_TARGETS`, `ALLOWED_HOSTS` (comma-separated hostnames/CIDRs). Private targets are denied by default. See "Webhooks" below and `docs/webhooks.md`. |
 | `DISPATCH_DB_POOL_SIZE` / `DISPATCH_DB_MAX_OVERFLOW` | no | App connection pool: steady size / overflow burst (defaults `10` / `5`, so at most 15 connections per app process). See the connection budget below. |
 | `DISPATCH_DB_POOL_TIMEOUT_SECONDS` | no | Seconds a borrower waits for a free pooled connection before failing (default `30`). |
 | `DISPATCH_DB_POOL_RECYCLE_SECONDS` | no | Seconds a pooled connection may live before it is recycled (default `3600`). |
@@ -422,11 +426,35 @@ after a restart. Multi-replica deployments are not supported today.
 
 `mcp/dispatch-mcp/` is a standalone stdio MCP server that wraps this REST
 API (workspaces, projects, boards, statuses, tasks, comments, search,
-inbox, saved filters) for MCP clients such as coding assistants. It is a
+inbox, saved filters, webhooks) for MCP clients such as coding assistants. It is a
 separate subproject with its own packaging and verification tiers; see
 [`mcp/dispatch-mcp/README.md`](mcp/dispatch-mcp/README.md). Read tools are
 always available, write tools register only with `DISPATCH_READ_ONLY=false`,
 and destructive tools additionally require `confirm=true`.
+
+## Webhooks
+
+Projects can subscribe outbound HTTP endpoints to activity events. A project
+admin/owner manages subscriptions from the project page (**Webhooks**) or the
+API (`/api/v1/projects/{project_id}/webhooks`, plus `.../deliveries` for the
+log, `.../test`, `.../replay` and `.../rotate-secret`); everyone else gets
+the usual 403 (invisible projects stay 404).
+
+Each request is a JSON POST signed with HMAC-SHA256 over
+`<timestamp>.<body>` in `X-Dispatch-Signature: v1=<hex>`, with
+`X-Dispatch-Timestamp`, `X-Dispatch-Event` and `X-Dispatch-Delivery` headers.
+The durable outbox is fed from the committed activity event bus; a
+lifespan dispatcher (serialised by a Postgres advisory lock) retries with
+exponential backoff, dead-letters after the configured attempts and records
+every response in the delivery log. Secrets are encrypted with
+`DISPATCH_SETTINGS_KEY` and shown once at creation/rotation.
+
+Private-network targets are denied by default (SSRF guard, re-checked before
+every send, redirects never followed); an operator can explicitly allow them
+with `DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS` or a scoped
+`DISPATCH_WEBHOOK_ALLOWED_HOSTS` allowlist. Full details, the event
+catalogue, payload shape, receiver verification snippet and configuration
+table are in [`docs/webhooks.md`](docs/webhooks.md).
 
 ## Backup and restore
 

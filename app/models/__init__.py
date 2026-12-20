@@ -41,6 +41,7 @@ from app.models.task import (
     TaskTag,
     TaskWatcher,
 )
+from app.models.webhooks import WebhookDelivery, WebhookSubscription
 from app.models.workspace import (
     Board,
     Project,
@@ -89,6 +90,8 @@ __all__ = [
     "TaskWatcher",
     "TimestampMixin",
     "User",
+    "WebhookDelivery",
+    "WebhookSubscription",
     "Workspace",
     "WorkspaceMember",
     "utcnow",

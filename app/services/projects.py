@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activity import record_activity
 from app.errors import conflict, forbidden, not_found, validation_error
 from app.models import (
     Board,
@@ -56,6 +57,7 @@ from app.services.authz import (
 )
 from app.services.pagination import paginate
 from app.services.slugs import project_slug_taken, slugify, unique_project_slug
+from app.services.tasks import publish_activity_row
 
 #: Seeded in this order; the first one is the project's default status.
 _DEFAULT_STATUSES: tuple[tuple[str, str], ...] = (
@@ -226,17 +228,34 @@ async def update_project(
     """Rename/describe/archive a project (effective admin+)."""
     project, role = await require_project_role(db, user, project_id, "admin")
     data = payload.model_dump(exclude_unset=True)
+    changed: dict[str, object] = {}
     if "name" in data:
         if data["name"] is None:
             raise validation_error(
                 "validation_error", "Request validation failed.", "name", "Input should be a string"
             )
         project.name = data["name"]
+        changed["name"] = data["name"]
     if "description" in data:
         project.description = data["description"]
+        changed["description"] = data["description"]
     if "is_archived" in data:
         project.is_archived = bool(data["is_archived"])
+        changed["is_archived"] = project.is_archived
+    row = None
+    if changed:
+        row = await record_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            task_id=None,
+            actor_id=user.id,
+            verb="project.updated",
+            changes=changed,
+        )
     await db.commit()
+    if row is not None:
+        await publish_activity_row(db, row)
     return project_read(project, role)
 
 
@@ -244,7 +263,16 @@ async def archive_project(db: AsyncSession, user: User, project_id: int) -> Proj
     """Archive a project (effective admin+); unarchive via PATCH is_archived."""
     project, role = await require_project_role(db, user, project_id, "admin")
     project.is_archived = True
+    row = await record_activity(
+        db,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        task_id=None,
+        actor_id=user.id,
+        verb="project.archived",
+    )
     await db.commit()
+    await publish_activity_row(db, row)
     return project_read(project, role)
 
 
@@ -253,8 +281,17 @@ async def delete_project(db: AsyncSession, user: User, project_id: int) -> None:
     project, _ = await require_project_role(db, user, project_id, "viewer")
     if not await may_delete_project(db, user, project):
         raise forbidden()
+    row = await record_activity(
+        db,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        task_id=None,
+        actor_id=user.id,
+        verb="project.deleted",
+    )
     project.deleted_at = utcnow()
     await db.commit()
+    await publish_activity_row(db, row)
 
 
 async def list_project_members(

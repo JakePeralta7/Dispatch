@@ -230,6 +230,60 @@ class Settings(BaseSettings):
         default="inprocess",
         validation_alias=AliasChoices("DISPATCH_EVENT_BUS", "EVENT_BUS"),
     )
+    # --- Outbound webhooks (bootstrap env-only deployment plumbing) ---
+    # The dispatcher loop, request budget and SSRF policy are operator
+    # concerns, not product settings: subscriptions themselves are managed
+    # through the project API/UI. Private-network targets are denied unless
+    # explicitly allowed here (see app.webhook_delivery).
+    webhooks_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("DISPATCH_WEBHOOKS_ENABLED", "WEBHOOKS_ENABLED"),
+    )
+    webhook_dispatch_interval_seconds: int = Field(
+        default=5,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_WEBHOOK_DISPATCH_INTERVAL_SECONDS", "WEBHOOK_DISPATCH_INTERVAL_SECONDS"
+        ),
+    )
+    webhook_timeout_seconds: int = Field(
+        default=10,
+        ge=1,
+        le=300,
+        validation_alias=AliasChoices(
+            "DISPATCH_WEBHOOK_TIMEOUT_SECONDS", "WEBHOOK_TIMEOUT_SECONDS"
+        ),
+    )
+    webhook_max_attempts: int = Field(
+        default=8,
+        ge=1,
+        le=50,
+        validation_alias=AliasChoices("DISPATCH_WEBHOOK_MAX_ATTEMPTS", "WEBHOOK_MAX_ATTEMPTS"),
+    )
+    webhook_retry_base_seconds: int = Field(
+        default=30,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_WEBHOOK_RETRY_BASE_SECONDS", "WEBHOOK_RETRY_BASE_SECONDS"
+        ),
+    )
+    webhook_retry_max_seconds: int = Field(
+        default=3600,
+        ge=1,
+        validation_alias=AliasChoices(
+            "DISPATCH_WEBHOOK_RETRY_MAX_SECONDS", "WEBHOOK_RETRY_MAX_SECONDS"
+        ),
+    )
+    webhook_allow_private_targets: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS", "WEBHOOK_ALLOW_PRIVATE_TARGETS"
+        ),
+    )
+    webhook_allowed_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("DISPATCH_WEBHOOK_ALLOWED_HOSTS", "WEBHOOK_ALLOWED_HOSTS"),
+    )
     # Bootstrap-only encryption key for UI-owned secrets stored in Postgres.
     # A high-entropy string of at least 32 characters; the Fernet key is
     # derived as urlsafe-base64(sha256(key)). Empty/unset disables secret
@@ -456,13 +510,20 @@ class Settings(BaseSettings):
             return value.strip().lower()
         return value
 
-    @field_validator("trusted_proxies", mode="before")
+    @field_validator("trusted_proxies", "webhook_allowed_hosts", mode="before")
     @classmethod
-    def _parse_trusted_proxies(cls, value: Any) -> Any:
+    def _parse_comma_separated(cls, value: Any) -> Any:
         """Accept a comma-separated string or a JSON array; blank means none."""
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _webhook_backoff_bounds(self) -> Settings:
+        """The retry cap must not sit below the base delay."""
+        if self.webhook_retry_max_seconds < self.webhook_retry_base_seconds:
+            raise ValueError("webhook_retry_max_seconds must be >= webhook_retry_base_seconds")
+        return self
 
     @model_validator(mode="after")
     def _pool_fits_startup_migration_lock(self) -> Settings:

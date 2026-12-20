@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activity import record_activity
 from app.errors import AppError, conflict, not_found, validation_error
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import Task, TaskStatus, User
@@ -97,7 +98,24 @@ async def create_status(
         position_key=position_key,
     )
     db.add(status)
+    await db.flush()
+    row = await record_activity(
+        db,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        task_id=None,
+        actor_id=user.id,
+        verb="status.created",
+        changes={
+            "status_id": status.id,
+            "name": status.name,
+            "category": status.category,
+        },
+    )
     await db.commit()
+    from app.services.tasks.activity import publish_activity_row
+
+    await publish_activity_row(db, row)
     return status_read(status)
 
 
@@ -173,9 +191,21 @@ async def update_status(
                 "Make another status the default instead.",
             )
         status.is_default = bool(data["is_default"])
+    row = await record_activity(
+        db,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        task_id=None,
+        actor_id=user.id,
+        verb="status.updated",
+        changes={"status_id": status.id, **{key: value for key, value in data.items()}},
+    )
     await db.commit()
+    # Local import breaks the services <-> tasks-package cycle (see the
+    # category-change branch above).
     from app.services.tasks.activity import publish_activity_row
 
+    await publish_activity_row(db, row)
     for recurrence_row in recurrence_rows:
         await publish_activity_row(db, recurrence_row)
     return status_read(status)
@@ -200,11 +230,23 @@ async def delete_status(db: AsyncSession, user: User, project_id: int, status_id
             "move them to another status first.",
         )
     was_default = status.is_default
+    row = await record_activity(
+        db,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        task_id=None,
+        actor_id=user.id,
+        verb="status.deleted",
+        changes={"status_id": status.id, "name": status.name},
+    )
     await db.delete(status)
     if was_default:
         survivor = next(row for row in statuses if row.id != status.id)
         survivor.is_default = True
     await db.commit()
+    from app.services.tasks.activity import publish_activity_row
+
+    await publish_activity_row(db, row)
     return None
 
 

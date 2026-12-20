@@ -13,9 +13,17 @@ import {
   Skeleton,
   Tabs,
 } from '@ui';
-import { CheckSquare, ChevronDown, Download, Settings, Settings2, Upload } from 'lucide-react';
+import {
+  CheckSquare,
+  ChevronDown,
+  Download,
+  Settings,
+  Settings2,
+  Upload,
+  Webhook,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
 import { errorMessage } from '../api/errors';
@@ -98,6 +106,7 @@ function useNarrowViewport() {
  * and the live-update subscription for this project.
  */
 export function ProjectPage() {
+  const navigate = useNavigate();
   const params = useParams();
   const rawId = params.projectId;
   const parsedId = rawId === undefined ? Number.NaN : Number(rawId);
@@ -240,6 +249,7 @@ export function ProjectPage() {
   const projectData = project.data;
   const isArchived = projectData?.is_archived === true;
   const isViewer = projectData?.role === 'viewer';
+  const canManageWebhooks = projectData?.role === 'owner' || projectData?.role === 'admin';
   // Export is member+ server-side; viewers do not even see the buttons.
   const canExport = projectData !== undefined && !isViewer;
   // Import creates a project in the workspace and the endpoint authorizes
@@ -591,6 +601,16 @@ export function ProjectPage() {
             <Settings2 size={16} aria-hidden="true" />
             Fields
           </Button>
+          {canManageWebhooks ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => navigate(`/projects/${projectId}/webhooks`)}
+            >
+              <Webhook size={16} aria-hidden="true" />
+              Webhooks
+            </Button>
+          ) : null}
           {canImport ? (
             <Button type="button" variant="secondary" onClick={() => setImportOpen(true)}>
               <Upload size={16} aria-hidden="true" />

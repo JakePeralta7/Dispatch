@@ -40,7 +40,8 @@ mcp = MCPServer(
     title="Dispatch",
     description=(
         "Dispatch REST access over MCP: workspaces, projects, boards, statuses, "
-        "tasks, comments, tags, search, inbox and saved filters."
+        "tasks, comments, tags, search, inbox, saved filters and outbound "
+        "webhooks."
     ),
     instructions=(
         "Dispatch MCP for one self-hosted Dispatch instance (workspaces, projects, "

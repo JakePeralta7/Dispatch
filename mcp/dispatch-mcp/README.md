@@ -248,6 +248,10 @@ Read tools (all `READ_ONLY`):
 | `list_inbox` | `GET /inbox` (`before_id` cursor walked to the page, `unread_only`) |
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
+| `list_webhooks` | `GET /projects/{project_id}/webhooks` (project admin+) |
+| `get_webhook` | `GET /projects/{project_id}/webhooks/{webhook_id}` (never includes the secret) |
+| `list_webhook_deliveries` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries` (newest first) |
+| `get_webhook_delivery` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}` (with stored payload) |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
 | `export_workspace` | `GET /workspaces/{workspace_id}` (admin check), `GET /workspaces/{workspace_id}/projects`, then one `GET /projects/{project_id}/export?format=json` per project (project archives only -- the REST NDJSON stream also carries workspace metadata and activity; combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped; viewer-only projects are reported in `skipped`) |
 
@@ -300,6 +304,12 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `set_task_recurrence` | `PUT /tasks/{id}/recurrence` (RRULE subset or structured parts; `version` defaults to current) |
 | `delete_task_recurrence` | `DELETE /tasks/{id}/recurrence?version=... (destructive, confirm=true)` |
 | `delete_attachment` | `DELETE /attachments/{attachment_id} (destructive, confirm=true; metadata only)` |
+| `create_webhook` | `POST /projects/{project_id}/webhooks` (the signing secret is returned once) |
+| `update_webhook` | `PATCH /projects/{project_id}/webhooks/{webhook_id}` |
+| `delete_webhook` | `DELETE /projects/{project_id}/webhooks/{webhook_id} (destructive, confirm=true)` |
+| `rotate_webhook_secret` | `POST /projects/{project_id}/webhooks/{webhook_id}/rotate-secret` (destructive, confirm=true; new secret returned once) |
+| `test_webhook` | `POST /projects/{project_id}/webhooks/{webhook_id}/test` |
+| `replay_webhook_delivery` | `POST /projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/replay` |
 | `create_comment` | `POST /tasks/{task_id}/comments` (`parent_comment_id` makes a one-level reply) |
 | `update_comment` | `PATCH /comments/{id}` |
 | `delete_comment` | `DELETE /comments/{id} (destructive, confirm=true; replies too)` |
