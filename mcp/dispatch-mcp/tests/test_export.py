@@ -129,3 +129,35 @@ class TestImportProject:
             do_import_project(client, 7, {"bad": float("nan")})
         assert caught.value.code == "INVALID_INPUT"
         assert client.calls == []
+
+    def test_truncated_document_is_rejected_before_the_request(self):
+        client = FakeClient([make_response(_REPORT)])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_import_project(client, 7, {**_DOCUMENT, "truncated": True})
+        assert caught.value.code == "INVALID_INPUT"
+        assert "truncated" in caught.value.message
+        assert "DISPATCH_MAX_ROWS" in caught.value.message
+        assert client.calls == []
+
+    def test_truncated_export_cannot_be_imported(self):
+        runtime.set_max_rows(1)
+        exported = do_export_project(FakeClient([make_response(_payload(2, 0))]), 11)
+        assert exported["truncated"] is True
+        client = FakeClient([make_response(_REPORT)])
+        with pytest.raises(DispatchMcpError):
+            do_import_project(client, 7, exported)
+        assert client.calls == []
+
+    def test_explicit_untruncated_flag_is_accepted(self):
+        client = FakeClient([make_response(_REPORT)])
+        do_import_project(client, 7, {**_DOCUMENT, "truncated": False})
+        assert len(client.calls) == 1
+
+    def test_utf8_document_is_encoded_without_ascii_escapes(self):
+        document = {"project": {"name": "Café ☕"}, "tasks": []}
+        client = FakeClient([make_response(_REPORT)])
+        do_import_project(client, 7, document)
+        body = client.calls[0].content or b""
+        expected = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        assert expected in body
+        assert b"Caf\\u00e9" not in body

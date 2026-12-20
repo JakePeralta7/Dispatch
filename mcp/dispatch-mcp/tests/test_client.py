@@ -590,6 +590,41 @@ class TestExecute:
         assert request.method == "POST"
         assert request.url == f"{BASE}/projects/import"
 
+    def test_closing_only_multipart_body_gets_the_real_boundary(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        transport = FakeTransport([client_response(200, {"dry_run": True, "valid": True})])
+        client = make_client(transport=transport)
+        body = b"--empty--\r\n"
+        client.execute(operations.Operations.PROJECTS_IMPORT, body=body)
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "multipart/form-data; boundary=empty"
+        assert request.content == body
+
+    def test_non_multipart_bytes_body_keeps_the_default_content_type(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        transport = FakeTransport([client_response(200, {"dry_run": True, "valid": True})])
+        client = make_client(transport=transport)
+        body = b"--not-a-multipart-body\r\nbinary\x00payload"
+        client.execute(operations.Operations.PROJECTS_IMPORT, body=body)
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "application/json"
+        assert request.content == body
+
+    def test_json_body_keeps_application_json_with_the_multipart_plugin(self):
+        from dispatch_client.testing import FakeTransport
+        from dispatch_client.testing import make_response as client_response
+
+        transport = FakeTransport([client_response(201, {"id": 1})])
+        client = make_client(transport=transport)
+        client.execute(operations.Operations.WORKSPACES_CREATE, body={"name": "Ops"})
+        request = transport.requests[0]
+        assert request.headers["Content-Type"] == "application/json"
+        assert request.content == b'{"name":"Ops"}'
+
     def test_multipart_import_is_blocked_in_read_only_mode(self):
         from dispatch_client.testing import FakeTransport
 

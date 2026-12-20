@@ -20,12 +20,12 @@ from __future__ import annotations
 from dispatch_client.plugins.base import Plugin, PluginChain, PluginSlot, RequestContext
 
 from dispatch_mcp import runtime
+from dispatch_mcp.multipart import multipart_boundary
 
 READ_ONLY_GUARD_ID = "read_only_guard"
 MULTIPART_CONTENT_TYPE_ID = "multipart_content_type"
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
-_MULTIPART_PREFIX = b"--"
 
 
 class ReadOnlyGuard(Plugin):
@@ -51,8 +51,9 @@ class MultipartContentType(Plugin):
 
     The import helper encodes the body (boundary included) before calling the
     shared client, which sends bytes but defaults the header to
-    application/json. Reading the boundary back off the body keeps the shared
-    client's request signatures unchanged.
+    application/json. Reading the boundary back off a complete multipart body
+    keeps the shared client's request signatures unchanged; anything that is
+    not valid multipart (ordinary bytes included) keeps the default header.
     """
 
     id = MULTIPART_CONTENT_TYPE_ID
@@ -62,12 +63,12 @@ class MultipartContentType(Plugin):
 
     def before_request(self, ctx: RequestContext) -> None:
         body = ctx.body.get()
-        if not isinstance(body, bytes) or not body.startswith(_MULTIPART_PREFIX):
+        if not isinstance(body, bytes):
             return
-        boundary = body.split(b"\r\n", 1)[0][len(_MULTIPART_PREFIX) :]
-        if not boundary:
-            raise ValueError("multipart body has an empty boundary")
-        ctx.headers.set("Content-Type", f"multipart/form-data; boundary={boundary.decode('ascii')}")
+        boundary = multipart_boundary(body)
+        if boundary is None:
+            return
+        ctx.headers.set("Content-Type", f"multipart/form-data; boundary={boundary}")
 
 
 def consumer_plugins() -> tuple[Plugin, ...]:

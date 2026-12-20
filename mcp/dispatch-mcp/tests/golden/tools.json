@@ -1483,7 +1483,7 @@
         },
         "export_document": {
           "additionalProperties": true,
-          "description": "Project export JSON document (the object returned by export_project), including its versioned envelope.",
+          "description": "Project export JSON document (the object returned by export_project), including its versioned envelope. A document flagged truncated=true (tasks/comments capped by the export) is rejected: raise DISPATCH_MAX_ROWS and re-export.",
           "title": "Export Document",
           "type": "object"
         },

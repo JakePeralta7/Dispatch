@@ -182,6 +182,30 @@ def test_sensitive_arguments_are_redacted(caplog: pytest.LogCaptureFixture) -> N
     assert "tok-9" not in str(safe_args)
 
 
+def test_bulk_arguments_are_summarized_without_stringifying(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="dispatch_mcp.runtime")
+
+    class ExplodingDocument(dict):
+        def __str__(self) -> str:
+            raise AssertionError("the whole document must not be stringified")
+
+    @runtime.dispatch_errors
+    def tool(export_document: dict, user_map: dict, blob: bytes) -> str:
+        return "ok"
+
+    document = ExplodingDocument(
+        {"project": {"name": "Dispatch"}, "tasks": [{"id": index} for index in range(1_000)]}
+    )
+    assert tool(document, {"alice": "bob"}, b"--binary") == "ok"
+    safe_args = next(record.safe_args for record in caplog.records if hasattr(record, "safe_args"))
+    assert safe_args["export_document"] == "<ExplodingDocument len=2>"
+    assert safe_args["user_map"] == "<dict len=1>"
+    assert safe_args["blob"] == "<bytes len=8>"
+    assert "alice" not in str(safe_args)
+
+
 def test_safe_message_redacts_credentials_but_keeps_short_names() -> None:
     text = runtime.safe_message(
         RuntimeError("failed password=hunter2 for 'src/main.py' at https://u:p@host")

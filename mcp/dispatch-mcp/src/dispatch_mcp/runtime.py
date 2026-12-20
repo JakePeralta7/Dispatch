@@ -13,7 +13,7 @@ import inspect
 import logging
 import re
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from functools import wraps
 from typing import TYPE_CHECKING, Any
@@ -195,6 +195,25 @@ class _CorrelationFilter(logging.Filter):
         return True
 
 
+_MAX_SAFE_ARG_TEXT = 200
+_BULK_ARG_TYPES = (Mapping, list, tuple, set, frozenset)
+
+
+def _safe_arg_text(value: Any) -> str:
+    """Bound one argument's log text without rendering a huge payload.
+
+    A whole export archive or user map can be megabytes; stringifying it just
+    to keep 200 characters wastes CPU and memory. Mappings, sequences and
+    byte strings log as type + length instead, and scalars keep the existing
+    200-character cap.
+    """
+    if isinstance(value, (bytes, bytearray)):
+        return f"<{type(value).__name__} len={len(value)}>"
+    if isinstance(value, _BULK_ARG_TYPES):
+        return f"<{type(value).__name__} len={len(value)}>"
+    return str(value)[:_MAX_SAFE_ARG_TEXT]
+
+
 def _safe_args(
     fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
 ) -> dict[str, Any]:
@@ -211,7 +230,7 @@ def _safe_args(
         if _SENSITIVE_KEY.search(str(key)):
             safe[str(key)] = "[REDACTED]"
         else:
-            safe[str(key)] = str(value)[:200]
+            safe[str(key)] = _safe_arg_text(value)
     return safe
 
 
