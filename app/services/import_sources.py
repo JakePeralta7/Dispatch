@@ -832,15 +832,17 @@ class _GuardedXmlReader:
         self._tail = b""
 
     def _check(self, chunk: bytes) -> bytes:
-        if not self._tail and chunk:
-            # The declaration scan is byte-oriented, so a UTF-16 document
-            # (with or without a BOM) could hide a DTD between NUL bytes.
-            # XLSX producers emit UTF-8 XML; reject the alternate encodings
-            # instead of trying to normalise them.
-            if chunk[:2] in (b"\xff\xfe", b"\xfe\xff") or chunk[:4] in (
-                b"<\x00?\x00",
-                b"\x00<\x00?",
-            ):
+        if chunk:
+            # XML 1.0 forbids NUL, and UTF-16/32 encodes every ASCII markup
+            # character with one: rejecting NUL covers BOM-less and
+            # declaration-less UTF-16, which a byte-oriented DTD scan (and an
+            # expat parser left to auto-detect) would otherwise accept.
+            if b"\x00" in chunk:
+                raise _invalid(
+                    "The Excel XML is not UTF-8 encoded.",
+                    "Re-export the sheet as CSV or a plain UTF-8 XLSX.",
+                )
+            if not self._tail and chunk[:2] in (b"\xff\xfe", b"\xfe\xff"):
                 raise _invalid(
                     "The Excel XML is not UTF-8 encoded.",
                     "Re-export the sheet as CSV or a plain UTF-8 XLSX.",
@@ -949,7 +951,9 @@ def _read_xlsx_rows(
                         "The Excel shared strings exceed the supported size.",
                         "Re-export the sheet as CSV.",
                     )
-                root = ElementTree.fromstring(data)
+                # Force UTF-8: the guard above already rejects other
+                # encodings, and this stops expat from auto-detecting one.
+                root = ElementTree.fromstring(data, parser=ElementTree.XMLParser(encoding="utf-8"))
                 for item in _elements(root, "si"):
                     shared.append("".join(node.text or "" for node in _elements(item, "t")))
             worksheets = sorted(
@@ -964,7 +968,9 @@ def _read_xlsx_rows(
             rows: list[dict[str, str]] = []
             with archive.open(worksheets[0]) as raw:
                 for _event, element in ElementTree.iterparse(
-                    _GuardedXmlReader(raw), events=("end",)
+                    _GuardedXmlReader(raw),
+                    events=("end",),
+                    parser=ElementTree.XMLParser(encoding="utf-8"),
                 ):
                     if element.tag.rsplit("}", 1)[-1] != "row":
                         continue

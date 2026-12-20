@@ -171,6 +171,33 @@ def test_utf16_xlsx_xml_cannot_hide_a_dtd() -> None:
     assert "UTF-8" in caught.value.message
 
 
+def test_bomless_declarationless_utf16_xlsx_cannot_hide_a_dtd() -> None:
+    # UTF-16LE without a BOM or an XML declaration: the DTD is hidden between
+    # NUL bytes, so the byte scan and expat auto-detection must both be closed.
+    bomb = (
+        '<!DOCTYPE worksheet [<!ENTITY a "aaaaaaaaaa">]>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&a;</t></is></c>'
+        "</row></sheetData></worksheet>"
+    )
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml(bomb.encode("utf-16-le")))
+    assert caught.value.code == "import_invalid"
+    assert "UTF-8" in caught.value.message
+
+
+def test_benign_bomless_utf16_xlsx_is_rejected_cleanly() -> None:
+    worksheet = (
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c>'
+        "</row></sheetData></worksheet>"
+    )
+    with pytest.raises(AppError) as caught:
+        parse("monday", _xlsx_xml(worksheet.encode("utf-16-le")))
+    assert caught.value.code == "import_invalid"
+    assert "UTF-8" in caught.value.message
+
+
 def test_malformed_xlsx_xml_is_a_problem_not_a_500() -> None:
     with pytest.raises(AppError) as caught:
         parse("monday", _xlsx_xml("<worksheet><row"))
