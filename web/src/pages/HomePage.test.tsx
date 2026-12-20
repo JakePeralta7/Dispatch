@@ -53,6 +53,7 @@ interface StubOptions {
   workspaces: Record<string, unknown>[];
   projectStatus?: number;
   projectError?: ReturnType<typeof errorBody>;
+  workspacesStatus?: number;
 }
 
 function stubHome(options: StubOptions) {
@@ -93,6 +94,12 @@ function stubHome(options: StubOptions) {
           return { status: options.projectStatus, body: options.projectError };
         }
         return { status: 201, body: createdProject() };
+      }
+      if (options.workspacesStatus !== undefined) {
+        return {
+          status: options.workspacesStatus,
+          body: errorBody('server_error', 'The workspace list is unavailable.'),
+        };
       }
       if (method === 'POST') {
         const body = parseBody(init);
@@ -219,6 +226,24 @@ describe('HomePage new project creation', () => {
         body: { name: 'Delta Project', key_prefix: 'DELTA', slug: 'delta-project' },
       },
     ]);
+  });
+
+  it('links each workspace to its settings page', async () => {
+    stubHome({ projects: [makeProjectListItem()], workspaces: [makeWorkspace()] });
+    renderHome();
+    expect(await screen.findByRole('link', { name: /Acme/ })).toHaveAttribute(
+      'href',
+      '/workspaces/1/settings',
+    );
+  });
+
+  it('surfaces a workspace load failure with a retry', async () => {
+    stubHome({ projects: [makeProjectListItem()], workspaces: [], workspacesStatus: 500 });
+    renderHome();
+    expect(
+      await screen.findByText('Unable to load workspaces.', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
   it('surfaces a duplicate-slug 409 inline and keeps the dialog open', async () => {

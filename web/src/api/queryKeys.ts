@@ -24,6 +24,11 @@ export const projectMembersQueryKey = (projectId: number) =>
   ['project-members', projectId] as const;
 export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as const;
 export const workspacesQueryKey = ['workspaces'] as const;
+export const workspaceQueryKey = (workspaceId: number) => ['workspace', workspaceId] as const;
+export const workspaceMembersQueryKey = (workspaceId: number) =>
+  ['workspace-members', workspaceId] as const;
+export const projectStatusesQueryKey = (projectId: number) =>
+  ['project-statuses', projectId] as const;
 export const taskDetailQueryKey = (taskId: number) => ['task-detail', taskId] as const;
 /** Prefix matching every task detail (parent rollups included); invalidation only. */
 export const taskDetailPrefixQueryKey = ['task-detail'] as const;
