@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/v1/admin/scheduler/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Scheduler Jobs
+         * @description Newest-first job history with optional status/kind filters.
+         */
+        get: operations["list_scheduler_jobs_api_v1_admin_scheduler_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/scheduler/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Scheduler Job
+         * @description Requeue a failed or dead-letter job with a fresh attempt budget.
+         */
+        post: operations["retry_scheduler_job_api_v1_admin_scheduler_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/scheduler/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scheduler Status
+         * @description Loop state plus bounded job counts (instance admins only).
+         */
+        get: operations["scheduler_status_api_v1_admin_scheduler_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -1229,6 +1289,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/recurrence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recurrence
+         * @description The task's recurrence rule (viewer+); 404 when it has none.
+         */
+        get: operations["get_recurrence_api_v1_tasks__task_id__recurrence_get"];
+        /**
+         * Upsert Recurrence
+         * @description Create or replace the rule (member+); ``version`` is the task's.
+         */
+        put: operations["upsert_recurrence_api_v1_tasks__task_id__recurrence_put"];
+        post?: never;
+        /**
+         * Delete Recurrence
+         * @description Remove the rule (member+), version-checked against the task.
+         */
+        delete: operations["delete_recurrence_api_v1_tasks__task_id__recurrence_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/relations": {
         parameters: {
             query?: never;
@@ -2299,6 +2387,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["SavedFilterRead"][];
         };
+        /** Items[SchedulerJobRead] */
+        Items_SchedulerJobRead_: {
+            /** Items */
+            items: components["schemas"]["SchedulerJobRead"][];
+        };
         /** Items[StatusRead] */
         Items_StatusRead_: {
             /** Items */
@@ -2543,6 +2636,104 @@ export interface components {
              */
             version: string;
         };
+        /**
+         * RecurrenceInput
+         * @description A rule as structured parts, or as one supported RRULE string.
+         *
+         *     When ``rrule`` is present it wins over the loose parts (``timezone`` is
+         *     still applied). Validation happens in the service so an unsupported part
+         *     is a field-level 422, never a silent reinterpretation.
+         */
+        RecurrenceInput: {
+            /** Freq */
+            freq?: ("daily" | "weekly" | "monthly" | "yearly") | null;
+            /**
+             * Interval
+             * @default 1
+             */
+            interval: number;
+            /** Month Days */
+            month_days?: number[] | null;
+            /** Rrule */
+            rrule?: string | null;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+            /** Until Date */
+            until_date?: string | null;
+            /** Weekdays */
+            weekdays?: number[] | null;
+        };
+        /** RecurrenceRead */
+        RecurrenceRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Freq
+             * @enum {string}
+             */
+            freq: "daily" | "weekly" | "monthly" | "yearly";
+            /** Id */
+            id: number;
+            /** Interval */
+            interval: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Month Days */
+            month_days: number[];
+            /** Project Id */
+            project_id: number;
+            /** Rrule */
+            rrule: string;
+            /** Task Id */
+            task_id: number;
+            /** Timezone */
+            timezone: string;
+            /** Until Date */
+            until_date: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Weekdays */
+            weekdays: number[];
+        };
+        /**
+         * RecurrenceUpsert
+         * @description Create/replace a rule; ``version`` is the task's optimistic lock.
+         */
+        RecurrenceUpsert: {
+            /** Freq */
+            freq?: ("daily" | "weekly" | "monthly" | "yearly") | null;
+            /**
+             * Interval
+             * @default 1
+             */
+            interval: number;
+            /** Month Days */
+            month_days?: number[] | null;
+            /** Rrule */
+            rrule?: string | null;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+            /** Until Date */
+            until_date?: string | null;
+            /** Version */
+            version: number;
+            /** Weekdays */
+            weekdays?: number[] | null;
+        };
         /** RelationCreate */
         RelationCreate: {
             /** Related Task Id */
@@ -2616,6 +2807,72 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** SchedulerJobRead */
+        SchedulerJobRead: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /** Idempotency Key */
+            idempotency_key: string | null;
+            /** Kind */
+            kind: string;
+            /** Last Error */
+            last_error: string | null;
+            /** Locked At */
+            locked_at: string | null;
+            /** Locked By */
+            locked_by: string | null;
+            /** Max Attempts */
+            max_attempts: number;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * Run At
+             * Format: date-time
+             */
+            run_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "succeeded" | "failed" | "dead_letter";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SchedulerStatusRead */
+        SchedulerStatusRead: {
+            /** Dead Letter */
+            dead_letter: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Failed */
+            failed: number;
+            /** Last Tick At */
+            last_tick_at: string | null;
+            /** Leader */
+            leader: boolean;
+            /** Pending */
+            pending: number;
+            /** Running */
+            running: boolean;
+            /** Running Jobs */
+            running_jobs: number;
+            /** Succeeded */
+            succeeded: number;
         };
         /**
          * SearchItems
@@ -2906,6 +3163,9 @@ export interface components {
              * @enum {string}
              */
             priority: "none" | "low" | "medium" | "high" | "urgent";
+            recurrence?: components["schemas"]["RecurrenceInput"] | null;
+            /** Reminder Lead Minutes */
+            reminder_lead_minutes?: number | null;
             /** Start Date */
             start_date?: string | null;
             /** Status Id */
@@ -2971,6 +3231,8 @@ export interface components {
             project_id: number;
             /** Relations */
             relations: components["schemas"]["RelationRead"][];
+            /** Reminder Lead Minutes */
+            reminder_lead_minutes: number | null;
             /** Start Date */
             start_date: string | null;
             status: components["schemas"]["StatusSummary"];
@@ -3055,6 +3317,8 @@ export interface components {
             estimate?: number | null;
             /** Priority */
             priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
+            /** Reminder Lead Minutes */
+            reminder_lead_minutes?: number | null;
             /** Start Date */
             start_date?: string | null;
             /** Status Id */
@@ -3113,6 +3377,8 @@ export interface components {
             priority: "none" | "low" | "medium" | "high" | "urgent";
             /** Project Id */
             project_id: number;
+            /** Reminder Lead Minutes */
+            reminder_lead_minutes: number | null;
             /** Start Date */
             start_date: string | null;
             status: components["schemas"]["StatusSummary"];
@@ -3273,6 +3539,127 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_scheduler_jobs_api_v1_admin_scheduler_jobs_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                kind?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_SchedulerJobRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_scheduler_job_api_v1_admin_scheduler_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulerJobRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    scheduler_status_api_v1_admin_scheduler_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulerStatusRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_users_api_v1_admin_users_get: {
         parameters: {
             query?: never;
@@ -6434,6 +6821,130 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskRead"];
                 };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_recurrence_api_v1_tasks__task_id__recurrence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurrenceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upsert_recurrence_api_v1_tasks__task_id__recurrence_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurrenceUpsert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurrenceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_recurrence_api_v1_tasks__task_id__recurrence_delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {

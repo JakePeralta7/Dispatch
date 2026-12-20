@@ -385,7 +385,7 @@ def _custom_field_value_rows(values: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-@runtime.mcp.tool(annotations=runtime.READ_ONLY)
+@runtime.tool(annotations=runtime.READ_ONLY)
 def get_task_recurrence(task_id: TaskId) -> dict[str, Any]:
     """Get a task's recurrence rule (404 when it has none)."""
     return do_get_task_recurrence(runtime.get_client(), task_id)
@@ -536,6 +536,8 @@ def do_update_task(
         due_date=due_date,
         start_date=start_date,
         estimate=estimate,
+        reminder_lead_minutes=reminder_lead_minutes,
+        clear_reminder_lead=clear_reminder_lead or None,
         custom_fields=custom_fields,
         custom_field_values=custom_field_values,
         status_id=status_id,
@@ -874,8 +876,13 @@ def do_set_task_recurrence(
     until_date: str | None = None,
     timezone: str | None = None,
     version: int | None = None,
+    expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"version": _task_version(client, task_id, version)}
+    current = None
+    if expected_updated_at is not None:
+        current = one(client, "GET", f"/tasks/{task_id}")
+        check_updated_at(current, expected_updated_at, "task")
+    body: dict[str, Any] = {"version": _task_version(client, task_id, version, current)}
     if rrule is not None:
         body["rrule"] = rrule
     if freq is not None:
@@ -893,11 +900,35 @@ def do_set_task_recurrence(
     return write(client, "PUT", f"/tasks/{task_id}/recurrence", json=body)
 
 
+def _delete_task_recurrence_plan(client: DispatchClient, task_id: int) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    return safety.Plan(
+        tool="delete_task_recurrence",
+        action="remove task recurrence rule",
+        arguments={"task_id": task_id, "version": task.get("version")},
+        target=_task_plan_target(task),
+        note="The series stops; already generated occurrences are kept.",
+    )
+
+
 @runtime.dispatch_errors
 def do_delete_task_recurrence(
-    client: DispatchClient, task_id: int, version: int | None = None, confirm: bool = False
+    client: DispatchClient,
+    task_id: int,
+    version: int | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
 ) -> DeletedResult:
-    runtime.require_confirm(confirm, "delete_task_recurrence")
+    gate = destructive_gate(
+        "delete_task_recurrence",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_task_recurrence_plan(client, task_id),
+    )
+    if gate is not None:
+        return gate
     return deleted(
         client,
         "DELETE",
@@ -1114,7 +1145,7 @@ def _register_delete_task_relation() -> None:
 
 
 def _register_set_task_recurrence() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_SAFE)
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
     def set_task_recurrence(
         task_id: TaskId,
         rrule: RruleText | None = None,
@@ -1125,8 +1156,9 @@ def _register_set_task_recurrence() -> None:
         until_date: str | None = None,
         timezone: str | None = None,
         version: int | None = None,
+        expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Create or replace a task's recurrence rule (version defaults to current)."""
+        """Create or replace a task's recurrence rule (idempotent; version defaults to current)."""
         return do_set_task_recurrence(
             runtime.get_client(),
             task_id,
@@ -1138,16 +1170,23 @@ def _register_set_task_recurrence() -> None:
             until_date=until_date,
             timezone=timezone,
             version=version,
+            expected_updated_at=expected_updated_at,
         )
 
 
 def _register_delete_task_recurrence() -> None:
-    @runtime.mcp.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
     def delete_task_recurrence(
-        task_id: TaskId, confirm: Confirm = False, version: int | None = None
+        task_id: TaskId,
+        confirm: Confirm = False,
+        version: int | None = None,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Remove a task's recurrence rule (requires confirm=true)."""
-        return do_delete_task_recurrence(runtime.get_client(), task_id, version, confirm)
+        """Remove a task's recurrence rule; dry_run previews, confirm=true applies."""
+        return do_delete_task_recurrence(
+            runtime.get_client(), task_id, version, confirm, dry_run, plan_token
+        )
 
 
 def _register_delete_attachment() -> None:

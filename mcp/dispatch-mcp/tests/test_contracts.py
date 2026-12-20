@@ -227,6 +227,7 @@ IDEMPOTENT_WRITES = {
     "add_task_watcher",
     "mark_all_inbox_read",
     "mark_inbox_read",
+    "set_task_recurrence",
 }
 IDEMPOTENT_DESTRUCTIVE = {"remove_task_tag", "remove_task_watcher"}
 

@@ -1,6 +1,6 @@
 """Scheduler jobs, task recurrence and reminder ledgers (expand).
 
-Additive migration on the 0006 head:
+Additive migration on the 0009 head:
 
 * ``task_recurrence`` -- one structured rule per series, carried by the
   current occurrence task (unique ``task_id``).
@@ -26,8 +26,8 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0007"
-down_revision: str | None = "0006"
+revision: str = "0010"
+down_revision: str | None = "0009"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

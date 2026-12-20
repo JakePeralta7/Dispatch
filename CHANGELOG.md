@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mapping while keeping the legacy column; web management/editors/list
   columns; MCP tools and OpenAPI/TypeScript types.
 =======
-- Scheduler, recurring tasks and reminders (E09, migration `0007`): an
+- Scheduler, recurring tasks and reminders (E09, migration `0010`): an
   advisory-lock-led in-process scheduler with graceful shutdown, a durable
   `scheduler_job` queue with retry/backoff and dead-letter tracking,
   due-soon/overdue reminder jobs delivered through the existing inbox,

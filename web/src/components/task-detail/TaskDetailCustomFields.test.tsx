@@ -67,6 +67,7 @@ const DETAIL: TaskDetailRead = {
   due_date: null,
   start_date: null,
   estimate: null,
+  reminder_lead_minutes: null,
   completed_at: null,
   position_key: 'p1',
   version: 3,
