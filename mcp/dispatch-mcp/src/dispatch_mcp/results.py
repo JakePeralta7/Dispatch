@@ -127,6 +127,7 @@ class ExportWorkspaceResult(TypedDict):
     projects: list[ExportProjectResult]
     skipped: list[dict[str, Any]]
     truncated: bool
+    query_id: str
 
 
 class DashboardCsvResult(TypedDict):

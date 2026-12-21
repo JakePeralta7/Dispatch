@@ -40,6 +40,9 @@ _TEXT_KEYS = frozenset(
 )
 # Structured containers whose string leaves are user-authored.
 _CONTAINER_KEYS = frozenset({"changes", "custom_fields", "criteria", "filters", "config"})
+# Rich-text documents (Lexical JSON): only the "text" leaves carry user prose;
+# the surrounding "type"/"format" values are structure and must stay intact.
+_RICH_TEXT_KEYS = frozenset({"description_json", "body_json"})
 
 _ESCAPED_OPEN = "<\\untrusted-dispatch-content>"
 _ESCAPED_CLOSE = "<\\/untrusted-dispatch-content>"
@@ -65,6 +68,22 @@ def _fence_leaves(value: Any) -> Any:
     return value
 
 
+def _fence_rich_text(value: Any) -> Any:
+    """Fence the user prose leaves of a Lexical-style rich-text document."""
+    if isinstance(value, dict):
+        return {
+            key: (
+                fence_text(item)
+                if key == "text" and isinstance(item, str) and item
+                else _fence_rich_text(item)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_fence_rich_text(item) for item in value]
+    return value
+
+
 def fence_payload(value: Any) -> Any:
     """Return a copy of a tool result with untrusted text fields fenced."""
     if isinstance(value, dict):
@@ -72,6 +91,8 @@ def fence_payload(value: Any) -> Any:
         for key, item in value.items():
             if key in _TEXT_KEYS and isinstance(item, str):
                 fenced[key] = fence_text(item) if item else item
+            elif key in _RICH_TEXT_KEYS:
+                fenced[key] = _fence_rich_text(item)
             elif key in _CONTAINER_KEYS:
                 fenced[key] = _fence_leaves(item)
             else:

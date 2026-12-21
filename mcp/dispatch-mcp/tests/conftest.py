@@ -14,10 +14,12 @@ def reset_runtime():
     runtime.set_read_only(False)
     runtime.set_max_rows(runtime.DEFAULT_MAX_ROWS)
     runtime.reset_tool_scope()
+    runtime.reset_metrics()
     idempotency.reset()
     yield
     runtime.set_client(None)
     runtime.set_read_only(False)
     runtime.set_max_rows(runtime.DEFAULT_MAX_ROWS)
     runtime.reset_tool_scope()
+    runtime.reset_metrics()
     idempotency.reset()

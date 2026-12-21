@@ -27,6 +27,7 @@ from dispatch_mcp.client import DispatchClient
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 TOOLS_GOLDEN = GOLDEN_DIR / "tools.json"
 TOOL_ORDER_GOLDEN = GOLDEN_DIR / "tool_order.json"
+CONTEXT_GOLDEN = GOLDEN_DIR / "context_surface.json"
 ERRORS_GOLDEN = GOLDEN_DIR / "error_codes.json"
 
 ERROR_BODY = {
@@ -71,11 +72,58 @@ def tool_snapshot() -> dict[str, Any]:
 
 
 def tool_order() -> list[str]:
-    """Registration order of every tool (the order tools/list returns)."""
+    """Deterministic order of every tool (the order tools/list returns)."""
     from dispatch_mcp import helpers
 
     helpers.register_writes()
     return [tool.name for tool in asyncio.run(runtime.mcp.list_tools())]
+
+
+def context_snapshot() -> dict[str, Any]:
+    """Deterministic snapshot of resources, resource templates and prompts."""
+    resources = asyncio.run(runtime.mcp.list_resources())
+    templates = asyncio.run(runtime.mcp.list_resource_templates())
+    prompts = asyncio.run(runtime.mcp.list_prompts())
+    return _clean(
+        {
+            "resources": [
+                {
+                    "uri": str(resource.uri),
+                    "name": resource.name,
+                    "title": resource.title,
+                    "description": resource.description,
+                    "mime_type": resource.mime_type,
+                }
+                for resource in resources
+            ],
+            "resource_templates": [
+                {
+                    "uri_template": template.uri_template,
+                    "name": template.name,
+                    "title": template.title,
+                    "description": template.description,
+                    "mime_type": template.mime_type,
+                }
+                for template in templates
+            ],
+            "prompts": [
+                {
+                    "name": prompt.name,
+                    "title": prompt.title,
+                    "description": prompt.description,
+                    "arguments": [
+                        {
+                            "name": argument.name,
+                            "description": argument.description,
+                            "required": argument.required,
+                        }
+                        for argument in (prompt.arguments or [])
+                    ],
+                }
+                for prompt in prompts
+            ],
+        }
+    )
 
 
 def _facade(transport: Any) -> DispatchClient:
@@ -126,6 +174,11 @@ def test_tool_order_matches_the_golden_snapshot() -> None:
     assert tool_order() == tool_order()
 
 
+def test_context_surface_matches_the_golden_snapshot() -> None:
+    golden = json.loads(CONTEXT_GOLDEN.read_text(encoding="utf-8"))
+    assert context_snapshot() == golden
+
+
 @pytest.mark.parametrize("status", STATUSES)
 def test_error_code_for_status_matches_golden(status: int) -> None:
     assert _error_code(status) == _golden_errors()[str(status)]
@@ -171,4 +224,9 @@ if __name__ == "__main__":
         encoding="utf-8",
         newline="\n",
     )
-    print(f"wrote {TOOLS_GOLDEN} and {TOOL_ORDER_GOLDEN}")
+    CONTEXT_GOLDEN.write_text(
+        json.dumps(context_snapshot(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    print(f"wrote {TOOLS_GOLDEN}, {TOOL_ORDER_GOLDEN} and {CONTEXT_GOLDEN}")

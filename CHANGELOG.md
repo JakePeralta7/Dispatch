@@ -45,6 +45,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   way with typed outputs, detail mode (concise drops nested approvers/history),
   default limit 20, scoping and discovery. No backend API, schema or client
   change; package version unchanged.
+- MCP protocol and operations (EAB-108 / M3, `dispatch-mcp`): read-only
+  resource templates expose workspaces, projects, project tasks, project
+  exports, tasks and saved views with the usual 404/403 visibility, toolset
+  gating and untrusted-content fencing; two prompts (`standup_summary`,
+  `draft_task`) join `triage_inbox`/`project_review`. Long import/export
+  tools report MCP progress (staged for single calls, per-project for
+  workspace exports) with cancellation between projects and a no-op fallback
+  when the client sends no progress token. Tool, resource, template and
+  prompt lists are deterministically sorted and every entry keeps a human
+  title. Each tool call records one `query_id`-keyed metric entry (duration,
+  outcome/error code, rows, truncation, retryable errors) without logging
+  arguments or content; `export_workspace` returns its `query_id`. Evals
+  grow to 22 live Q&A pairs (writes, destructive stops, 404/409,
+  truncation, prompt injection, full-surface selection) plus a deterministic
+  no-network structural suite. No backend API, schema or client change;
+  package version unchanged.
 - Dashboards and reporting (E16/EAB-96, migration `0018`): workspace-scoped saved dashboards with an extensible widget model (`count` by status/assignee/priority/custom field, `completion` over time, `overdue`/`upcoming` with a bounded task list, `workload` by assignee from open tasks, due dates and estimates), validated filters (project(s), status(es), assignee(s), priority, due/completion date range, subtasks, IANA timezone) and private/project/workspace sharing with per-user defaults. Every aggregate runs under the project-private visibility scope, so cross-project dashboards only include projects the caller can see; soft-deleted tasks never count. The API, OpenAPI/TypeScript types, `dispatch-client` (new `dashboards` resource) and `dispatch-mcp` tools (read data, CRUD, widgets, CSV with the usual dry-run/confirm/idempotency hardening) are updated together, and the web app adds lazy-loaded dashboard pages (workspace index, saved dashboard with filter form and accessible table/bar widgets, built-in project dashboard) with CSV downloads. See `docs/dashboards.md` for the widget config, aggregate semantics and the query budget (one scope resolution plus at most four statements per widget).
 - Automation rules engine (E11/EAB-91, migration `0019`): project- or
   workspace-scoped rules with task/comment/due/scheduled triggers, AND/OR

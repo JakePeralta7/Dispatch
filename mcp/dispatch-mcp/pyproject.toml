@@ -10,6 +10,7 @@ dependencies = [
     # checkout resolvable until the PyPI release is published.
     "dispatch-client==1.0.0",
     "mcp>=2.3,<3",
+    "anyio>=4",
     "httpx>=0.27",
     "pydantic>=2,<3",
 ]

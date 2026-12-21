@@ -14,8 +14,11 @@ import inspect
 import logging
 import math
 import re
+import threading
+import time
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
 from typing import TYPE_CHECKING, Any
@@ -54,7 +57,29 @@ class _DispatchMCPServer(MCPServer):
 
     async def list_tools(self):
         tools = await super().list_tools()
-        return [tool for tool in tools if tool_is_exposed(tool.name)]
+        return sorted(
+            (tool for tool in tools if tool_is_exposed(tool.name)),
+            key=lambda tool: tool.name,
+        )
+
+    async def list_resources(self):
+        resources = await super().list_resources()
+        return sorted(resources, key=lambda resource: str(resource.uri))
+
+    async def list_resource_templates(self):
+        templates = await super().list_resource_templates()
+        return sorted(
+            (
+                template
+                for template in templates
+                if context_module.template_is_exposed(template.uri_template)
+            ),
+            key=lambda template: template.uri_template,
+        )
+
+    async def list_prompts(self):
+        prompts = await super().list_prompts()
+        return sorted(prompts, key=lambda prompt: prompt.name)
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None):
         if not tool_is_exposed(name):
@@ -206,6 +231,291 @@ def strict_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return hardened
 
 
+# --- per-tool observability ------------------------------------------------
+#
+# Every tool call records a small, bounded metric entry (no arguments, no
+# result content) plus one structured debug log line. The registry is
+# process-local and readable from tests via metrics_snapshot(); the same
+# query_id is also carried by list envelopes, error structuredContent,
+# progress notifications and the log records.
+
+_METRICS: dict[str, dict[str, Any]] = {}
+_METRICS_LOCK = threading.Lock()
+
+
+def _empty_metric_entry() -> dict[str, Any]:
+    return {
+        "calls": 0,
+        "errors": 0,
+        "error_codes": {},
+        "retryable_errors": 0,
+        "retries": 0,
+        "rows_returned": 0,
+        "truncated": 0,
+        "total_duration_ms": 0.0,
+        "max_duration_ms": 0.0,
+        "last_query_id": None,
+        "last_outcome": None,
+    }
+
+
+def record_tool_metric(
+    name: str,
+    *,
+    duration_ms: float,
+    outcome: str,
+    error_code: str | None = None,
+    retryable: bool = False,
+    rows: int = 0,
+    truncated: bool = False,
+    query_id: str | None = None,
+) -> None:
+    """Record one tool call in the process-local metric registry."""
+    with _METRICS_LOCK:
+        entry = _METRICS.get(name)
+        if entry is None:
+            entry = _empty_metric_entry()
+            _METRICS[name] = entry
+        entry["calls"] += 1
+        entry["total_duration_ms"] = round(entry["total_duration_ms"] + duration_ms, 3)
+        entry["max_duration_ms"] = max(entry["max_duration_ms"], duration_ms)
+        entry["rows_returned"] += rows
+        if truncated:
+            entry["truncated"] += 1
+        if outcome == "error":
+            entry["errors"] += 1
+            code = error_code or "INTERNAL_ERROR"
+            codes = entry["error_codes"]
+            codes[code] = codes.get(code, 0) + 1
+            if retryable:
+                entry["retryable_errors"] += 1
+        entry["last_query_id"] = query_id
+        entry["last_outcome"] = outcome
+
+
+def metrics_snapshot() -> dict[str, dict[str, Any]]:
+    """Return a deep copy of the per-tool metric registry, sorted by name."""
+    with _METRICS_LOCK:
+        return {name: copy.deepcopy(_METRICS[name]) for name in sorted(_METRICS)}
+
+
+def reset_metrics() -> None:
+    """Clear the per-tool metric registry (tests; a fresh process starts empty)."""
+    with _METRICS_LOCK:
+        _METRICS.clear()
+
+
+def result_row_count(value: Any) -> int:
+    """Best-effort row count for a tool result (never inspects arguments)."""
+    if isinstance(value, dict):
+        returned = value.get("returned_count")
+        if isinstance(returned, int) and not isinstance(returned, bool):
+            return returned
+        items = value.get("items")
+        if isinstance(items, list):
+            return len(items)
+        tools_list = value.get("tools")
+        if isinstance(tools_list, list):
+            return len(tools_list)
+        plan = value.get("plan")
+        if isinstance(plan, dict):
+            affected = plan.get("affected_count")
+            if isinstance(affected, int) and not isinstance(affected, bool):
+                return affected
+        projects = value.get("projects")
+        if isinstance(projects, list):
+            return sum(
+                len(project.get("tasks") or []) + len(project.get("comments") or [])
+                for project in projects
+                if isinstance(project, dict)
+            )
+        tasks = value.get("tasks")
+        if isinstance(tasks, list):
+            comments = value.get("comments")
+            return len(tasks) + (len(comments) if isinstance(comments, list) else 0)
+        if value.get("deleted") is True or value.get("success") is True:
+            return 0
+        return 1 if value else 0
+    if isinstance(value, list):
+        return len(value)
+    return 0 if value is None else 1
+
+
+def result_is_truncated(value: Any) -> bool:
+    """Whether a result explicitly reports truncation or more rows."""
+    if isinstance(value, dict):
+        return value.get("truncated") is True or value.get("has_more") is True
+    return False
+
+
+def _is_cancellation(exc: BaseException) -> bool:
+    """Whether the failure is the task being cancelled, not a tool error."""
+    return exc.__class__.__name__ in {"Cancelled", "CancelledError"}
+
+
+def _error_code(exc: BaseException) -> str:
+    """The code that will reach the caller for this failure."""
+    if _is_cancellation(exc):
+        return "CANCELLED"
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, DispatchMcpError):
+            return current.code
+        if isinstance(current, ValidationError):
+            return "INVALID_INPUT"
+        current = current.__cause__ or current.__context__
+    if isinstance(exc, ValueError):
+        return "INVALID_INPUT"
+    return "INTERNAL_ERROR"
+
+
+def _record_call(
+    name: str,
+    started: float,
+    *,
+    outcome: str,
+    result: Any = None,
+    error: BaseException | None = None,
+) -> None:
+    """Record one call and emit the safe structured metric log line."""
+    duration_ms = round((time.perf_counter() - started) * 1000, 3)
+    query_id = get_correlation_id()
+    error_code = _error_code(error) if error is not None else None
+    retryable = bool(getattr(error, "retryable", False)) if error is not None else False
+    rows = result_row_count(result) if error is None else 0
+    truncated = result_is_truncated(result) if error is None else False
+    record_tool_metric(
+        name,
+        duration_ms=duration_ms,
+        outcome=outcome,
+        error_code=error_code,
+        retryable=retryable,
+        rows=rows,
+        truncated=truncated,
+        query_id=query_id,
+    )
+    logger.debug(
+        "tool_metric",
+        extra={
+            "correlation_id": query_id or "none",
+            "tool": name,
+            "duration_ms": duration_ms,
+            "outcome": outcome,
+            "error_code": error_code,
+            "retryable": retryable,
+            "rows": rows,
+            "truncated": truncated,
+            "retries": 0,
+        },
+    )
+
+
+@contextmanager
+def correlation_scope() -> Iterator[str]:
+    """Reuse the active correlation ID or create one for this scope.
+
+    Nested scopes (a tool wrapper around a dispatch_errors helper) share one
+    ID, and only the scope that created it resets it -- so the outer tool call
+    keeps its query_id after an inner helper returns.
+    """
+    existing = correlation_id.get()
+    if existing is not None:
+        yield existing
+        return
+    cid = new_correlation_id()
+    token = correlation_id.set(cid)
+    try:
+        yield cid
+    finally:
+        correlation_id.reset(token)
+
+
+_PROGRESS_FAILED = "progress_report_failed"
+
+
+async def report_progress(
+    ctx: Any,
+    progress: float,
+    total: float | None = None,
+    message: str | None = None,
+) -> None:
+    """Send one MCP progress notification, if the client asked for them.
+
+    A no-op without a context or a client-supplied progress token; any
+    protocol/transport failure is swallowed (progress is best-effort and must
+    never fail the tool call).
+    """
+    if ctx is None:
+        return
+    try:
+        await ctx.report_progress(progress, total, message)
+    except Exception:  # progress must never break the underlying operation
+        logger.debug(_PROGRESS_FAILED, exc_info=True)
+
+
+def _safe_attr(obj: Any, name: str) -> Any:
+    try:
+        return getattr(obj, name, None)
+    except Exception:  # a Context property raises when outside a request
+        return None
+
+
+def cancellation_requested(ctx: Any) -> bool:
+    """Whether the client cancelled the request this context belongs to.
+
+    Checks the public cancel event where the SDK exposes one and falls back
+    to the session's request-scoped dispatch context (the high-level
+    MCPServer Context does not expose it directly in mcp 2.3).
+    """
+    if ctx is None:
+        return False
+    holders = [
+        ctx,
+        _safe_attr(ctx, "request_context"),
+        _safe_attr(ctx, "session"),
+        _safe_attr(_safe_attr(ctx, "session"), "_request_outbound"),
+    ]
+    for holder in holders:
+        event = _safe_attr(holder, "cancel_requested")
+        if event is None:
+            continue
+        try:
+            if event.is_set():
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def progress_message(text: str) -> str:
+    """Attach the active query_id to a progress message."""
+    cid = get_correlation_id()
+    return f"{text} (query_id={cid})" if cid else text
+
+
+def cancellation_probe() -> Callable[[], bool]:
+    """Return a thread-safe probe for the current request task's cancellation.
+
+    Must be called on the event loop (for example at the start of an async
+    tool). On asyncio, `Task.cancelling()` tells a worker thread that the
+    request was interrupted even when the SDK's cancel event is not visible
+    there; on other backends (or outside a task) the probe is always False
+    and callers fall back to the progress bridge.
+    """
+    try:
+        import asyncio
+
+        task = asyncio.current_task()
+    except RuntimeError:  # no running event loop
+        task = None
+    cancelling = getattr(task, "cancelling", None)
+    if cancelling is None:
+        return lambda: False
+    return lambda: bool(cancelling())
+
+
 def tool(
     *,
     annotations: ToolAnnotations,
@@ -220,19 +530,67 @@ def tool(
     compacted to the concise projection when the caller asks for it. The
     wrapper keeps the original signature (functools.wraps) so the SDK still
     derives the published schema from the tool function.
+
+    The wrapper also owns the per-call correlation ID (shared with nested
+    dispatch_errors helpers) and records one metric entry per call. Async
+    tool functions are supported so long-running tools can await progress
+    notifications between blocking stages.
     """
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-        @wraps(fn)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            # Strip our own fence delimiters from arguments so a fenced read
-            # value echoed into a create/update is not persisted verbatim.
-            clean_args = tuple(trust.unfence_payload(arg) for arg in args)
-            clean_kwargs = {key: trust.unfence_payload(value) for key, value in kwargs.items()}
-            result = fn(*clean_args, **clean_kwargs)
-            if kwargs.get("detail") == "concise":
-                result = results.compact_result(result, tool_name=fn.__name__)
-            return trust.fence_payload(result) if untrusted else result
+        if inspect.iscoroutinefunction(fn):
+
+            @wraps(fn)
+            async def wrapper(*args: Any, **kwargs: Any) -> Any:
+                clean_args = tuple(trust.unfence_payload(arg) for arg in args)
+                clean_kwargs = {key: trust.unfence_payload(value) for key, value in kwargs.items()}
+                with correlation_scope() as cid:
+                    started = time.perf_counter()
+                    try:
+                        result = await fn(*clean_args, **clean_kwargs)
+                    except BaseException as exc:
+                        _attach_query_id(exc, cid)
+                        cancelled = _is_cancellation(exc)
+                        _record_call(
+                            fn.__name__,
+                            started,
+                            outcome="cancelled" if cancelled else "error",
+                            error=exc,
+                        )
+                        raise
+                    if kwargs.get("detail") == "concise":
+                        result = results.compact_result(result, tool_name=fn.__name__)
+                    fenced = trust.fence_payload(result) if untrusted else result
+                    _record_call(fn.__name__, started, outcome="ok", result=result)
+                    return fenced
+
+        else:
+
+            @wraps(fn)
+            def wrapper(*args: Any, **kwargs: Any) -> Any:
+                # Strip our own fence delimiters from arguments so a fenced
+                # read value echoed into a create/update is not persisted.
+                clean_args = tuple(trust.unfence_payload(arg) for arg in args)
+                clean_kwargs = {key: trust.unfence_payload(value) for key, value in kwargs.items()}
+                with correlation_scope() as cid:
+                    started = time.perf_counter()
+                    try:
+                        result = fn(*clean_args, **clean_kwargs)
+                    except BaseException as exc:
+                        _attach_query_id(exc, cid)
+                        cancelled = _is_cancellation(exc)
+                        _record_call(
+                            fn.__name__,
+                            started,
+                            outcome="cancelled" if cancelled else "error",
+                            error=exc,
+                        )
+                        raise
+                    if kwargs.get("detail") == "concise":
+                        result = results.compact_result(result, tool_name=fn.__name__)
+                    fenced = trust.fence_payload(result) if untrusted else result
+                    _record_call(fn.__name__, started, outcome="ok", result=result)
+                    return fenced
 
         mcp.tool(annotations=annotations, title=title or tool_title(fn.__name__))(wrapper)
         # The SDK has no public hook for post-processing a published input or
@@ -295,8 +653,11 @@ def get_exposed_tool(name: str) -> Any | None:
 
 
 def list_exposed_tools() -> list[Any]:
-    """Return exposed registered tools in deterministic registration order."""
-    return [tool for tool in mcp._tool_manager.list_tools() if tool_is_exposed(tool.name)]
+    """Return exposed registered tools in deterministic name order."""
+    return sorted(
+        (tool for tool in mcp._tool_manager.list_tools() if tool_is_exposed(tool.name)),
+        key=lambda tool: tool.name,
+    )
 
 
 correlation_id: ContextVar[str | None] = ContextVar("correlation_id", default=None)
@@ -812,74 +1173,77 @@ def dispatch_errors(fn: Callable[..., Any]) -> Callable[..., Any]:
 
     @wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        cid = new_correlation_id()
-        token = correlation_id.set(cid)
-        logger.debug(
-            "tool_call_start",
-            extra={
-                "correlation_id": cid,
-                "tool": fn.__name__,
-                "safe_args": _safe_args(fn, args, kwargs),
-            },
-        )
-        try:
-            result = fn(*args, **kwargs)
-        except (DispatchMcpError, ToolError) as exc:
-            _attach_query_id(exc, cid)
-            logger.error(
-                "tool_call_error",
-                extra={"correlation_id": cid, "tool": fn.__name__},
-            )
-            raise
-        except httpx.HTTPStatusError as exc:
-            logger.error(
-                "tool_call_error",
+        with correlation_scope() as cid:
+            logger.debug(
+                "tool_call_start",
                 extra={
                     "correlation_id": cid,
                     "tool": fn.__name__,
-                    "error": f"HTTP {exc.response.status_code}: {_http_detail(exc)}",
+                    "safe_args": _safe_args(fn, args, kwargs),
                 },
             )
-            error = dispatch_error_from_http(exc)
-            error.query_id = cid
-            raise error from exc
-        except (httpx.TransportError, httpx.HTTPError, OSError) as exc:
-            message = safe_message(exc)
-            logger.error(
-                "tool_call_error",
-                extra={"correlation_id": cid, "tool": fn.__name__, "error": message},
-            )
-            error = DispatchMcpError("UPSTREAM_ERROR", message)
-            error.query_id = cid
-            raise error from exc
-        except ValueError as exc:
-            message = safe_message(exc)
-            logger.error(
-                "tool_call_error",
-                extra={"correlation_id": cid, "tool": fn.__name__, "error": message},
-            )
-            error = DispatchMcpError("INVALID_INPUT", message)
-            error.query_id = cid
-            raise error from exc
-        except Exception as exc:  # unexpected bug: keep details server-side only
-            message = safe_message(exc)
-            logger.exception(
-                "tool_call_crash",
-                extra={"correlation_id": cid, "tool": fn.__name__},
-            )
-            error = DispatchMcpError("INTERNAL_ERROR", f"{exc.__class__.__name__}: {message}")
-            error.query_id = cid
-            raise error from exc
-        else:
-            logger.debug(
-                "tool_call_end",
-                extra={"correlation_id": cid, "tool": fn.__name__, "success": True},
-            )
-            return result
-        finally:
-            correlation_id.reset(token)
+            return _run_dispatch_errors(fn, cid, args, kwargs)
 
     return wrapper
+
+
+def _run_dispatch_errors(
+    fn: Callable[..., Any], cid: str, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> Any:
+    try:
+        result = fn(*args, **kwargs)
+    except (DispatchMcpError, ToolError) as exc:
+        _attach_query_id(exc, cid)
+        logger.error(
+            "tool_call_error",
+            extra={"correlation_id": cid, "tool": fn.__name__},
+        )
+        raise
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "tool_call_error",
+            extra={
+                "correlation_id": cid,
+                "tool": fn.__name__,
+                "error": f"HTTP {exc.response.status_code}: {_http_detail(exc)}",
+            },
+        )
+        error = dispatch_error_from_http(exc)
+        error.query_id = cid
+        raise error from exc
+    except (httpx.TransportError, httpx.HTTPError, OSError) as exc:
+        message = safe_message(exc)
+        logger.error(
+            "tool_call_error",
+            extra={"correlation_id": cid, "tool": fn.__name__, "error": message},
+        )
+        error = DispatchMcpError("UPSTREAM_ERROR", message)
+        error.query_id = cid
+        raise error from exc
+    except ValueError as exc:
+        message = safe_message(exc)
+        logger.error(
+            "tool_call_error",
+            extra={"correlation_id": cid, "tool": fn.__name__, "error": message},
+        )
+        error = DispatchMcpError("INVALID_INPUT", message)
+        error.query_id = cid
+        raise error from exc
+    except Exception as exc:  # unexpected bug: keep details server-side only
+        message = safe_message(exc)
+        logger.exception(
+            "tool_call_crash",
+            extra={"correlation_id": cid, "tool": fn.__name__},
+        )
+        error = DispatchMcpError("INTERNAL_ERROR", f"{exc.__class__.__name__}: {message}")
+        error.query_id = cid
+        raise error from exc
+    else:
+        logger.debug(
+            "tool_call_end",
+            extra={"correlation_id": cid, "tool": fn.__name__, "success": True},
+        )
+        return result
 
 
 __all__ = [
@@ -894,7 +1258,10 @@ __all__ = [
     "WRITE_SAFE",
     "WRITE_SAFE_IDEMPOTENT",
     "_CorrelationFilter",
+    "cancellation_probe",
+    "cancellation_requested",
     "configure_tool_scope",
+    "correlation_scope",
     "current_query_id",
     "dispatch_error_from_http",
     "dispatch_error_from_parts",
@@ -908,9 +1275,16 @@ __all__ = [
     "list_exposed_tools",
     "logger",
     "mcp",
+    "metrics_snapshot",
     "new_correlation_id",
+    "progress_message",
+    "record_tool_metric",
+    "report_progress",
     "require_confirm",
+    "reset_metrics",
     "reset_tool_scope",
+    "result_is_truncated",
+    "result_row_count",
     "safe_message",
     "set_client",
     "set_max_rows",
