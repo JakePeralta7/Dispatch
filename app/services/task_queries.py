@@ -27,10 +27,11 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import String, case, exists, func, or_, select
+from sqlalchemy.orm import aliased
 
 from app.errors import validation_error
 from app.models import Project, Task, TaskAssignee, TaskStatus, TaskTag, TaskWatcher, User
-from app.vocabularies import DUE_FILTERS, TASK_CATEGORIES
+from app.vocabularies import DUE_FILTERS, TASK_CATEGORIES, TASK_GROUP_FIELDS
 
 #: Severity order for sorting by priority (the CHECK constraint is the domain).
 _PRIORITY_RANK: dict[str, int] = {"none": 0, "low": 1, "medium": 2, "high": 3, "urgent": 4}
@@ -88,6 +89,12 @@ def _parse_sort(sort: str) -> tuple[str, str]:
     return field, direction
 
 
+def normalize_sort(sort: str) -> str:
+    """Validate ``field:direction`` and return the canonical form."""
+    field, direction = _parse_sort(sort)
+    return f"{field}:{direction}"
+
+
 def _ordering_expressions(field: str) -> list[Any]:
     """The sort key expressions for *field*, most significant first."""
     if field == "status":
@@ -133,6 +140,40 @@ def apply_task_sort(stmt: Any, sort: str | None) -> Any:
             ordered = ordered.nulls_last()
         stmt = stmt.order_by(ordered)
     return stmt.order_by(Task.id.desc() if direction == "desc" else Task.id.asc())
+
+
+def apply_task_grouping(stmt: Any, group_by: str | None) -> Any:
+    """Prepend the grouping order for a built-in group key.
+
+    Grouping does not change the response shape: it orders rows so each
+    group is contiguous before the requested sort applies, and the client
+    partitions the page. A ``field:<id>`` group is applied by the caller
+    (it needs the field definition to know the projection column).
+    """
+    if group_by is None:
+        return stmt
+    if group_by == "status":
+        return stmt.order_by(TaskStatus.position_key.asc(), TaskStatus.id.asc())
+    if group_by == "assignee":
+        group_user = aliased(User)
+        return stmt.outerjoin(group_user, group_user.id == Task.assignee_id).order_by(
+            group_user.display_name.asc().nulls_last(), group_user.username.asc().nulls_last()
+        )
+    if group_by == "priority":
+        return stmt.order_by(
+            case(
+                *[(Task.priority == name, rank) for name, rank in _PRIORITY_RANK.items() if rank],
+                else_=0,
+            ).asc()
+        )
+    if group_by == "due_date":
+        return stmt.order_by(Task.due_date.asc().nulls_last())
+    raise validation_error(
+        "validation_error",
+        "Request validation failed.",
+        "group_by",
+        "Use one of " + ", ".join(TASK_GROUP_FIELDS) + " or field:<id>.",
+    )
 
 
 def apply_task_list_filters(

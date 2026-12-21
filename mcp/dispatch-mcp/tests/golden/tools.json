@@ -546,6 +546,51 @@
     },
     "title": "Bulk update tasks"
   },
+  "clear_default_saved_filter": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Clear the caller's default when it points at this view.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "filter_id": {
+          "description": "Saved filter id.",
+          "minimum": 1,
+          "title": "Filter Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filter_id"
+      ],
+      "title": "clear_default_saved_filterArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for writes that return no JSON body.",
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "success": {
+          "title": "Success",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "success",
+        "status"
+      ],
+      "title": "SuccessResult",
+      "type": "object"
+    },
+    "title": "Clear default saved filter"
+  },
   "create_board": {
     "annotations": {
       "destructive_hint": false,
@@ -829,7 +874,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Save a filter for the caller (returns saved filter).",
+    "description": "Save a view (filters + layout/sort/grouping/columns/sharing) for the caller.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -837,6 +882,19 @@
           "additionalProperties": true,
           "title": "Criteria",
           "type": "object"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "description": "Grouping: \"status\", \"assignee\", \"priority\", \"due_date\" or \"field:<id>\".",
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Group By"
         },
         "idempotency_key": {
           "anyOf": [
@@ -851,6 +909,16 @@
           ],
           "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
           "title": "Idempotency Key"
+        },
+        "layout": {
+          "default": "list",
+          "enum": [
+            "list",
+            "board",
+            "calendar"
+          ],
+          "title": "Layout",
+          "type": "string"
         },
         "name": {
           "title": "Name",
@@ -868,6 +936,44 @@
             }
           ],
           "title": "Project Id"
+        },
+        "sharing": {
+          "default": "private",
+          "enum": [
+            "private",
+            "project"
+          ],
+          "title": "Sharing",
+          "type": "string"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "description": "Sort: \"<field>:<asc|desc>\" or a custom field \"field:<id>:<asc|desc>\".",
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sort"
+        },
+        "visible_columns": {
+          "anyOf": [
+            {
+              "description": "List columns to show (key, title, status, flags, priority, assignee, due_date, start_date, created_at, updated_at, estimate or field:<id>); empty means the default set.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Visible Columns"
         }
       },
       "required": [
@@ -7308,6 +7414,37 @@
     },
     "title": "Search"
   },
+  "set_default_saved_filter": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Make a project-scoped view the caller's default for that project.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "filter_id": {
+          "description": "Saved filter id.",
+          "minimum": 1,
+          "title": "Filter Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filter_id"
+      ],
+      "title": "set_default_saved_filterArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "set_default_saved_filterDictOutput",
+      "type": "object"
+    },
+    "title": "Set default saved filter"
+  },
   "set_primary_assignee": {
     "annotations": {
       "destructive_hint": false,
@@ -8014,7 +8151,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Update a saved filter (>=1 field); omitted (None) fields unchanged.",
+    "description": "Update a view (>=1 field); omitted (None) fields unchanged.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -8048,6 +8185,35 @@
           "title": "Filter Id",
           "type": "integer"
         },
+        "group_by": {
+          "anyOf": [
+            {
+              "description": "Grouping: \"status\", \"assignee\", \"priority\", \"due_date\" or \"field:<id>\".",
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Group By"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "list",
+                "board",
+                "calendar"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Layout"
+        },
         "name": {
           "anyOf": [
             {
@@ -8071,6 +8237,63 @@
             }
           ],
           "title": "Project Id"
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "project"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sharing"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "description": "Sort: \"<field>:<asc|desc>\" or a custom field \"field:<id>:<asc|desc>\".",
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sort"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected view version; a stale value fails with CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        },
+        "visible_columns": {
+          "anyOf": [
+            {
+              "description": "List columns to show (key, title, status, flags, priority, assignee, due_date, start_date, created_at, updated_at, estimate or field:<id>); empty means the default set.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Visible Columns"
         }
       },
       "required": [

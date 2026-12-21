@@ -1,5 +1,5 @@
 import { Badge, Button, CheckboxField, Dialog, FormField, Input, SelectField } from '@ui';
-import { BookmarkPlus, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
+import { BookmarkPlus, ChevronDown, SlidersHorizontal, Star, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -8,9 +8,12 @@ import {
   type ProjectMemberRead,
   type SavedFilterRead,
   type StatusSummary,
+  useClearDefaultSavedView,
   useCreateSavedFilter,
   useDeleteSavedFilter,
+  useMe,
   useSavedFilters,
+  useSetDefaultSavedView,
   useWorkspaceTags,
 } from '../api/hooks';
 import {
@@ -26,6 +29,11 @@ import {
   type TaskSort,
   taskSortParam,
 } from '../features/project-filters';
+import {
+  type SavedViewLayout,
+  type SavedViewSharing,
+  savedSortValue,
+} from '../features/saved-views';
 import {
   DUE_LABELS,
   DUE_VALUES,
@@ -65,10 +73,17 @@ function ToggleChip({
 export function SavedFilterChips({
   filters,
   onApply,
+  onSetDefault,
+  onClearDefault,
+  currentUserId,
 }: {
   filters: SavedFilterRead[];
   /** Receives the whole saved filter so callers can honour its project scope. */
   onApply: (saved: SavedFilterRead) => void;
+  onSetDefault?: (saved: SavedFilterRead) => void;
+  onClearDefault?: (saved: SavedFilterRead) => void;
+  /** When known, the delete affordance is owner-only (shared views are read-only). */
+  currentUserId?: number | null;
 }) {
   const deleteFilter = useDeleteSavedFilter();
   if (filters.length === 0) return null;
@@ -83,20 +98,48 @@ export function SavedFilterChips({
           <Button type="button" size="xs" variant="ghost" onClick={() => onApply(saved)}>
             {saved.name}
           </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            aria-label={`Delete saved filter ${saved.name}`}
-            onClick={() =>
-              deleteFilter.mutate(saved.id, {
-                onError: (error) =>
-                  toast.error(error instanceof Error ? error.message : 'Could not delete filter.'),
-              })
-            }
-          >
-            <X size={12} aria-hidden="true" />
-          </Button>
+          {saved.sharing === 'project' ? <Badge variant="info">Shared</Badge> : null}
+          {onSetDefault !== undefined && saved.project_id !== null ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={saved.is_default}
+              aria-label={
+                saved.is_default
+                  ? `Clear default view ${saved.name}`
+                  : `Set ${saved.name} as default view`
+              }
+              onClick={() => {
+                if (saved.is_default) onClearDefault?.(saved);
+                else onSetDefault(saved);
+              }}
+            >
+              <Star
+                size={12}
+                aria-hidden="true"
+                fill={saved.is_default ? 'currentColor' : 'none'}
+              />
+            </Button>
+          ) : null}
+          {currentUserId === undefined || saved.owner_id === currentUserId ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-label={`Delete saved filter ${saved.name}`}
+              onClick={() =>
+                deleteFilter.mutate(saved.id, {
+                  onError: (error) =>
+                    toast.error(
+                      error instanceof Error ? error.message : 'Could not delete filter.',
+                    ),
+                })
+              }
+            >
+              <X size={12} aria-hidden="true" />
+            </Button>
+          ) : null}
         </span>
       ))}
     </fieldset>
@@ -184,12 +227,14 @@ function SaveFilterDialog({
   onSave,
 }: {
   onClose: () => void;
-  onSave: (name: string) => void;
+  onSave: (options: { name: string; sharing: SavedViewSharing; isDefault: boolean }) => void;
 }) {
   const [name, setName] = useState('');
+  const [sharing, setSharing] = useState<SavedViewSharing>('private');
+  const [makeDefault, setMakeDefault] = useState(false);
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (name.trim() !== '') onSave(name.trim());
+    if (name.trim() !== '') onSave({ name: name.trim(), sharing, isDefault: makeDefault });
   };
   return (
     <Dialog
@@ -197,24 +242,40 @@ function SaveFilterDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="Save current filters"
-      description="Saved filters are private to you and replay against this project's task list."
+      title="Save current view"
+      description="A saved view stores the filters, layout, sort, grouping and columns. Private views are visible only to you; project views are readable by everyone on this project."
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <FormField
           id="save-filter-name"
-          label="Filter name"
+          label="View name"
           autoComplete="off"
           value={name}
           onChange={setName}
           required
+        />
+        <SelectField
+          id="save-filter-sharing"
+          label="Who can see it"
+          value={sharing}
+          onChange={(next) => setSharing(next === 'project' ? 'project' : 'private')}
+          options={[
+            { value: 'private', label: 'Only me' },
+            { value: 'project', label: 'Everyone on this project' },
+          ]}
+        />
+        <CheckboxField
+          id="save-filter-default"
+          label="Make this my default view for this project"
+          checked={makeDefault}
+          onChange={setMakeDefault}
         />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={name.trim() === ''}>
-            Save filter
+            Save view
           </Button>
         </div>
       </form>
@@ -240,6 +301,12 @@ export interface ProjectFilterBarProps {
   /** Server-side sort state; omitted hides the sort controls (board view). */
   sort?: TaskSort | null;
   onSortChange?: (sort: TaskSort | null) => void;
+  /** Presentation state captured when the current view is saved. */
+  layout?: SavedViewLayout;
+  groupBy?: string | null;
+  columns?: readonly string[];
+  /** Apply a saved view; defaults to applying only its criteria. */
+  onApplySaved?: (saved: SavedFilterRead) => void;
 }
 
 export function ProjectFilterBar({
@@ -252,11 +319,18 @@ export function ProjectFilterBar({
   onChange,
   sort = null,
   onSortChange,
+  layout = 'list',
+  groupBy = null,
+  columns = [],
+  onApplySaved,
 }: ProjectFilterBarProps) {
   const tagsQuery = useWorkspaceTags(workspaceId);
   const tags = tagsQuery.data?.items ?? [];
+  const me = useMe();
   const savedQuery = useSavedFilters();
   const createSaved = useCreateSavedFilter();
+  const setDefault = useSetDefaultSavedView();
+  const clearDefault = useClearDefaultSavedView();
   const [saveOpen, setSaveOpen] = useState(false);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
 
@@ -340,20 +414,34 @@ export function ProjectFilterBar({
     value.customFieldEmpty.length;
   const clearFilters = () => onChange({ ...EMPTY_FILTERS });
 
-  const handleSave = (name: string) => {
+  const handleSave = ({
+    name,
+    sharing,
+    isDefault,
+  }: {
+    name: string;
+    sharing: SavedViewSharing;
+    isDefault: boolean;
+  }) => {
     createSaved.mutate(
       {
         name,
         project_id: projectId,
         criteria: criteriaFromFilters(value) as unknown as Record<string, unknown>,
+        layout,
+        sort: savedSortValue(sort, value.customSort) ?? undefined,
+        group_by: groupBy ?? undefined,
+        visible_columns: [...columns],
+        sharing,
       },
       {
-        onSuccess: () => {
-          toast.success(`Saved filter “${name}”`);
+        onSuccess: (created) => {
+          if (isDefault) setDefault.mutate(created.id);
+          toast.success(`Saved view “${name}”`);
           setSaveOpen(false);
         },
         onError: (error) =>
-          toast.error(error instanceof Error ? error.message : 'Could not save the filter.'),
+          toast.error(error instanceof Error ? error.message : 'Could not save the view.'),
       },
     );
   };
@@ -579,14 +667,8 @@ export function ProjectFilterBar({
               Clear filters
             </Button>
           ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={isEmptyFilters(value)}
-            onClick={() => setSaveOpen(true)}
-          >
-            <BookmarkPlus size={14} aria-hidden="true" /> Save filters
+          <Button type="button" size="sm" variant="secondary" onClick={() => setSaveOpen(true)}>
+            <BookmarkPlus size={14} aria-hidden="true" /> Save view
           </Button>
           <div className="flex w-full flex-wrap items-center gap-1 border-t border-border pt-2">
             <span className="text-sm font-medium text-fg-muted">Priority:</span>
@@ -677,7 +759,23 @@ export function ProjectFilterBar({
       </div>
       <SavedFilterChips
         filters={savedForProject}
-        onApply={(saved) => onChange(filtersFromCriteria(saved.criteria as TaskFilterCriteria))}
+        onApply={(saved) => {
+          if (onApplySaved !== undefined) onApplySaved(saved);
+          else onChange(filtersFromCriteria(saved.criteria as TaskFilterCriteria));
+        }}
+        onSetDefault={(saved) =>
+          setDefault.mutate(saved.id, {
+            onError: (error) =>
+              toast.error(error instanceof Error ? error.message : 'Could not set the default.'),
+          })
+        }
+        onClearDefault={(saved) =>
+          clearDefault.mutate(saved.id, {
+            onError: (error) =>
+              toast.error(error instanceof Error ? error.message : 'Could not clear the default.'),
+          })
+        }
+        currentUserId={me.data?.id ?? null}
       />
       {saveOpen ? (
         <SaveFilterDialog onClose={() => setSaveOpen(false)} onSave={handleSave} />

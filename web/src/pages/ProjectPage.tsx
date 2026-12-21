@@ -23,7 +23,7 @@ import {
   Upload,
   Webhook,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError } from '../api/client';
@@ -31,6 +31,7 @@ import { errorMessage } from '../api/errors';
 import {
   type BulkTaskOperationPayload,
   type BulkTaskUpdateFieldsPayload,
+  type SavedFilterRead,
   type TaskDetailRead,
   type TaskRead,
   useBoardColumns,
@@ -39,12 +40,14 @@ import {
   useDuplicateTask,
   useMe,
   useMoveTask,
+  usePatchTask,
   useProject,
   useProjectBoards,
   useProjectCustomFields,
   useProjectMembers,
   useProjectTasks,
   useRestoreTask,
+  useSavedFilters,
   useWorkspaces,
   useWorkspaceTags,
 } from '../api/hooks';
@@ -53,6 +56,7 @@ import { NewTaskDialog } from '../components/board/NewTaskDialog';
 import { TaskListView } from '../components/board/TaskListView';
 import { initialsFor } from '../components/board/taskBits';
 import { BulkActionBar } from '../components/bulk/BulkActionBar';
+import { ProjectCalendar } from '../components/calendar/ProjectCalendar';
 import { ProjectFieldsDialog } from '../components/custom-fields/ProjectFieldsDialog';
 import { ImportProjectDialog } from '../components/ImportProjectDialog';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
@@ -65,6 +69,7 @@ import {
   bulkOutcomeMessage,
   failedTaskIds,
 } from '../features/bulk/bulk';
+import { anchorOrToday } from '../features/calendar';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
@@ -78,9 +83,18 @@ import {
   type TaskSort,
   taskSortParam,
 } from '../features/project-filters';
+import {
+  applySavedViewToSearchParams,
+  buildTaskGroupQuery,
+  type CalendarMode,
+  parseGroupBy,
+  parseProjectView,
+  parseVisibleColumns,
+  visibleColumnsParam,
+} from '../features/saved-views';
 import { useProjectRealtime } from '../realtime';
 
-type ProjectView = 'board' | 'list';
+type ProjectView = 'board' | 'list' | 'calendar';
 
 const NARROW_VIEWPORT = '(max-width: 767px)';
 
@@ -135,6 +149,18 @@ export function ProjectPage() {
   const filters = filtersFromSearchParams(searchParams);
   const filtersActive = !isEmptyFilters(filters);
   const sort = parseTaskSort(searchParams.get('sort'));
+  const groupBy = parseGroupBy(searchParams.get('group_by'));
+  const listColumns = parseVisibleColumns(searchParams.get('columns'));
+  const calendarMode: CalendarMode = searchParams.get('calendar') === 'week' ? 'week' : 'month';
+  const calendarAnchor = anchorOrToday(searchParams.get('date'));
+  const setParam = (key: string, value: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value === null || value === '') next.delete(key);
+      else next.set(key, value);
+      return next;
+    });
+  };
   const handleFiltersChange = (next: ProjectTaskFilters) => {
     // Compare everything except q generically so a new filter field cannot
     // be forgotten here: text edits replace the history entry, the rest push.
@@ -162,8 +188,68 @@ export function ProjectPage() {
   // sort) as query params; the board applies the filters client-side.
   const tasks = useProjectTasks(
     projectId,
-    buildTaskFilterQuery(filters) + buildTaskSortQuery(sort),
+    buildTaskFilterQuery(filters) + buildTaskSortQuery(sort) + buildTaskGroupQuery(groupBy),
   );
+
+  // Saved views: the URL stays the source of truth. Applying a view
+  // materialises its state into params; a project's default view is applied
+  // once on first load only when the URL carries no explicit view state.
+  const savedViews = useSavedFilters();
+  const appliedDefaultRef = useRef<number | null>(null);
+  const defaultView = useMemo(
+    () =>
+      (savedViews.data?.items ?? []).find(
+        (saved) => saved.is_default && saved.project_id === projectId,
+      ),
+    [projectId, savedViews.data],
+  );
+  const urlStateKey = searchParams.toString();
+  useEffect(() => {
+    if (projectId === null || defaultView === undefined) return;
+    if (appliedDefaultRef.current === projectId) return;
+    appliedDefaultRef.current = projectId;
+    const params = new URLSearchParams(urlStateKey);
+    const explicit =
+      params.has('view') ||
+      params.has('sort') ||
+      params.has('group_by') ||
+      params.has('columns') ||
+      filtersActive;
+    if (explicit) return;
+    setSearchParams(applySavedViewToSearchParams(params, defaultView), { replace: true });
+  }, [defaultView, filtersActive, projectId, setSearchParams, urlStateKey]);
+  const handleApplySavedView = (saved: SavedFilterRead) => {
+    setSearchParams((prev) => applySavedViewToSearchParams(new URLSearchParams(prev), saved));
+  };
+
+  // Calendar reschedule: the ordinary version-checked task PATCH, with the
+  // 409 surfaced in place instead of as a generic error.
+  const patchTask = usePatchTask(projectId ?? -1);
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
+  const handleReschedule = async (taskToMove: TaskRead, dueDate: string) => {
+    setRescheduleError(null);
+    try {
+      await patchTask.mutateAsync({
+        taskId: taskToMove.id,
+        payload: { due_date: dueDate, version: taskToMove.version },
+      });
+      toast.success(`Rescheduled ${taskToMove.key} to ${dueDate}`);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.status === 409 || error.code === 'version_conflict')
+      ) {
+        setRescheduleError(
+          `${taskToMove.key} changed on the server. The calendar reloaded; try again.`,
+        );
+        // Wait for the refreshed versions before the dialog can retry.
+        await tasks.refetch();
+      } else {
+        setRescheduleError(errorMessage(error, 'Could not reschedule the task.'));
+      }
+      throw error;
+    }
+  };
 
   const defaultBoardId = useMemo(() => {
     const items = boards.data?.items ?? [];
@@ -178,34 +264,25 @@ export function ProjectPage() {
   // Board/list selection is URL-derived too (?view=list; absent/invalid =
   // board), so a bookmark restores the view it was taken from and switching
   // views pushes a discrete history entry while preserving filter params.
-  const requestedView = searchParams.get('view');
+  const requestedView = parseProjectView(searchParams.get('view'));
   const view: ProjectView =
-    requestedView === 'list' || (requestedView === null && isNarrowViewport) ? 'list' : 'board';
+    requestedView === 'list' || requestedView === 'calendar'
+      ? requestedView
+      : requestedView === null && isNarrowViewport
+        ? 'list'
+        : 'board';
   const handleViewChange = (nextView: ProjectView) => {
     if (nextView === view) return;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (nextView === 'list' || isNarrowViewport) next.set('view', nextView);
-      else next.delete('view');
+      if (nextView === 'board' && !isNarrowViewport) next.delete('view');
+      else next.set('view', nextView);
       return next;
     });
   };
-  // Grouping is a list-view concern: it never reaches the server, but it
-  // still round-trips through the URL like every other view choice.
-  const groupByParam = searchParams.get('group_by');
-  const parsedGroupBy = groupByParam === null ? Number.NaN : Number(groupByParam);
-  const groupByFieldId =
-    Number.isInteger(parsedGroupBy) && parsedGroupBy > 0 ? parsedGroupBy : null;
-  const groupByField =
-    customFieldItems.find((projectField) => projectField.field.id === groupByFieldId) ?? null;
-  const handleGroupByChange = (fieldId: number | null) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (fieldId === null) next.delete('group_by');
-      else next.set('group_by', String(fieldId));
-      return next;
-    });
-  };
+  const handleGroupByChange = (next: string | null) => setParam('group_by', next);
+  const handleColumnsChange = (next: string[]) =>
+    setParam('columns', next.length > 0 ? visibleColumnsParam(next) : null);
   const taskParam = searchParams.get('task');
   const parsedTaskId = taskParam === null ? Number.NaN : Number(taskParam);
   const deepLinkTaskId = Number.isInteger(parsedTaskId) && parsedTaskId > 0 ? parsedTaskId : null;
@@ -596,6 +673,7 @@ export function ProjectPage() {
             tabs={[
               { id: 'board', label: 'Board' },
               { id: 'list', label: 'List' },
+              { id: 'calendar', label: 'Calendar' },
             ]}
             activeTab={view}
             onChange={(id) => handleViewChange(id as ProjectView)}
@@ -705,6 +783,10 @@ export function ProjectPage() {
           onChange={handleFiltersChange}
           sort={view === 'list' ? sort : undefined}
           onSortChange={view === 'list' ? handleSortChange : undefined}
+          layout={view}
+          groupBy={groupBy}
+          columns={listColumns}
+          onApplySaved={handleApplySavedView}
         />
 
         {isArchived ? (
@@ -806,16 +888,16 @@ export function ProjectPage() {
           onClear={exitSelection}
         />
 
-        {columns.isLoading ? (
-          <Skeleton lines={3} />
-        ) : columns.isError ? (
-          <ErrorState
-            error={columns.error}
-            title="Unable to load the board"
-            onRetry={() => void columns.refetch()}
-          />
-        ) : columns.data && defaultBoardId !== null ? (
-          view === 'board' ? (
+        {view === 'board' ? (
+          columns.isLoading ? (
+            <Skeleton lines={3} />
+          ) : columns.isError ? (
+            <ErrorState
+              error={columns.error}
+              title="Unable to load the board"
+              onRetry={() => void columns.refetch()}
+            />
+          ) : columns.data && defaultBoardId !== null ? (
             filtersActive && visibleColumns.every((column) => column.tasks.length === 0) ? (
               <EmptyState
                 title="No tasks match these filters"
@@ -842,39 +924,57 @@ export function ProjectPage() {
               />
             )
           ) : (
-            <TaskListView
-              tasks={filteredTasks}
-              loading={tasks.isLoading}
-              error={tasks.isError ? tasks.error : undefined}
-              onRetry={() => void tasks.refetch()}
-              selectedTaskId={selectedTaskId}
-              onSelectTask={(task) => openTaskDetail(task.id)}
-              filtersActive={filtersActive}
-              onClearFilters={clearFilters}
-              canCreate={!readOnly}
-              onCreateTask={() => setNewTaskOpen(true)}
-              fields={customFieldItems}
-              groupByField={groupByField}
-              onGroupByChange={handleGroupByChange}
-              {...(selectionMode
-                ? {
-                    selectedTaskIds: effectiveSelectedIds,
-                    // DataTable reports the full next set for its visible
-                    // rows; ids outside the list (a board selection) survive.
-                    onSelectionChange: (ids: Set<number>) =>
-                      setSelectedTaskIds((current) => {
-                        const next = new Set([...current].filter((id) => !listVisibleIds.has(id)));
-                        for (const id of ids) next.add(id);
-                        return next;
-                      }),
-                  }
-                : {})}
+            <ErrorState
+              error={new Error('No board is available for this project.')}
+              title="No board"
             />
           )
+        ) : view === 'list' ? (
+          <TaskListView
+            tasks={filteredTasks}
+            loading={tasks.isLoading}
+            error={tasks.isError ? tasks.error : undefined}
+            onRetry={() => void tasks.refetch()}
+            selectedTaskId={selectedTaskId}
+            onSelectTask={(task) => openTaskDetail(task.id)}
+            filtersActive={filtersActive}
+            onClearFilters={clearFilters}
+            canCreate={!readOnly}
+            onCreateTask={() => setNewTaskOpen(true)}
+            fields={customFieldItems}
+            groupBy={groupBy}
+            onGroupByChange={handleGroupByChange}
+            visibleColumns={listColumns}
+            onVisibleColumnsChange={handleColumnsChange}
+            {...(selectionMode
+              ? {
+                  selectedTaskIds: effectiveSelectedIds,
+                  // DataTable reports the full next set for its visible
+                  // rows; ids outside the list (a board selection) survive.
+                  onSelectionChange: (ids: Set<number>) =>
+                    setSelectedTaskIds((current) => {
+                      const next = new Set([...current].filter((id) => !listVisibleIds.has(id)));
+                      for (const id of ids) next.add(id);
+                      return next;
+                    }),
+                }
+              : {})}
+          />
         ) : (
-          <ErrorState
-            error={new Error('No board is available for this project.')}
-            title="No board"
+          <ProjectCalendar
+            tasks={filteredTasks}
+            loading={tasks.isLoading}
+            error={tasks.isError ? tasks.error : undefined}
+            onRetry={() => void tasks.refetch()}
+            mode={calendarMode}
+            anchor={calendarAnchor}
+            onModeChange={(mode) => setParam('calendar', mode === 'month' ? null : mode)}
+            onAnchorChange={(anchor) => setParam('date', anchor)}
+            onOpenTask={(task) => openTaskDetail(task.id)}
+            canReschedule={!readOnly}
+            onReschedule={handleReschedule}
+            rescheduleError={rescheduleError}
+            onDismissRescheduleError={() => setRescheduleError(null)}
           />
         )}
       </div>

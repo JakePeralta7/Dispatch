@@ -25,7 +25,7 @@ router = APIRouter(tags=["saved-filters"])
 async def list_saved_filters(
     db: DbSession, current: Caller, project_id: int | None = None
 ) -> Items[SavedFilterRead]:
-    """The caller's saved filters (optionally only those scoped to a project)."""
+    """Views the caller can read: their own plus project-shared ones."""
     return await saved_filter_service.list_saved_filters(db, current.user, project_id=project_id)
 
 
@@ -55,6 +55,21 @@ async def update_saved_filter(
 
 @router.delete("/saved-filters/{filter_id}", status_code=204)
 async def delete_saved_filter(filter_id: int, db: DbSession, current: Caller) -> Response:
-    """Delete one of the caller's saved filters (others' filters are 404)."""
+    """Delete a view (owner or project admin+; others' private views are 404)."""
     await saved_filter_service.delete_saved_filter(db, current.user, filter_id=filter_id)
+    return Response(status_code=204)
+
+
+@router.put("/saved-filters/{filter_id}/default", response_model=SavedFilterRead)
+async def set_default_saved_filter(
+    filter_id: int, db: DbSession, current: Caller
+) -> SavedFilterRead:
+    """Make a project-scoped view the caller's default for that project."""
+    return await saved_filter_service.set_default_view(db, current.user, filter_id)
+
+
+@router.delete("/saved-filters/{filter_id}/default", status_code=204)
+async def clear_default_saved_filter(filter_id: int, db: DbSession, current: Caller) -> Response:
+    """Clear the caller's default when it points at this view."""
+    await saved_filter_service.clear_default_view(db, current.user, filter_id)
     return Response(status_code=204)

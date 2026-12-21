@@ -25,7 +25,15 @@ from app.models.content import (
 )
 from app.models.custom_fields import CustomField, ProjectCustomField, TaskCustomFieldValue
 from app.models.idempotency import TaskIdempotency
-from app.models.identity import ApiToken, InboxRead, SavedFilter, Session, SetupState, User
+from app.models.identity import (
+    ApiToken,
+    InboxRead,
+    SavedFilter,
+    SavedViewDefault,
+    Session,
+    SetupState,
+    User,
+)
 from app.models.scheduler import (
     SchedulerJob,
     TaskRecurrence,
@@ -76,6 +84,7 @@ __all__ = [
     "ProjectTaskSequence",
     "ProjectTemplate",
     "SavedFilter",
+    "SavedViewDefault",
     "SchedulerJob",
     "Session",
     "SetupState",

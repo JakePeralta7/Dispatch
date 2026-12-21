@@ -962,8 +962,10 @@ export interface paths {
          *     ``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with
          *     a stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
          *     ``custom_field_value``, ``custom_field_empty`` matches missing values and
-         *     ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
-         *     is unchanged.
+         *     ``custom_sort=<field_id>:asc|desc`` orders by one field. ``group_by``
+         *     (status, assignee, priority, due_date or field:<id>) keeps each group's
+         *     rows contiguous before the sort; the response shape is unchanged. The
+         *     default order is unchanged.
          */
         get: operations["list_tasks_api_v1_projects__project_id__tasks_get"];
         put?: never;
@@ -1208,7 +1210,7 @@ export interface paths {
         };
         /**
          * List Saved Filters
-         * @description The caller's saved filters (optionally only those scoped to a project).
+         * @description Views the caller can read: their own plus project-shared ones.
          */
         get: operations["list_saved_filters_api_v1_saved_filters_get"];
         put?: never;
@@ -1239,7 +1241,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Saved Filter
-         * @description Delete one of the caller's saved filters (others' filters are 404).
+         * @description Delete a view (owner or project admin+; others' private views are 404).
          */
         delete: operations["delete_saved_filter_api_v1_saved_filters__filter_id__delete"];
         options?: never;
@@ -1249,6 +1251,30 @@ export interface paths {
          * @description Rename, rescope, or replace criteria (explicit null clears the scope).
          */
         patch: operations["update_saved_filter_api_v1_saved_filters__filter_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/saved-filters/{filter_id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Default Saved Filter
+         * @description Make a project-scoped view the caller's default for that project.
+         */
+        put: operations["set_default_saved_filter_api_v1_saved_filters__filter_id__default_put"];
+        post?: never;
+        /**
+         * Clear Default Saved Filter
+         * @description Clear the caller's default when it points at this view.
+         */
+        delete: operations["clear_default_saved_filter_api_v1_saved_filters__filter_id__default_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/search": {
@@ -3503,10 +3529,28 @@ export interface components {
             criteria: {
                 [key: string]: unknown;
             };
+            /** Group By */
+            group_by?: string | null;
+            /**
+             * Layout
+             * @default list
+             * @enum {string}
+             */
+            layout: "list" | "board" | "calendar";
             /** Name */
             name: string;
             /** Project Id */
             project_id?: number | null;
+            /**
+             * Sharing
+             * @default private
+             * @enum {string}
+             */
+            sharing: "private" | "project";
+            /** Sort */
+            sort?: string | null;
+            /** Visible Columns */
+            visible_columns?: string[] | null;
         };
         /** SavedFilterPatch */
         SavedFilterPatch: {
@@ -3514,10 +3558,22 @@ export interface components {
             criteria?: {
                 [key: string]: unknown;
             } | null;
+            /** Group By */
+            group_by?: string | null;
+            /** Layout */
+            layout?: ("list" | "board" | "calendar") | null;
             /** Name */
             name?: string | null;
             /** Project Id */
             project_id?: number | null;
+            /** Sharing */
+            sharing?: ("private" | "project") | null;
+            /** Sort */
+            sort?: string | null;
+            /** Version */
+            version?: number | null;
+            /** Visible Columns */
+            visible_columns?: string[] | null;
         };
         /** SavedFilterRead */
         SavedFilterRead: {
@@ -3530,17 +3586,41 @@ export interface components {
             criteria: {
                 [key: string]: unknown;
             };
+            /** Group By */
+            group_by: string | null;
             /** Id */
             id: number;
+            /** Is Default */
+            is_default: boolean;
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "list" | "board" | "calendar";
             /** Name */
             name: string;
+            /** Owner Display Name */
+            owner_display_name: string | null;
+            /** Owner Id */
+            owner_id: number;
             /** Project Id */
             project_id: number | null;
+            /**
+             * Sharing
+             * @enum {string}
+             */
+            sharing: "private" | "project";
+            /** Sort */
+            sort: string | null;
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
+            /** Visible Columns */
+            visible_columns: string[];
         };
         /** SchedulerJobRead */
         SchedulerJobRead: {
@@ -7225,6 +7305,7 @@ export interface operations {
                 completed?: boolean | null;
                 is_milestone?: boolean | null;
                 sort?: string | null;
+                group_by?: string | null;
                 custom_field_id?: number[];
                 custom_field_value?: string[];
                 custom_field_empty?: number[];
@@ -8046,6 +8127,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SavedFilterRead"];
                 };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_default_saved_filter_api_v1_saved_filters__filter_id__default_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filter_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedFilterRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_default_saved_filter_api_v1_saved_filters__filter_id__default_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filter_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {

@@ -3899,6 +3899,27 @@
             "title": "Criteria",
             "type": "object"
           },
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
+          "layout": {
+            "default": "list",
+            "enum": [
+              "list",
+              "board",
+              "calendar"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -3915,6 +3936,40 @@
               }
             ],
             "title": "Project Id"
+          },
+          "sharing": {
+            "default": "private",
+            "enum": [
+              "private",
+              "project"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "visible_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Columns"
           }
         },
         "required": [
@@ -3937,6 +3992,33 @@
               }
             ],
             "title": "Criteria"
+          },
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "enum": [
+                  "list",
+                  "board",
+                  "calendar"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout"
           },
           "name": {
             "anyOf": [
@@ -3961,6 +4043,58 @@
               }
             ],
             "title": "Project Id"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "project"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharing"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "visible_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Columns"
           }
         },
         "title": "SavedFilterPatch",
@@ -3978,13 +4112,52 @@
             "title": "Criteria",
             "type": "object"
           },
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "layout": {
+            "enum": [
+              "list",
+              "board",
+              "calendar"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Display Name"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "integer"
           },
           "project_id": {
             "anyOf": [
@@ -3997,10 +4170,40 @@
             ],
             "title": "Project Id"
           },
+          "sharing": {
+            "enum": [
+              "private",
+              "project"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "visible_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Visible Columns",
+            "type": "array"
           }
         },
         "required": [
@@ -4008,6 +4211,15 @@
           "name",
           "project_id",
           "criteria",
+          "layout",
+          "sort",
+          "group_by",
+          "visible_columns",
+          "sharing",
+          "owner_id",
+          "owner_display_name",
+          "is_default",
+          "version",
           "created_at",
           "updated_at"
         ],
@@ -11271,7 +11483,7 @@
     },
     "/api/v1/projects/{project_id}/tasks": {
       "get": {
-        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with\na stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with\n``custom_field_value``, ``custom_field_empty`` matches missing values and\n``custom_sort=<field_id>:asc|desc`` orders by one field. The default order\nis unchanged.",
+        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with\na stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with\n``custom_field_value``, ``custom_field_empty`` matches missing values and\n``custom_sort=<field_id>:asc|desc`` orders by one field. ``group_by``\n(status, assignee, priority, due_date or field:<id>) keeps each group's\nrows contiguous before the sort; the response shape is unchanged. The\ndefault order is unchanged.",
         "operationId": "list_tasks_api_v1_projects__project_id__tasks_get",
         "parameters": [
           {
@@ -11573,6 +11785,22 @@
                 }
               ],
               "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By"
             }
           },
           {
@@ -12605,7 +12833,7 @@
     },
     "/api/v1/saved-filters": {
       "get": {
-        "description": "The caller's saved filters (optionally only those scoped to a project).",
+        "description": "Views the caller can read: their own plus project-shared ones.",
         "operationId": "list_saved_filters_api_v1_saved_filters_get",
         "parameters": [
           {
@@ -12715,7 +12943,7 @@
     },
     "/api/v1/saved-filters/{filter_id}": {
       "delete": {
-        "description": "Delete one of the caller's saved filters (others' filters are 404).",
+        "description": "Delete a view (owner or project admin+; others' private views are 404).",
         "operationId": "delete_saved_filter_api_v1_saved_filters__filter_id__delete",
         "parameters": [
           {
@@ -12866,6 +13094,103 @@
           }
         },
         "summary": "Update Saved Filter",
+        "tags": [
+          "saved-filters"
+        ]
+      }
+    },
+    "/api/v1/saved-filters/{filter_id}/default": {
+      "delete": {
+        "description": "Clear the caller's default when it points at this view.",
+        "operationId": "clear_default_saved_filter_api_v1_saved_filters__filter_id__default_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "filter_id",
+            "required": true,
+            "schema": {
+              "title": "Filter Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Clear Default Saved Filter",
+        "tags": [
+          "saved-filters"
+        ]
+      },
+      "put": {
+        "description": "Make a project-scoped view the caller's default for that project.",
+        "operationId": "set_default_saved_filter_api_v1_saved_filters__filter_id__default_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "filter_id",
+            "required": true,
+            "schema": {
+              "title": "Filter Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilterRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Set Default Saved Filter",
         "tags": [
           "saved-filters"
         ]

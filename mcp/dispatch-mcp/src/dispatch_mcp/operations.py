@@ -103,11 +103,6 @@ class Operations:
     PROJECT_TEMPLATES_INSTANTIATE = "project_templates.instantiate"
     PROJECT_TEMPLATES_LIST = "project_templates.list"
     PROJECT_TEMPLATES_UPDATE = "project_templates.update"
-    SAVED_FILTERS_CREATE = "mcp.saved_filters.create"
-    SAVED_FILTERS_DELETE = "mcp.saved_filters.delete"
-    SAVED_FILTERS_GET = "mcp.saved_filters.get"
-    SAVED_FILTERS_LIST = "mcp.saved_filters.list"
-    SAVED_FILTERS_UPDATE = "mcp.saved_filters.update"
     SEARCH = "mcp.search"
     STATUSES_CREATE = "mcp.statuses.create"
     STATUSES_DELETE = "mcp.statuses.delete"
@@ -536,21 +531,6 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
     Route(Operations.INBOX_LIST, "GET", "/inbox", "inbox"),
     Route(Operations.INBOX_READ, "POST", "/inbox/read", "inbox"),
     Route(Operations.INBOX_READ_ALL, "POST", "/inbox/read-all", "inbox"),
-    Route(Operations.SAVED_FILTERS_LIST, "GET", "/saved-filters", "saved_filters"),
-    Route(Operations.SAVED_FILTERS_CREATE, "POST", "/saved-filters", "saved_filters"),
-    Route(Operations.SAVED_FILTERS_GET, "GET", "/saved-filters/{filter_id}", "saved_filters"),
-    Route(
-        Operations.SAVED_FILTERS_UPDATE,
-        "PATCH",
-        "/saved-filters/{filter_id}",
-        "saved_filters",
-    ),
-    Route(
-        Operations.SAVED_FILTERS_DELETE,
-        "DELETE",
-        "/saved-filters/{filter_id}",
-        "saved_filters",
-    ),
 )
 
 

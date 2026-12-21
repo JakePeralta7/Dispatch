@@ -52,6 +52,7 @@ from dispatch_client.registry import OperationRegistry
 from dispatch_client.resources import (
     AuthResource,
     ProjectsResource,
+    SavedFiltersResource,
     StatusesResource,
     TasksResource,
     TemplatesResource,
@@ -683,6 +684,7 @@ def test_resource_operation_ids_match_the_code() -> None:
         "projects.py": ProjectsResource,
         "statuses.py": StatusesResource,
         "tasks.py": TasksResource,
+        "saved_filters.py": SavedFiltersResource,
         "templates.py": TemplatesResource,
     }
     for filename, resource in classes.items():

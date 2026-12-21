@@ -10,7 +10,7 @@ import {
   type StatusSummary,
 } from '../api/hooks';
 import { EMPTY_FILTERS } from '../features/project-filters';
-import { installFetchStub, setCsrfCookie } from '../test/fetchStub';
+import { installFetchStub, makeUser, setCsrfCookie } from '../test/fetchStub';
 import { ProjectFilterBar } from './ProjectFilterBar';
 
 const TODO: StatusSummary = {
@@ -59,8 +59,26 @@ const SAVED: SavedFilterRead = {
   name: 'My overload',
   project_id: 1,
   criteria: { assignee_id: 'me', status_ids: [10], q: 'login', is_milestone: true },
+  layout: 'list',
+  sort: null,
+  group_by: null,
+  visible_columns: [],
+  sharing: 'private',
+  owner_id: 1,
+  owner_display_name: 'Owner',
+  is_default: false,
+  version: 1,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
+};
+
+const SHARED: SavedFilterRead = {
+  ...SAVED,
+  id: 4,
+  name: 'Team view',
+  sharing: 'project',
+  owner_id: 2,
+  owner_display_name: 'Bob Member',
 };
 
 describe('ProjectFilterBar saved filters', () => {
@@ -198,6 +216,32 @@ describe('ProjectFilterBar saved filters', () => {
       ...EMPTY_FILTERS,
       customFieldEmpty: [5],
     });
+  });
+
+  it('only offers delete on views the caller owns', async () => {
+    installFetchStub({
+      '/auth/me': () => ({ body: makeUser({ id: 1 }) }),
+      '/saved-filters': () => ({ body: { items: [SAVED, SHARED] } }),
+      '/tags': () => ({ body: { items: [] } }),
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProjectFilterBar
+          projectId={1}
+          workspaceId={1}
+          statuses={[TODO]}
+          members={[MEMBER]}
+          value={EMPTY_FILTERS}
+          onChange={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Delete saved filter My overload' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Delete saved filter Team view' }),
+    ).not.toBeInTheDocument();
   });
 
   it('has no serious axe violations', async () => {

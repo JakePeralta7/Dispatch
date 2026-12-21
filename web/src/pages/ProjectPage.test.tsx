@@ -5,7 +5,12 @@ import { ReactRouterUiProvider } from '@ui/adapters/react-router';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import { createQueryClient, type StatusSummary, type TaskRead } from '../api/hooks';
+import {
+  createQueryClient,
+  type SavedFilterRead,
+  type StatusSummary,
+  type TaskRead,
+} from '../api/hooks';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
 
 const TODO: StatusSummary = {
@@ -108,6 +113,8 @@ interface StubOptions {
   workspaceRole?: string;
   /** Make every bulk item after the first a version conflict. */
   bulkConflict?: boolean;
+  /** Overrides merged into the stubbed saved view. */
+  savedView?: Partial<SavedFilterRead>;
 }
 
 function stubProjectPage(options: StubOptions = {}) {
@@ -144,6 +151,7 @@ function stubProjectPage(options: StubOptions = {}) {
     deletedIds: number[];
     duplicatedIds: number[];
     restoredIds: number[];
+    patchBody?: Record<string, unknown>;
     columnsCalls: number;
     tasksUrls: string[];
   } = {
@@ -286,8 +294,18 @@ function stubProjectPage(options: StubOptions = {}) {
             name: 'Doing only',
             project_id: 1,
             criteria: { status_ids: [20] },
+            layout: 'list',
+            sort: null,
+            group_by: null,
+            visible_columns: [],
+            sharing: 'private',
+            owner_id: 1,
+            owner_display_name: 'Alice Admin',
+            is_default: false,
+            version: 1,
             created_at: '2026-01-01T00:00:00Z',
             updated_at: '2026-01-01T00:00:00Z',
+            ...options.savedView,
           },
         ],
       },
@@ -307,6 +325,10 @@ function stubProjectPage(options: StubOptions = {}) {
       if ((init.method ?? 'GET') === 'DELETE') {
         captured.deletedIds.push(11);
         return { status: 204, body: {} };
+      }
+      if ((init.method ?? 'GET') === 'PATCH') {
+        captured.patchBody = parseBody(init);
+        return { body: { ...(state.todo[0] as TaskRead), ...captured.patchBody } };
       }
       return {
         body: {
@@ -792,7 +814,9 @@ describe('ProjectPage', () => {
     await waitFor(() =>
       expect(screen.getByTestId('route-search')).toHaveTextContent('?status_id=20'),
     );
-    expect(await screen.findByText('Doing one')).toBeInTheDocument();
+    // The view applies its layout too, so the list renders the row twice
+    // (table + mobile card) exactly like the other list-view tests.
+    expect((await screen.findAllByText('Doing one')).length).toBeGreaterThan(0);
     // Model: no ?saved= marker exists to claim the saved filter is active.
     expect(screen.getByTestId('route-search').textContent).not.toContain('saved=');
 
@@ -802,8 +826,48 @@ describe('ProjectPage', () => {
       const params = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '');
       expect(params.getAll('status_id')).toEqual(['20', '10']);
     });
-    expect(await screen.findByText('Fix the thing')).toBeInTheDocument();
+    expect((await screen.findAllByText('Fix the thing')).length).toBeGreaterThan(0);
     expect(screen.getByTestId('route-search').textContent).not.toContain('saved=');
+  });
+
+  it('applies the default saved view once when the URL has no view state', async () => {
+    stubProjectPage({ savedView: { is_default: true } });
+    renderAtWithProbe('/projects/1');
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('status_id=20'),
+    );
+    const params = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '');
+    expect(params.get('view')).toBe('list');
+  });
+
+  it('keeps calendar period state in the URL and reschedules with a version-checked patch', async () => {
+    const { captured } = stubProjectPage();
+    renderAtWithProbe('/projects/1?view=calendar');
+    const grid = await screen.findByTestId('calendar-grid');
+
+    // Drag target dialog (keyboard path) writes due_date + the loaded version.
+    fireEvent.click(within(grid).getAllByRole('button', { name: 'Reschedule DSP-1' })[0]);
+    const dateInput = await screen.findByLabelText('New due date');
+    fireEvent.change(dateInput, { target: { value: '2026-01-20' } });
+    fireEvent.click(screen.getByTestId('calendar-reschedule-save'));
+    await waitFor(() =>
+      expect(captured.patchBody).toMatchObject({ due_date: '2026-01-20', version: 3 }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Week' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('route-search')).toHaveTextContent('calendar=week'),
+    );
+    const before = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '').get(
+      'date',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Next period' }));
+    await waitFor(() => {
+      const after = new URLSearchParams(screen.getByTestId('route-search').textContent ?? '').get(
+        'date',
+      );
+      expect(after).not.toBe(before);
+    });
   });
 });
 

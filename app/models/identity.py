@@ -21,7 +21,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
-from app.models.base import TimestampMixin
+from app.models.base import TimestampMixin, enum_check
+from app.vocabularies import SAVED_VIEW_LAYOUTS, SAVED_VIEW_SHARINGS
 
 
 class User(TimestampMixin, Base):
@@ -133,10 +134,17 @@ class ApiToken(TimestampMixin, Base):
 
 
 class SavedFilter(TimestampMixin, Base):
-    """A named, per-user stored task-filter criteria set (replayed client-side).
+    """A named stored view: filters plus layout, sort, grouping and columns.
 
-    ``project_id`` is the optional scope (null = every project); ``criteria``
-    carries the validated filter shape the list endpoints accept.
+    ``project_id`` is the optional scope (null = every project);
+    ``criteria`` carries the validated filter shape the list endpoints
+    accept. ``layout`` selects list/board/calendar presentation; ``sort``
+    and ``group_by`` reuse the list-query codecs, ``visible_columns`` is
+    the list-view column allowlist (empty = the default set) and
+    ``sharing`` is ``private`` (owner only) or ``project`` (every member
+    of the scoped project can read it; the owner keeps write access and
+    project admins may also edit it). ``version`` is the optimistic
+    concurrency counter for PATCH.
     """
 
     __tablename__ = "saved_filter"
@@ -148,8 +156,50 @@ class SavedFilter(TimestampMixin, Base):
     criteria: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
+    layout: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="list", server_default="list"
+    )
+    sort: Mapped[str | None] = mapped_column(String(120))
+    group_by: Mapped[str | None] = mapped_column(String(120))
+    visible_columns: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    sharing: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="private", server_default="private"
+    )
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
 
-    __table_args__ = (Index("ix_saved_filter_user_id", "user_id"),)
+    __table_args__ = (
+        CheckConstraint(enum_check("layout", SAVED_VIEW_LAYOUTS), name="layout"),
+        CheckConstraint(enum_check("sharing", SAVED_VIEW_SHARINGS), name="sharing"),
+        Index("ix_saved_filter_user_id", "user_id"),
+        Index("ix_saved_filter_project_id", "project_id"),
+    )
+
+
+class SavedViewDefault(TimestampMixin, Base):
+    """A user's default saved view for one project (one row per user/project).
+
+    Kept separate from ``SavedFilter`` so any view a user can see -- their
+    own or a project-shared one -- can be their default without editing the
+    view's owner-owned row.
+    """
+
+    __tablename__ = "saved_view_default"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("project.id", ondelete="CASCADE"), primary_key=True
+    )
+    view_id: Mapped[int] = mapped_column(
+        ForeignKey("saved_filter.id", ondelete="CASCADE"), nullable=False
+    )
+
+    __table_args__ = (Index("ix_saved_view_default_view_id", "view_id"),)
 
 
 class InboxRead(TimestampMixin, Base):

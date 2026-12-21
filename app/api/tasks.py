@@ -136,6 +136,7 @@ async def list_tasks(
     completed: bool | None = None,
     is_milestone: bool | None = None,
     sort: str | None = None,
+    group_by: str | None = None,
     field_query: Annotated[TaskFieldQuery, Query()] = TaskFieldQuery(),
     limit: int = Query(default=100, ge=1),
     offset: int = Query(default=0, ge=0),
@@ -147,8 +148,10 @@ async def list_tasks(
     ``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with
     a stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
     ``custom_field_value``, ``custom_field_empty`` matches missing values and
-    ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
-    is unchanged.
+    ``custom_sort=<field_id>:asc|desc`` orders by one field. ``group_by``
+    (status, assignee, priority, due_date or field:<id>) keeps each group's
+    rows contiguous before the sort; the response shape is unchanged. The
+    default order is unchanged.
     """
     return await task_service.list_tasks(
         db,
@@ -171,6 +174,7 @@ async def list_tasks(
         completed=completed,
         is_milestone=is_milestone,
         sort=sort,
+        group_by=group_by,
         field_query=field_query,
         limit=limit,
         offset=offset,

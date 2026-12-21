@@ -99,6 +99,8 @@
   "create_saved_filter",
   "update_saved_filter",
   "delete_saved_filter",
+  "set_default_saved_filter",
+  "clear_default_saved_filter",
   "import_project",
   "import_tasks",
   "create_webhook",

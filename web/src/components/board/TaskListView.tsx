@@ -3,10 +3,17 @@ import type { ProjectCustomFieldRead, TaskRead } from '../../api/hooks';
 import {
   customFieldSortValue,
   formatCustomFieldValue,
-  groupTasksByCustomField,
   taskCustomFieldValue,
 } from '../../features/custom-fields';
-import { isOverdueDate } from '../../features/shared/dates';
+import {
+  BASE_LIST_COLUMNS,
+  columnLabel,
+  defaultVisibleColumns,
+  effectiveVisibleColumns,
+  groupByOptions,
+  groupTasks,
+} from '../../features/saved-views';
+import { formatDateTime, isOverdueDate } from '../../features/shared/dates';
 import {
   AssigneeChip,
   assigneeNames,
@@ -21,9 +28,10 @@ import {
  * DataTable). Row click opens the task detail slideover (Task 10) and
  * highlights the selected row.
  *
- * Enabled custom fields add one column each and can drive client-side
- * grouping over the returned list; the server-side field sort/filters are
- * part of the shared filter codec (ProjectFilterBar).
+ * Enabled custom fields add one column each. Visible columns, grouping and
+ * sort all round-trip through the URL (EAB-83): grouping keeps each group's
+ * rows together (the server ordered the page by the same key) and renders one
+ * section per group; the column picker writes the `?columns=` allowlist.
  */
 export interface TaskListViewProps {
   tasks: readonly TaskRead[];
@@ -38,8 +46,12 @@ export interface TaskListViewProps {
   onCreateTask: () => void;
   /** Enabled project fields, in display order. */
   fields?: readonly ProjectCustomFieldRead[];
-  groupByField?: ProjectCustomFieldRead | null;
-  onGroupByChange?: (fieldId: number | null) => void;
+  /** Grouping key (status/assignee/priority/due_date/field:<id>) or null. */
+  groupBy?: string | null;
+  onGroupByChange?: (groupBy: string | null) => void;
+  /** Pinned list columns; empty means the default set. */
+  visibleColumns?: readonly string[];
+  onVisibleColumnsChange?: (columns: string[]) => void;
   /** Multi-select is controlled by the page; omitted = no checkbox column. */
   selectedTaskIds?: ReadonlySet<number>;
   onSelectionChange?: (ids: Set<number>) => void;
@@ -57,12 +69,14 @@ export function TaskListView({
   canCreate,
   onCreateTask,
   fields = [],
-  groupByField = null,
+  groupBy = null,
   onGroupByChange,
+  visibleColumns = [],
+  onVisibleColumnsChange,
   selectedTaskIds,
   onSelectionChange,
 }: TaskListViewProps) {
-  const columns: Column<TaskRead>[] = [
+  const allColumns: Column<TaskRead>[] = [
     {
       id: 'key',
       header: 'Key',
@@ -129,8 +143,36 @@ export function TaskListView({
         </span>
       ),
     },
+    {
+      id: 'start_date',
+      header: 'Start',
+      sortable: true,
+      sortValue: (task) => task.start_date ?? '9999-12-31',
+      cell: (task) => task.start_date ?? '—',
+    },
+    {
+      id: 'estimate',
+      header: 'Estimate',
+      sortable: true,
+      sortValue: (task) => task.estimate ?? Number.MAX_SAFE_INTEGER,
+      cell: (task) => (task.estimate === null ? '—' : String(task.estimate)),
+    },
+    {
+      id: 'created_at',
+      header: 'Created',
+      sortable: true,
+      sortValue: (task) => task.created_at,
+      cell: (task) => formatDateTime(task.created_at),
+    },
+    {
+      id: 'updated_at',
+      header: 'Updated',
+      sortable: true,
+      sortValue: (task) => task.updated_at,
+      cell: (task) => formatDateTime(task.updated_at),
+    },
     ...fields.map((projectField) => ({
-      id: `custom-field-${projectField.field.id}`,
+      id: `field:${projectField.field.id}`,
       header: projectField.field.name,
       sortable: true,
       sortValue: (task: TaskRead) =>
@@ -145,6 +187,26 @@ export function TaskListView({
       ),
     })),
   ];
+  const columnChoices = [
+    ...BASE_LIST_COLUMNS.map((column) => ({ id: column.id, label: column.label })),
+    ...fields.map((projectField) => ({
+      id: `field:${projectField.field.id}`,
+      label: projectField.field.name,
+    })),
+  ];
+  const knownColumnIds = new Set(columnChoices.map((choice) => choice.id));
+  const requestedColumns = effectiveVisibleColumns(visibleColumns, fields).filter((id) =>
+    knownColumnIds.has(id),
+  );
+  // A stale allowlist (a disabled field, an old URL) must never render a
+  // zero-column table: fall back to the defaults when nothing is renderable.
+  const shown = requestedColumns.length > 0 ? requestedColumns : defaultVisibleColumns(fields);
+  const columns = allColumns.filter(
+    (column) => column.id !== undefined && shown.includes(column.id),
+  );
+  const shownFieldEntries = fields.filter((projectField) =>
+    shown.includes(`field:${projectField.field.id}`),
+  );
 
   const renderCard = (task: TaskRead) => (
     <button
@@ -171,9 +233,9 @@ export function TaskListView({
         )}
         <DueDateLabel dueDate={task.due_date} />
       </span>
-      {fields.length > 0 ? (
+      {shownFieldEntries.length > 0 ? (
         <span className="flex flex-wrap gap-x-3 gap-y-1 text-small text-fg-muted">
-          {fields.map((projectField) => (
+          {shownFieldEntries.map((projectField) => (
             <span key={projectField.field.id}>
               {projectField.field.name}:{' '}
               {formatCustomFieldValue(
@@ -215,22 +277,55 @@ export function TaskListView({
     />
   );
 
-  const groupingControl =
-    fields.length > 0 && onGroupByChange ? (
-      <div className="max-w-xs">
-        <SelectField
-          id="group-by-field"
-          label="Group by"
-          value={groupByField === null ? '' : String(groupByField.field.id)}
-          onChange={(next) => onGroupByChange(next === '' ? null : Number(next))}
-          options={[
-            { value: '', label: 'No grouping' },
-            ...fields.map((projectField) => ({
-              value: String(projectField.field.id),
-              label: projectField.field.name,
-            })),
-          ]}
-        />
+  const toggleColumn = (id: string, checked: boolean) => {
+    if (onVisibleColumnsChange === undefined) return;
+    const next = checked ? [...shown, id] : shown.filter((column) => column !== id);
+    // One column is the minimum: an empty table has no headers or rows.
+    if (next.length === 0) return;
+    onVisibleColumnsChange(next);
+  };
+
+  const viewControls =
+    onGroupByChange !== undefined || onVisibleColumnsChange !== undefined ? (
+      <div className="flex flex-wrap items-end gap-3">
+        {onGroupByChange !== undefined ? (
+          <div className="w-full max-w-xs">
+            <SelectField
+              id="group-by"
+              label="Group by"
+              value={groupBy ?? ''}
+              onChange={(next) => onGroupByChange(next === '' ? null : next)}
+              options={[{ value: '', label: 'No grouping' }, ...groupByOptions(fields)]}
+            />
+          </div>
+        ) : null}
+        {onVisibleColumnsChange !== undefined ? (
+          <details className="rounded-md border border-border bg-bg-surface px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium text-fg">Columns</summary>
+            <fieldset className="mt-2 grid grid-cols-2 gap-1.5" aria-label="Visible columns">
+              {columnChoices.map((choice) => (
+                <label
+                  key={choice.id}
+                  className="flex items-center gap-2 text-sm text-fg-muted"
+                  htmlFor={`column-${choice.id}`}
+                >
+                  <input
+                    id={`column-${choice.id}`}
+                    type="checkbox"
+                    checked={shown.includes(choice.id)}
+                    onChange={(event) => toggleColumn(choice.id, event.target.checked)}
+                  />
+                  {choice.label} column
+                </label>
+              ))}
+            </fieldset>
+          </details>
+        ) : null}
+        {groupBy !== null ? (
+          <p className="text-caption text-fg-muted">
+            Grouped by {groupBy.startsWith('field:') ? columnLabel(groupBy, fields) : groupBy}
+          </p>
+        ) : null}
       </div>
     ) : null;
 
@@ -260,14 +355,14 @@ export function TaskListView({
     );
   }
 
-  if (groupByField !== null && !loading && error == null) {
-    const groups = groupTasksByCustomField(tasks, groupByField);
+  const groups = groupTasks(tasks, groupBy, fields);
+  if (groups.length > 0 && !loading && error == null) {
     return (
       <div className="space-y-4">
-        {groupingControl}
+        {viewControls}
         <div className="space-y-6">
           {groups.map((group) => {
-            const headingId = `task-group-${groupByField.field.id}-${group.key}`;
+            const headingId = `task-group-${group.key}`;
             return (
               <section key={group.key} aria-labelledby={headingId}>
                 <h3
@@ -277,10 +372,7 @@ export function TaskListView({
                   {group.label}
                   <Badge variant="neutral">{group.tasks.length}</Badge>
                 </h3>
-                {renderTable(
-                  group.tasks,
-                  `Project tasks grouped by ${groupByField.field.name}: ${group.label}`,
-                )}
+                {renderTable(group.tasks, `Project tasks grouped: ${group.label}`)}
               </section>
             );
           })}
@@ -291,7 +383,7 @@ export function TaskListView({
 
   return (
     <div className="space-y-4">
-      {groupingControl}
+      {viewControls}
       {renderTable(tasks, 'Project tasks')}
     </div>
   );

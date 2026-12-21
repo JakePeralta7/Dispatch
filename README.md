@@ -43,8 +43,10 @@ Compose file on your own machine.
   append-only activity log per project and task.
 - **File attachments** — streaming uploads (25 MiB default cap) stored on
   local disk with content-type sniffing, scoped downloads, and soft delete.
-- **Search, inbox, saved filters** — full-text search across tasks and
-  comments, a personal inbox, and reusable saved filters.
+- **Search, inbox, saved views** — full-text search across tasks and
+  comments, a personal inbox, and reusable saved views (list/board/calendar
+  layouts with filters, sort, grouping, visible columns and project sharing),
+  including a month/week calendar with drag-to-reschedule.
 - **Import/export** - project JSON archive import (dry run, user mapping)
   and CSV/JSON export, importers for Asana/Monday/Trello/Jira exports, and a
   streaming workspace/instance NDJSON export; see `docs/import-export.md`.
@@ -305,6 +307,38 @@ cap is checked when enabling a field; lowering it never removes existing
 enablement. Disabling a field that still has task values returns
 409 `field_in_use`, and deleting a library definition a project still
 enables returns 409 as well.
+
+### Saved views and the calendar
+
+The project page renders the same tasks as a board, a list/table or a
+calendar, and every view choice is URL state (`?view=`, `?sort=`,
+`?group_by=`, `?columns=`, `?calendar=`, `?date=`) so a bookmark restores
+exactly what was on screen. `GET /api/v1/projects/{id}/tasks` accepts
+`group_by` next to the existing filters and sort: it keeps each group's rows
+contiguous (`status`, `assignee`, `priority`, `due_date` or
+`field:<id>`) without changing the response shape, so the web partitions
+the fetched page client-side.
+
+Saved views extend the saved-filter endpoints (`/api/v1/saved-filters`):
+a view stores criteria plus `layout` (list/board/calendar), `sort`,
+`group_by`, `visible_columns` and `sharing`. Private views are owner-only
+(404 for everyone else); project-shared views are readable by the project's
+members, while writes stay with the owner or a project admin (403 for other
+members). `PUT|DELETE /saved-filters/{id}/default` stores each user's
+default view per project (a per-user overlay, so a shared view can be one
+user's default without editing the owner's row). PATCH accepts an optional
+`version`: when it is sent a stale value is `409 version_conflict`, and the
+web client always sends it. Existing saved filters keep working unchanged:
+migration `0010` extends the table in place with defaults (layout list,
+sharing private, version 1, no pinned columns) and does not rewrite
+criteria.
+
+The calendar places tasks on their due date (undated tasks are counted in a
+hint instead). Dragging a task to another day sends the ordinary
+version-checked task PATCH, so a concurrent edit is a 409 surfaced in place
+rather than a lost update; the same move is available from the keyboard
+through each task's reschedule dialog. Below the `md` breakpoint the grid
+becomes a day-by-day agenda.
 
 ## Configuration
 

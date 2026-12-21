@@ -33,6 +33,8 @@ _REQUIRED_INDEXES = {
     "ix_activity_project_id_id",
     "ix_activity_task_id_id",
     "ix_saved_filter_user_id",
+    "ix_saved_filter_project_id",
+    "ix_saved_view_default_view_id",
     "ix_task_search_vector",
     "ix_comment_search_vector",
     "ix_app_settings_updated_by_user_id",
@@ -76,6 +78,8 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_app_settings_id_singleton",
     "ck_app_setting_secret_ciphertext_nonempty",
     "ck_webhook_delivery_status",
+    "ck_saved_filter_layout",
+    "ck_saved_filter_sharing",
 }
 
 # Composite/natural primary keys are part of the naming contract.
@@ -89,6 +93,7 @@ _REQUIRED_PRIMARY_KEYS = {
     "task_relation": ["id"],
     "inbox_read": ["user_id", "activity_id"],
     "saved_filter": ["id"],
+    "saved_view_default": ["user_id", "project_id"],
 }
 
 _REQUIRED_JSONB_COLUMNS = {
@@ -101,6 +106,7 @@ _REQUIRED_JSONB_COLUMNS = {
     ("task_custom_field_value", "value_json"),
     ("activity_event", "changes"),
     ("saved_filter", "criteria"),
+    ("saved_filter", "visible_columns"),
     ("app_settings", "values"),
     ("task_idempotency", "response_body"),
     ("scheduler_job", "payload"),
@@ -726,6 +732,76 @@ async def test_upgrade_preserves_populated_baseline_data(
                     "VALUES (999, 1, 1, 99, 'Orphan', 1, 'a9')"
                 )
             )
+
+
+async def test_saved_view_migration_preserves_existing_filters(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    """0015 extends saved_filter in place: criteria survive, defaults documented."""
+    engine = empty_database
+    cfg = alembic_config(database_url)
+    await _run_alembic(engine, cfg, command.upgrade, "0014")
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    'INSERT INTO "user" (id, username, display_name, password_hash) '
+                    "VALUES (1, 'owner', 'Owner', 'hash')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO saved_filter (id, user_id, name, criteria) VALUES "
+                    '(1, 1, \'Mine\', \'{"assignee_id": "me", "status_ids": [1, 2], '
+                    '"custom_sort": "3:desc"}\'::jsonb)'
+                )
+            )
+    except BaseException:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        raise
+
+    await init_db(database_url, engine=engine)
+
+    async with engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT name, criteria, layout, sharing, version, visible_columns, "
+                    "sort, group_by FROM saved_filter WHERE id = 1"
+                )
+            )
+        ).one()
+        assert row[0] == "Mine"
+        # criteria is preserved verbatim, including the legacy custom_sort...
+        assert row[1] == {"assignee_id": "me", "status_ids": [1, 2], "custom_sort": "3:desc"}
+        # ...which is also promoted into the view sort column.
+        assert row[2:] == ("list", "private", 1, [], "field:3:desc", None)
+        assert (await conn.execute(text("SELECT to_regclass('saved_view_default')"))).scalar_one()
+
+    # Downgrade drops only the view additions; the saved filter row is preserved.
+    try:
+        await _run_alembic(engine, cfg, command.downgrade, "0014")
+        async with engine.connect() as conn:
+            columns = {
+                str(row[0])
+                for row in (
+                    await conn.execute(
+                        text(
+                            "SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = 'saved_filter'"
+                        )
+                    )
+                ).all()
+            }
+            assert "layout" not in columns and "sharing" not in columns
+            assert (
+                await conn.execute(text("SELECT to_regclass('saved_view_default')"))
+            ).scalar_one() is None
+            assert (
+                await conn.execute(text("SELECT criteria FROM saved_filter WHERE id = 1"))
+            ).scalar_one() == {"assignee_id": "me", "status_ids": [1, 2], "custom_sort": "3:desc"}
+    finally:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
 
 
 async def test_custom_field_backfill_maps_legacy_jsonb(
