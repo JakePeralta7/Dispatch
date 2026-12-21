@@ -250,6 +250,24 @@ export type Session = Schemas['SessionRead'];
 export type SecurityEvent = Schemas['SecurityEventRead'];
 export type SecurityEventPage = Schemas['SecurityEventPage'];
 
+// --- goals, portfolios and strategy map (EAB-102) ----------------------------
+
+export type GoalSummaryRead = Schemas['GoalSummaryRead'];
+export type GoalRead = Schemas['GoalRead'];
+export type GoalCreatePayload = Schemas['GoalCreate'];
+export type GoalPatchPayload = Schemas['GoalPatch'];
+export type GoalLinkedTaskRead = Schemas['GoalLinkedTaskRead'];
+export type ProjectRollupRead = Schemas['ProjectRollupRead'];
+export type GoalKind = GoalRead['kind'];
+export type GoalStatus = GoalRead['status'];
+export type GoalProgressMode = GoalRead['progress_mode'];
+export type PortfolioRead = Schemas['PortfolioRead'];
+export type PortfolioDetailRead = Schemas['PortfolioDetailRead'];
+export type PortfolioCreatePayload = Schemas['PortfolioCreate'];
+export type PortfolioPatchPayload = Schemas['PortfolioPatch'];
+export type PortfolioHealth = PortfolioRead['health'];
+export type StrategyMapRead = Schemas['StrategyMapRead'];
+
 // --- outbound webhooks (E10) -------------------------------------------------
 
 export type WebhookSubscriptionRead = Schemas['WebhookSubscriptionRead'];

@@ -116,6 +116,84 @@ describe('WidgetChart', () => {
     expect(screen.getByRole('columnheader', { name: 'Estimate' })).toBeInTheDocument();
   });
 
+  it('renders a goal progress widget', () => {
+    render(
+      <WidgetChart
+        widget={widget({
+          kind: 'goal',
+          title: 'Goal progress',
+          total: 40,
+          goal: {
+            id: 5,
+            workspace_id: 1,
+            title: 'Retention',
+            description: null,
+            kind: 'objective',
+            parent_goal_id: null,
+            owner_id: 1,
+            owner_display_name: 'Alice Admin',
+            status: 'on_track',
+            progress_mode: 'projects',
+            progress: 40,
+            progress_total: 5,
+            progress_completed: 2,
+            linked_project_count: 1,
+            linked_task_count: 0,
+            can_write: true,
+            version: 1,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText('Retention')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: /Progress/ })).toBeInTheDocument();
+    expect(screen.getByText(/2 of 5 task/)).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: /Progress/ })).toHaveAttribute('aria-valuenow', '40');
+    expect(screen.getByText('40 / 100')).toBeInTheDocument();
+  });
+
+  it('renders a portfolio health widget and its unavailable fallback', () => {
+    const { rerender } = render(
+      <WidgetChart
+        widget={widget({
+          kind: 'portfolio',
+          title: 'Portfolio health',
+          total: 75,
+          portfolio: {
+            id: 4,
+            workspace_id: 1,
+            name: 'Core',
+            description: null,
+            owner_id: 1,
+            owner_display_name: 'Alice Admin',
+            health: 'at_risk',
+            project_count: 1,
+            task_count: 4,
+            completed_tasks: 3,
+            open_tasks: 1,
+            overdue_tasks: 1,
+            completion_percent: 75,
+            can_write: true,
+            version: 1,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText('Core')).toBeInTheDocument();
+    expect(screen.getByText('At risk')).toBeInTheDocument();
+    expect(screen.getByText('75 / 100')).toBeInTheDocument();
+    rerender(
+      <WidgetChart
+        widget={widget({ kind: 'goal', title: 'Goal progress', total: null, goal: null })}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('This goal is no longer available.');
+  });
+
   it('omits the estimate column when the widget disables estimates', () => {
     render(
       <WidgetChart

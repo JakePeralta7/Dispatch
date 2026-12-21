@@ -18,6 +18,7 @@ export { createQueryClient } from './hooks/common';
 export * from './hooks/customFields';
 export * from './hooks/dashboards';
 export * from './hooks/forms';
+export * from './hooks/goals';
 export { invalidateProjectTaskQueries } from './hooks/invalidation';
 export * from './hooks/notifications';
 export * from './hooks/overview';
@@ -97,6 +98,14 @@ export type {
   FormRead,
   FormSubmissionRead,
   FormTokenRead,
+  GoalCreatePayload,
+  GoalKind,
+  GoalLinkedTaskRead,
+  GoalPatchPayload,
+  GoalProgressMode,
+  GoalRead,
+  GoalStatus,
+  GoalSummaryRead,
   HealthStatus,
   InboxEntryRead,
   InboxUnreadCount,
@@ -119,6 +128,11 @@ export type {
   OidcConfig,
   OverdueData,
   OverdueTask,
+  PortfolioCreatePayload,
+  PortfolioDetailRead,
+  PortfolioHealth,
+  PortfolioPatchPayload,
+  PortfolioRead,
   ProjectCreatePayload,
   ProjectCustomFieldCreatePayload,
   ProjectCustomFieldPatchPayload,
@@ -135,6 +149,7 @@ export type {
   ProjectResourcePatchPayload,
   ProjectResourceRead,
   ProjectStatusState,
+  ProjectRollupRead,
   ProjectTemplateCreatePayload,
   ProjectTemplateDetailRead,
   ProjectTemplateInstantiatePayload,
@@ -168,6 +183,7 @@ export type {
   StatusUpdateCreatePayload,
   StatusUpdatePatchPayload,
   StatusUpdateRead,
+  StrategyMapRead,
   TagCreatePayload,
   TagRead,
   TaskApprovalRead,

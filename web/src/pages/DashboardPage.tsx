@@ -293,8 +293,8 @@ export function DashboardPage() {
           ) : null}
           <span className="text-fg-muted">
             {detail.widget_count} widget(s)
-            {detail.owner_display_name ? ' · owned by ' + detail.owner_display_name : ''}
-            {' · v' + detail.version}
+            {detail.owner_display_name ? ` · owned by ${detail.owner_display_name}` : ''}
+            {` · v${detail.version}`}
           </span>
           {detail.description ? (
             <span className="text-fg-muted">· {detail.description}</span>
@@ -311,7 +311,7 @@ export function DashboardPage() {
             variant="secondary"
             className="touch-target"
             onClick={() =>
-              void exportCsv('/dashboards/' + detail.id + '/export?format=csv', 'dashboard.csv')
+              void exportCsv(`/dashboards/${detail.id}/export?format=csv`, 'dashboard.csv')
             }
           >
             <Download size={16} aria-hidden="true" /> Export CSV
@@ -350,7 +350,7 @@ export function DashboardPage() {
     >
       <div className="space-y-5">
         <DashboardFiltersBar
-          key={'filters-' + detail.version}
+          key={`filters-${detail.version}`}
           workspaceId={detail.workspace_id}
           initial={detail.filters}
           onApply={(filters) =>
@@ -392,7 +392,7 @@ export function DashboardPage() {
         ) : widgets.length === 0 ? (
           <EmptyState
             title="No widgets yet"
-            description="Add a count, completion, overdue or workload widget to this dashboard."
+            description="Add a count, completion, overdue, workload, goal or portfolio widget to this dashboard."
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
@@ -413,7 +413,7 @@ export function DashboardPage() {
                           size="icon"
                           variant="ghost"
                           className="touch-target"
-                          aria-label={'Export ' + widget.title + ' as CSV'}
+                          aria-label={`Export ${widget.title} as CSV`}
                           title="Export widget CSV"
                           onClick={() =>
                             void exportCsv(
@@ -435,7 +435,7 @@ export function DashboardPage() {
                               size="icon"
                               variant="ghost"
                               className="touch-target"
-                              aria-label={'Edit ' + widget.title}
+                              aria-label={`Edit ${widget.title}`}
                               title="Edit widget"
                               onClick={() => setWidgetDialog({ widget: saved ?? null })}
                               disabled={saved === undefined}
@@ -447,7 +447,7 @@ export function DashboardPage() {
                               size="icon"
                               variant="ghost"
                               className="touch-target"
-                              aria-label={'Delete ' + widget.title}
+                              aria-label={`Delete ${widget.title}`}
                               title="Delete widget"
                               onClick={() => setDeleteWidgetTarget(saved ?? null)}
                               disabled={saved === undefined}
@@ -494,7 +494,7 @@ export function DashboardPage() {
 
       {widgetDialog !== null ? (
         <WidgetDialog
-          key={widgetDialog.widget === null ? 'create' : 'edit-' + widgetDialog.widget.id}
+          key={widgetDialog.widget === null ? 'create' : `edit-${widgetDialog.widget.id}`}
           widget={widgetDialog.widget}
           workspaceId={detail.workspace_id}
           pending={createWidget.isPending || updateWidget.isPending}
@@ -506,7 +506,7 @@ export function DashboardPage() {
       <ConfirmDialog
         open={deleteOpen}
         title="Delete this dashboard?"
-        description={'"' + detail.name + '" and its widgets are removed. This cannot be undone.'}
+        description={`"${detail.name}" and its widgets are removed. This cannot be undone.`}
         confirmLabel="Delete dashboard"
         loading={deleteDashboard.isPending}
         onCancel={() => setDeleteOpen(false)}
@@ -526,7 +526,7 @@ export function DashboardPage() {
         open={deleteWidgetTarget !== null}
         title="Delete this widget?"
         description={
-          deleteWidgetTarget === null ? undefined : '"' + deleteWidgetTarget.title + '" is removed.'
+          deleteWidgetTarget === null ? undefined : `"${deleteWidgetTarget.title}" is removed.`
         }
         confirmLabel="Delete widget"
         loading={deleteWidget.isPending}

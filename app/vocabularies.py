@@ -69,7 +69,7 @@ ApprovalDecision = Literal["pending", "approved", "changes_requested", "rejected
 DashboardSharing = Literal["private", "project", "workspace"]
 #: Extensible widget kinds; each kind owns a config validator in
 #: app.services.dashboards (add a literal + validator + UI renderer).
-DashboardWidgetKind = Literal["count", "completion", "overdue", "workload"]
+DashboardWidgetKind = Literal["count", "completion", "overdue", "workload", "goal", "portfolio"]
 #: Grouping dimension of a count widget (a custom field needs field_id).
 DashboardCountGroup = Literal["status", "assignee", "priority", "custom_field"]
 #: Completion-over-time bucket width.
@@ -138,6 +138,14 @@ AutomationActionType = Literal[
 #: project header health chip; "complete" is a state, not an archive flag.
 ProjectStatusState = Literal["on_track", "at_risk", "off_track", "on_hold", "complete"]
 
+#: Strategy layer (E22): goals/OKRs and project portfolios.
+GoalKind = Literal["objective", "key_result"]
+GoalStatus = Literal["not_started", "on_track", "at_risk", "off_track", "completed", "cancelled"]
+GoalProgressMode = Literal["manual", "projects", "tasks"]
+#: Derived per-portfolio and per-project health states.
+ProjectHealth = Literal["on_track", "at_risk", "off_track", "no_tasks"]
+PortfolioHealth = Literal["on_track", "at_risk", "off_track", "no_tasks", "no_projects"]
+
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
 DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)
@@ -161,6 +169,11 @@ AUTOMATION_CONDITION_FIELDS: tuple[AutomationConditionField, ...] = get_args(
 AUTOMATION_OPERATORS: tuple[AutomationOperator, ...] = get_args(AutomationOperator)
 AUTOMATION_ACTION_TYPES: tuple[AutomationActionType, ...] = get_args(AutomationActionType)
 PROJECT_STATUS_STATES: tuple[ProjectStatusState, ...] = get_args(ProjectStatusState)
+GOAL_KINDS: tuple[GoalKind, ...] = get_args(GoalKind)
+GOAL_STATUSES: tuple[GoalStatus, ...] = get_args(GoalStatus)
+GOAL_PROGRESS_MODES: tuple[GoalProgressMode, ...] = get_args(GoalProgressMode)
+PROJECT_HEALTH_STATES: tuple[ProjectHealth, ...] = get_args(ProjectHealth)
+PORTFOLIO_HEALTH_STATES: tuple[PortfolioHealth, ...] = get_args(PortfolioHealth)
 
 #: Task-list grouping keys; a custom field is addressed as ``field:<id>``.
 TASK_GROUP_FIELDS = ("status", "assignee", "priority", "due_date")

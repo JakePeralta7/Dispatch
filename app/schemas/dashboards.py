@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import Dashboard, DashboardWidget
 from app.schemas.common import Name100
+from app.schemas.goals import GoalSummaryRead, PortfolioRead
 from app.vocabularies import DashboardSharing, DashboardWidgetKind, TaskPriority
 
 #: Most widgets one dashboard may carry.
@@ -184,6 +185,10 @@ class WidgetDataRead(BaseModel):
     completion: list[CompletionPoint] = Field(default_factory=list)
     overdue: OverdueData | None = None
     workload: list[WorkloadRow] = Field(default_factory=list)
+    #: kind=goal: the targeted goal summary (null when gone/invisible).
+    goal: GoalSummaryRead | None = None
+    #: kind=portfolio: the targeted portfolio summary (null when gone/invisible).
+    portfolio: PortfolioRead | None = None
 
 
 class DashboardDataRead(BaseModel):

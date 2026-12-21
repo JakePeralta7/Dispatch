@@ -20,6 +20,8 @@ describe('dashboard helpers', () => {
       limit: 10,
     });
     expect(defaultWidgetConfig('workload')).toEqual({ include_estimate: true });
+    expect(defaultWidgetConfig('goal')).toEqual({});
+    expect(defaultWidgetConfig('portfolio')).toEqual({});
   });
 
   it('summarises stored widget configs', () => {
@@ -32,6 +34,8 @@ describe('dashboard helpers', () => {
       'upcoming, next 14 days',
     );
     expect(widgetConfigSummary('workload', {})).toBe('open tasks and estimates');
+    expect(widgetConfigSummary('goal', { goal_id: 5 })).toBe('Goal #5');
+    expect(widgetConfigSummary('portfolio', { portfolio_id: 4 })).toBe('Portfolio #4');
   });
 
   it('describes only the non-default filters', () => {

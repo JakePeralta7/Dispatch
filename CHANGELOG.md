@@ -84,6 +84,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   truncation, prompt injection, full-surface selection) plus a deterministic
   no-network structural suite. No backend API, schema or client change;
   package version unchanged.
+- Goals/OKRs and portfolios (E22/EAB-102, migration `0019_goals_portfolios`):
+  workspace-scoped objectives and key results (kind, parent objective, owner,
+  status, manual progress or rollups from linked projects/tasks, optimistic
+  version) and portfolios of visible projects with per-project completion and
+  health rollups. Every rollup is computed under the caller's project-private
+  visibility so hidden projects/tasks never leak through links, progress,
+  portfolio rows or the strategy map. The API, OpenAPI/TypeScript types,
+  `dispatch-client` (new `goals` and `portfolios` resources, 17 operations)
+  and `dispatch-mcp` tools (5 read, 12 write; strict schemas, dry-run/confirm
+  for deletes/unlinks, idempotency, version/updated-at preconditions) are
+  updated together; dashboards gain `goal` and `portfolio` widget kinds and
+  the web app adds lazy-loaded `/goals`, `/portfolios` and `/strategy` pages.
+  See `docs/goals-portfolios.md`.
 - Dashboards and reporting (E16/EAB-96, migration `0018`): workspace-scoped saved dashboards with an extensible widget model (`count` by status/assignee/priority/custom field, `completion` over time, `overdue`/`upcoming` with a bounded task list, `workload` by assignee from open tasks, due dates and estimates), validated filters (project(s), status(es), assignee(s), priority, due/completion date range, subtasks, IANA timezone) and private/project/workspace sharing with per-user defaults. Every aggregate runs under the project-private visibility scope, so cross-project dashboards only include projects the caller can see; soft-deleted tasks never count. The API, OpenAPI/TypeScript types, `dispatch-client` (new `dashboards` resource) and `dispatch-mcp` tools (read data, CRUD, widgets, CSV with the usual dry-run/confirm/idempotency hardening) are updated together, and the web app adds lazy-loaded dashboard pages (workspace index, saved dashboard with filter form and accessible table/bar widgets, built-in project dashboard) with CSV downloads. See `docs/dashboards.md` for the widget config, aggregate semantics and the query budget (one scope resolution plus at most four statements per widget).
 - Automation rules engine (E11/EAB-91, migration `0019`): project- or
   workspace-scoped rules with task/comment/due/scheduled triggers, AND/OR

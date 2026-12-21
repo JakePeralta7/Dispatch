@@ -136,3 +136,20 @@ export const automationRunsQueryKey = (ruleId: number, status = '', page = 0) =>
 /** Prefix matching every run-log page of one rule (invalidation only). */
 export const automationRunsPrefixQueryKey = (ruleId: number) =>
   ['automation-runs', ruleId] as const;
+// --- goals, portfolios and strategy map (EAB-102) ---------------------------
+/** Prefix matching every goal list (invalidation only). */
+export const goalsPrefixQueryKey = ['goals'] as const;
+export const goalsQueryKey = (workspaceId: number, query = '') =>
+  query === '' ? (['goals', workspaceId] as const) : (['goals', workspaceId, query] as const);
+/** Prefix matching every goal detail (invalidation only). */
+export const goalDetailPrefixQueryKey = ['goal'] as const;
+export const goalQueryKey = (goalId: number) => ['goal', goalId] as const;
+/** Prefix matching every portfolio list (invalidation only). */
+export const portfoliosPrefixQueryKey = ['portfolios'] as const;
+export const portfoliosQueryKey = (workspaceId: number) => ['portfolios', workspaceId] as const;
+/** Prefix matching every portfolio detail (invalidation only). */
+export const portfolioDetailPrefixQueryKey = ['portfolio'] as const;
+export const portfolioQueryKey = (portfolioId: number) => ['portfolio', portfolioId] as const;
+/** Prefix matching every strategy map (invalidation only). */
+export const strategyMapPrefixQueryKey = ['strategy-map'] as const;
+export const strategyMapQueryKey = (workspaceId: number) => ['strategy-map', workspaceId] as const;

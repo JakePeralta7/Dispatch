@@ -48,6 +48,8 @@ from app.models import (
     Dashboard,
     DashboardDefault,
     DashboardWidget,
+    Goal,
+    Portfolio,
     Project,
     Task,
     TaskAssignee,
@@ -80,6 +82,7 @@ from app.schemas.dashboards import (
     dashboard_read,
     widget_read,
 )
+from app.services import goals as goal_service
 from app.services.authz import (
     get_accessible_project,
     get_accessible_workspace,
@@ -253,6 +256,22 @@ def validate_widget_config(kind: str, raw: dict[str, object] | None) -> dict[str
         if unknown:
             raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
         return {"include_estimate": _bool_option(config, "include_estimate", True)}
+    if kind == "goal":
+        unknown = set(config) - {"goal_id"}
+        if unknown:
+            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
+        goal_id = config.get("goal_id")
+        if type(goal_id) is not int or goal_id < 1:
+            raise _invalid("config.goal_id", "A goal widget needs a goal_id.")
+        return {"goal_id": goal_id}
+    if kind == "portfolio":
+        unknown = set(config) - {"portfolio_id"}
+        if unknown:
+            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
+        portfolio_id = config.get("portfolio_id")
+        if type(portfolio_id) is not int or portfolio_id < 1:
+            raise _invalid("config.portfolio_id", "A portfolio widget needs a portfolio_id.")
+        return {"portfolio_id": portfolio_id}
     raise _invalid("kind", "Unsupported widget kind.")
 
 
@@ -264,6 +283,8 @@ _DEFAULT_TITLES: dict[str, str] = {
     "completion": "Completed over time",
     "overdue": "Overdue and upcoming",
     "workload": "Workload by assignee",
+    "goal": "Goal progress",
+    "portfolio": "Portfolio health",
 }
 
 
@@ -276,7 +297,17 @@ def _default_widget_title(kind: str, config: dict[str, object]) -> str:
 async def _validate_widget_field(
     db: AsyncSession, workspace_id: int, kind: str, config: dict[str, object]
 ) -> None:
-    """A custom-field grouping must name a field of the dashboard's workspace."""
+    """A widget's referenced field/goal/portfolio must belong to the workspace."""
+    if kind == "goal":
+        goal = await db.get(Goal, cast(int, config.get("goal_id", 0)))
+        if goal is None or goal.workspace_id != workspace_id:
+            raise _invalid("config.goal_id", "That goal does not exist.")
+        return
+    if kind == "portfolio":
+        portfolio = await db.get(Portfolio, cast(int, config.get("portfolio_id", 0)))
+        if portfolio is None or portfolio.workspace_id != workspace_id:
+            raise _invalid("config.portfolio_id", "That portfolio does not exist.")
+        return
     if kind != "count" or config.get("group_by") != "custom_field":
         return
     field = await db.get(CustomField, cast(int, config["field_id"]))
@@ -1164,6 +1195,7 @@ async def _workload_widget(
 
 async def _widget_data(
     db: AsyncSession,
+    user: User,
     dashboard: Dashboard,
     widget: DashboardWidget,
     scope: Select[int],
@@ -1200,6 +1232,21 @@ async def _widget_data(
         result.total, result.workload = await _workload_widget(
             db, _task_scope(scope, filters), filters, config
         )
+    elif kind == "goal":
+        goal = await goal_service.goal_widget_data(
+            db, user, dashboard.workspace_id, cast(int, config.get("goal_id", 0))
+        )
+        result.goal = goal
+        result.total = goal.progress if goal is not None else None
+    elif kind == "portfolio":
+        portfolio = await goal_service.portfolio_widget_data(
+            db,
+            user,
+            dashboard.workspace_id,
+            cast(int, config.get("portfolio_id", 0)),
+        )
+        result.portfolio = portfolio
+        result.total = portfolio.completion_percent if portfolio is not None else None
     return result
 
 
@@ -1213,7 +1260,8 @@ async def dashboard_data(db: AsyncSession, user: User, dashboard_id: int) -> Das
     filters = _filters_of(row)
     project_ids, scope = await _scope_project_ids(db, user, row.workspace_id, filters)
     results = [
-        await _widget_data(db, row, widget, scope, filters) for widget in await _widgets(db, row.id)
+        await _widget_data(db, user, row, widget, scope, filters)
+        for widget in await _widgets(db, row.id)
     ]
     # Echo the filters with project ids intersected against visibility: a
     # reader must not even learn which other projects the owner pinned.
@@ -1247,7 +1295,7 @@ async def widget_data(
         raise not_found("Dashboard widget")
     filters = _filters_of(row)
     _project_ids, scope = await _scope_project_ids(db, user, row.workspace_id, filters)
-    return await _widget_data(db, row, widget, scope, filters)
+    return await _widget_data(db, user, row, widget, scope, filters)
 
 
 #: The project dashboard's fixed widget set (ephemeral: nothing is stored).
@@ -1284,7 +1332,7 @@ async def project_dashboard(db: AsyncSession, user: User, project_id: int) -> Da
             config=config,
             position_key=initial_key(),
         )
-        results.append(await _widget_data(db, synthetic, widget, scope, filters))
+        results.append(await _widget_data(db, user, synthetic, widget, scope, filters))
     return DashboardDataRead(
         dashboard_id=None,
         name=synthetic.name,
@@ -1364,6 +1412,58 @@ def render_widget_csv(widget: WidgetDataRead) -> str:
                     row.next_due_date.isoformat() if row.next_due_date else "",
                 )
                 for row in widget.workload
+            ]
+        )
+    if widget.kind == "goal" and widget.goal is not None:
+        goal = widget.goal
+        return _csv(
+            [
+                (
+                    "Title",
+                    "Progress %",
+                    "Status",
+                    "Owner",
+                    "Completed",
+                    "Total",
+                    "Projects",
+                    "Tasks",
+                ),
+                (
+                    goal.title,
+                    goal.progress,
+                    goal.status,
+                    goal.owner_display_name or "",
+                    goal.progress_completed,
+                    goal.progress_total,
+                    goal.linked_project_count,
+                    goal.linked_task_count,
+                ),
+            ]
+        )
+    if widget.kind == "portfolio" and widget.portfolio is not None:
+        portfolio = widget.portfolio
+        return _csv(
+            [
+                (
+                    "Name",
+                    "Health",
+                    "Completion %",
+                    "Projects",
+                    "Completed",
+                    "Total",
+                    "Open",
+                    "Overdue",
+                ),
+                (
+                    portfolio.name,
+                    portfolio.health,
+                    portfolio.completion_percent,
+                    portfolio.project_count,
+                    portfolio.completed_tasks,
+                    portfolio.task_count,
+                    portfolio.open_tasks,
+                    portfolio.overdue_tasks,
+                ),
             ]
         )
     return ""

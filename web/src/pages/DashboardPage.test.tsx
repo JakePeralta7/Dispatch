@@ -134,10 +134,62 @@ function stubDashboard(options: { canWrite?: boolean } = {}) {
       return { body: dashboard({ can_write: canWrite }) };
     },
     '/workspaces/1/dashboards': () => ({ body: { items: [dashboard()] } }),
-    '/workspaces': () => ({ body: { items: [] } }),
     '/workspaces/1/members': () => ({ body: { items: [] } }),
     '/workspaces/1/custom-fields': () => ({ body: { items: [] } }),
+    '/workspaces/1/goals': () => ({
+      body: {
+        items: [
+          {
+            id: 5,
+            workspace_id: 1,
+            title: 'Retention',
+            description: null,
+            kind: 'objective',
+            parent_goal_id: null,
+            owner_id: 1,
+            owner_display_name: 'Alice Admin',
+            status: 'on_track',
+            progress_mode: 'manual',
+            progress: 40,
+            progress_total: 0,
+            progress_completed: 0,
+            linked_project_count: 0,
+            linked_task_count: 0,
+            can_write: true,
+            version: 1,
+            created_at: ISO,
+            updated_at: ISO,
+          },
+        ],
+      },
+    }),
+    '/workspaces/1/portfolios': () => ({
+      body: {
+        items: [
+          {
+            id: 4,
+            workspace_id: 1,
+            name: 'Core',
+            description: null,
+            owner_id: 1,
+            owner_display_name: 'Alice Admin',
+            health: 'on_track',
+            project_count: 0,
+            task_count: 0,
+            completed_tasks: 0,
+            open_tasks: 0,
+            overdue_tasks: 0,
+            completion_percent: 0,
+            can_write: true,
+            version: 1,
+            created_at: ISO,
+            updated_at: ISO,
+          },
+        ],
+      },
+    }),
     '/projects': () => ({ body: { items: [] } }),
+    '/workspaces': () => ({ body: { items: [] } }),
   });
   return captured;
 }
@@ -190,6 +242,26 @@ describe('DashboardPage', () => {
       kind: 'count',
       title: 'By priority',
       config: { group_by: 'status' },
+    });
+  });
+
+  it('adds a goal widget with the selected goal id', async () => {
+    const captured = stubDashboard();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Sprint report' });
+    fireEvent.click(screen.getByRole('button', { name: /Add widget/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Kind'), { target: { value: 'goal' } });
+    const goalSelect = await within(dialog).findByLabelText('Goal');
+    await waitFor(() =>
+      expect(within(goalSelect).getByRole('option', { name: /Retention/ })).toBeInTheDocument(),
+    );
+    fireEvent.change(goalSelect, { target: { value: '5' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add widget' }));
+    await waitFor(() => expect(captured.widgetPosts).toHaveLength(1));
+    expect(captured.widgetPosts[0]).toEqual({
+      kind: 'goal',
+      config: { goal_id: 5 },
     });
   });
 

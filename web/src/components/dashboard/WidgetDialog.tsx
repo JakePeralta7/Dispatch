@@ -11,6 +11,8 @@ import {
   type DashboardWidgetKind,
   type DashboardWidgetPatchPayload,
   type DashboardWidgetRead,
+  useGoals,
+  usePortfolios,
   useWorkspaceCustomFields,
 } from '../../api/hooks';
 import {
@@ -61,7 +63,13 @@ export function WidgetDialog({
   const [includeEstimate, setIncludeEstimate] = useState(
     config.include_estimate === undefined ? true : config.include_estimate === true,
   );
+  const [goalId, setGoalId] = useState(config.goal_id === undefined ? '' : String(config.goal_id));
+  const [portfolioId, setPortfolioId] = useState(
+    config.portfolio_id === undefined ? '' : String(config.portfolio_id),
+  );
   const fields = useWorkspaceCustomFields(workspaceId);
+  const goals = useGoals(workspaceId);
+  const portfolios = usePortfolios(workspaceId);
 
   const buildConfig = (): Record<string, unknown> => {
     if (kind === 'count') {
@@ -75,7 +83,9 @@ export function WidgetDialog({
     if (kind === 'overdue') {
       return { mode, horizon_days: Number(horizonDays), limit: Number(limit) };
     }
-    return { include_estimate: includeEstimate };
+    if (kind === 'workload') return { include_estimate: includeEstimate };
+    if (kind === 'goal') return { goal_id: Number(goalId) };
+    return { portfolio_id: Number(portfolioId) };
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -216,6 +226,36 @@ export function WidgetDialog({
             Sum task estimates per assignee
           </label>
         ) : null}
+        {kind === 'goal' ? (
+          <SelectField
+            id="widget-goal"
+            label="Goal"
+            value={goalId}
+            onChange={setGoalId}
+            options={[
+              { value: '', label: 'Choose a goal…' },
+              ...(goals.data?.items ?? []).map((goal) => ({
+                value: String(goal.id),
+                label: `${goal.title} (${String(goal.progress)}%)`,
+              })),
+            ]}
+          />
+        ) : null}
+        {kind === 'portfolio' ? (
+          <SelectField
+            id="widget-portfolio"
+            label="Portfolio"
+            value={portfolioId}
+            onChange={setPortfolioId}
+            options={[
+              { value: '', label: 'Choose a portfolio…' },
+              ...(portfolios.data?.items ?? []).map((portfolio) => ({
+                value: String(portfolio.id),
+                label: `${portfolio.name} (${portfolio.health.replace('_', ' ')})`,
+              })),
+            ]}
+          />
+        ) : null}
         <div className="flex justify-end gap-2">
           <Button
             type="button"
@@ -230,7 +270,11 @@ export function WidgetDialog({
             type="submit"
             className="touch-target"
             loading={pending}
-            disabled={kind === 'count' && countGroup === 'custom_field' && fieldId === ''}
+            disabled={
+              (kind === 'count' && countGroup === 'custom_field' && fieldId === '') ||
+              (kind === 'goal' && goalId === '') ||
+              (kind === 'portfolio' && portfolioId === '')
+            }
           >
             {widget === null ? 'Add widget' : 'Save widget'}
           </Button>

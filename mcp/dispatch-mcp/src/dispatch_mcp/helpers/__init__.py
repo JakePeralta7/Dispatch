@@ -18,6 +18,7 @@ from dispatch_mcp.helpers import (
     dashboards,
     export,
     forms,
+    goals,
     inbox,
     meta,
     notifications,
@@ -52,6 +53,7 @@ _MODULES = (
     export,
     forms,
     dashboards,
+    goals,
     webhooks,
     automations,
 )
