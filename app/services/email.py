@@ -248,11 +248,13 @@ async def handle_email_job(
         # Another worker holds the lease, or the retry backoff has not
         # elapsed. The scan/ requeue path owns the next attempt.
         return
-    if await _delivery_suppressed(db, row):
-        # Delivery-time re-check: a mute, unsubscribe, preference change or
-        # project removal after enqueue must still stop the message.
+    suppression = await _delivery_suppressed(db, row)
+    if suppression is not None:
+        # Delivery-time re-check: a mute, unsubscribe, preference change,
+        # membership removal or stale address after enqueue stops the
+        # message (transactional mail bypasses routing prefs by design).
         row.status = "cancelled"
-        row.last_error = "suppressed by preferences or access"
+        row.last_error = suppression
         await db.commit()
         return
     message = EmailMessage(
@@ -288,16 +290,32 @@ async def _locked_outbox(db: AsyncSession, outbox_id: int) -> EmailOutbox | None
     )
 
 
-async def _delivery_suppressed(db: AsyncSession, row: EmailOutbox) -> bool:
-    """Whether routing/access state changed since this message was queued.
+#: Template keys whose delivery obeys notification routing. Anything else
+#: (password reset, invitation, admin test email) is transactional and must
+#: bypass preferences and mutes -- an opt-out from notifications can never
+#: stop a password reset the user explicitly asked for.
+NOTIFICATION_TEMPLATE_KEYS = frozenset(
+    {"mention", "assignment", "comment", "due_soon", "overdue", "digest"}
+)
 
-    Re-checks the owner's live preference, the linked notification's project
-    visibility and any project/task mute. Digest messages carry every
-    included notification id in context, so one removed membership suppresses
-    the whole digest instead of leaking its items.
+
+def _same_address(left: str, right: str) -> bool:
+    """Case-insensitive mailbox comparison (display names ignored)."""
+    return parseaddr(left)[1].strip().lower() == parseaddr(right)[1].strip().lower()
+
+
+async def _delivery_suppressed(db: AsyncSession, row: EmailOutbox) -> str | None:
+    """Reason to cancel this message at send time, or None to deliver it.
+
+    Account-level checks apply to every kind: a missing/disabled account or a
+    recipient address that changed since enqueue is stale mail. Routing
+    checks (email opt-out, digest off, mutes, project access) apply only to
+    notification/digest mail; transactional password-reset and invitation
+    messages deliberately bypass them so an opted-out user can still recover
+    their account (and an admin can resend an invitation).
     """
     if row.user_id is None:
-        return False
+        return None
     # populate_existing: the caller's session may hold a pre-change copy
     # (unsubscribe/mute just committed elsewhere), and a stale read would send
     # mail the user already opted out of.
@@ -305,7 +323,11 @@ async def _delivery_suppressed(db: AsyncSession, row: EmailOutbox) -> bool:
         select(User).where(User.id == row.user_id).execution_options(populate_existing=True)
     )
     if user is None or user.is_disabled:
-        return True
+        return "account unavailable"
+    if user.email is None or not _same_address(user.email, row.to_address):
+        return "recipient address changed"
+    if row.template_key not in NOTIFICATION_TEMPLATE_KEYS:
+        return None
     preference = await db.scalar(
         select(NotificationPreference)
         .where(NotificationPreference.user_id == row.user_id)
@@ -314,7 +336,7 @@ async def _delivery_suppressed(db: AsyncSession, row: EmailOutbox) -> bool:
     if preference is not None and (
         not preference.email_enabled or preference.digest_cadence == "off"
     ):
-        return True
+        return "email disabled by preference"
     context = dict(row.context or {})
     ids: list[int] = []
     raw = context.get("notification_id")
@@ -330,12 +352,12 @@ async def _delivery_suppressed(db: AsyncSession, row: EmailOutbox) -> bool:
         if notification.project_id is not None and not await user_can_access_project(
             db, user, notification.project_id
         ):
-            return True
+            return "project access removed"
         if await muted_targets(
             db, user.id, project_id=notification.project_id, task_id=notification.task_id
         ):
-            return True
-    return False
+            return "muted project or task"
+    return None
 
 
 async def _finish_attempt(db: AsyncSession, outbox_id: int, *, error: str | None) -> None:

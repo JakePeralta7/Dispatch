@@ -159,11 +159,11 @@ class Notification(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("activity_id IS NOT NULL"),
         ),
-        # The email/digest scans only ever look at unemailed rows; a partial
-        # index keeps that scan off the full delivered history.
+        # The immediate-email scan is global over a created_at window on
+        # unemailed rows; this partial index serves that range (per-user reads
+        # use ix_notification_user_created). Delivered history is excluded.
         Index(
-            "ix_notification_user_unemailed",
-            "user_id",
+            "ix_notification_unemailed_created",
             "created_at",
             postgresql_where=text("emailed_at IS NULL"),
         ),

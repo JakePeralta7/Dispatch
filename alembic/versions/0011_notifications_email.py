@@ -139,9 +139,9 @@ def upgrade() -> None:
         postgresql_where=sa.text("activity_id IS NOT NULL"),
     )
     op.create_index(
-        "ix_notification_user_unemailed",
+        "ix_notification_unemailed_created",
         "notification",
-        ["user_id", "created_at"],
+        ["created_at"],
         unique=False,
         postgresql_where=sa.text("emailed_at IS NULL"),
     )
@@ -233,7 +233,7 @@ def downgrade() -> None:
         table_name="notification_unsubscribe_token",
     )
     op.drop_table("notification_unsubscribe_token")
-    op.drop_index("ix_notification_user_unemailed", table_name="notification")
+    op.drop_index("ix_notification_unemailed_created", table_name="notification")
     op.drop_index("uq_notification_user_activity", table_name="notification")
     op.drop_index("ix_notification_task_id", table_name="notification")
     op.drop_index("ix_notification_project_id", table_name="notification")

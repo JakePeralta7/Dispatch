@@ -664,10 +664,29 @@ async def purge_expired_email_tokens(
     _check_bounds(batch_size, max_per_run)
     deleted_total = 0
     for model in (NotificationUnsubscribeToken, EmailActionToken):
-        deleted = await db.execute(delete(model).where(model.expires_at <= now))
-        await db.commit()
-        deleted_total += int(getattr(deleted, "rowcount", 0) or 0)
-    return min(deleted_total, max_per_run)
+        while deleted_total < max_per_run:
+            take = min(batch_size, max_per_run - deleted_total)
+            ids = list(
+                (
+                    await db.scalars(
+                        select(model.id)
+                        .where(model.expires_at <= now)
+                        .order_by(model.id)
+                        .limit(take)
+                    )
+                ).all()
+            )
+            if not ids:
+                break
+            deleted = await db.execute(
+                delete(model).where(model.id.in_(ids), model.expires_at <= now)
+            )
+            await db.commit()
+            batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+            deleted_total += batch_deleted
+            if batch_deleted < take:
+                break
+    return deleted_total
 
 
 async def purge_finished_scheduler_jobs(

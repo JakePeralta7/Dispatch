@@ -22,8 +22,9 @@ import html as html_module
 import logging
 from datetime import datetime, timedelta
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import case, exists, func, select
+from sqlalchemy import case, exists, func, literal, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,6 +64,15 @@ DIGEST_WINDOW = timedelta(days=30)
 #: Quiet period before a notification is eligible, so an event's own
 #: transaction commits before a scan can read it.
 SETTLE_DELAY = timedelta(minutes=1)
+
+
+def _safe_zone(name: str) -> str:
+    """The stored zone when this runtime knows it, else UTC."""
+    try:
+        ZoneInfo(name)
+    except ZoneInfoNotFoundError, ValueError:
+        return "UTC"
+    return name
 
 
 def _base_url(settings: Settings) -> str:
@@ -229,7 +239,28 @@ async def scan_notification_digests(
     moment = now if now is not None else utcnow()
     # A missing preference row means the documented defaults (daily, email on).
     cadence = func.coalesce(NotificationPreference.digest_cadence, "daily")
-    local_now = func.timezone(func.coalesce(NotificationPreference.timezone, "UTC"), moment)
+    # Stored zones are validated on write, but legacy/hand-edited rows may hold
+    # an unknown name. Resolve them once here (small DISTINCT set) and build a
+    # bounded CASE, so the scan never asks Postgres to interpret a bad zone.
+    stored_zones = [
+        zone_name
+        for zone_name in (
+            await db.scalars(select(NotificationPreference.timezone).distinct())
+        ).all()
+        if zone_name
+    ]
+    zone = (
+        case(
+            *[
+                (NotificationPreference.timezone == zone_name, _safe_zone(zone_name))
+                for zone_name in stored_zones
+            ],
+            else_="UTC",
+        )
+        if stored_zones
+        else literal("UTC")
+    )
+    local_now = func.timezone(func.coalesce(zone, "UTC"), moment)
     period = case(
         (cadence == "weekly", func.to_char(local_now, 'IYYY-"W"IW')),
         else_=func.to_char(local_now, "YYYY-MM-DD"),

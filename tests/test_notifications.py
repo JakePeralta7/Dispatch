@@ -30,7 +30,7 @@ from app.models import (
     utcnow,
 )
 from app.scheduler import run_scheduler_tick
-from app.services.email import handle_email_job
+from app.services.email import enqueue_email, handle_email_job
 from app.services.notification_delivery import (
     handle_digest_job,
     scan_immediate_notifications,
@@ -359,6 +359,21 @@ async def _notifications(db_session, user) -> list[Notification]:
             )
         ).all()
     )
+
+
+async def _queue_test_email(db_session, user, key: str) -> EmailOutbox:
+    from app.services.email_templates import render_email
+
+    row = await enqueue_email(
+        db_session,
+        to_address=user.email or "",
+        rendered=render_email("test_email", {}),
+        user_id=user.id,
+        idempotency_key=key,
+    )
+    await db_session.commit()
+    assert row is not None
+    return row
 
 
 async def _outbox(db_session) -> list[EmailOutbox]:
@@ -807,9 +822,9 @@ async def test_smtp_password_is_write_only_and_never_in_settings_api(
 # -- password reset / invitation --------------------------------------------
 
 
-async def _enable_email(app) -> Settings:
+async def _enable_email(app, settings: Settings | None = None) -> Settings:
     previous = app.state.settings
-    app.state.settings = email_settings()
+    app.state.settings = settings or email_settings()
     return previous
 
 
@@ -906,3 +921,120 @@ async def test_invitation_requires_admin_and_passwordless_user(
             json={"token": token, "password": "Another-very-long-password-2"},
         )
         assert replay.status_code == 400
+
+
+async def test_transactional_mail_bypasses_notification_opt_out(
+    authed_client, db_session, app, fake_smtp
+) -> None:
+    """H-2: opted-out users still get password reset and invitation mail."""
+    env = await _env(db_session, name="Transactional")
+    invited = User(
+        username="opted-out-invitee",
+        display_name="Opted Out",
+        email="opted-out-invitee@example.test",
+    )
+    db_session.add(invited)
+    await db_session.commit()
+    for user in (env["owner"], invited):
+        await _preference(db_session, user, cadence="off", email_enabled=False)
+    settings = fake_smtp_settings(fake_smtp.port)
+    previous = await _enable_email(app, settings)
+    try:
+        async with authed_client(env["owner"]) as client:
+            requested = await client.post(
+                "/api/v1/auth/password-reset/request",
+                json={"username_or_email": env["owner"].email},
+            )
+            assert requested.status_code == 202
+        async with authed_client(env["admin"]) as client:
+            sent = await client.post(f"/api/v1/admin/users/{invited.id}/invitation")
+            assert sent.status_code == 200, sent.text
+    finally:
+        app.state.settings = previous
+    outbox = await _outbox(db_session)
+    assert [row.template_key for row in outbox] == ["password_reset", "invitation"]
+    for row in outbox:
+        await handle_email_job(
+            db_session,
+            SchedulerJob(kind="email.send", payload={"outbox_id": row.id}),
+            settings,
+        )
+    for row in outbox:
+        await db_session.refresh(row)
+        assert row.status == "sent", row.last_error
+    assert len(fake_smtp.messages) == 2
+
+
+async def test_queued_mail_cancelled_when_address_or_account_changes(db_session, fake_smtp) -> None:
+    """Residual low: stale recipient address / disabled account never sends."""
+    user = User(
+        username="address-change",
+        display_name="Address Change",
+        email="old-address@example.test",
+    )
+    db_session.add(user)
+    await db_session.commit()
+    first = await _queue_test_email(db_session, user, "address-change-1")
+    user.email = "new-address@example.test"
+    await db_session.commit()
+    settings = fake_smtp_settings(fake_smtp.port)
+    await handle_email_job(
+        db_session, SchedulerJob(kind="email.send", payload={"outbox_id": first.id}), settings
+    )
+    await db_session.refresh(first)
+    assert first.status == "cancelled"
+    assert first.last_error == "recipient address changed"
+
+    second = await _queue_test_email(db_session, user, "address-change-2")
+    user.is_disabled = True
+    await db_session.commit()
+    await handle_email_job(
+        db_session, SchedulerJob(kind="email.send", payload={"outbox_id": second.id}), settings
+    )
+    await db_session.refresh(second)
+    assert second.status == "cancelled"
+    assert second.last_error == "account unavailable"
+    assert fake_smtp.messages == []
+
+
+async def test_digest_scan_falls_back_for_invalid_stored_timezone(db_session) -> None:
+    """Residual low: an unknown stored zone must not break the whole scan."""
+    user = User(username="bad-zone", display_name="Bad Zone", email="bad-zone@example.test")
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(
+        NotificationPreference(
+            user_id=user.id,
+            digest_cadence="daily",
+            digest_hour=0,
+            timezone="No/SuchZone",
+        )
+    )
+    db_session.add(Notification(user_id=user.id, type="comment", title="Zone item"))
+    await db_session.commit()
+    moment = datetime.now(UTC) + timedelta(hours=1)
+    assert await scan_notification_digests(db_session, email_settings(), now=moment) == 1
+
+
+async def test_token_purge_is_bounded_and_reports_true_count(db_session) -> None:
+    """Residual low: token sweep obeys batch/max bounds and reports reality."""
+    from app.retention import purge_expired_email_tokens
+
+    user = User(username="token-purge", display_name="Token Purge")
+    db_session.add(user)
+    await db_session.flush()
+    old = utcnow() - timedelta(days=400)
+    for index in range(3):
+        db_session.add(
+            NotificationUnsubscribeToken(
+                user_id=user.id,
+                token_hash=f"{index:064d}",
+                expires_at=old,
+                created_at=old,
+                updated_at=old,
+            )
+        )
+    await db_session.commit()
+    now = utcnow()
+    assert await purge_expired_email_tokens(db_session, now=now, batch_size=1, max_per_run=2) == 2
+    assert await purge_expired_email_tokens(db_session, now=now, batch_size=1, max_per_run=2) == 1
