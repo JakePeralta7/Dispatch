@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activeNavGroupId,
   NAV_GROUPS_STORAGE_KEY,
@@ -24,6 +24,15 @@ const groups: NavGroup[] = [
     id: 'planning',
     label: 'Planning',
     items: [{ path: '/goals', label: 'Goals', icon }],
+  },
+];
+
+const groupsWithAdmin: NavGroup[] = [
+  ...groups,
+  {
+    id: 'administration',
+    label: 'Administration',
+    items: [{ path: '/users', label: 'Users', icon }],
   },
 ];
 
@@ -70,6 +79,13 @@ describe('parseExpandedGroups', () => {
     expect(parseExpandedGroups('not-json', known)).toBeNull();
     expect(parseExpandedGroups('{"work":true}', known)).toBeNull();
   });
+
+  it('keeps every string id when the known groups are omitted', () => {
+    expect(parseExpandedGroups(JSON.stringify(['administration', 'bogus', 3]))).toEqual([
+      'administration',
+      'bogus',
+    ]);
+  });
 });
 
 describe('serializeExpandedGroups', () => {
@@ -97,6 +113,58 @@ describe('useNavGroupExpansion', () => {
 
     act(() => result.current.toggleGroup('planning'));
     expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual(['work']);
+  });
+
+  it('keeps stored ids while groups load and merges them once ready', () => {
+    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
+    const { result, rerender } = renderHook(
+      ({ currentGroups, ready }: { currentGroups: NavGroup[]; ready: boolean }) =>
+        useNavGroupExpansion(currentGroups, '/users', { ready }),
+      { initialProps: { currentGroups: groups, ready: false } },
+    );
+
+    // Administration is not in `groups` yet, but the saved id is preserved and
+    // nothing is persisted while the role is unknown.
+    expect(result.current.expanded.has('administration')).toBe(true);
+    expect(localStorage.getItem(NAV_GROUPS_STORAGE_KEY)).toBe(JSON.stringify(['administration']));
+
+    rerender({ currentGroups: groupsWithAdmin, ready: true });
+    expect(result.current.expanded.has('administration')).toBe(true);
+    // '/' must not have made Work active while /users was the real route.
+    expect(result.current.expanded.has('work')).toBe(false);
+    expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual([
+      'administration',
+    ]);
+  });
+
+  it('re-expands the active group after navigating within it', () => {
+    const { result, rerender } = renderHook(
+      ({ pathname }: { pathname: string }) => useNavGroupExpansion(groups, pathname),
+      { initialProps: { pathname: '/goals' } },
+    );
+    act(() => result.current.toggleGroup('planning'));
+    expect(result.current.expanded.has('planning')).toBe(false);
+
+    rerender({ pathname: '/goals/42' });
+    expect(result.current.expanded.has('planning')).toBe(true);
+  });
+
+  it('keeps working when localStorage throws', () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+    try {
+      const { result } = renderHook(() => useNavGroupExpansion(groups, '/goals'));
+      expect([...result.current.expanded]).toEqual(['planning']);
+      act(() => result.current.toggleGroup('work'));
+      expect(result.current.expanded.has('work')).toBe(true);
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
   });
 
   it('auto-expands the active group when the pathname changes', () => {

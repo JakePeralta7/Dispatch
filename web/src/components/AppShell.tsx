@@ -1,20 +1,10 @@
-import {
-  Alert,
-  Button,
-  ErrorBoundary,
-  Nav,
-  type NavItem,
-  type RouterLinkComponent,
-  type RouterLinkProps,
-  useTheme,
-} from '@ui';
+import { Alert, Button, ErrorBoundary, type NavItem, useTheme } from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
   BadgeCheck,
   BarChart3,
   Bell,
   Briefcase,
-  ChevronDown,
   Clock,
   Gauge,
   Inbox,
@@ -39,23 +29,17 @@ import { useInboxUnreadCount, useLogout, useMe, useMfaStatus } from '../api/hook
 import { formatDateTime } from '../features/shared/dates';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
-import {
-  NAV_GROUP_PREFIX,
-  type NavGroup,
-  navGroupToggleId,
-  navItemDomId,
-  useNavGroupExpansion,
-} from './navGroups';
+import { type NavGroup, useNavGroupExpansion } from './navGroups';
 import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
+import { SidebarNav } from './SidebarNav';
 
 // Sidebar sections, in the order people reach for them: daily work first,
 // then planning views, personal account settings, and instance administration.
 // Each section is a collapsible subtab group. The shared Nav only renders a
-// static label for NavItem.group, so AppShell feeds it group-toggle pseudo
-// items and renders the real links through Nav's renderLink prop. Keeping the
-// real items as Nav items preserves active styles, titles, router navigation
-// and mobile-drawer closing; useNavGroupExpansion owns the disclosure state.
+// static label for NavItem.group, so the local SidebarNav composes the shared
+// NavItem/useNavState primitives and owns the disclosure markup; the item
+// lists below stay plain NavItems so labels, icons and paths are unchanged.
 const workItems: NavItem[] = [
   { path: '/', label: 'My Projects', icon: LayoutDashboard },
   { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
@@ -166,59 +150,11 @@ export function AppShell() {
       ? [{ id: 'administration', label: 'Administration', items: adminItems }]
       : []),
   ];
-  const { expanded, toggleGroup } = useNavGroupExpansion(groups, location.pathname);
-
-  const items: NavItem[] = groups.flatMap((group) => [
-    // A pseudo item: Nav renders it through renderLink, which turns it into the
-    // group's disclosure button instead of a link.
-    { path: `${NAV_GROUP_PREFIX}${group.id}`, label: group.label, icon: ChevronDown },
-    ...group.items,
-  ]);
-
-  const renderLink = (props: RouterLinkProps, DefaultLink: RouterLinkComponent) => {
-    // Nav only passes a title for top-level items when the sidebar is collapsed.
-    const sidebarCollapsed = props.title !== undefined;
-
-    if (props.to.startsWith(NAV_GROUP_PREFIX)) {
-      // Collapsed sidebar: Nav already hides section headings and every item is
-      // an icon, so a group toggle would only add noise.
-      if (sidebarCollapsed) return null;
-      const groupId = props.to.slice(NAV_GROUP_PREFIX.length);
-      const group = groups.find((entry) => entry.id === groupId);
-      if (!group) return null;
-      const isExpanded = expanded.has(groupId);
-      return (
-        <button
-          type="button"
-          id={navGroupToggleId(groupId)}
-          aria-label={`${group.label} section`}
-          aria-expanded={isExpanded}
-          aria-controls={group.items.map((item) => navItemDomId(item.path)).join(' ')}
-          onClick={() => toggleGroup(groupId)}
-          className="focus-ring flex w-full items-center gap-1.5 rounded-md px-2.5 pb-1 pt-2 text-left text-caption font-medium uppercase tracking-caps text-fg-faint transition-colors duration-fast hover:bg-bg-muted hover:text-fg max-sm:min-h-11"
-        >
-          <ChevronDown
-            aria-hidden
-            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-fast motion-reduce:transition-none ${
-              isExpanded ? '' : '-rotate-90'
-            }`}
-          />
-          <span className="truncate">{group.label}</span>
-        </button>
-      );
-    }
-
-    const group = groups.find((entry) => entry.items.some((item) => item.path === props.to));
-    const isExpanded = group ? expanded.has(group.id) : true;
-    return (
-      // The id is what the group button's aria-controls points at. hidden (not
-      // unmounting) keeps the reference valid while removing collapsed links
-      // from the tab order and the accessibility tree.
-      <div id={navItemDomId(props.to)} hidden={!isExpanded && !sidebarCollapsed}>
-        <DefaultLink {...props} />
-      </div>
-    );
-  };
+  const { expanded, toggleGroup } = useNavGroupExpansion(groups, location.pathname, {
+    // useMe() is async and owns the Administration group: do not prune or
+    // persist stored group state until the role is known.
+    ready: !me.isPending,
+  });
 
   const handleLogout = () => {
     logout.mutate(undefined, {
@@ -247,9 +183,11 @@ export function AppShell() {
         >
           Navigated to {location.pathname}
         </div>
-        <Nav
-          items={items}
-          renderLink={renderLink}
+        <SidebarNav
+          groups={groups}
+          expanded={expanded}
+          onToggleGroup={toggleGroup}
+          pathname={location.pathname}
           brand={
             <span
               aria-hidden="true"

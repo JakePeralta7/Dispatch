@@ -118,14 +118,15 @@ describe('App shell', () => {
     const nav = mainNav();
     const planning = within(nav).getByRole('button', { name: 'Planning section' });
 
-    expect(planning).toHaveAttribute('id', 'dispatch-nav-group-planning-toggle');
-    expect(planning).toHaveAttribute('aria-controls');
-    expect(document.getElementById('dispatch-nav-item-goals')).toHaveAttribute('hidden');
+    expect(planning).toHaveAttribute('type', 'button');
+    expect(planning.id).toBeTruthy();
+    const panel = document.getElementById(planning.getAttribute('aria-controls') ?? '');
+    expect(panel).toHaveAttribute('hidden');
 
     fireEvent.click(planning);
     expect(planning).toHaveAttribute('aria-expanded', 'true');
     expect(within(nav).getByRole('link', { name: 'Goals' })).toBeInTheDocument();
-    expect(document.getElementById('dispatch-nav-item-goals')).not.toHaveAttribute('hidden');
+    expect(panel).not.toHaveAttribute('hidden');
 
     fireEvent.click(planning);
     expect(planning).toHaveAttribute('aria-expanded', 'false');
@@ -169,6 +170,74 @@ describe('App shell', () => {
       const stored: unknown = JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]');
       expect(stored).toContain('planning');
     });
+  });
+
+  it('keeps a saved Administration expansion until the async role resolves', async () => {
+    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
+    renderAt('/users', true);
+
+    // The first render happens before /auth/me resolves; stored state must not
+    // be pruned or rewritten in the meantime.
+    expect(localStorage.getItem(NAV_GROUPS_STORAGE_KEY)).toBe(JSON.stringify(['administration']));
+
+    const admin = await screen.findByRole('button', { name: 'Administration section' });
+    expect(admin).toHaveAttribute('aria-expanded', 'true');
+    // '/' must not have made Work active while /users was the real route.
+    expect(screen.getByRole('button', { name: 'Work section' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page');
+    await vi.waitFor(() => {
+      expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual([
+        'administration',
+      ]);
+    });
+  });
+
+  it('never shows Administration to non-admins and drops stale saved state', async () => {
+    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
+    renderAt('/', true, { user: { is_instance_admin: false } });
+
+    expect(await screen.findByRole('button', { name: 'Work section' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Administration section' }),
+    ).not.toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).not.toContain(
+        'administration',
+      );
+    });
+  });
+
+  it('maps /settings/security to Account rather than Administration', async () => {
+    renderAt('/settings/security', true);
+
+    const account = await screen.findByRole('button', { name: 'Account section' });
+    expect(account).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Administration section' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('keeps nav ids unique while the mobile drawer is open', async () => {
+    renderAt('/goals', true);
+    await screen.findByRole('button', { name: 'Planning section' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+
+    const aside = document.querySelector('aside');
+    expect(aside).not.toBeNull();
+    const scopes = [screen.getByRole('navigation', { name: 'Mobile navigation' }), aside];
+    const ids = scopes.flatMap((scope) =>
+      [...(scope?.querySelectorAll('[id]') ?? [])].map((element) => element.id),
+    );
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('persists expanded groups across renders', async () => {
