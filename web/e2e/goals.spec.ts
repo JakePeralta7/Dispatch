@@ -115,15 +115,32 @@ const portfolio = {
 };
 const portfolioDetail = { ...portfolio, projects: [rollupProject] };
 
-async function mockApi(page: Page) {
+interface MockState {
+  patchBodies: Record<string, unknown>[];
+  postBodies: Record<string, unknown>[];
+  deletes: string[];
+  unlinks: string[];
+  goalDetail: typeof goalDetail;
+}
+
+async function mockApi(page: Page): Promise<MockState> {
+  const state: MockState = {
+    patchBodies: [],
+    postBodies: [],
+    deletes: [],
+    unlinks: [],
+    goalDetail: { ...goalDetail },
+  };
   await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     socket.onMessage(() => {});
   });
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    const method = route.request().method();
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    const noContent = () => route.fulfill({ status: 204 });
     if (path === '/api/v1/setup/status') return json({ needs_admin: false, setup_completed: true });
     if (path === '/api/v1/auth/csrf') {
       return route.fulfill({
@@ -153,7 +170,32 @@ async function mockApi(page: Page) {
     if (path === '/api/v1/workspaces') return json({ items: [workspace] });
     if (path === '/api/v1/projects') return json({ items: [project] });
     if (path === '/api/v1/workspaces/1/members') return json({ items: [] });
-    if (path === '/api/v1/goals/5') return json(goalDetail);
+    if (path === '/api/v1/workspaces/1/goals' && method === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      state.postBodies.push(body);
+      return json({ ...goalDetail, id: 8, title: String(body.title) }, 201);
+    }
+    if (path === '/api/v1/goals/5/projects/1' && method === 'DELETE') {
+      state.unlinks.push('project:1');
+      return noContent();
+    }
+    if (path === '/api/v1/goals/5' && method === 'PATCH') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      state.patchBodies.push(body);
+      state.goalDetail = {
+        ...state.goalDetail,
+        ...(typeof body.title === 'string' ? { title: body.title } : {}),
+        ...(typeof body.status === 'string' ? { status: body.status } : {}),
+        ...(typeof body.progress_mode === 'string' ? { progress_mode: body.progress_mode } : {}),
+        version: state.goalDetail.version + 1,
+      };
+      return json(state.goalDetail);
+    }
+    if (path === '/api/v1/goals/5' && method === 'DELETE') {
+      state.deletes.push('5');
+      return noContent();
+    }
+    if (path === '/api/v1/goals/5') return json(state.goalDetail);
     if (path === '/api/v1/workspaces/1/goals') return json({ items: [objective, keyResult] });
     if (path === '/api/v1/portfolios/4') return json(portfolioDetail);
     if (path === '/api/v1/workspaces/1/portfolios') return json({ items: [portfolio] });
@@ -168,10 +210,13 @@ async function mockApi(page: Page) {
     if (path === '/api/v1/projects/1/tasks') return json({ items: [] });
     return json({ code: 'not_found', detail: 'Not Found' }, 404);
   });
+  return state;
 }
 
+let state: MockState;
+
 test.beforeEach(async ({ page }) => {
-  await mockApi(page);
+  state = await mockApi(page);
 });
 
 test('goals page lists objectives/key results and opens linked details with axe', async ({
@@ -208,4 +253,55 @@ test('strategy map links objectives, key results and portfolio health with axe',
   await expect(page.getByRole('heading', { name: 'Portfolio health' })).toBeVisible();
   await expect(page.getByText('Core', { exact: true }).first()).toBeVisible();
   await expectNoSeriousAxe(page);
+});
+
+test('goal create/edit/link-unlink/delete mutation workflow passes axe', async ({ page }) => {
+  await page.goto('/goals');
+  await page.getByRole('button', { name: 'Details for Retention' }).click();
+  await expect(page.getByText('Ship onboarding', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /Edit goal/ }).click();
+  const editDialog = page.getByRole('dialog');
+  await expect(editDialog).toBeVisible();
+  await expectNoSeriousAxe(page);
+  await editDialog.getByLabel('Title').fill('Retention updated');
+  await editDialog.getByRole('button', { name: 'Save goal' }).click();
+  await expect.poll(() => state.patchBodies.length).toBe(1);
+  expect(state.patchBodies[0]).toMatchObject({
+    title: 'Retention updated',
+    progress_mode: 'projects',
+    version: 1,
+  });
+  expect(state.patchBodies[0]).not.toHaveProperty('progress');
+  await expect(page.getByRole('heading', { name: 'Retention updated' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Unlink project Dispatch Ops' }).click();
+  await expect.poll(() => state.unlinks.length).toBe(1);
+  // Let the success toasts clear (the shared toaster contrast is unrelated to
+  // this dialog) before running axe on the confirm dialog.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 8000 });
+
+  await page.getByRole('button', { name: /Delete goal/ }).click();
+  const confirmDialog = page.getByRole('dialog');
+  await expect(confirmDialog).toBeVisible();
+  await expectNoSeriousAxe(page);
+  await confirmDialog.getByRole('button', { name: 'Delete goal' }).click();
+  await expect.poll(() => state.deletes.length).toBe(1);
+});
+
+test('creates a goal through the dialog and posts the expected payload', async ({ page }) => {
+  await page.goto('/goals');
+  await page.getByRole('button', { name: /New goal/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Title').fill('Expansion');
+  await expectNoSeriousAxe(page);
+  await dialog.getByRole('button', { name: 'Create goal' }).click();
+  await expect.poll(() => state.postBodies.length).toBe(1);
+  expect(state.postBodies[0]).toMatchObject({
+    title: 'Expansion',
+    kind: 'objective',
+    progress_mode: 'manual',
+    progress: 0,
+  });
 });

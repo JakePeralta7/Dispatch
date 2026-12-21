@@ -29,9 +29,31 @@ class GoalsResource:
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
         self._execute = execute
 
-    def list(self, workspace_id: int) -> OperationResult:
-        """List workspace goals."""
-        return self._execute("goals.list", path_params={"workspace_id": workspace_id})
+    def list(
+        self,
+        workspace_id: int,
+        *,
+        kind: str | None = None,
+        status: str | None = None,
+        owner_id: int | None = None,
+        parent_goal_id: int | None = None,
+    ) -> OperationResult:
+        """List workspace goals with optional kind/status/owner/parent filters."""
+        query = {
+            key: value
+            for key, value in (
+                ("kind", kind),
+                ("status", status),
+                ("owner_id", owner_id),
+                ("parent_goal_id", parent_goal_id),
+            )
+            if value is not None
+        }
+        return self._execute(
+            "goals.list",
+            path_params={"workspace_id": workspace_id},
+            query=query or None,
+        )
 
     def create(self, workspace_id: int, body: GoalCreate) -> OperationResult:
         """Create a goal."""

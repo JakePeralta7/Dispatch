@@ -1,6 +1,5 @@
 import { Badge, Card, EmptyState, ErrorState, Meter, PageLayout, SelectField, Skeleton } from '@ui';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { GoalSummaryRead } from '../api/hooks';
 import { useStrategyMap, useWorkspaces } from '../api/hooks';
 import {
@@ -41,9 +40,13 @@ function GoalNode({ goal }: { goal: GoalSummaryRead }) {
 
 export function StrategyMapPage() {
   const workspaces = useWorkspaces();
+  const [searchParams, setSearchParams] = useSearchParams();
   const workspaceItems = workspaces.data?.items ?? [];
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(null);
-  const workspaceId = selectedWorkspaceId ?? workspaceItems[0]?.id ?? null;
+  const parsedWorkspace = Number(searchParams.get('workspace'));
+  const workspaceId =
+    Number.isInteger(parsedWorkspace) && parsedWorkspace > 0
+      ? parsedWorkspace
+      : (workspaceItems[0]?.id ?? null);
   const strategy = useStrategyMap(workspaceId);
   const goals = strategy.data?.goals ?? [];
   const portfolioItems = strategy.data?.portfolios ?? [];
@@ -90,7 +93,11 @@ export function StrategyMapPage() {
               id="strategy-workspace"
               label="Workspace"
               value={String(workspaceId ?? '')}
-              onChange={(value) => setSelectedWorkspaceId(Number(value))}
+              onChange={(value) => {
+                const next = new URLSearchParams(searchParams);
+                next.set('workspace', value);
+                setSearchParams(next, { replace: true });
+              }}
               options={workspaceItems.map((item) => ({
                 value: String(item.id),
                 label: item.name,

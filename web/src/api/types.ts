@@ -254,7 +254,13 @@ export type SecurityEventPage = Schemas['SecurityEventPage'];
 
 export type GoalSummaryRead = Schemas['GoalSummaryRead'];
 export type GoalRead = Schemas['GoalRead'];
-export type GoalCreatePayload = Schemas['GoalCreate'];
+/**
+ * GoalCreate with progress optional: the server defaults it to 0 and rejects
+ * non-zero progress in rollup modes, so clients omit it for rollup goals.
+ */
+export type GoalCreatePayload = Omit<Schemas['GoalCreate'], 'progress'> & {
+  progress?: number;
+};
 export type GoalPatchPayload = Schemas['GoalPatch'];
 export type GoalLinkedTaskRead = Schemas['GoalLinkedTaskRead'];
 export type ProjectRollupRead = Schemas['ProjectRollupRead'];

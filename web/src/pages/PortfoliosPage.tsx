@@ -14,6 +14,7 @@ import {
 } from '@ui';
 import { Link2, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { errorMessage } from '../api/errors';
 import {
@@ -397,21 +398,39 @@ function PortfolioDetailPanel({
 export function PortfoliosPage() {
   const workspaces = useWorkspaces();
   const projects = useMyProjects();
+  const [searchParams, setSearchParams] = useSearchParams();
   const workspaceItems = workspaces.data?.items ?? [];
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(null);
-  const workspaceId = selectedWorkspaceId ?? workspaceItems[0]?.id ?? null;
+  const parsedWorkspace = Number(searchParams.get('workspace'));
+  const workspaceId =
+    Number.isInteger(parsedWorkspace) && parsedWorkspace > 0
+      ? parsedWorkspace
+      : (workspaceItems[0]?.id ?? null);
+  const parsedPortfolio = Number(searchParams.get('portfolio'));
+  const selectedPortfolioId =
+    Number.isInteger(parsedPortfolio) && parsedPortfolio > 0 ? parsedPortfolio : null;
   const workspaceVisible = workspaceItems.some((item) => item.id === workspaceId);
   const members = useWorkspaceMembers(workspaceId, workspaceVisible);
   const portfolios = usePortfolios(workspaceId);
   const [formPortfolio, setFormPortfolio] = useState<PortfolioDetailRead | null | 'create'>(null);
-  const [selectedPortfolioId, setSelectedPortfolioId] = useState<number | null>(null);
   const workspaceProjects = (projects.data?.items ?? []).filter(
-    (project) => project.workspace_id === workspaceId,
+    (project) => project.workspace_id === workspaceId && project.role !== 'viewer',
   );
-  const visibleMembers = (members.data?.items ?? []).map((member) => ({
-    user_id: member.user_id,
-    display_name: member.display_name,
-  }));
+  const visibleMembers = (members.data?.items ?? [])
+    .filter((member) => member.role !== 'viewer')
+    .map((member) => ({
+      user_id: member.user_id,
+      display_name: member.display_name,
+    }));
+  const updateUrl = (updates: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === null || value === '') next.delete(key);
+      else next.set(key, value);
+    }
+    setSearchParams(next, { replace: true });
+  };
+  const setSelectedPortfolioId = (id: number | null) =>
+    updateUrl({ portfolio: id === null ? null : String(id) });
 
   return (
     <PageLayout
@@ -449,10 +468,7 @@ export function PortfoliosPage() {
               id="portfolios-workspace"
               label="Workspace"
               value={String(workspaceId ?? '')}
-              onChange={(value) => {
-                setSelectedWorkspaceId(Number(value));
-                setSelectedPortfolioId(null);
-              }}
+              onChange={(value) => updateUrl({ workspace: value, portfolio: null })}
               options={workspaceItems.map((item) => ({
                 value: String(item.id),
                 label: item.name,

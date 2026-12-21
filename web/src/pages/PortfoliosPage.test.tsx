@@ -121,9 +121,9 @@ function stubPortfolios() {
   return captured;
 }
 
-function renderPage() {
+function renderPage(path = '/portfolios') {
   render(
-    <MemoryRouter initialEntries={['/portfolios']}>
+    <MemoryRouter initialEntries={[path]}>
       <ReactRouterUiProvider>
         <QueryClientProvider client={createQueryClient()}>
           <App />
@@ -149,6 +149,13 @@ describe('PortfoliosPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details for Core' }));
     expect(await screen.findByText('Ops')).toBeInTheDocument();
     expect(screen.getByText((text) => text.includes('3/4 done'))).toBeInTheDocument();
+  });
+
+  it('restores the selected portfolio from the URL', async () => {
+    stubPortfolios();
+    renderPage('/portfolios?workspace=1&portfolio=4');
+    expect(await screen.findByRole('heading', { name: 'Portfolios' })).toBeInTheDocument();
+    expect(await screen.findByText('Ops', { exact: true })).toBeInTheDocument();
   });
 
   it('creates a portfolio with selected projects', async () => {

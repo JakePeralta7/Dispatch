@@ -14,10 +14,12 @@ import {
 } from '@ui';
 import { Link2, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { errorMessage } from '../api/errors';
 import type { GoalKind, GoalProgressMode, GoalStatus } from '../api/hooks';
 import {
+  fetchTaskByKey,
   type GoalRead,
   type GoalSummaryRead,
   useCreateGoal,
@@ -27,7 +29,7 @@ import {
   useLinkGoalProject,
   useLinkGoalTask,
   useMyProjects,
-  useProjectTasks,
+  useProjectTasksForLink,
   useUnlinkGoalProject,
   useUnlinkGoalTask,
   useUpdateGoal,
@@ -114,14 +116,18 @@ function GoalFormDialog({
       ...(ownerId !== '' ? { owner_id: Number(ownerId) } : {}),
       status,
       progress_mode: progressMode,
-      progress: progressMode === 'manual' ? Number(progress) || 0 : 0,
     };
+    // The API rejects progress writes in rollup modes (progress_mode != manual),
+    // so the PATCH/POST payload omits progress unless the goal is manual.
+    const manualProgress = Math.min(100, Math.max(0, Math.round(Number(progress) || 0)));
+    const progressPayload = progressMode === 'manual' ? { progress: manualProgress } : {};
     const onError = (error: unknown) =>
       toast.error(errorMessage(error, 'Could not save the goal.'));
     if (goal === null) {
       createGoal.mutate(
         {
           ...base,
+          ...progressPayload,
           project_ids: projectIds,
         },
         {
@@ -135,7 +141,7 @@ function GoalFormDialog({
       return;
     }
     updateGoal.mutate(
-      { ...base, version: goal.version },
+      { ...base, ...progressPayload, version: goal.version },
       {
         onSuccess: () => {
           toast.success('Goal updated');
@@ -305,10 +311,12 @@ function GoalDetailPanel({ goalId, projects, onEdit, onDeleted }: DetailProps) {
   const [projectId, setProjectId] = useState('');
   const [taskProjectId, setTaskProjectId] = useState('');
   const [taskId, setTaskId] = useState('');
-  const tasks = useProjectTasks(taskProjectId === '' ? null : Number(taskProjectId));
+  const [taskKey, setTaskKey] = useState('');
+  const tasks = useProjectTasksForLink(taskProjectId === '' ? null : Number(taskProjectId));
 
   useEffect(() => {
     setTaskId('');
+    setTaskKey('');
   }, []);
 
   if (goal.isLoading) return <Skeleton lines={5} />;
@@ -350,6 +358,24 @@ function GoalDetailPanel({ goalId, projects, onEdit, onDeleted }: DetailProps) {
       },
       onError: (error) => toast.error(errorMessage(error, 'Could not link the task.')),
     });
+  };
+
+  const linkTaskByKey = async () => {
+    const key = taskKey.trim();
+    if (taskProjectId === '' || key === '') return;
+    try {
+      const resolved = await fetchTaskByKey(Number(taskProjectId), key);
+      linkTask.mutate(resolved.id, {
+        onSuccess: () => {
+          setTaskKey('');
+          setTaskId('');
+          toast.success('Task linked');
+        },
+        onError: (error) => toast.error(errorMessage(error, 'Could not link the task.')),
+      });
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not find that task in this project.'));
+    }
   };
 
   return (
@@ -533,7 +559,11 @@ function GoalDetailPanel({ goalId, projects, onEdit, onDeleted }: DetailProps) {
               id="goal-task-project"
               label="Project for task"
               value={taskProjectId}
-              onChange={setTaskProjectId}
+              onChange={(value) => {
+                setTaskProjectId(value);
+                setTaskId('');
+                setTaskKey('');
+              }}
               options={[
                 { value: '', label: 'Choose a project…' },
                 ...projects.map((project) => ({
@@ -568,6 +598,28 @@ function GoalDetailPanel({ goalId, projects, onEdit, onDeleted }: DetailProps) {
                 loading={linkTask.isPending}
               >
                 <Link2 size={14} aria-hidden="true" /> Link task
+              </Button>
+            </div>
+            <div className="min-w-48 flex-1">
+              <FormField
+                id="goal-task-key"
+                label="Or link by task key"
+                value={taskKey}
+                onChange={setTaskKey}
+                placeholder="OPS-123"
+                autoComplete="off"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                type="button"
+                variant="secondary"
+                className="touch-target"
+                onClick={() => void linkTaskByKey()}
+                disabled={taskProjectId === '' || taskKey.trim() === ''}
+                loading={linkTask.isPending}
+              >
+                <Link2 size={14} aria-hidden="true" /> Link by key
               </Button>
             </div>
           </div>
@@ -648,29 +700,51 @@ function GoalRow({
 export function GoalsPage() {
   const workspaces = useWorkspaces();
   const projects = useMyProjects();
+  const [searchParams, setSearchParams] = useSearchParams();
   const workspaceItems = workspaces.data?.items ?? [];
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(null);
-  const workspaceId = selectedWorkspaceId ?? workspaceItems[0]?.id ?? null;
+  const parsedWorkspace = Number(searchParams.get('workspace'));
+  const workspaceId =
+    Number.isInteger(parsedWorkspace) && parsedWorkspace > 0
+      ? parsedWorkspace
+      : (workspaceItems[0]?.id ?? null);
+  const kindParam = searchParams.get('kind') ?? '';
+  const kindFilter = (GOAL_KINDS as readonly string[]).includes(kindParam) ? kindParam : '';
+  const statusParam = searchParams.get('status') ?? '';
+  const statusFilter = (GOAL_STATUSES as readonly string[]).includes(statusParam)
+    ? statusParam
+    : '';
+  const parsedGoal = Number(searchParams.get('goal'));
+  const selectedGoalId = Number.isInteger(parsedGoal) && parsedGoal > 0 ? parsedGoal : null;
   const workspaceVisible = workspaceItems.some((item) => item.id === workspaceId);
   const members = useWorkspaceMembers(workspaceId, workspaceVisible);
-  const [kindFilter, setKindFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const goals = useGoals(workspaceId, {
     kind: kindFilter as GoalKind | '',
     status: statusFilter as GoalStatus | '',
   });
   const [formGoal, setFormGoal] = useState<GoalRead | null | 'create'>(null);
-  const [selectedGoalId, setSelectedGoalId] = useState<number | null>(null);
+  const objectivesQuery = useGoals(workspaceId, { kind: 'objective' }, formGoal !== null);
   const workspaceProjects = (projects.data?.items ?? []).filter(
-    (project) => project.workspace_id === workspaceId,
+    (project) => project.workspace_id === workspaceId && project.role !== 'viewer',
   );
-  const visibleMembers = (members.data?.items ?? []).map((member) => ({
-    user_id: member.user_id,
-    display_name: member.display_name,
-  }));
+  const visibleMembers = (members.data?.items ?? [])
+    .filter((member) => member.role !== 'viewer')
+    .map((member) => ({
+      user_id: member.user_id,
+      display_name: member.display_name,
+    }));
   const grouped = groupGoals(goals.data?.items ?? []);
   const ungrouped = grouped.keyResults.get(null) ?? [];
-  const objectives = grouped.objectives;
+  const objectives = objectivesQuery.data?.items ?? grouped.objectives;
+  const updateUrl = (updates: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === null || value === '') next.delete(key);
+      else next.set(key, value);
+    }
+    setSearchParams(next, { replace: true });
+  };
+  const setSelectedGoalId = (id: number | null) =>
+    updateUrl({ goal: id === null ? null : String(id) });
 
   return (
     <PageLayout
@@ -708,10 +782,7 @@ export function GoalsPage() {
               id="goals-workspace"
               label="Workspace"
               value={String(workspaceId ?? '')}
-              onChange={(value) => {
-                setSelectedWorkspaceId(Number(value));
-                setSelectedGoalId(null);
-              }}
+              onChange={(value) => updateUrl({ workspace: value, goal: null })}
               options={workspaceItems.map((item) => ({
                 value: String(item.id),
                 label: item.name,
@@ -721,14 +792,14 @@ export function GoalsPage() {
               id="goals-kind-filter"
               label="Kind"
               value={kindFilter}
-              onChange={setKindFilter}
+              onChange={(value) => updateUrl({ kind: value || null, goal: null })}
               options={[{ value: '', label: 'All kinds' }, ...KIND_OPTIONS]}
             />
             <SelectField
               id="goals-status-filter"
               label="Status"
               value={statusFilter}
-              onChange={setStatusFilter}
+              onChange={(value) => updateUrl({ status: value || null, goal: null })}
               options={[{ value: '', label: 'All statuses' }, ...STATUS_OPTIONS]}
             />
           </div>

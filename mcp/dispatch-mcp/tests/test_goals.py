@@ -144,6 +144,39 @@ class TestGoalWrites:
         assert (call.method, call.path) == ("PATCH", "/goals/3")
         assert call.json == {"title": "Renamed", "status": "at_risk", "version": 2}
 
+    def test_update_clears_description_and_parent_on_objective_transition(self):
+        client = FakeClient(
+            [
+                make_response(
+                    {
+                        **GOAL,
+                        "kind": "objective",
+                        "description": None,
+                        "parent_goal_id": None,
+                        "version": 3,
+                    }
+                )
+            ]
+        )
+        do_update_goal(client, 3, clear_description=True, kind="objective", version=2)
+        call = client.calls[0]
+        assert call.json == {
+            "kind": "objective",
+            "description": None,
+            "parent_goal_id": None,
+            "version": 2,
+        }
+
+    def test_update_rejects_conflicting_clear_flags(self):
+        client = FakeClient([])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_update_goal(client, 3, description="x", clear_description=True)
+        assert caught.value.code == "INVALID_INPUT"
+        with pytest.raises(DispatchMcpError) as caught_parent:
+            do_update_goal(client, 3, kind="objective", parent_goal_id=1)
+        assert caught_parent.value.code == "INVALID_INPUT"
+        assert client.calls == []
+
     def test_update_rejects_a_no_op(self):
         client = FakeClient([])
         with pytest.raises(DispatchMcpError) as caught:
@@ -243,6 +276,18 @@ class TestPortfolioWrites:
             FakeClient([make_response(PORTFOLIO)]), 4, 11, dry_run=True
         )
         assert preview["plan"]["target"]["linked_project"]["name"] == "Ops"
+
+    def test_update_portfolio_clears_description(self):
+        client = FakeClient([make_response({**PORTFOLIO, "description": None})])
+        do_update_portfolio(client, 4, clear_description=True)
+        assert client.calls[0].json == {"description": None}
+
+    def test_update_portfolio_rejects_conflicting_clear(self):
+        client = FakeClient([])
+        with pytest.raises(DispatchMcpError) as caught:
+            do_update_portfolio(client, 4, description="x", clear_description=True)
+        assert caught.value.code == "INVALID_INPUT"
+        assert client.calls == []
 
     def test_update_portfolio_rejects_no_op_and_delete_gate(self):
         client = FakeClient([])

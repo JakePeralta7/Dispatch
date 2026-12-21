@@ -95,6 +95,8 @@ export const savedFiltersQueryKey = ['saved-filters'] as const;
 export const dashboardsPrefixQueryKey = ['dashboards'] as const;
 export const dashboardsQueryKey = (workspaceId: number) => ['dashboards', workspaceId] as const;
 export const dashboardQueryKey = (dashboardId: number) => ['dashboard', dashboardId] as const;
+/** Prefix matching every dashboard's evaluated widget data (invalidation only). */
+export const dashboardDataPrefixQueryKey = ['dashboard-data'] as const;
 export const dashboardDataQueryKey = (dashboardId: number) =>
   ['dashboard-data', dashboardId] as const;
 export const projectDashboardQueryKey = (projectId: number) =>
@@ -153,3 +155,5 @@ export const portfolioQueryKey = (portfolioId: number) => ['portfolio', portfoli
 /** Prefix matching every strategy map (invalidation only). */
 export const strategyMapPrefixQueryKey = ['strategy-map'] as const;
 export const strategyMapQueryKey = (workspaceId: number) => ['strategy-map', workspaceId] as const;
+export const goalTaskOptionsQueryKey = (projectId: number) =>
+  ['goal-task-options', projectId] as const;

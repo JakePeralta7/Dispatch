@@ -77,7 +77,9 @@ projects are omitted from both the project list and the aggregate.
   `version_conflict`. Any actual change (including project/task link
   additions/removals) bumps `version`, so a stale edit conflicts rather than
   clobbering a concurrent link change. Idempotent re-links/removals do not
-  bump it.
+  bump it. Every write path locks the goal/portfolio row (`SELECT ... FOR
+  UPDATE` with a fresh re-read) before version, link-cap and idempotency
+  checks, so concurrent PATCHes and link/unlink calls serialize.
 - Link routes:
   - `PUT/DELETE /goals/{goal_id}/projects/{project_id}`
   - `PUT/DELETE /goals/{goal_id}/tasks/{task_id}`
@@ -116,10 +118,21 @@ Saved dashboards support two additional widget kinds:
 | `portfolio` | `portfolio_id` (same workspace) | `portfolio` summary and `total` = completion percentage. |
 
 Both are evaluated against the caller's visibility (hidden projects are
-omitted), included in dashboard CSV exports, and rendered in the web widget
-grid. Config targets from another workspace or missing ids are 422 on write;
-if a target disappears later the widget renders an "unavailable" status
-instead of failing the whole dashboard.
+omitted) **and the dashboard's filter scope**: the resolved project selection
+(including its visibility intersection) restricts which linked projects and
+tasks participate, and the task filters (status, assignee, priority, date
+range, include-subtasks) are applied when recomputing the goal/portfolio
+rollup (the date range bounds task due dates for these widgets, same as
+count/overdue/workload). The web widget dialog fetches goals/portfolios only
+for the selected kind and marks a deleted target as unavailable instead of
+submitting its stale id. Goal/portfolio mutations invalidate cached dashboard
+data.
+
+Both are included in dashboard CSV exports and rendered in the web widget
+grid. Config targets from another workspace, missing ids or a caller who is
+not a workspace member (even a project-scoped dashboard admin) are 422 on
+write; if a target disappears later the widget renders an "unavailable"
+status instead of failing the whole dashboard.
 
 ## Web UI and strategy map
 
@@ -150,3 +163,7 @@ accessible; every interactive control is a labelled button/select/field.
   no saved health override or history.
 - Dashboard widget targets are validated on write but not pinned: a deleted
   goal/portfolio leaves a graceful empty widget until the widget is edited.
+- Workspace/instance NDJSON export does not yet stream goals, portfolios or
+  their links (dashboard CSV exports do include goal/portfolio widget rows);
+  project JSON archives and aggregate rollups remain the read surfaces for
+  strategy data.

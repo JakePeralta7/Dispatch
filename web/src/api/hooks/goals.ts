@@ -2,10 +2,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client';
 import {
+  dashboardDataPrefixQueryKey,
   goalDetailPrefixQueryKey,
   goalQueryKey,
   goalsPrefixQueryKey,
   goalsQueryKey,
+  goalTaskOptionsQueryKey,
   portfolioDetailPrefixQueryKey,
   portfolioQueryKey,
   portfoliosPrefixQueryKey,
@@ -26,6 +28,7 @@ import type {
   PortfolioPatchPayload,
   PortfolioRead,
   StrategyMapRead,
+  TaskRead,
 } from '../types';
 import { primeCsrf } from './common';
 
@@ -46,7 +49,7 @@ function goalFilterQuery(filters: GoalFilters): string {
 }
 
 /** Goals of a workspace (GET /workspaces/{id}/goals). */
-export function useGoals(workspaceId: number | null, filters: GoalFilters = {}) {
+export function useGoals(workspaceId: number | null, filters: GoalFilters = {}, enabled = true) {
   return useQuery({
     queryKey: goalsQueryKey(workspaceId ?? -1, goalFilterQuery(filters)),
     queryFn: ({ signal }) => {
@@ -56,7 +59,17 @@ export function useGoals(workspaceId: number | null, filters: GoalFilters = {}) 
         signal,
       });
     },
-    enabled: workspaceId !== null,
+    enabled: workspaceId !== null && enabled,
+  });
+}
+
+/** Task options for the goal task linker (includes subtasks; first 500 tasks). */
+export function useProjectTasksForLink(projectId: number | null) {
+  return useQuery({
+    queryKey: goalTaskOptionsQueryKey(projectId ?? -1),
+    queryFn: ({ signal }) =>
+      apiGet<Items<TaskRead>>(`/projects/${projectId}/tasks?limit=500`, { signal }),
+    enabled: projectId !== null,
   });
 }
 
@@ -84,6 +97,7 @@ function useInvalidateGoals(goalId?: number) {
   return () => {
     void queryClient.invalidateQueries({ queryKey: goalsPrefixQueryKey });
     void queryClient.invalidateQueries({ queryKey: strategyMapPrefixQueryKey });
+    void queryClient.invalidateQueries({ queryKey: dashboardDataPrefixQueryKey });
     if (goalId !== undefined) {
       void queryClient.invalidateQueries({ queryKey: goalQueryKey(goalId) });
     }
@@ -100,6 +114,7 @@ export function useCreateGoal(workspaceId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: goalsPrefixQueryKey });
       void queryClient.invalidateQueries({ queryKey: strategyMapPrefixQueryKey });
+      void queryClient.invalidateQueries({ queryKey: dashboardDataPrefixQueryKey });
     },
   });
 }
@@ -176,12 +191,12 @@ export function useUnlinkGoalTask(goalId: number) {
 
 // --- portfolios ---------------------------------------------------------------
 
-export function usePortfolios(workspaceId: number | null) {
+export function usePortfolios(workspaceId: number | null, enabled = true) {
   return useQuery({
     queryKey: portfoliosQueryKey(workspaceId ?? -1),
     queryFn: ({ signal }) =>
       apiGet<Items<PortfolioRead>>(`/workspaces/${workspaceId}/portfolios`, { signal }),
-    enabled: workspaceId !== null,
+    enabled: workspaceId !== null && enabled,
   });
 }
 
@@ -198,6 +213,7 @@ function useInvalidatePortfolios(portfolioId?: number) {
   return () => {
     void queryClient.invalidateQueries({ queryKey: portfoliosPrefixQueryKey });
     void queryClient.invalidateQueries({ queryKey: strategyMapPrefixQueryKey });
+    void queryClient.invalidateQueries({ queryKey: dashboardDataPrefixQueryKey });
     if (portfolioId !== undefined) {
       void queryClient.invalidateQueries({ queryKey: portfolioQueryKey(portfolioId) });
     }
@@ -214,6 +230,7 @@ export function useCreatePortfolio(workspaceId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: portfoliosPrefixQueryKey });
       void queryClient.invalidateQueries({ queryKey: strategyMapPrefixQueryKey });
+      void queryClient.invalidateQueries({ queryKey: dashboardDataPrefixQueryKey });
     },
   });
 }

@@ -65,6 +65,10 @@ ProgressArg = Annotated[int, Field(description="Manual progress percentage (0-10
 ProgressPatchArg = Annotated[
     int | None, Field(description="Manual progress percentage (0-100).", ge=0, le=100)
 ]
+ClearFlagArg = Annotated[
+    bool,
+    Field(description="Explicitly clear this nullable field (send null in the PATCH)."),
+]
 VersionArg = Annotated[
     int | None, Field(description="Expected version; a stale value fails with CONFLICT.", ge=1)
 ]
@@ -305,8 +309,10 @@ def do_update_goal(
     *,
     title: str | None = None,
     description: str | None = None,
+    clear_description: bool = False,
     kind: str | None = None,
     parent_goal_id: int | None = None,
+    clear_parent_goal_id: bool = False,
     owner_id: int | None = None,
     status: str | None = None,
     progress_mode: str | None = None,
@@ -314,12 +320,27 @@ def do_update_goal(
     version: int | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
+    if clear_description and description is not None:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT", "Pass description or clear_description, not both."
+        )
+    if clear_parent_goal_id and parent_goal_id is not None:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT",
+            "Pass parent_goal_id or clear_parent_goal_id, not both.",
+        )
+    if kind == "objective" and parent_goal_id is not None:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT", "An objective cannot have a parent_goal_id."
+        )
     require_mutable(
         "update_goal",
         title=title,
         description=description,
+        clear_description=True if clear_description else None,
         kind=kind,
         parent_goal_id=parent_goal_id,
+        clear_parent_goal_id=True if clear_parent_goal_id else None,
         owner_id=owner_id,
         status=status,
         progress_mode=progress_mode,
@@ -327,7 +348,7 @@ def do_update_goal(
     )
     if expected_updated_at is not None:
         check_updated_at(one(client, "GET", f"/goals/{goal_id}"), expected_updated_at, "goal")
-    body = {
+    body: dict[str, Any] = {
         key: value
         for key, value in (
             ("title", title),
@@ -342,6 +363,12 @@ def do_update_goal(
         )
         if value is not None
     }
+    if clear_description:
+        body["description"] = None
+    # Transitioning a key result to an objective must clear its parent in the
+    # same PATCH or the API rejects the resulting objective-with-parent state.
+    if clear_parent_goal_id or kind == "objective":
+        body["parent_goal_id"] = None
     return write(client, "PATCH", f"/goals/{goal_id}", json=body)
 
 
@@ -498,14 +525,20 @@ def do_update_portfolio(
     *,
     name: str | None = None,
     description: str | None = None,
+    clear_description: bool = False,
     owner_id: int | None = None,
     version: int | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
+    if clear_description and description is not None:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT", "Pass description or clear_description, not both."
+        )
     require_mutable(
         "update_portfolio",
         name=name,
         description=description,
+        clear_description=True if clear_description else None,
         owner_id=owner_id,
     )
     if expected_updated_at is not None:
@@ -514,7 +547,7 @@ def do_update_portfolio(
             expected_updated_at,
             "portfolio",
         )
-    body = {
+    body: dict[str, Any] = {
         key: value
         for key, value in (
             ("name", name),
@@ -524,6 +557,8 @@ def do_update_portfolio(
         )
         if value is not None
     }
+    if clear_description:
+        body["description"] = None
     return write(client, "PATCH", f"/portfolios/{portfolio_id}", json=body)
 
 
@@ -686,8 +721,10 @@ def _register_update_goal() -> None:
         goal_id: GoalId,
         title: TitleArg | None = None,
         description: DescriptionArg = None,
+        clear_description: ClearFlagArg = False,
         kind: GoalKind | None = None,
         parent_goal_id: ParentArg = None,
+        clear_parent_goal_id: ClearFlagArg = False,
         owner_id: OwnerArg = None,
         status: GoalStatus | None = None,
         progress_mode: GoalProgressMode | None = None,
@@ -701,8 +738,10 @@ def _register_update_goal() -> None:
             goal_id,
             title=title,
             description=description,
+            clear_description=clear_description,
             kind=kind,
             parent_goal_id=parent_goal_id,
+            clear_parent_goal_id=clear_parent_goal_id,
             owner_id=owner_id,
             status=status,
             progress_mode=progress_mode,
@@ -796,6 +835,7 @@ def _register_update_portfolio() -> None:
         portfolio_id: PortfolioId,
         name: PortfolioNameArg | None = None,
         description: DescriptionArg = None,
+        clear_description: ClearFlagArg = False,
         owner_id: OwnerArg = None,
         version: VersionArg = None,
         expected_updated_at: ExpectedUpdatedAt = None,
@@ -806,6 +846,7 @@ def _register_update_portfolio() -> None:
             portfolio_id,
             name=name,
             description=description,
+            clear_description=clear_description,
             owner_id=owner_id,
             version=version,
             expected_updated_at=expected_updated_at,

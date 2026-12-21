@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError, conflict, forbidden, not_found, validation_error
@@ -194,8 +194,22 @@ async def _validate_parent(
         raise _invalid("parent_goal_id", "Use an objective from this workspace.")
 
 
-async def _accessible_goal(db: AsyncSession, user: User, goal_id: int) -> tuple[Goal, str]:
-    goal = await db.get(Goal, goal_id)
+async def _accessible_goal(
+    db: AsyncSession, user: User, goal_id: int, *, lock: bool = False
+) -> tuple[Goal, str]:
+    if lock:
+        # Lock the row before version/link-cap checks so concurrent writes
+        # serialize instead of both reading version N (lost update) or both
+        # inserting past a cap / duplicate PK. populate_existing makes a
+        # waiting session re-read the post-lock version.
+        goal = await db.scalar(
+            select(Goal)
+            .where(Goal.id == goal_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    else:
+        goal = await db.get(Goal, goal_id)
     if goal is None:
         raise not_found("Goal")
     workspace = await get_accessible_workspace(db, user, goal.workspace_id)
@@ -207,9 +221,17 @@ async def _accessible_goal(db: AsyncSession, user: User, goal_id: int) -> tuple[
 
 
 async def _accessible_portfolio(
-    db: AsyncSession, user: User, portfolio_id: int
+    db: AsyncSession, user: User, portfolio_id: int, *, lock: bool = False
 ) -> tuple[Portfolio, str]:
-    portfolio = await db.get(Portfolio, portfolio_id)
+    if lock:
+        portfolio = await db.scalar(
+            select(Portfolio)
+            .where(Portfolio.id == portfolio_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    else:
+        portfolio = await db.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise not_found("Portfolio")
     workspace = await get_accessible_workspace(db, user, portfolio.workspace_id)
@@ -266,6 +288,8 @@ async def _project_links(
     link_model: type[GoalProject] | type[PortfolioProject],
     owner_column: Any,
     owner_ids: Sequence[int],
+    *,
+    project_scope: Select[int] | None = None,
 ) -> dict[int, list[Project]]:
     """Visible live linked projects per owner id, ordered by project name."""
     if not owner_ids:
@@ -273,7 +297,7 @@ async def _project_links(
     visible = await visible_project_ids(db, user, workspace_id)
     if visible is None:
         return {}
-    rows = await db.execute(
+    stmt = (
         select(owner_column, Project)
         .join(Project, Project.id == link_model.project_id)
         .where(
@@ -282,8 +306,10 @@ async def _project_links(
             Project.deleted_at.is_(None),
             Project.id.in_(visible),
         )
-        .order_by(owner_column, Project.name, Project.id)
     )
+    if project_scope is not None:
+        stmt = stmt.where(Project.id.in_(project_scope))
+    rows = await db.execute(stmt.order_by(owner_column, Project.name, Project.id))
     grouped: dict[int, list[Project]] = {owner_id: [] for owner_id in owner_ids}
     for owner_id, project in rows.all():
         grouped.setdefault(int(owner_id), []).append(project)
@@ -291,14 +317,17 @@ async def _project_links(
 
 
 async def _project_stats_map(
-    db: AsyncSession, project_ids: Sequence[int]
+    db: AsyncSession,
+    project_ids: Sequence[int],
+    *,
+    task_scope: Select[int] | None = None,
 ) -> dict[int, ProjectStats]:
     ids = sorted(set(project_ids))
     result = {project_id: ProjectStats(0, 0, 0) for project_id in ids}
     if not ids:
         return result
     today = utcnow().date()
-    rows = await db.execute(
+    stmt = (
         select(
             Task.project_id,
             func.count(Task.id),
@@ -314,6 +343,9 @@ async def _project_stats_map(
         .where(Task.project_id.in_(ids), Task.deleted_at.is_(None))
         .group_by(Task.project_id)
     )
+    if task_scope is not None:
+        stmt = stmt.where(Task.id.in_(task_scope))
+    rows = await db.execute(stmt)
     for project_id, task_count, completed, overdue in rows.all():
         result[int(project_id)] = ProjectStats(
             task_count=int(task_count),
@@ -355,21 +387,32 @@ async def _goal_reads(
     workspace_id: int,
     goals: Sequence[Goal],
     role: str,
+    *,
+    project_scope: Select[int] | None = None,
+    task_scope: Select[int] | None = None,
 ) -> list[GoalRead]:
     if not goals:
         return []
     goal_ids = [goal.id for goal in goals]
     names = await _display_names(db, [goal.owner_id for goal in goals])
     project_groups = await _project_links(
-        db, user, workspace_id, GoalProject, GoalProject.goal_id, goal_ids
+        db,
+        user,
+        workspace_id,
+        GoalProject,
+        GoalProject.goal_id,
+        goal_ids,
+        project_scope=project_scope,
     )
     all_projects = [project for group in project_groups.values() for project in group]
-    stats = await _project_stats_map(db, [project.id for project in all_projects])
+    stats = await _project_stats_map(
+        db, [project.id for project in all_projects], task_scope=task_scope
+    )
 
     visible = await visible_project_ids(db, user, workspace_id)
     task_groups: dict[int, list[GoalLinkedTaskRead]] = {goal_id: [] for goal_id in goal_ids}
     if visible is not None:
-        rows = await db.execute(
+        task_stmt = (
             select(
                 GoalTask.goal_id,
                 Task.id,
@@ -392,7 +435,11 @@ async def _goal_reads(
                 Project.workspace_id == workspace_id,
                 Project.id.in_(visible),
             )
-            .order_by(GoalTask.goal_id, Project.key_prefix, Task.task_number)
+        )
+        if task_scope is not None:
+            task_stmt = task_stmt.where(Task.id.in_(task_scope))
+        rows = await db.execute(
+            task_stmt.order_by(GoalTask.goal_id, Project.key_prefix, Task.task_number)
         )
         for (
             goal_id,
@@ -575,7 +622,7 @@ _NON_NULL_GOAL_FIELDS = ("title", "kind", "owner_id", "status", "progress_mode",
 
 async def update_goal(db: AsyncSession, user: User, goal_id: int, payload: GoalPatch) -> GoalRead:
     """Patch a goal; a stale version is a 409 and any change bumps the version."""
-    goal, role = await _accessible_goal(db, user, goal_id)
+    goal, role = await _accessible_goal(db, user, goal_id, lock=True)
     if not _can_write(user, role, goal.owner_id):
         raise forbidden()
     data = payload.model_dump(exclude_unset=True)
@@ -626,7 +673,7 @@ async def update_goal(db: AsyncSession, user: User, goal_id: int, payload: GoalP
 
 async def delete_goal(db: AsyncSession, user: User, goal_id: int) -> None:
     """Delete a goal and its links (owner or workspace admin+)."""
-    goal, role = await _accessible_goal(db, user, goal_id)
+    goal, role = await _accessible_goal(db, user, goal_id, lock=True)
     if not _can_write(user, role, goal.owner_id):
         raise forbidden()
     await db.delete(goal)
@@ -637,7 +684,7 @@ async def link_goal_project(
     db: AsyncSession, user: User, goal_id: int, project_id: int
 ) -> GoalRead:
     """Link a visible project to a goal (idempotent; bumps version on change)."""
-    goal, role = await _accessible_goal(db, user, goal_id)
+    goal, role = await _accessible_goal(db, user, goal_id, lock=True)
     if not _can_write(user, role, goal.owner_id):
         raise forbidden()
     await _require_link_project(db, user, goal.workspace_id, project_id)
@@ -657,7 +704,7 @@ async def link_goal_project(
 
 async def unlink_goal_project(db: AsyncSession, user: User, goal_id: int, project_id: int) -> None:
     """Unlink a visible project from a goal (idempotent 204)."""
-    goal, role = await _accessible_goal(db, user, goal_id)
+    goal, role = await _accessible_goal(db, user, goal_id, lock=True)
     if not _can_write(user, role, goal.owner_id):
         raise forbidden()
     await _require_link_project(db, user, goal.workspace_id, project_id)
@@ -670,7 +717,7 @@ async def unlink_goal_project(db: AsyncSession, user: User, goal_id: int, projec
 
 async def link_goal_task(db: AsyncSession, user: User, goal_id: int, task_id: int) -> GoalRead:
     """Link a visible task to a goal (idempotent; bumps version on change)."""
-    goal, role = await _accessible_goal(db, user, goal_id)
+    goal, role = await _accessible_goal(db, user, goal_id, lock=True)
     if not _can_write(user, role, goal.owner_id):
         raise forbidden()
     await _require_link_task(db, user, goal.workspace_id, task_id)
@@ -690,7 +737,7 @@ async def link_goal_task(db: AsyncSession, user: User, goal_id: int, task_id: in
 
 async def unlink_goal_task(db: AsyncSession, user: User, goal_id: int, task_id: int) -> None:
     """Unlink a visible task from a goal (idempotent 204)."""
-    goal, role = await _accessible_goal(db, user, goal_id)
+    goal, role = await _accessible_goal(db, user, goal_id, lock=True)
     if not _can_write(user, role, goal.owner_id):
         raise forbidden()
     await _require_link_task(db, user, goal.workspace_id, task_id)
@@ -717,16 +764,27 @@ async def _portfolio_reads(
     workspace_id: int,
     portfolios: Sequence[Portfolio],
     role: str,
+    *,
+    project_scope: Select[int] | None = None,
+    task_scope: Select[int] | None = None,
 ) -> list[PortfolioDetailRead]:
     if not portfolios:
         return []
     ids = [portfolio.id for portfolio in portfolios]
     names = await _display_names(db, [portfolio.owner_id for portfolio in portfolios])
     project_groups = await _project_links(
-        db, user, workspace_id, PortfolioProject, PortfolioProject.portfolio_id, ids
+        db,
+        user,
+        workspace_id,
+        PortfolioProject,
+        PortfolioProject.portfolio_id,
+        ids,
+        project_scope=project_scope,
     )
     all_projects = [project for group in project_groups.values() for project in group]
-    stats = await _project_stats_map(db, [project.id for project in all_projects])
+    stats = await _project_stats_map(
+        db, [project.id for project in all_projects], task_scope=task_scope
+    )
     reads: list[PortfolioDetailRead] = []
     for portfolio in portfolios:
         projects = project_groups.get(portfolio.id, [])
@@ -833,7 +891,7 @@ async def create_portfolio(
 async def update_portfolio(
     db: AsyncSession, user: User, portfolio_id: int, payload: PortfolioPatch
 ) -> PortfolioDetailRead:
-    portfolio, role = await _accessible_portfolio(db, user, portfolio_id)
+    portfolio, role = await _accessible_portfolio(db, user, portfolio_id, lock=True)
     if not _can_write(user, role, portfolio.owner_id):
         raise forbidden()
     data = payload.model_dump(exclude_unset=True)
@@ -860,7 +918,7 @@ async def update_portfolio(
 
 
 async def delete_portfolio(db: AsyncSession, user: User, portfolio_id: int) -> None:
-    portfolio, role = await _accessible_portfolio(db, user, portfolio_id)
+    portfolio, role = await _accessible_portfolio(db, user, portfolio_id, lock=True)
     if not _can_write(user, role, portfolio.owner_id):
         raise forbidden()
     await db.delete(portfolio)
@@ -870,7 +928,7 @@ async def delete_portfolio(db: AsyncSession, user: User, portfolio_id: int) -> N
 async def link_portfolio_project(
     db: AsyncSession, user: User, portfolio_id: int, project_id: int
 ) -> PortfolioDetailRead:
-    portfolio, role = await _accessible_portfolio(db, user, portfolio_id)
+    portfolio, role = await _accessible_portfolio(db, user, portfolio_id, lock=True)
     if not _can_write(user, role, portfolio.owner_id):
         raise forbidden()
     await _require_link_project(db, user, portfolio.workspace_id, project_id)
@@ -896,7 +954,7 @@ async def link_portfolio_project(
 async def unlink_portfolio_project(
     db: AsyncSession, user: User, portfolio_id: int, project_id: int
 ) -> None:
-    portfolio, role = await _accessible_portfolio(db, user, portfolio_id)
+    portfolio, role = await _accessible_portfolio(db, user, portfolio_id, lock=True)
     if not _can_write(user, role, portfolio.owner_id):
         raise forbidden()
     await _require_link_project(db, user, portfolio.workspace_id, project_id)
@@ -934,7 +992,13 @@ async def strategy_map(db: AsyncSession, user: User, workspace_id: int) -> Strat
 
 
 async def goal_widget_data(
-    db: AsyncSession, user: User, workspace_id: int, goal_id: int
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+    goal_id: int,
+    *,
+    project_scope: Select[int] | None = None,
+    task_scope: Select[int] | None = None,
 ) -> GoalSummaryRead | None:
     """One goal summary for a dashboard widget, or None when gone/invisible."""
     goal = await db.get(Goal, goal_id)
@@ -946,12 +1010,26 @@ async def goal_widget_data(
     role = await workspace_role_for(db, user, workspace_id)
     if role is None:
         return None
-    reads = await _goal_reads(db, user, workspace_id, [goal], role)
+    reads = await _goal_reads(
+        db,
+        user,
+        workspace_id,
+        [goal],
+        role,
+        project_scope=project_scope,
+        task_scope=task_scope,
+    )
     return _summary_of(reads[0]) if reads else None
 
 
 async def portfolio_widget_data(
-    db: AsyncSession, user: User, workspace_id: int, portfolio_id: int
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+    portfolio_id: int,
+    *,
+    project_scope: Select[int] | None = None,
+    task_scope: Select[int] | None = None,
 ) -> PortfolioRead | None:
     """One portfolio summary for a dashboard widget, or None when gone/invisible."""
     portfolio = await db.get(Portfolio, portfolio_id)
@@ -963,5 +1041,13 @@ async def portfolio_widget_data(
     role = await workspace_role_for(db, user, workspace_id)
     if role is None:
         return None
-    reads = await _portfolio_reads(db, user, workspace_id, [portfolio], role)
+    reads = await _portfolio_reads(
+        db,
+        user,
+        workspace_id,
+        [portfolio],
+        role,
+        project_scope=project_scope,
+        task_scope=task_scope,
+    )
     return _portfolio_summary_of(reads[0]) if reads else None

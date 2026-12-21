@@ -7,11 +7,20 @@ caps, health rules, strategy map and dashboard goal/portfolio widgets.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
-from app.models import Task
+from app.models import (
+    Goal,
+    GoalProject,
+    GoalTask,
+    PortfolioProject,
+    Project,
+    Task,
+)
+from app.ordering import initial_key
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -568,6 +577,10 @@ async def test_strategy_map_and_dashboard_widgets(authed_client, db_session) -> 
         portfolio = await _portfolio(
             client, workspace_id, name="Core", project_ids=[env["project"].id]
         )
+        hidden_link = await client.put(
+            f"/api/v1/portfolios/{portfolio['id']}/projects/{env['hidden'].id}"
+        )
+        assert hidden_link.status_code == 200, hidden_link.text
         strategy = await client.get(f"/api/v1/workspaces/{workspace_id}/strategy-map")
         assert strategy.status_code == 200, strategy.text
         body = strategy.json()
@@ -601,6 +614,7 @@ async def test_strategy_map_and_dashboard_widgets(authed_client, db_session) -> 
         assert goal_widget["total"] == objective["progress"]
         assert portfolio_widget["portfolio"]["id"] == portfolio["id"]
         assert portfolio_widget["portfolio"]["health"] == "no_tasks"
+        assert portfolio_widget["portfolio"]["project_count"] == 2
         assert portfolio_widget["total"] == 0
 
         # Bad configs: unknown key, missing id, cross-workspace target.
@@ -632,9 +646,455 @@ async def test_strategy_map_and_dashboard_widgets(authed_client, db_session) -> 
         assert csv_widget.status_code == 200
         assert "Progress %" in csv_widget.text
     async with authed_client(env["member"]) as member:
-        # Member sees only the visible project in the widget goal progress.
+        # Member sees only the visible project in both widget rollups.
         data = (await member.get(f"/api/v1/dashboards/{dash['id']}/data")).json()
         goal_widget = next(w for w in data["widgets"] if w["kind"] == "goal")
-        assert goal_widget["goal"]["linked_task_count"] == 0
-        # Hidden link never leaks through the widget response.
-        assert "Hidden" not in str(goal_widget)
+        assert goal_widget["goal"]["progress_total"] == 0
+        assert goal_widget["goal"]["linked_project_count"] == 1
+        portfolio_widget = next(w for w in data["widgets"] if w["kind"] == "portfolio")
+        # The hidden project is linked but invisible to the member: omitted.
+        assert portfolio_widget["portfolio"]["project_count"] == 1
+        assert portfolio_widget["portfolio"]["task_count"] == 0
+        # Hidden project data never leaks through either widget response.
+        assert "Hidden" not in str(data)
+
+
+async def test_rollup_goal_edit_without_progress_is_accepted(authed_client, db_session) -> None:
+    env = await _env(db_session, name="RollupEdit")
+    async with authed_client(env["owner"]) as client:
+        goal = await _goal(
+            client,
+            env["workspace"].id,
+            title="Switch to rollup",
+            progress=40,
+            project_ids=[env["project"].id],
+        )
+        assert goal["progress"] == 40
+        # Switching manual -> projects omits progress (the web fix).
+        switched = await client.patch(
+            f"/api/v1/goals/{goal['id']}",
+            json={"progress_mode": "projects", "version": 1},
+        )
+        assert switched.status_code == 200, switched.text
+        assert switched.json()["progress_mode"] == "projects"
+        assert switched.json()["version"] == 2
+        renamed = await client.patch(
+            f"/api/v1/goals/{goal['id']}",
+            json={"title": "Renamed rollup", "version": 2},
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["title"] == "Renamed rollup"
+        assert renamed.json()["version"] == 3
+
+
+async def test_goal_and_portfolio_link_caps_via_put(authed_client, db_session) -> None:
+    env = await _env(db_session, name="LinkCaps")
+    workspace = env["workspace"]
+    owner = env["owner"]
+    async with authed_client(owner) as client:
+        goal = await _goal(client, workspace.id, title="Capped goal")
+        projects = [
+            Project(
+                workspace_id=workspace.id,
+                name=f"Cap project {index}",
+                slug=f"cap-project-{index}",
+                key_prefix=f"C{index:02d}",
+            )
+            for index in range(1, 52)
+        ]
+        db_session.add_all(projects)
+        await db_session.flush()
+        db_session.add_all(
+            [GoalProject(goal_id=goal["id"], project_id=project.id) for project in projects[:50]]
+        )
+        await db_session.commit()
+        over_project = await client.put(f"/api/v1/goals/{goal['id']}/projects/{projects[50].id}")
+        assert over_project.status_code == 422, over_project.text
+        detail = await client.get(f"/api/v1/goals/{goal['id']}")
+        assert detail.json()["linked_project_count"] == 50
+
+        task_goal = await _goal(client, workspace.id, title="Capped task goal")
+        task_rows = [
+            Task(
+                project_id=env["project"].id,
+                workspace_id=workspace.id,
+                status_id=env["todo"].id,
+                task_number=1000 + index,
+                title=f"Cap task {index}",
+                creator_id=owner.id,
+                position_key=initial_key(),
+            )
+            for index in range(1, 203)
+        ]
+        db_session.add_all(task_rows)
+        await db_session.flush()
+        db_session.add_all(
+            [GoalTask(goal_id=task_goal["id"], task_id=task.id) for task in task_rows[:200]]
+        )
+        await db_session.commit()
+        over_task = await client.put(f"/api/v1/goals/{task_goal['id']}/tasks/{task_rows[201].id}")
+        assert over_task.status_code == 422, over_task.text
+        task_detail = await client.get(f"/api/v1/goals/{task_goal['id']}")
+        assert task_detail.json()["linked_task_count"] == 200
+
+        portfolio = await _portfolio(client, workspace.id, name="Capped portfolio")
+        portfolio_projects = [
+            Project(
+                workspace_id=workspace.id,
+                name=f"Portfolio project {index}",
+                slug=f"portfolio-project-{index}",
+                key_prefix=f"Q{index:02d}",
+            )
+            for index in range(1, 103)
+        ]
+        db_session.add_all(portfolio_projects)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                PortfolioProject(portfolio_id=portfolio["id"], project_id=project.id)
+                for project in portfolio_projects[:100]
+            ]
+        )
+        await db_session.commit()
+        over_portfolio = await client.put(
+            f"/api/v1/portfolios/{portfolio['id']}/projects/{portfolio_projects[101].id}"
+        )
+        assert over_portfolio.status_code == 422, over_portfolio.text
+        portfolio_detail = await client.get(f"/api/v1/portfolios/{portfolio['id']}")
+        assert portfolio_detail.json()["project_count"] == 100
+
+
+async def test_removed_owner_is_rejected(authed_client, db_session) -> None:
+    env = await _env(db_session, name="RemovedOwner")
+    former = await create_user(db_session, "former-owner")
+    await add_workspace_member(db_session, env["workspace"], former, "member")
+    from app.models import WorkspaceMember
+
+    membership = await db_session.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == env["workspace"].id,
+            WorkspaceMember.user_id == former.id,
+        )
+    )
+    assert membership is not None
+    await db_session.delete(membership)
+    await db_session.commit()
+    async with authed_client(env["owner"]) as client:
+        response = await client.post(
+            f"/api/v1/workspaces/{env['workspace'].id}/goals",
+            json={"title": "Bad owner", "owner_id": former.id},
+        )
+        assert response.status_code == 422, response.text
+
+
+async def test_soft_deleted_project_link_drops_out(authed_client, db_session) -> None:
+    env = await _env(db_session, name="DeletedProject")
+    async with authed_client(env["owner"]) as client:
+        goal = await _goal(
+            client,
+            env["workspace"].id,
+            title="Deletes safely",
+            progress_mode="projects",
+            project_ids=[env["project"].id, env["hidden"].id],
+        )
+        assert goal["linked_project_count"] == 2
+        deleted = await client.delete(f"/api/v1/projects/{env['hidden'].id}")
+        assert deleted.status_code == 204, deleted.text
+        detail = await client.get(f"/api/v1/goals/{goal['id']}")
+        assert detail.status_code == 200
+        assert [p["id"] for p in detail.json()["linked_projects"]] == [env["project"].id]
+        assert detail.json()["linked_project_count"] == 1
+
+
+async def test_project_admin_non_member_cannot_probe_goal_ids(authed_client, db_session) -> None:
+    env = await _env(db_session, name="WidgetOracle")
+    workspace_id = env["workspace"].id
+    outsider = env["outsider"]
+    await add_project_member(db_session, env["project"], outsider, "admin")
+    async with authed_client(env["owner"]) as owner:
+        goal = await _goal(owner, workspace_id, title="Private strategy")
+        portfolio = await _portfolio(owner, workspace_id, name="Private book")
+        dashboard = await owner.post(
+            f"/api/v1/workspaces/{workspace_id}/dashboards",
+            json={
+                "name": "Project shared",
+                "sharing": "project",
+                "project_id": env["project"].id,
+            },
+        )
+        assert dashboard.status_code == 201, dashboard.text
+        dash_id = dashboard.json()["id"]
+    async with authed_client(outsider) as client:
+        assert (await client.get(f"/api/v1/dashboards/{dash_id}")).status_code == 200
+        existing = await client.post(
+            f"/api/v1/dashboards/{dash_id}/widgets",
+            json={"kind": "goal", "config": {"goal_id": goal["id"]}},
+        )
+        missing = await client.post(
+            f"/api/v1/dashboards/{dash_id}/widgets",
+            json={"kind": "goal", "config": {"goal_id": 999999}},
+        )
+        assert existing.status_code == missing.status_code == 422
+        assert error_identity(existing.json()) == error_identity(missing.json())
+        existing_pf = await client.post(
+            f"/api/v1/dashboards/{dash_id}/widgets",
+            json={"kind": "portfolio", "config": {"portfolio_id": portfolio["id"]}},
+        )
+        missing_pf = await client.post(
+            f"/api/v1/dashboards/{dash_id}/widgets",
+            json={"kind": "portfolio", "config": {"portfolio_id": 999999}},
+        )
+        assert existing_pf.status_code == missing_pf.status_code == 422
+        assert error_identity(existing_pf.json()) == error_identity(missing_pf.json())
+
+
+async def test_dashboard_goal_and_portfolio_widgets_honor_filters(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="WidgetFilters")
+    workspace = env["workspace"]
+    owner = env["owner"]
+    p2, _b, todo2, _doing2, done2 = await create_seeded_project(
+        db_session, workspace, name="Filters B", key_prefix="FLT"
+    )
+    await add_project_member(db_session, p2, owner, "owner")
+    async with authed_client(owner) as client:
+        a_done = await _task(
+            client, env["project"], "a done high", status_id=env["done"].id, priority="high"
+        )
+        await _complete(db_session, a_done["id"])
+        await _task(client, env["project"], "a open low", status_id=env["todo"].id, priority="low")
+        b_done = await _task(client, p2, "b done high", status_id=done2.id, priority="high")
+        await _complete(db_session, b_done["id"])
+        goal = await _goal(
+            client,
+            workspace.id,
+            title="Filtered goal",
+            progress_mode="projects",
+            project_ids=[env["project"].id, p2.id],
+        )
+        assert goal["progress"] == 67  # 2 of 3 tasks complete across both projects
+        portfolio = await _portfolio(
+            client, workspace.id, name="Filtered book", project_ids=[env["project"].id, p2.id]
+        )
+        dashboard = await client.post(
+            f"/api/v1/workspaces/{workspace.id}/dashboards",
+            json={
+                "name": "Filtered widgets",
+                "filters": {"project_ids": [env["project"].id]},
+                "widgets": [
+                    {"kind": "goal", "config": {"goal_id": goal["id"]}},
+                    {"kind": "portfolio", "config": {"portfolio_id": portfolio["id"]}},
+                ],
+            },
+        )
+        assert dashboard.status_code == 201, dashboard.text
+        dash = dashboard.json()
+        data = (await client.get(f"/api/v1/dashboards/{dash['id']}/data")).json()
+        goal_w = next(w for w in data["widgets"] if w["kind"] == "goal")
+        portfolio_w = next(w for w in data["widgets"] if w["kind"] == "portfolio")
+        assert goal_w["goal"]["progress"] == 50  # only project A: 1 of 2
+        assert goal_w["goal"]["progress_total"] == 2
+        assert goal_w["goal"]["linked_project_count"] == 1
+        assert goal_w["total"] == 50
+        assert portfolio_w["portfolio"]["project_count"] == 1
+        assert portfolio_w["portfolio"]["task_count"] == 2
+        assert portfolio_w["portfolio"]["completion_percent"] == 50
+        assert portfolio_w["total"] == 50
+
+        priority_filtered = await client.patch(
+            f"/api/v1/dashboards/{dash['id']}",
+            json={
+                "filters": {
+                    "project_ids": [env["project"].id],
+                    "priority": ["high"],
+                },
+                "version": 1,
+            },
+        )
+        assert priority_filtered.status_code == 200, priority_filtered.text
+        data2 = (await client.get(f"/api/v1/dashboards/{dash['id']}/data")).json()
+        goal_w2 = next(w for w in data2["widgets"] if w["kind"] == "goal")
+        assert goal_w2["goal"]["progress"] == 100  # only the completed high task
+        assert goal_w2["goal"]["progress_total"] == 1
+
+        deleted = await client.delete(f"/api/v1/goals/{goal['id']}")
+        assert deleted.status_code == 204
+        after_delete = (await client.get(f"/api/v1/dashboards/{dash['id']}/data")).json()
+        goal_after = next(w for w in after_delete["widgets"] if w["kind"] == "goal")
+        assert goal_after["goal"] is None
+        assert goal_after["total"] is None
+        assert (await client.get(f"/api/v1/dashboards/{dash['id']}/export")).status_code == 200
+
+
+async def test_concurrent_goal_writes_serialize_version_and_links(
+    authed_client, db_session, session_factory
+) -> None:
+    env = await _env(db_session, name="GoalConcurrency")
+    async with authed_client(env["owner"]) as client:
+        goal = await _goal(client, env["workspace"].id, title="Serial writes")
+        # Hold the goal row lock while changing it in a side transaction; the
+        # HTTP PATCH must wait, re-read the fresh version and increment to 3.
+        async with session_factory() as blocker:
+            locked = await blocker.scalar(
+                select(Goal).where(Goal.id == goal["id"]).with_for_update()
+            )
+            assert locked is not None
+            locked.title = "Blocker title"
+            locked.version = 2
+            await blocker.flush()
+            request = asyncio.create_task(
+                client.patch(
+                    f"/api/v1/goals/{goal['id']}",
+                    json={"title": "HTTP title", "status": "on_track"},
+                )
+            )
+            await asyncio.sleep(0.25)
+            await blocker.commit()
+            response = await asyncio.wait_for(request, timeout=10)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["version"] == 3
+        assert body["title"] == "HTTP title"
+        assert body["status"] == "on_track"
+
+        # Duplicate concurrent PUTs for the same project are both idempotent
+        # 200s, insert one link and bump the version once.
+        duplicate_goal = await _goal(client, env["workspace"].id, title="Duplicate PUT")
+        async with session_factory() as blocker:
+            locked = await blocker.scalar(
+                select(Goal).where(Goal.id == duplicate_goal["id"]).with_for_update()
+            )
+            assert locked is not None
+            await blocker.flush()
+            requests = [
+                asyncio.create_task(
+                    client.put(f"/api/v1/goals/{duplicate_goal['id']}/projects/{env['project'].id}")
+                )
+                for _ in range(2)
+            ]
+            await asyncio.sleep(0.25)
+            await blocker.commit()
+            responses = await asyncio.wait_for(asyncio.gather(*requests), timeout=10)
+        assert [response.status_code for response in responses] == [200, 200]
+        assert {response.json()["version"] for response in responses} == {2}
+        detail = await client.get(f"/api/v1/goals/{duplicate_goal['id']}")
+        assert detail.json()["linked_project_count"] == 1
+
+        # Cap is enforced under serialization: 49 seeded links + two racing
+        # PUTs -> exactly one 200, one 422, final count 50.
+        cap_goal = await _goal(client, env["workspace"].id, title="Cap race")
+        projects = [
+            Project(
+                workspace_id=env["workspace"].id,
+                name=f"Race project {index}",
+                slug=f"race-project-{index}",
+                key_prefix=f"R{index:02d}",
+            )
+            for index in range(1, 53)
+        ]
+        db_session.add_all(projects)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                GoalProject(goal_id=cap_goal["id"], project_id=project.id)
+                for project in projects[:49]
+            ]
+        )
+        await db_session.commit()
+        async with session_factory() as blocker:
+            locked = await blocker.scalar(
+                select(Goal).where(Goal.id == cap_goal["id"]).with_for_update()
+            )
+            assert locked is not None
+            await blocker.flush()
+            requests = [
+                asyncio.create_task(
+                    client.put(f"/api/v1/goals/{cap_goal['id']}/projects/{project.id}")
+                )
+                for project in projects[49:51]
+            ]
+            await asyncio.sleep(0.25)
+            await blocker.commit()
+            cap_responses = await asyncio.wait_for(asyncio.gather(*requests), timeout=10)
+        assert sorted(response.status_code for response in cap_responses) == [200, 422]
+        count = await db_session.scalar(
+            select(func.count())
+            .select_from(GoalProject)
+            .where(GoalProject.goal_id == cap_goal["id"])
+        )
+        assert int(count or 0) == 50
+
+
+async def test_concurrent_portfolio_writes_serialize(
+    authed_client, db_session, session_factory
+) -> None:
+    env = await _env(db_session, name="PortfolioConcurrency")
+    from app.models import Portfolio
+
+    async with authed_client(env["owner"]) as client:
+        portfolio = await _portfolio(client, env["workspace"].id, name="Serial book")
+        async with session_factory() as blocker:
+            locked = await blocker.scalar(
+                select(Portfolio).where(Portfolio.id == portfolio["id"]).with_for_update()
+            )
+            assert locked is not None
+            locked.name = "Blocker book"
+            locked.version = 2
+            await blocker.flush()
+            request = asyncio.create_task(
+                client.patch(
+                    f"/api/v1/portfolios/{portfolio['id']}",
+                    json={"name": "HTTP book"},
+                )
+            )
+            await asyncio.sleep(0.25)
+            await blocker.commit()
+            response = await asyncio.wait_for(request, timeout=10)
+        assert response.status_code == 200, response.text
+        assert response.json()["version"] == 3
+        assert response.json()["name"] == "HTTP book"
+
+        # Portfolio duplicate link race and hard cap under row lock.
+        cap_portfolio = await _portfolio(client, env["workspace"].id, name="Portfolio cap race")
+        projects = [
+            Project(
+                workspace_id=env["workspace"].id,
+                name=f"Book project {index}",
+                slug=f"book-project-{index}",
+                key_prefix=f"B{index:03d}",
+            )
+            for index in range(1, 104)
+        ]
+        # key_prefix max length 5: B001 is 4 chars fine
+        db_session.add_all(projects)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                PortfolioProject(portfolio_id=cap_portfolio["id"], project_id=project.id)
+                for project in projects[:99]
+            ]
+        )
+        await db_session.commit()
+        async with session_factory() as blocker:
+            locked = await blocker.scalar(
+                select(Portfolio).where(Portfolio.id == cap_portfolio["id"]).with_for_update()
+            )
+            assert locked is not None
+            await blocker.flush()
+            requests = [
+                asyncio.create_task(
+                    client.put(f"/api/v1/portfolios/{cap_portfolio['id']}/projects/{project.id}")
+                )
+                for project in projects[99:101]
+            ]
+            await asyncio.sleep(0.25)
+            await blocker.commit()
+            cap_responses = await asyncio.wait_for(asyncio.gather(*requests), timeout=10)
+        assert sorted(response.status_code for response in cap_responses) == [200, 422]
+        count = await db_session.scalar(
+            select(func.count())
+            .select_from(PortfolioProject)
+            .where(PortfolioProject.portfolio_id == cap_portfolio["id"])
+        )
+        assert int(count or 0) == 100

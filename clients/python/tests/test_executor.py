@@ -653,6 +653,20 @@ def test_goals_and_portfolios_resource_paths() -> None:
     ]
 
 
+def test_goals_list_forwards_filters() -> None:
+    transport = FakeTransport([make_response(200, {"items": []})])
+    make_client(transport).goals.list(
+        7,
+        kind="key_result",
+        status="at_risk",
+        owner_id=3,
+        parent_goal_id=5,
+    )
+    assert transport.requests[0].url == (
+        f"{BASE_URL}/workspaces/7/goals?kind=key_result&status=at_risk&owner_id=3&parent_goal_id=5"
+    )
+
+
 def test_tasks_create_forwards_the_idempotency_key() -> None:
     transport = FakeTransport([make_response(201, task_read_payload())])
     client = make_client(transport)

@@ -36,6 +36,13 @@ const project = {
   created_at: ISO,
   updated_at: ISO,
 };
+const project2 = {
+  ...project,
+  id: 2,
+  name: 'Growth',
+  slug: 'growth',
+  key_prefix: 'GRO',
+};
 const objective = {
   id: 5,
   workspace_id: 1,
@@ -111,9 +118,37 @@ function stubGoals() {
   installFetchStub({
     ...authRoutes(() => ({ body: makeUser() })),
     '/ws/tickets': () => ({ body: { ticket: 'ticket', expires_in: 60 } }),
+    '/projects/1/tasks': () => ({
+      body: {
+        items: [
+          { id: 10, key: 'OPS-10', title: 'Other task' },
+          { id: 11, key: 'OPS-11', title: 'Another task' },
+        ],
+      },
+    }),
+    '/projects/2/tasks': () => ({
+      body: { items: [{ id: 20, key: 'GRO-20', title: 'Growth task' }] },
+    }),
     '/goals/5/projects/1': (init) => {
       captured.unlinks.push(init.method ?? 'GET');
       return { status: 204 };
+    },
+    '/goals/6': (init) => {
+      if (init.method === 'PATCH') {
+        captured.patches.push(parseBody(init));
+        return {
+          body: { ...keyResult, id: 6, progress_mode: 'projects', version: 2 },
+        };
+      }
+      return {
+        body: {
+          ...keyResult,
+          id: 6,
+          progress_mode: 'manual',
+          linked_projects: [],
+          linked_tasks: [],
+        },
+      };
     },
     '/goals/5': (init) => {
       if (init.method === 'PATCH') {
@@ -145,15 +180,15 @@ function stubGoals() {
       return { body: { items: [objective, keyResult] } };
     },
     '/workspaces': () => ({ body: { items: [workspace] } }),
-    '/projects': () => ({ body: { items: [project] } }),
+    '/projects': () => ({ body: { items: [project, project2] } }),
     '/workspaces/1/members': () => ({ body: { items: [] } }),
   });
   return captured;
 }
 
-function renderPage() {
+function renderPage(path = '/goals') {
   render(
-    <MemoryRouter initialEntries={['/goals']}>
+    <MemoryRouter initialEntries={[path]}>
       <ReactRouterUiProvider>
         <QueryClientProvider client={createQueryClient()}>
           <App />
@@ -215,12 +250,61 @@ describe('GoalsPage', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save goal' }));
     await waitFor(() => expect(captured.patches).toHaveLength(1));
-    expect(captured.patches[0]).toMatchObject({ title: 'Renamed retention', version: 1 });
+    expect(captured.patches[0]).toMatchObject({
+      title: 'Renamed retention',
+      progress_mode: 'projects',
+      version: 1,
+    });
+    // Rollup goals never send progress: the API rejects it in non-manual modes.
+    expect(captured.patches[0]).not.toHaveProperty('progress');
 
     fireEvent.click(screen.getByRole('button', { name: /Delete goal/ }));
     dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete goal' }));
     await waitFor(() => expect(captured.deletes).toBe(1));
+  });
+
+  it('switches a manual goal to rollup without sending progress', async () => {
+    const captured = stubGoals();
+    renderPage();
+    await screen.findByText('NRR 110%');
+    fireEvent.click(screen.getByRole('button', { name: 'Details for NRR 110%' }));
+    await screen.findByRole('heading', { name: 'NRR 110%' });
+    fireEvent.click(screen.getByRole('button', { name: /Edit goal/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Progress source'), {
+      target: { value: 'projects' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save goal' }));
+    await waitFor(() => expect(captured.patches).toHaveLength(1));
+    expect(captured.patches[0]).toMatchObject({
+      progress_mode: 'projects',
+      version: 1,
+    });
+    expect(captured.patches[0]).not.toHaveProperty('progress');
+  });
+
+  it('restores workspace, filter and detail selection from the URL', async () => {
+    stubGoals();
+    renderPage('/goals?workspace=1&goal=5');
+    expect(await screen.findByRole('heading', { name: 'Goals & OKRs' })).toBeInTheDocument();
+    expect(await screen.findByText('Ship v1')).toBeInTheDocument();
+  });
+
+  it('resets the selected task when the task project changes', async () => {
+    stubGoals();
+    renderPage();
+    await screen.findByText('Retention');
+    fireEvent.click(screen.getByRole('button', { name: 'Details for Retention' }));
+    await screen.findByText('Ship v1');
+    fireEvent.change(screen.getByLabelText('Project for task'), { target: { value: '1' } });
+    const taskSelect = await screen.findByLabelText('Add task');
+    await waitFor(() => expect(within(taskSelect).getByText(/Other task/)).toBeInTheDocument());
+    fireEvent.change(taskSelect, { target: { value: '10' } });
+    expect(screen.getByRole('button', { name: /Link task/ }).closest('button')).not.toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Project for task'), { target: { value: '2' } });
+    await waitFor(() => expect(taskSelect).toHaveValue(''));
+    expect(screen.getByRole('button', { name: /Link task/ }).closest('button')).toBeDisabled();
   });
 
   it('unlinks a visible project from the goal detail', async () => {

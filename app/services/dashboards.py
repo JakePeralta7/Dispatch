@@ -295,15 +295,28 @@ def _default_widget_title(kind: str, config: dict[str, object]) -> str:
 
 
 async def _validate_widget_field(
-    db: AsyncSession, workspace_id: int, kind: str, config: dict[str, object]
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+    kind: str,
+    config: dict[str, object],
 ) -> None:
-    """A widget's referenced field/goal/portfolio must belong to the workspace."""
+    """A widget's referenced field/goal/portfolio must belong to the workspace.
+
+    Goal/portfolio targets also require workspace membership: a project-scoped
+    dashboard admin who is not a workspace member must not be able to probe
+    goal/portfolio ids (existing vs missing) through widget validation.
+    """
     if kind == "goal":
+        if await get_accessible_workspace(db, user, workspace_id) is None:
+            raise _invalid("config.goal_id", "That goal does not exist.")
         goal = await db.get(Goal, cast(int, config.get("goal_id", 0)))
         if goal is None or goal.workspace_id != workspace_id:
             raise _invalid("config.goal_id", "That goal does not exist.")
         return
     if kind == "portfolio":
+        if await get_accessible_workspace(db, user, workspace_id) is None:
+            raise _invalid("config.portfolio_id", "That portfolio does not exist.")
         portfolio = await db.get(Portfolio, cast(int, config.get("portfolio_id", 0)))
         if portfolio is None or portfolio.workspace_id != workspace_id:
             raise _invalid("config.portfolio_id", "That portfolio does not exist.")
@@ -491,7 +504,7 @@ async def create_dashboard(
     prepared: list[tuple[str, str, dict[str, object]]] = []
     for widget in payload.widgets:
         config = validate_widget_config(widget.kind, widget.config)
-        await _validate_widget_field(db, workspace_id, widget.kind, config)
+        await _validate_widget_field(db, user, workspace_id, widget.kind, config)
         prepared.append(
             (widget.kind, widget.title or _default_widget_title(widget.kind, config), config)
         )
@@ -667,7 +680,7 @@ async def create_widget(
     """Add one widget at an optional index."""
     row = await _dashboard_for_write(db, user, dashboard_id)
     config = validate_widget_config(payload.kind, payload.config)
-    await _validate_widget_field(db, row.workspace_id, payload.kind, config)
+    await _validate_widget_field(db, user, row.workspace_id, payload.kind, config)
     siblings = await _widgets(db, row.id)
     if len(siblings) >= MAX_WIDGETS:
         raise _invalid("widgets", f"At most {MAX_WIDGETS} widgets.")
@@ -703,7 +716,7 @@ async def update_widget(
         changed = True
     if data.get("config") is not None:
         config = validate_widget_config(widget.kind, data["config"])
-        await _validate_widget_field(db, row.workspace_id, widget.kind, config)
+        await _validate_widget_field(db, user, row.workspace_id, widget.kind, config)
         if config != widget.config:
             widget.config = config
             changed = True
@@ -1233,8 +1246,16 @@ async def _widget_data(
             db, _task_scope(scope, filters), filters, config
         )
     elif kind == "goal":
+        # Goal/portfolio widgets honour the dashboard's resolved project scope
+        # and task filters (status/assignee/priority/dates/subtasks): the
+        # rollup is recomputed over the filtered links.
         goal = await goal_service.goal_widget_data(
-            db, user, dashboard.workspace_id, cast(int, config.get("goal_id", 0))
+            db,
+            user,
+            dashboard.workspace_id,
+            cast(int, config.get("goal_id", 0)),
+            project_scope=scope,
+            task_scope=_task_scope(scope, filters),
         )
         result.goal = goal
         result.total = goal.progress if goal is not None else None
@@ -1244,6 +1265,8 @@ async def _widget_data(
             user,
             dashboard.workspace_id,
             cast(int, config.get("portfolio_id", 0)),
+            project_scope=scope,
+            task_scope=_task_scope(scope, filters),
         )
         result.portfolio = portfolio
         result.total = portfolio.completion_percent if portfolio is not None else None
