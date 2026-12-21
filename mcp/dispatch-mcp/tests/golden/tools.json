@@ -963,7 +963,8 @@
           "enum": [
             "list",
             "board",
-            "calendar"
+            "calendar",
+            "timeline"
           ],
           "title": "Layout",
           "type": "string"
@@ -8601,7 +8602,8 @@
               "enum": [
                 "list",
                 "board",
-                "calendar"
+                "calendar",
+                "timeline"
               ],
               "type": "string"
             },

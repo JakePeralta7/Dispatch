@@ -731,6 +731,7 @@ class Layout(StrEnum):
     list = "list"
     board = "board"
     calendar = "calendar"
+    timeline = "timeline"
 
 
 class Sharing(StrEnum):
@@ -1551,7 +1552,9 @@ class TaskRead(BaseModel):
     assignees: Annotated[list[TaskAssigneeRead], Field(title="Assignees")]
     attachment_count: Annotated[int, Field(title="Attachment Count")]
     blocked_by_count: Annotated[int | None, Field(title="Blocked By Count")] = 0
+    blocked_by_task_ids: Annotated[list[int] | None, Field(title="Blocked By Task Ids")] = None
     blocks_count: Annotated[int | None, Field(title="Blocks Count")] = 0
+    blocks_task_ids: Annotated[list[int] | None, Field(title="Blocks Task Ids")] = None
     board_id: Annotated[int | None, Field(title="Board Id")]
     completed_at: Annotated[AwareDatetime | None, Field(title="Completed At")]
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
@@ -1713,7 +1716,9 @@ class TaskDetailRead(BaseModel):
     assignees: Annotated[list[TaskAssigneeRead], Field(title="Assignees")]
     attachment_count: Annotated[int, Field(title="Attachment Count")]
     blocked_by_count: Annotated[int | None, Field(title="Blocked By Count")] = 0
+    blocked_by_task_ids: Annotated[list[int] | None, Field(title="Blocked By Task Ids")] = None
     blocks_count: Annotated[int | None, Field(title="Blocks Count")] = 0
+    blocks_task_ids: Annotated[list[int] | None, Field(title="Blocks Task Ids")] = None
     board_id: Annotated[int | None, Field(title="Board Id")]
     completed_at: Annotated[AwareDatetime | None, Field(title="Completed At")]
     created_at: Annotated[AwareDatetime, Field(title="Created At")]

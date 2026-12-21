@@ -25,6 +25,8 @@ Policy (EAB-94):
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +41,21 @@ BLOCKS = "blocks"
 
 #: Rendered blocker keys listed in an enforcement error before summarising.
 _MAX_LISTED_BLOCKERS = 5
+
+
+class DependencySummary(NamedTuple):
+    """Derived dependency state for one task.
+
+    The counts are what the board/list badges show; the id lists are the
+    live edges themselves (blockers of this task and tasks it blocks), read
+    by the timeline to draw dependency arrows.
+    """
+
+    is_blocked: bool
+    blocked_by_count: int
+    blocks_count: int
+    blocked_by_ids: list[int]
+    blocks_ids: list[int]
 
 
 async def _is_blocked(db: AsyncSession, task_id: int) -> bool:
@@ -67,19 +84,20 @@ async def _unfinished_blockers(db: AsyncSession, task_id: int) -> list[Task]:
     )
 
 
-async def _dependency_maps(
-    db: AsyncSession, task_ids: list[int]
-) -> dict[int, tuple[bool, int, int]]:
-    """Batched derived dependency summary per task: (is_blocked, blocked_by, blocks).
+async def _dependency_maps(db: AsyncSession, task_ids: list[int]) -> dict[int, DependencySummary]:
+    """Batched derived dependency summary per task.
 
     One grouped query per direction; blocked_by counts every live blocker
-    (done or not) while _is_blocked only counts unfinished ones.
+    (done or not) while is_blocked only counts unfinished ones. The id lists
+    are ordered by task id so a payload is deterministic.
     """
-    summary: dict[int, tuple[bool, int, int]] = {task_id: (False, 0, 0) for task_id in task_ids}
+    summary: dict[int, DependencySummary] = {
+        task_id: DependencySummary(False, 0, 0, [], []) for task_id in task_ids
+    }
     if not task_ids:
         return summary
     blocker_rows = await db.execute(
-        select(TaskRelation.related_task_id, TaskStatus.category)
+        select(TaskRelation.related_task_id, TaskStatus.category, TaskRelation.task_id)
         .join(Task, Task.id == TaskRelation.task_id)
         .join(TaskStatus, TaskStatus.id == Task.status_id)
         .where(
@@ -88,12 +106,15 @@ async def _dependency_maps(
             Task.deleted_at.is_(None),
             not_orphan_condition(),
         )
+        .order_by(TaskRelation.related_task_id, TaskRelation.task_id)
     )
     blocked: dict[int, bool] = {}
     counts: dict[int, int] = {}
-    for blocked_task_id, category in blocker_rows.all():
+    blocked_by_ids: dict[int, list[int]] = {}
+    for blocked_task_id, category, blocker_task_id in blocker_rows.all():
         blocked_task_id = int(blocked_task_id)
         counts[blocked_task_id] = counts.get(blocked_task_id, 0) + 1
+        blocked_by_ids.setdefault(blocked_task_id, []).append(int(blocker_task_id))
         if category != "done":
             blocked[blocked_task_id] = True
     blocking_rows = await db.execute(
@@ -105,15 +126,21 @@ async def _dependency_maps(
             Task.deleted_at.is_(None),
             not_orphan_condition(),
         )
+        .order_by(TaskRelation.task_id, TaskRelation.related_task_id)
     )
     blocks_counts: dict[int, int] = {}
-    for blocker_task_id, _blocked_task_id in blocking_rows.all():
-        blocks_counts[int(blocker_task_id)] = blocks_counts.get(int(blocker_task_id), 0) + 1
+    blocks_ids: dict[int, list[int]] = {}
+    for blocker_task_id, blocked_task_id in blocking_rows.all():
+        blocker_task_id = int(blocker_task_id)
+        blocks_counts[blocker_task_id] = blocks_counts.get(blocker_task_id, 0) + 1
+        blocks_ids.setdefault(blocker_task_id, []).append(int(blocked_task_id))
     for task_id in task_ids:
-        summary[task_id] = (
+        summary[task_id] = DependencySummary(
             blocked.get(task_id, False),
             counts.get(task_id, 0),
             blocks_counts.get(task_id, 0),
+            blocked_by_ids.get(task_id, []),
+            blocks_ids.get(task_id, []),
         )
     return summary
 

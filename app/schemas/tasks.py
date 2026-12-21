@@ -66,6 +66,10 @@ class TaskRead(BaseModel):
     #: Counts of visible live blockers / tasks this task blocks.
     blocked_by_count: int = 0
     blocks_count: int = 0
+    #: The live ids behind those counts (blockers of this task, and the tasks
+    #: it blocks), for the timeline's dependency arrows.
+    blocked_by_task_ids: list[int] = Field(default_factory=list)
+    blocks_task_ids: list[int] = Field(default_factory=list)
     subtask_total: int
     subtask_done: int
     attachment_count: int
@@ -337,6 +341,8 @@ def task_read(
     is_blocked: bool = False,
     blocked_by_count: int = 0,
     blocks_count: int = 0,
+    blocked_by_task_ids: list[int] | None = None,
+    blocks_task_ids: list[int] | None = None,
 ) -> TaskRead:
     return TaskRead(
         id=task.id,
@@ -369,6 +375,8 @@ def task_read(
         is_blocked=is_blocked,
         blocked_by_count=blocked_by_count,
         blocks_count=blocks_count,
+        blocked_by_task_ids=list(blocked_by_task_ids) if blocked_by_task_ids else [],
+        blocks_task_ids=list(blocks_task_ids) if blocks_task_ids else [],
         subtask_total=subtask_total,
         subtask_done=subtask_done,
         attachment_count=attachment_count,

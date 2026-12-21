@@ -4054,7 +4054,7 @@ export interface components {
              * @default list
              * @enum {string}
              */
-            layout: "list" | "board" | "calendar";
+            layout: "list" | "board" | "calendar" | "timeline";
             /** Name */
             name: string;
             /** Project Id */
@@ -4079,7 +4079,7 @@ export interface components {
             /** Group By */
             group_by?: string | null;
             /** Layout */
-            layout?: ("list" | "board" | "calendar") | null;
+            layout?: ("list" | "board" | "calendar" | "timeline") | null;
             /** Name */
             name?: string | null;
             /** Project Id */
@@ -4114,7 +4114,7 @@ export interface components {
              * Layout
              * @enum {string}
              */
-            layout: "list" | "board" | "calendar";
+            layout: "list" | "board" | "calendar" | "timeline";
             /** Name */
             name: string;
             /** Owner Display Name */
@@ -4542,11 +4542,15 @@ export interface components {
              * @default 0
              */
             blocked_by_count: number;
+            /** Blocked By Task Ids */
+            blocked_by_task_ids?: number[];
             /**
              * Blocks Count
              * @default 0
              */
             blocks_count: number;
+            /** Blocks Task Ids */
+            blocks_task_ids?: number[];
             /** Board Id */
             board_id: number | null;
             /** Completed At */
@@ -4723,11 +4727,15 @@ export interface components {
              * @default 0
              */
             blocked_by_count: number;
+            /** Blocked By Task Ids */
+            blocked_by_task_ids?: number[];
             /**
              * Blocks Count
              * @default 0
              */
             blocks_count: number;
+            /** Blocks Task Ids */
+            blocks_task_ids?: number[];
             /** Board Id */
             board_id: number | null;
             /** Completed At */

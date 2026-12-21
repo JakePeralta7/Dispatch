@@ -51,7 +51,7 @@ from app.services.tasks.core import (
     not_orphan_condition,
     resolve_task,
 )
-from app.services.tasks.dependencies import _dependency_maps
+from app.services.tasks.dependencies import DependencySummary, _dependency_maps
 
 
 async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus]:
@@ -168,7 +168,7 @@ async def _build_reads(
         if status is None:  # pragma: no cover - FK guarantees the status exists
             status = await _validate_status(db, project, task.status_id)
         total, done = counts.get(task.id, (0, 0))
-        blocked, blocked_by_count, blocks_count = dependencies.get(task.id, (False, 0, 0))
+        dependency = dependencies.get(task.id) or DependencySummary(False, 0, 0, [], [])
         reads.append(
             task_read(
                 task,
@@ -182,9 +182,11 @@ async def _build_reads(
                 tag_ids=tag_ids.get(task.id, []),
                 watching=task.id in watching,
                 custom_field_values=field_values.get(task.id, []),
-                is_blocked=blocked,
-                blocked_by_count=blocked_by_count,
-                blocks_count=blocks_count,
+                is_blocked=dependency.is_blocked,
+                blocked_by_count=dependency.blocked_by_count,
+                blocks_count=dependency.blocks_count,
+                blocked_by_task_ids=dependency.blocked_by_ids,
+                blocks_task_ids=dependency.blocks_ids,
             )
         )
     return reads

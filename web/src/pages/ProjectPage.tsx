@@ -62,6 +62,7 @@ import { ImportProjectDialog } from '../components/ImportProjectDialog';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
 import { TaskDetailActions } from '../components/task-detail/TaskDetailActions';
+import { ProjectTimeline } from '../components/timeline/ProjectTimeline';
 import type { TaskMovePayload } from '../features/board/board';
 import {
   buildUndoPayload,
@@ -92,9 +93,10 @@ import {
   parseVisibleColumns,
   visibleColumnsParam,
 } from '../features/saved-views';
+import { parseTimelineZoom, type TaskDatePatch } from '../features/timeline';
 import { useProjectRealtime } from '../realtime';
 
-type ProjectView = 'board' | 'list' | 'calendar';
+type ProjectView = 'board' | 'list' | 'calendar' | 'timeline';
 
 const NARROW_VIEWPORT = '(max-width: 767px)';
 
@@ -152,6 +154,9 @@ export function ProjectPage() {
   const groupBy = parseGroupBy(searchParams.get('group_by'));
   const listColumns = parseVisibleColumns(searchParams.get('columns'));
   const calendarMode: CalendarMode = searchParams.get('calendar') === 'week' ? 'week' : 'month';
+  const timelineZoom = parseTimelineZoom(searchParams.get('zoom'));
+  // The calendar and the timeline share one anchor parameter (they are never
+  // shown at once), so switching views keeps the period you were looking at.
   const calendarAnchor = anchorOrToday(searchParams.get('date'));
   const setParam = (key: string, value: string | null) => {
     setSearchParams((prev) => {
@@ -222,34 +227,40 @@ export function ProjectPage() {
     setSearchParams((prev) => applySavedViewToSearchParams(new URLSearchParams(prev), saved));
   };
 
-  // Calendar reschedule: the ordinary version-checked task PATCH, with the
-  // 409 surfaced in place instead of as a generic error.
+  // Calendar/timeline date changes: the ordinary version-checked task PATCH,
+  // with the 409 surfaced in place instead of as a generic error.
   const patchTask = usePatchTask(projectId ?? -1);
   const [rescheduleError, setRescheduleError] = useState<string | null>(null);
-  const handleReschedule = async (taskToMove: TaskRead, dueDate: string) => {
+  const handleDateChange = async (taskToMove: TaskRead, patch: TaskDatePatch) => {
     setRescheduleError(null);
     try {
       await patchTask.mutateAsync({
         taskId: taskToMove.id,
-        payload: { due_date: dueDate, version: taskToMove.version },
+        payload: { ...patch, version: taskToMove.version },
       });
-      toast.success(`Rescheduled ${taskToMove.key} to ${dueDate}`);
+      const summary =
+        patch.start_date === undefined && patch.due_date !== undefined
+          ? `Rescheduled ${taskToMove.key} to ${patch.due_date ?? 'no due date'}`
+          : `Updated dates for ${taskToMove.key}`;
+      toast.success(summary);
     } catch (error) {
       if (
         error instanceof ApiError &&
         (error.status === 409 || error.code === 'version_conflict')
       ) {
         setRescheduleError(
-          `${taskToMove.key} changed on the server. The calendar reloaded; try again.`,
+          `${taskToMove.key} changed on the server. The view reloaded; try again.`,
         );
         // Wait for the refreshed versions before the dialog can retry.
         await tasks.refetch();
       } else {
-        setRescheduleError(errorMessage(error, 'Could not reschedule the task.'));
+        setRescheduleError(errorMessage(error, 'Could not change the task dates.'));
       }
       throw error;
     }
   };
+  const handleReschedule = (taskToMove: TaskRead, dueDate: string) =>
+    handleDateChange(taskToMove, { due_date: dueDate });
 
   const defaultBoardId = useMemo(() => {
     const items = boards.data?.items ?? [];
@@ -265,12 +276,7 @@ export function ProjectPage() {
   // board), so a bookmark restores the view it was taken from and switching
   // views pushes a discrete history entry while preserving filter params.
   const requestedView = parseProjectView(searchParams.get('view'));
-  const view: ProjectView =
-    requestedView === 'list' || requestedView === 'calendar'
-      ? requestedView
-      : requestedView === null && isNarrowViewport
-        ? 'list'
-        : 'board';
+  const view: ProjectView = requestedView ?? (isNarrowViewport ? 'list' : 'board');
   const handleViewChange = (nextView: ProjectView) => {
     if (nextView === view) return;
     setSearchParams((prev) => {
@@ -674,6 +680,7 @@ export function ProjectPage() {
               { id: 'board', label: 'Board' },
               { id: 'list', label: 'List' },
               { id: 'calendar', label: 'Calendar' },
+              { id: 'timeline', label: 'Timeline' },
             ]}
             activeTab={view}
             onChange={(id) => handleViewChange(id as ProjectView)}
@@ -960,7 +967,7 @@ export function ProjectPage() {
                 }
               : {})}
           />
-        ) : (
+        ) : view === 'calendar' ? (
           <ProjectCalendar
             tasks={filteredTasks}
             loading={tasks.isLoading}
@@ -973,6 +980,26 @@ export function ProjectPage() {
             onOpenTask={(task) => openTaskDetail(task.id)}
             canReschedule={!readOnly}
             onReschedule={handleReschedule}
+            rescheduleError={rescheduleError}
+            onDismissRescheduleError={() => setRescheduleError(null)}
+          />
+        ) : (
+          <ProjectTimeline
+            tasks={filteredTasks}
+            loading={tasks.isLoading}
+            error={tasks.isError ? tasks.error : undefined}
+            onRetry={() => void tasks.refetch()}
+            fields={customFieldItems}
+            groupBy={groupBy}
+            onGroupByChange={handleGroupByChange}
+            zoom={timelineZoom}
+            anchor={calendarAnchor}
+            onZoomChange={(next) => setParam('zoom', next === 'week' ? null : next)}
+            onAnchorChange={(anchor) => setParam('date', anchor)}
+            onOpenTask={(task) => openTaskDetail(task.id)}
+            canEdit={!readOnly}
+            readOnlyReason={readOnlyReason}
+            onReschedule={handleDateChange}
             rescheduleError={rescheduleError}
             onDismissRescheduleError={() => setRescheduleError(null)}
           />

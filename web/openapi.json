@@ -4500,7 +4500,8 @@
             "enum": [
               "list",
               "board",
-              "calendar"
+              "calendar",
+              "timeline"
             ],
             "title": "Layout",
             "type": "string"
@@ -4595,7 +4596,8 @@
                 "enum": [
                   "list",
                   "board",
-                  "calendar"
+                  "calendar",
+                  "timeline"
                 ],
                 "type": "string"
               },
@@ -4720,7 +4722,8 @@
             "enum": [
               "list",
               "board",
-              "calendar"
+              "calendar",
+              "timeline"
             ],
             "title": "Layout",
             "type": "string"
@@ -5961,10 +5964,24 @@
             "title": "Blocked By Count",
             "type": "integer"
           },
+          "blocked_by_task_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Blocked By Task Ids",
+            "type": "array"
+          },
           "blocks_count": {
             "default": 0,
             "title": "Blocks Count",
             "type": "integer"
+          },
+          "blocks_task_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Blocks Task Ids",
+            "type": "array"
           },
           "board_id": {
             "anyOf": [
@@ -6594,10 +6611,24 @@
             "title": "Blocked By Count",
             "type": "integer"
           },
+          "blocked_by_task_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Blocked By Task Ids",
+            "type": "array"
+          },
           "blocks_count": {
             "default": 0,
             "title": "Blocks Count",
             "type": "integer"
+          },
+          "blocks_task_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Blocks Task Ids",
+            "type": "array"
           },
           "board_id": {
             "anyOf": [

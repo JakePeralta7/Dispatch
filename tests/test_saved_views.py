@@ -145,6 +145,8 @@ async def test_saved_view_fields_round_trip_and_validation(authed_client, db_ses
         )
         assert created["visible_columns"] == ["key", "title", "field:5"]
         assert created["layout"] == "calendar"
+        timeline = await _create_view(client, env, name="Timeline", layout="timeline")
+        assert timeline["layout"] == "timeline"
         patched = await client.patch(
             f"/api/v1/saved-filters/{created['id']}",
             json={
@@ -177,7 +179,7 @@ async def test_saved_view_fields_round_trip_and_validation(authed_client, db_ses
             {"sort": "field:x:asc"},
             {"group_by": "nope"},
             {"visible_columns": ["bogus"]},
-            {"layout": "timeline"},
+            {"layout": "gantt"},
             {"sharing": "team"},
         ):
             response = await client.post(

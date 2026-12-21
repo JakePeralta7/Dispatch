@@ -138,7 +138,7 @@ class SavedFilter(TimestampMixin, Base):
 
     ``project_id`` is the optional scope (null = every project);
     ``criteria`` carries the validated filter shape the list endpoints
-    accept. ``layout`` selects list/board/calendar presentation; ``sort``
+    accept. ``layout`` selects list/board/calendar/timeline presentation; ``sort``
     and ``group_by`` reuse the list-query codecs, ``visible_columns`` is
     the list-view column allowlist (empty = the default set) and
     ``sharing`` is ``private`` (owner only) or ``project`` (every member

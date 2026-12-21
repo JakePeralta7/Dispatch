@@ -34,7 +34,7 @@ SavedFilterId = Annotated[
     int,
     Field(description="Saved filter id.", ge=1),
 ]
-ViewLayout = Literal["list", "board", "calendar"]
+ViewLayout = Literal["list", "board", "calendar", "timeline"]
 ViewSharing = Literal["private", "project"]
 ViewSort = Annotated[
     str,
