@@ -10,7 +10,14 @@
 import { API_BASE_URL, apiErrorFromBody } from '../api/client';
 import type { DashboardFilters, DashboardSharing, DashboardWidgetKind } from '../api/types';
 
-export const WIDGET_KINDS = ['count', 'completion', 'overdue', 'workload'] as const;
+export const WIDGET_KINDS = [
+  'count',
+  'completion',
+  'overdue',
+  'workload',
+  'goal',
+  'portfolio',
+] as const;
 
 export const COUNT_GROUPS = ['status', 'assignee', 'priority', 'custom_field'] as const;
 export type CountGroup = (typeof COUNT_GROUPS)[number];
@@ -26,6 +33,8 @@ export const WIDGET_KIND_LABELS: Record<DashboardWidgetKind, string> = {
   completion: 'Completion',
   overdue: 'Overdue',
   workload: 'Workload',
+  goal: 'Goal progress',
+  portfolio: 'Portfolio health',
 };
 
 export const COUNT_GROUP_LABELS: Record<CountGroup, string> = {
@@ -70,7 +79,9 @@ export function defaultWidgetConfig(kind: DashboardWidgetKind): Record<string, u
   if (kind === 'count') return { group_by: 'status' };
   if (kind === 'completion') return { interval: 'day', window_days: 30 };
   if (kind === 'overdue') return { mode: 'overdue', horizon_days: 7, limit: 10 };
-  return { include_estimate: true };
+  if (kind === 'workload') return { include_estimate: true };
+  // Goal/portfolio widgets pick a target in the dialog; the server requires its id.
+  return {};
 }
 
 /** One-line description of a stored widget config for list rows. */
@@ -83,17 +94,21 @@ export function widgetConfigSummary(
     const field = config.field_id;
     return field === undefined
       ? (COUNT_GROUP_LABELS[group as CountGroup] ?? group)
-      : COUNT_GROUP_LABELS[group as CountGroup] + ' #' + String(field);
+      : `${COUNT_GROUP_LABELS[group as CountGroup]} #${String(field)}`;
   }
   if (kind === 'completion') {
-    return String(config.interval ?? 'day') + ' buckets';
+    return `${String(config.interval ?? 'day')} buckets`;
   }
   if (kind === 'overdue') {
-    return (
-      String(config.mode ?? 'overdue') + ', next ' + String(config.horizon_days ?? 7) + ' days'
-    );
+    return `${String(config.mode ?? 'overdue')}, next ${String(config.horizon_days ?? 7)} days`;
   }
-  return 'open tasks and estimates';
+  if (kind === 'workload') return 'open tasks and estimates';
+  if (kind === 'goal') {
+    return config.goal_id === undefined ? 'Goal' : `Goal #${String(config.goal_id)}`;
+  }
+  return config.portfolio_id === undefined
+    ? 'Portfolio'
+    : `Portfolio #${String(config.portfolio_id)}`;
 }
 
 /** Human-readable chips for the non-default parts of a filter object. */
@@ -105,12 +120,12 @@ export function filterChips(filters: DashboardFilters): string[] {
   const assigneeIds = filters.assignee_ids ?? [];
   const priority = filters.priority ?? [];
   const chips: string[] = [];
-  if (projectIds.length > 0) chips.push(projectIds.length + ' project(s)');
-  if (statusIds.length > 0) chips.push(statusIds.length + ' status(es)');
-  if (assigneeIds.length > 0) chips.push(assigneeIds.length + ' assignee(s)');
-  if (priority.length > 0) chips.push('Priority: ' + priority.join(', '));
+  if (projectIds.length > 0) chips.push(`${projectIds.length} project(s)`);
+  if (statusIds.length > 0) chips.push(`${statusIds.length} status(es)`);
+  if (assigneeIds.length > 0) chips.push(`${assigneeIds.length} assignee(s)`);
+  if (priority.length > 0) chips.push(`Priority: ${priority.join(', ')}`);
   if ((filters.date_from ?? null) !== null || (filters.date_to ?? null) !== null) {
-    chips.push((filters.date_from ?? '…') + ' to ' + (filters.date_to ?? '…'));
+    chips.push(`${filters.date_from ?? '…'} to ${filters.date_to ?? '…'}`);
   }
   if (filters.include_subtasks) chips.push('Subtasks included');
   if ((filters.timezone ?? 'UTC') !== 'UTC') chips.push(filters.timezone ?? 'UTC');

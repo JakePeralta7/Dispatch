@@ -139,6 +139,19 @@ TOOL_GUIDE = """# Dispatch MCP tool guide
   and `retry_automation_run` requeues a finished run. Delete tools require
   the usual dry-run/confirm gate.
 
+## Goals and portfolios
+- Strategy work is workspace-scoped: `list_goals` (kind/status/owner/parent
+  filters) and `get_goal` return objectives/key results with progress either
+  manual or rolled up from visible linked projects/tasks; `list_portfolios`
+  and `get_portfolio` return project groups with completion/health rollups,
+  and `get_strategy_map` is the whole workspace view. Hidden projects and
+  tasks are omitted from every rollup. Writes use `create_goal`/
+  `update_goal`/`create_portfolio`/`update_portfolio` (version-checked),
+  link/unlink tools for project or task membership, and destructive
+  delete/unlink tools behind the usual dry-run/confirm gate.
+  `update_goal` accepts `clear_description`/`clear_parent_goal_id` to null
+  a field and clears the parent automatically when `kind="objective"`.
+
 ## Context economy
 - Paginated list envelopes return items, total_count, returned_count,
   has_more, next_page, query_id and a next-step hint when has_more is true.

@@ -361,6 +361,11 @@ mode and toolset scope):
 | `get_dashboard_data` | `GET /dashboards/{dashboard_id}/data` (aggregates under project visibility) |
 | `get_project_dashboard` | `GET /projects/{project_id}/dashboard` (built-in six-widget project report) |
 | `export_dashboard_csv` | `GET /dashboards/{dashboard_id}/export?format=csv` (CSV text; untrusted content) |
+| `list_goals` | `GET /workspaces/{workspace_id}/goals` (kind/status/owner/parent filters) |
+| `get_goal` | `GET /goals/{goal_id}` (visible linked projects/tasks included) |
+| `get_strategy_map` | `GET /workspaces/{workspace_id}/strategy-map` (goal summaries + portfolio health) |
+| `list_portfolios` | `GET /workspaces/{workspace_id}/portfolios` |
+| `get_portfolio` | `GET /portfolios/{portfolio_id}` (visible project health rows) |
 | `list_webhooks` | `GET /projects/{project_id}/webhooks` (project admin+) |
 | `get_webhook` | `GET /projects/{project_id}/webhooks/{webhook_id}` (never includes the secret) |
 | `list_webhook_deliveries` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries` (newest first) |
@@ -482,6 +487,18 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `delete_dashboard_widget` | `DELETE /dashboards/{dashboard_id}/widgets/{widget_id}` (destructive, confirm=true) |
 | `set_default_dashboard` | `PUT /dashboards/{dashboard_id}/default` |
 | `clear_default_dashboard` | `DELETE /dashboards/{dashboard_id}/default` |
+| `create_goal` | `POST /workspaces/{workspace_id}/goals` (objective/key result, optional links) |
+| `update_goal` | `PATCH /goals/{goal_id}` (stale `version` is CONFLICT) |
+| `delete_goal` | `DELETE /goals/{goal_id}` (destructive, confirm=true) |
+| `link_goal_project` | `PUT /goals/{goal_id}/projects/{project_id}` (idempotent repeat) |
+| `unlink_goal_project` | `DELETE /goals/{goal_id}/projects/{project_id}` (destructive, confirm=true) |
+| `link_goal_task` | `PUT /goals/{goal_id}/tasks/{task_id}` (idempotent repeat) |
+| `unlink_goal_task` | `DELETE /goals/{goal_id}/tasks/{task_id}` (destructive, confirm=true) |
+| `create_portfolio` | `POST /workspaces/{workspace_id}/portfolios` |
+| `update_portfolio` | `PATCH /portfolios/{portfolio_id}` (stale `version` is CONFLICT) |
+| `delete_portfolio` | `DELETE /portfolios/{portfolio_id}` (destructive, confirm=true) |
+| `link_portfolio_project` | `PUT /portfolios/{portfolio_id}/projects/{project_id}` |
+| `unlink_portfolio_project` | `DELETE /portfolios/{portfolio_id}/projects/{project_id}` (destructive, confirm=true) |
 | `list_project_templates` | `GET /workspaces/{workspace_id}/project-templates` (optional `include_archived`) |
 | `get_project_template` | `GET /workspaces/{workspace_id}/project-templates/{template_id}` (snapshot included) |
 | `create_project_template` | `POST /workspaces/{workspace_id}/project-templates` (snapshot a project) |

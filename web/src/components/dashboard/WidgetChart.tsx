@@ -5,10 +5,16 @@
  * dashboard chunk inside the bundle budget.
  */
 
-import { Badge, Card } from '@ui';
+import { Badge, Card, Meter } from '@ui';
 import type { ReactNode } from 'react';
 import type { WidgetDataRead } from '../../api/hooks';
 import { WIDGET_KIND_LABELS } from '../../features/dashboards';
+import {
+  GOAL_STATUS_LABELS,
+  goalStatusTone,
+  HEALTH_LABELS,
+  healthTone,
+} from '../../features/goals';
 
 interface WidgetChartProps {
   widget: WidgetDataRead;
@@ -55,7 +61,7 @@ function BarTable({ caption, rows }: { caption: string; rows: BarRow[] }) {
                 <span
                   aria-hidden="true"
                   className="h-2 rounded-full bg-accent-500"
-                  style={{ width: Math.max(4, (row.count / max) * 100) + '%', maxWidth: '10rem' }}
+                  style={{ width: `${Math.max(4, (row.count / max) * 100)}%`, maxWidth: '10rem' }}
                 />
                 <span className="tabular-nums text-fg">{row.count}</span>
               </span>
@@ -182,7 +188,7 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
                   aria-hidden="true"
                   className="h-2 rounded-full bg-accent-500"
                   style={{
-                    width: Math.max(4, (row.open_tasks / max) * 100) + '%',
+                    width: `${Math.max(4, (row.open_tasks / max) * 100)}%`,
                     maxWidth: '7rem',
                   }}
                 />
@@ -198,6 +204,79 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+function GoalPanel({ widget }: { widget: WidgetDataRead }) {
+  if (!widget.goal) {
+    return (
+      <p role="status" className="text-small text-fg-muted">
+        This goal is no longer available.
+      </p>
+    );
+  }
+  const goal = widget.goal;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-fg">{goal.title}</span>
+        <Badge variant={goalStatusTone(goal.status)}>
+          {GOAL_STATUS_LABELS[goal.status] ?? goal.status}
+        </Badge>
+      </div>
+      <Meter
+        label="Progress"
+        value={goal.progress}
+        max={100}
+        tone={goalStatusTone(goal.status) === 'neutral' ? 'info' : goalStatusTone(goal.status)}
+        showValue
+      />
+      <p className="text-caption text-fg-muted">
+        {goal.progress_mode === 'manual'
+          ? 'Manual progress'
+          : String(goal.progress_completed) +
+            ' of ' +
+            String(goal.progress_total) +
+            ' task(s) complete'}
+        {goal.owner_display_name ? ` · owned by ${goal.owner_display_name}` : ''}
+      </p>
+    </div>
+  );
+}
+
+function PortfolioPanel({ widget }: { widget: WidgetDataRead }) {
+  if (!widget.portfolio) {
+    return (
+      <p role="status" className="text-small text-fg-muted">
+        This portfolio is no longer available.
+      </p>
+    );
+  }
+  const portfolio = widget.portfolio;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-fg">{portfolio.name}</span>
+        <Badge variant={healthTone(portfolio.health)}>
+          {HEALTH_LABELS[portfolio.health] ?? portfolio.health}
+        </Badge>
+      </div>
+      <Meter label="Completion" value={portfolio.completion_percent} max={100} showValue />
+      <dl className="flex flex-wrap gap-4 text-small">
+        <div>
+          <dt className="text-fg-muted">Projects</dt>
+          <dd className="font-semibold text-fg">{portfolio.project_count}</dd>
+        </div>
+        <div>
+          <dt className="text-fg-muted">Open tasks</dt>
+          <dd className="font-semibold text-fg">{portfolio.open_tasks}</dd>
+        </div>
+        <div>
+          <dt className="text-fg-muted">Overdue</dt>
+          <dd className="font-semibold text-fg">{portfolio.overdue_tasks}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
@@ -220,7 +299,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
       <div className="min-h-0 flex-1">
         {widget.kind === 'count' ? (
           <BarTable
-            caption={widget.title + ' by group'}
+            caption={`${widget.title} by group`}
             rows={(widget.buckets ?? []).map((bucket) => ({
               key: bucket.key ?? 'none',
               label: bucket.label,
@@ -230,7 +309,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
         ) : null}
         {widget.kind === 'completion' ? (
           <BarTable
-            caption={widget.title + ' per period'}
+            caption={`${widget.title} per period`}
             rows={(widget.completion ?? []).map((point) => ({
               key: point.bucket,
               label: point.bucket,
@@ -240,6 +319,8 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
         ) : null}
         {widget.kind === 'overdue' ? <OverduePanel widget={widget} /> : null}
         {widget.kind === 'workload' ? <WorkloadTable widget={widget} /> : null}
+        {widget.kind === 'goal' ? <GoalPanel widget={widget} /> : null}
+        {widget.kind === 'portfolio' ? <PortfolioPanel widget={widget} /> : null}
       </div>
     </Card>
   );

@@ -715,6 +715,8 @@ class Kind(StrEnum):
     completion = "completion"
     overdue = "overdue"
     workload = "workload"
+    goal = "goal"
+    portfolio = "portfolio"
 
 
 class Title1(RootModel[str]):
@@ -989,6 +991,114 @@ class FormTokenRead(BaseModel):
     token_prefix: Annotated[str, Field(title="Token Prefix")]
 
 
+class Description6(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, title="Description")]
+
+
+class Kind4(StrEnum):
+    objective = "objective"
+    key_result = "key_result"
+
+
+class OwnerId(RootModel[int]):
+    root: Annotated[int, Field(ge=1, title="Owner Id")]
+
+
+class ParentGoalId(RootModel[int]):
+    root: Annotated[int, Field(ge=1, title="Parent Goal Id")]
+
+
+class ProgressMode(StrEnum):
+    manual = "manual"
+    projects = "projects"
+    tasks = "tasks"
+
+
+class ProjectId(RootModel[int]):
+    root: Annotated[int, Field(ge=1)]
+
+
+class Status3(StrEnum):
+    not_started = "not_started"
+    on_track = "on_track"
+    at_risk = "at_risk"
+    off_track = "off_track"
+    completed = "completed"
+    cancelled = "cancelled"
+
+
+class TaskId(RootModel[int]):
+    root: Annotated[int, Field(ge=1)]
+
+
+class GoalCreate(BaseModel):
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    kind: Annotated[Kind4 | None, Field(title="Kind")] = Kind4.objective
+    owner_id: Annotated[OwnerId | None, Field(title="Owner Id")] = None
+    parent_goal_id: Annotated[ParentGoalId | None, Field(title="Parent Goal Id")] = None
+    progress: Annotated[int | None, Field(ge=0, le=100, title="Progress")] = 0
+    progress_mode: Annotated[ProgressMode | None, Field(title="Progress Mode")] = (
+        ProgressMode.manual
+    )
+    project_ids: Annotated[list[ProjectId] | None, Field(max_length=50, title="Project Ids")] = None
+    status: Annotated[Status3 | None, Field(title="Status")] = Status3.not_started
+    task_ids: Annotated[list[TaskId] | None, Field(max_length=200, title="Task Ids")] = None
+    title: Annotated[str, Field(max_length=150, min_length=1, title="Title")]
+
+
+class GoalLinkedTaskRead(BaseModel):
+    completed: Annotated[bool, Field(title="Completed")]
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")]
+    id: Annotated[int, Field(title="Id")]
+    key: Annotated[str, Field(title="Key")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    project_name: Annotated[str, Field(title="Project Name")]
+    status_name: Annotated[str, Field(title="Status Name")]
+    title: Annotated[str, Field(title="Title")]
+
+
+class Progress(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=100, title="Progress")]
+
+
+class Title3(RootModel[str]):
+    root: Annotated[str, Field(max_length=150, min_length=1, title="Title")]
+
+
+class GoalPatch(BaseModel):
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    kind: Annotated[Kind4 | None, Field(title="Kind")] = None
+    owner_id: Annotated[OwnerId | None, Field(title="Owner Id")] = None
+    parent_goal_id: Annotated[ParentGoalId | None, Field(title="Parent Goal Id")] = None
+    progress: Annotated[Progress | None, Field(title="Progress")] = None
+    progress_mode: Annotated[ProgressMode | None, Field(title="Progress Mode")] = None
+    status: Annotated[Status3 | None, Field(title="Status")] = None
+    title: Annotated[Title3 | None, Field(title="Title")] = None
+    version: Annotated[Version | None, Field(title="Version")] = None
+
+
+class GoalSummaryRead(BaseModel):
+    can_write: Annotated[bool, Field(title="Can Write")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    description: Annotated[str | None, Field(title="Description")]
+    id: Annotated[int, Field(title="Id")]
+    kind: Annotated[Kind4, Field(title="Kind")]
+    linked_project_count: Annotated[int, Field(title="Linked Project Count")]
+    linked_task_count: Annotated[int, Field(title="Linked Task Count")]
+    owner_display_name: Annotated[str | None, Field(title="Owner Display Name")]
+    owner_id: Annotated[int, Field(title="Owner Id")]
+    parent_goal_id: Annotated[int | None, Field(title="Parent Goal Id")]
+    progress: Annotated[int, Field(title="Progress")]
+    progress_completed: Annotated[int, Field(title="Progress Completed")]
+    progress_mode: Annotated[ProgressMode, Field(title="Progress Mode")]
+    progress_total: Annotated[int, Field(title="Progress Total")]
+    status: Annotated[Status3, Field(title="Status")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
 class ImportCounts(BaseModel):
     attachments: Annotated[int | None, Field(title="Attachments")] = 0
     boards: Annotated[int | None, Field(title="Boards")] = 0
@@ -1077,6 +1187,10 @@ class ItemsFormSubmissionRead(BaseModel):
     items: Annotated[list[FormSubmissionRead], Field(title="Items")]
 
 
+class ItemsGoalSummaryRead(BaseModel):
+    items: Annotated[list[GoalSummaryRead], Field(title="Items")]
+
+
 class KeyFact(BaseModel):
     label: Annotated[str, Field(max_length=100, min_length=1, title="Label")]
     value: Annotated[str, Field(max_length=500, min_length=1, title="Value")]
@@ -1129,17 +1243,17 @@ class MfaStatusRead(BaseModel):
     setup_required: Annotated[bool, Field(title="Setup Required")]
 
 
-class ProjectId(RootModel[int]):
+class ProjectId1(RootModel[int]):
     root: Annotated[int, Field(ge=1, title="Project Id")]
 
 
-class TaskId(RootModel[int]):
+class TaskId1(RootModel[int]):
     root: Annotated[int, Field(ge=1, title="Task Id")]
 
 
 class NotificationMuteCreate(BaseModel):
-    project_id: Annotated[ProjectId | None, Field(title="Project Id")] = None
-    task_id: Annotated[TaskId | None, Field(title="Task Id")] = None
+    project_id: Annotated[ProjectId1 | None, Field(title="Project Id")] = None
+    task_id: Annotated[TaskId1 | None, Field(title="Task Id")] = None
 
 
 class NotificationMuteRead(BaseModel):
@@ -1216,6 +1330,58 @@ class PasswordResetRequest(BaseModel):
     ]
 
 
+class ProjectId2(RootModel[int]):
+    root: Annotated[int, Field(ge=1)]
+
+
+class PortfolioCreate(BaseModel):
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    name: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
+    owner_id: Annotated[OwnerId | None, Field(title="Owner Id")] = None
+    project_ids: Annotated[list[ProjectId2] | None, Field(max_length=100, title="Project Ids")] = (
+        None
+    )
+
+
+class Health(StrEnum):
+    on_track = "on_track"
+    at_risk = "at_risk"
+    off_track = "off_track"
+    no_tasks = "no_tasks"
+    no_projects = "no_projects"
+
+
+class Name5(RootModel[str]):
+    root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
+
+
+class PortfolioPatch(BaseModel):
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    name: Annotated[Name5 | None, Field(title="Name")] = None
+    owner_id: Annotated[OwnerId | None, Field(title="Owner Id")] = None
+    version: Annotated[Version | None, Field(title="Version")] = None
+
+
+class PortfolioRead(BaseModel):
+    can_write: Annotated[bool, Field(title="Can Write")]
+    completed_tasks: Annotated[int, Field(title="Completed Tasks")]
+    completion_percent: Annotated[int, Field(title="Completion Percent")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    description: Annotated[str | None, Field(title="Description")]
+    health: Annotated[Health, Field(title="Health")]
+    id: Annotated[int, Field(title="Id")]
+    name: Annotated[str, Field(title="Name")]
+    open_tasks: Annotated[int, Field(title="Open Tasks")]
+    overdue_tasks: Annotated[int, Field(title="Overdue Tasks")]
+    owner_display_name: Annotated[str | None, Field(title="Owner Display Name")]
+    owner_id: Annotated[int, Field(title="Owner Id")]
+    project_count: Annotated[int, Field(title="Project Count")]
+    task_count: Annotated[int, Field(title="Task Count")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
 class Slug(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, pattern="^[a-z0-9-]+$", title="Slug")]
 
@@ -1284,7 +1450,7 @@ class ProjectOverviewPatch(BaseModel):
     version: Annotated[int, Field(ge=1, title="Version")]
 
 
-class Health(StrEnum):
+class Health2(StrEnum):
     on_track = "on_track"
     at_risk = "at_risk"
     off_track = "off_track"
@@ -1298,13 +1464,17 @@ class DependencyEnforcement(StrEnum):
     block = "block"
 
 
+class Name6(RootModel[str]):
+    root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+
+
 class ProjectPatch(BaseModel):
     dependency_enforcement: Annotated[
         DependencyEnforcement | None, Field(title="Dependency Enforcement")
     ] = None
     description: Annotated[str | None, Field(title="Description")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name4 | None, Field(title="Name")] = None
+    name: Annotated[Name6 | None, Field(title="Name")] = None
 
 
 class ProjectRead(BaseModel):
@@ -1341,6 +1511,27 @@ class ProjectResourcePatch(BaseModel):
     url: Annotated[Url | None, Field(title="Url")] = None
 
 
+class Health3(StrEnum):
+    on_track = "on_track"
+    at_risk = "at_risk"
+    off_track = "off_track"
+    no_tasks = "no_tasks"
+
+
+class ProjectRollupRead(BaseModel):
+    completed_tasks: Annotated[int, Field(title="Completed Tasks")]
+    completion_percent: Annotated[int, Field(title="Completion Percent")]
+    health: Annotated[Health3, Field(title="Health")]
+    id: Annotated[int, Field(title="Id")]
+    is_archived: Annotated[bool, Field(title="Is Archived")]
+    key_prefix: Annotated[str, Field(title="Key Prefix")]
+    name: Annotated[str, Field(title="Name")]
+    open_tasks: Annotated[int, Field(title="Open Tasks")]
+    overdue_tasks: Annotated[int, Field(title="Overdue Tasks")]
+    slug: Annotated[str, Field(title="Slug")]
+    task_count: Annotated[int, Field(title="Task Count")]
+
+
 class ProjectTemplateCreate(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
     name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
@@ -1359,7 +1550,7 @@ class ProjectTemplateInstantiate(BaseModel):
         AssigneePolicy.drop
     )
     key_prefix: Annotated[str | None, Field(title="Key Prefix")] = None
-    name: Annotated[Name4 | None, Field(title="Name")] = None
+    name: Annotated[Name6 | None, Field(title="Name")] = None
     owner_id: Annotated[int | None, Field(title="Owner Id")] = None
     skip_weekends: Annotated[bool | None, Field(title="Skip Weekends")] = False
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
@@ -1368,7 +1559,7 @@ class ProjectTemplateInstantiate(BaseModel):
 class ProjectTemplatePatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name4 | None, Field(title="Name")] = None
+    name: Annotated[Name6 | None, Field(title="Name")] = None
 
 
 class ProjectTemplateRead(BaseModel):
@@ -1389,12 +1580,18 @@ class ProjectTemplateRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class Kind8(StrEnum):
+    title = "title"
+    description = "description"
+    custom_field = "custom_field"
+
+
 class PublicFormField(BaseModel):
     field_type: Annotated[FieldType | None, Field(title="Field Type")] = None
     help_text: Annotated[str | None, Field(title="Help Text")]
     id: Annotated[int, Field(title="Id")]
     is_required: Annotated[bool, Field(title="Is Required")]
-    kind: Annotated[Kind2, Field(title="Kind")]
+    kind: Annotated[Kind8, Field(title="Kind")]
     label: Annotated[str, Field(title="Label")]
     options: Annotated[
         list[CustomFieldOption] | None, Field(title="Options", validate_default=True)
@@ -1424,14 +1621,14 @@ class ReadinessChecks(BaseModel):
     database: Annotated[Database | None, Field(title="Database")] = Database.unavailable
 
 
-class Status3(StrEnum):
+class Status7(StrEnum):
     ready = "ready"
     not_ready = "not_ready"
 
 
 class ReadinessOut(BaseModel):
     checks: ReadinessChecks
-    status: Annotated[Status3, Field(title="Status")]
+    status: Annotated[Status7, Field(title="Status")]
     version: Annotated[str | None, Field(title="Version")] = "0.1.0"
 
 
@@ -1543,7 +1740,7 @@ class SavedFilterCreate(BaseModel):
     visible_columns: Annotated[list[str] | None, Field(title="Visible Columns")] = None
 
 
-class Name8(RootModel[str]):
+class Name9(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
 
 
@@ -1551,7 +1748,7 @@ class SavedFilterPatch(BaseModel):
     criteria: Annotated[dict[str, Any] | None, Field(title="Criteria")] = None
     group_by: Annotated[str | None, Field(title="Group By")] = None
     layout: Annotated[Layout | None, Field(title="Layout")] = None
-    name: Annotated[Name8 | None, Field(title="Name")] = None
+    name: Annotated[Name9 | None, Field(title="Name")] = None
     project_id: Annotated[int | None, Field(title="Project Id")] = None
     sharing: Annotated[Sharing4 | None, Field(title="Sharing")] = None
     sort: Annotated[str | None, Field(title="Sort")] = None
@@ -1577,7 +1774,7 @@ class SavedFilterRead(BaseModel):
     visible_columns: Annotated[list[str], Field(title="Visible Columns")]
 
 
-class Status4(StrEnum):
+class Status8(StrEnum):
     pending = "pending"
     running = "running"
     succeeded = "succeeded"
@@ -1598,7 +1795,7 @@ class SchedulerJobRead(BaseModel):
     max_attempts: Annotated[int, Field(title="Max Attempts")]
     payload: Annotated[dict[str, Any], Field(title="Payload")]
     run_at: Annotated[AwareDatetime, Field(title="Run At")]
-    status: Annotated[Status4, Field(title="Status")]
+    status: Annotated[Status8, Field(title="Status")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
@@ -1719,7 +1916,7 @@ class StatusPatch(BaseModel):
     category: Annotated[Category | None, Field(title="Category")] = None
     color: Annotated[Color | None, Field(title="Color")] = None
     is_default: Annotated[bool | None, Field(title="Is Default")] = None
-    name: Annotated[Name8 | None, Field(title="Name")] = None
+    name: Annotated[Name9 | None, Field(title="Name")] = None
     wip_limit: Annotated[WipLimit | None, Field(title="Wip Limit")] = None
 
 
@@ -1760,14 +1957,14 @@ class StatusUpdateCreate(BaseModel):
     title: Annotated[str, Field(max_length=200, min_length=1, title="Title")]
 
 
-class Title3(RootModel[str]):
+class Title4(RootModel[str]):
     root: Annotated[str, Field(max_length=200, min_length=1, title="Title")]
 
 
 class StatusUpdatePatch(BaseModel):
     body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
     state: Annotated[State2 | None, Field(title="State")] = None
-    title: Annotated[Title3 | None, Field(title="Title")] = None
+    title: Annotated[Title4 | None, Field(title="Title")] = None
     version: Annotated[int, Field(ge=1, title="Version")]
 
 
@@ -1777,6 +1974,13 @@ class StatusUpdateSummary(BaseModel):
     id: Annotated[int, Field(title="Id")]
     state: Annotated[State2, Field(title="State")]
     title: Annotated[str, Field(title="Title")]
+
+
+class StrategyMapRead(BaseModel):
+    generated_at: Annotated[AwareDatetime, Field(title="Generated At")]
+    goals: Annotated[list[GoalSummaryRead] | None, Field(title="Goals")] = None
+    portfolios: Annotated[list[PortfolioRead] | None, Field(title="Portfolios")] = None
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
 class TagCreate(BaseModel):
@@ -1896,7 +2100,7 @@ class Assignees2(RootModel[list[int]]):
     ]
 
 
-class Title4(RootModel[str]):
+class Title5(RootModel[str]):
     root: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
 
 
@@ -1923,7 +2127,7 @@ class TaskPatch(BaseModel):
     ] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
-    title: Annotated[Title4 | None, Field(title="Title")] = None
+    title: Annotated[Title5 | None, Field(title="Title")] = None
     version: Annotated[int | None, Field(title="Version")] = None
 
 
@@ -1939,10 +2143,10 @@ class TaskTemplateInstantiate(BaseModel):
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
-    title: Annotated[Title4 | None, Field(title="Title")] = None
+    title: Annotated[Title5 | None, Field(title="Title")] = None
 
 
-class Name10(RootModel[str]):
+class Name11(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
 
 
@@ -2169,11 +2373,13 @@ class WebhookSubscriptionRead(BaseModel):
     url: Annotated[str, Field(title="Url")]
 
 
-class Kind5(StrEnum):
+class Kind9(StrEnum):
     count = "count"
     completion = "completion"
     overdue = "overdue"
     workload = "workload"
+    goal = "goal"
+    portfolio = "portfolio"
 
 
 class WorkloadRow(BaseModel):
@@ -2210,7 +2416,7 @@ class WorkspaceMemberRead(BaseModel):
 
 class WorkspacePatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
-    name: Annotated[Name10 | None, Field(title="Name")] = None
+    name: Annotated[Name11 | None, Field(title="Name")] = None
 
 
 class WorkspaceRead(BaseModel):
@@ -2472,6 +2678,32 @@ class FormCreated(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
+class GoalRead(BaseModel):
+    can_write: Annotated[bool, Field(title="Can Write")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    description: Annotated[str | None, Field(title="Description")]
+    id: Annotated[int, Field(title="Id")]
+    kind: Annotated[Kind4, Field(title="Kind")]
+    linked_project_count: Annotated[int, Field(title="Linked Project Count")]
+    linked_projects: Annotated[list[ProjectRollupRead] | None, Field(title="Linked Projects")] = (
+        None
+    )
+    linked_task_count: Annotated[int, Field(title="Linked Task Count")]
+    linked_tasks: Annotated[list[GoalLinkedTaskRead] | None, Field(title="Linked Tasks")] = None
+    owner_display_name: Annotated[str | None, Field(title="Owner Display Name")]
+    owner_id: Annotated[int, Field(title="Owner Id")]
+    parent_goal_id: Annotated[int | None, Field(title="Parent Goal Id")]
+    progress: Annotated[int, Field(title="Progress")]
+    progress_completed: Annotated[int, Field(title="Progress Completed")]
+    progress_mode: Annotated[ProgressMode, Field(title="Progress Mode")]
+    progress_total: Annotated[int, Field(title="Progress Total")]
+    status: Annotated[Status3, Field(title="Status")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
 class InboxEntryRead(BaseModel):
     actor: UserRef | None
     actor_id: Annotated[int | None, Field(title="Actor Id")]
@@ -2514,6 +2746,10 @@ class ItemsInboxEntryRead(BaseModel):
 
 class ItemsNotificationMuteRead(BaseModel):
     items: Annotated[list[NotificationMuteRead], Field(title="Items")]
+
+
+class ItemsPortfolioRead(BaseModel):
+    items: Annotated[list[PortfolioRead], Field(title="Items")]
 
 
 class ItemsProjectCustomFieldRead(BaseModel):
@@ -2592,6 +2828,27 @@ class OverdueData(BaseModel):
     overdue_count: Annotated[int, Field(title="Overdue Count")]
     tasks: Annotated[list[OverdueTask], Field(title="Tasks")]
     upcoming_count: Annotated[int, Field(title="Upcoming Count")]
+
+
+class PortfolioDetailRead(BaseModel):
+    can_write: Annotated[bool, Field(title="Can Write")]
+    completed_tasks: Annotated[int, Field(title="Completed Tasks")]
+    completion_percent: Annotated[int, Field(title="Completion Percent")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    description: Annotated[str | None, Field(title="Description")]
+    health: Annotated[Health, Field(title="Health")]
+    id: Annotated[int, Field(title="Id")]
+    name: Annotated[str, Field(title="Name")]
+    open_tasks: Annotated[int, Field(title="Open Tasks")]
+    overdue_tasks: Annotated[int, Field(title="Overdue Tasks")]
+    owner_display_name: Annotated[str | None, Field(title="Owner Display Name")]
+    owner_id: Annotated[int, Field(title="Owner Id")]
+    project_count: Annotated[int, Field(title="Project Count")]
+    projects: Annotated[list[ProjectRollupRead] | None, Field(title="Projects")] = None
+    task_count: Annotated[int, Field(title="Task Count")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
 class ProjectImportRead(BaseModel):
@@ -2764,12 +3021,12 @@ class TaskTemplatePatch(BaseModel):
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name10 | None, Field(title="Name")] = None
+    name: Annotated[Name11 | None, Field(title="Name")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
     status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
     subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
     tag_names: Annotated[list[str] | None, Field(title="Tag Names")] = None
-    title: Annotated[Title4 | None, Field(title="Title")] = None
+    title: Annotated[Title5 | None, Field(title="Title")] = None
 
 
 class TaskTemplateRead(BaseModel):
@@ -2804,8 +3061,10 @@ class TemplateField(BaseModel):
 class WidgetDataRead(BaseModel):
     buckets: Annotated[list[BreakdownBucket] | None, Field(title="Buckets")] = None
     completion: Annotated[list[CompletionPoint] | None, Field(title="Completion")] = None
-    kind: Annotated[Kind5, Field(title="Kind")]
+    goal: GoalSummaryRead | None = None
+    kind: Annotated[Kind9, Field(title="Kind")]
     overdue: OverdueData | None = None
+    portfolio: PortfolioRead | None = None
     title: Annotated[str, Field(title="Title")]
     total: Annotated[int | None, Field(title="Total")] = None
     widget_id: Annotated[int | None, Field(title="Widget Id")]
@@ -2872,7 +3131,7 @@ class ItemsTaskTemplateRead(BaseModel):
 class ProjectOverviewRead(BaseModel):
     brief_json: Annotated[dict[str, Any] | None, Field(title="Brief Json")]
     brief_text: Annotated[str, Field(title="Brief Text")]
-    health: Annotated[Health | None, Field(title="Health")]
+    health: Annotated[Health2 | None, Field(title="Health")]
     key_facts: Annotated[list[KeyFact], Field(title="Key Facts")]
     latest_status_update: StatusUpdateSummary | None
     project_id: Annotated[int, Field(title="Project Id")]

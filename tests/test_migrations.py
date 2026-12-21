@@ -55,6 +55,14 @@ _REQUIRED_INDEXES = {
     "ix_dashboard_user_id",
     "ix_dashboard_widget_dashboard_position",
     "ix_dashboard_default_dashboard_id",
+    "ix_goal_workspace_id",
+    "ix_goal_parent_goal_id",
+    "ix_goal_owner_id",
+    "ix_goal_project_project_id",
+    "ix_goal_task_task_id",
+    "ix_portfolio_workspace_id",
+    "ix_portfolio_owner_id",
+    "ix_portfolio_project_project_id",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -88,6 +96,11 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_saved_filter_sharing",
     "ck_dashboard_sharing",
     "ck_dashboard_widget_kind",
+    "ck_goal_kind",
+    "ck_goal_status",
+    "ck_goal_progress_mode",
+    "ck_goal_progress_range",
+    "ck_goal_parent_not_self",
 }
 
 # Composite/natural primary keys are part of the naming contract.
@@ -108,6 +121,9 @@ _REQUIRED_PRIMARY_KEYS = {
     "form": ["id"],
     "form_field": ["id"],
     "form_submission": ["id"],
+    "goal_project": ["goal_id", "project_id"],
+    "goal_task": ["goal_id", "task_id"],
+    "portfolio_project": ["portfolio_id", "project_id"],
 }
 
 _REQUIRED_JSONB_COLUMNS = {

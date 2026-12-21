@@ -28,6 +28,7 @@ from app.models.content import (
 from app.models.custom_fields import CustomField, ProjectCustomField, TaskCustomFieldValue
 from app.models.dashboards import Dashboard, DashboardDefault, DashboardWidget
 from app.models.forms import Form, FormField, FormSubmission
+from app.models.goals import Goal, GoalProject, GoalTask, Portfolio, PortfolioProject
 from app.models.idempotency import TaskIdempotency
 from app.models.identity import (
     ApiToken,
@@ -103,6 +104,11 @@ __all__ = [
     "Form",
     "FormField",
     "FormSubmission",
+    "Goal",
+    "GoalProject",
+    "GoalTask",
+    "Portfolio",
+    "PortfolioProject",
     "InboxRead",
     "MfaRecoveryCode",
     "Notification",

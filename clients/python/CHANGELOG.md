@@ -14,6 +14,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `tasks.approval.cancel`) with typed `TasksResource` methods, generated
   wire models and registry coverage. Every approval write carries the task's
   `expected_version`.
+- Goal/OKR, portfolio and strategy-map operations (`goals.list/create/get/
+  update/delete`, `goals.projects.link/unlink`, `goals.tasks.link/unlink`,
+  `strategy_map.get`, `portfolios.list/create/get/update/delete` and
+  `portfolios.projects.link/unlink`) with typed `goals` and `portfolios`
+  resources, generated wire models and registry coverage.
 - Dashboard operations (`dashboards.list/create/get/update/delete/
   set_default/clear_default/data/project` and `dashboards.widgets.create/
   update/delete/data`) with a typed `dashboards` resource, generated wire

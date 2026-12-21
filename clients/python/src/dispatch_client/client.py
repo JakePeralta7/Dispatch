@@ -32,7 +32,9 @@ from .resources import (
     AutomationsResource,
     DashboardsResource,
     FormsResource,
+    GoalsResource,
     NotificationsResource,
+    PortfoliosResource,
     ProjectsResource,
     Resources,
     SavedFiltersResource,
@@ -168,6 +170,14 @@ class DispatchClient:
 
     def dashboards(self) -> DashboardsResource:
         return self._resources.dashboards
+
+    @property
+    def goals(self) -> GoalsResource:
+        return self._resources.goals
+
+    @property
+    def portfolios(self) -> PortfoliosResource:
+        return self._resources.portfolios
 
     @property
     def projects(self) -> ProjectsResource:

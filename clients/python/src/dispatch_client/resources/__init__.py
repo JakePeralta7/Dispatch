@@ -16,6 +16,7 @@ from .auth import AuthResource
 from .automations import AutomationsResource
 from .dashboards import DashboardsResource
 from .forms import FormsResource
+from .goals import GoalsResource, PortfoliosResource
 from .notifications import NotificationsResource
 from .projects import ProjectsResource
 from .saved_filters import SavedFiltersResource
@@ -31,6 +32,8 @@ __all__ = [
     "DashboardsResource",
     "ProjectsResource",
     "Resources",
+    "GoalsResource",
+    "PortfoliosResource",
     "SavedFiltersResource",
     "StatusesResource",
     "TasksResource",
@@ -48,6 +51,8 @@ class Resources:
         self.forms = FormsResource(execute)
         self.notifications = NotificationsResource(execute)
         self.dashboards = DashboardsResource(execute)
+        self.goals = GoalsResource(execute)
+        self.portfolios = PortfoliosResource(execute)
         self.projects = ProjectsResource(execute)
         self.saved_filters = SavedFiltersResource(execute)
         self.statuses = StatusesResource(execute)
@@ -63,6 +68,8 @@ def typed_operation_ids() -> frozenset[str]:
         FormsResource,
         NotificationsResource,
         DashboardsResource,
+        GoalsResource,
+        PortfoliosResource,
         ProjectsResource,
         SavedFiltersResource,
         StatusesResource,

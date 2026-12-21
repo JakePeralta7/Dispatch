@@ -112,6 +112,16 @@ DashboardWidgetId = Annotated[
     Field(description="Dashboard widget id.", ge=1),
 ]
 
+GoalId = Annotated[
+    int,
+    Field(description="Goal id.", ge=1),
+]
+
+PortfolioId = Annotated[
+    int,
+    Field(description="Portfolio id.", ge=1),
+]
+
 DateString = Annotated[
     str,
     Field(description="Calendar date as YYYY-MM-DD.", pattern=r"^\d{4}-\d{2}-\d{2}$"),
@@ -301,6 +311,7 @@ __all__ = [
     "Emoji",
     "ExpectedUpdatedAt",
     "ExportDocument",
+    "GoalId",
     "IdempotencyKey",
     "ImportSource",
     "InboxType",
@@ -308,6 +319,7 @@ __all__ = [
     "Page",
     "ParentCommentId",
     "PlanToken",
+    "PortfolioId",
     "ProjectId",
     "ResolvedFilter",
     "RelationId",

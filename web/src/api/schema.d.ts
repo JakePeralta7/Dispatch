@@ -1293,6 +1293,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/goals/{goal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Goal
+         * @description One goal with its visibility-scoped linked projects and tasks.
+         */
+        get: operations["get_goal_api_v1_goals__goal_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Goal
+         * @description Delete a goal and its links (owner or workspace admin+).
+         */
+        delete: operations["delete_goal_api_v1_goals__goal_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Goal
+         * @description Patch a goal; a stale version is a 409.
+         */
+        patch: operations["update_goal_api_v1_goals__goal_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/goals/{goal_id}/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link Goal Project
+         * @description Link a visible project (idempotent; bumps the goal version).
+         */
+        put: operations["link_goal_project_api_v1_goals__goal_id__projects__project_id__put"];
+        post?: never;
+        /**
+         * Unlink Goal Project
+         * @description Unlink a visible project from a goal (idempotent).
+         */
+        delete: operations["unlink_goal_project_api_v1_goals__goal_id__projects__project_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/goals/{goal_id}/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link Goal Task
+         * @description Link a visible task (idempotent; bumps the goal version).
+         */
+        put: operations["link_goal_task_api_v1_goals__goal_id__tasks__task_id__put"];
+        post?: never;
+        /**
+         * Unlink Goal Task
+         * @description Unlink a visible task from a goal (idempotent).
+         */
+        delete: operations["unlink_goal_task_api_v1_goals__goal_id__tasks__task_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/healthz": {
         parameters: {
             query?: never;
@@ -1504,6 +1580,58 @@ export interface paths {
          */
         post: operations["unsubscribe_api_v1_notifications_unsubscribe_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portfolios/{portfolio_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portfolio
+         * @description One portfolio with its visibility-scoped project health rows.
+         */
+        get: operations["get_portfolio_api_v1_portfolios__portfolio_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Portfolio
+         * @description Delete a portfolio (owner or workspace admin+).
+         */
+        delete: operations["delete_portfolio_api_v1_portfolios__portfolio_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Portfolio
+         * @description Patch a portfolio; a stale version is a 409.
+         */
+        patch: operations["update_portfolio_api_v1_portfolios__portfolio_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/portfolios/{portfolio_id}/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link Portfolio Project
+         * @description Link a visible project (idempotent; bumps the portfolio version).
+         */
+        put: operations["link_portfolio_project_api_v1_portfolios__portfolio_id__projects__project_id__put"];
+        post?: never;
+        /**
+         * Unlink Portfolio Project
+         * @description Unlink a visible project from a portfolio (idempotent).
+         */
+        delete: operations["unlink_portfolio_project_api_v1_portfolios__portfolio_id__projects__project_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3406,6 +3534,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Goals
+         * @description List workspace goals (optional kind/status/owner/parent filters).
+         */
+        get: operations["list_goals_api_v1_workspaces__workspace_id__goals_get"];
+        put?: never;
+        /**
+         * Create Goal
+         * @description Create an objective or key result (workspace member+).
+         */
+        post: operations["create_goal_api_v1_workspaces__workspace_id__goals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/members": {
         parameters: {
             query?: never;
@@ -3454,6 +3606,30 @@ export interface paths {
          * @description Change a member's role (admin+; rank and last-owner rules apply).
          */
         patch: operations["update_workspace_member_api_v1_workspaces__workspace_id__members__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/portfolios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Portfolios
+         * @description List portfolios of a workspace with health rollups.
+         */
+        get: operations["list_portfolios_api_v1_workspaces__workspace_id__portfolios_get"];
+        put?: never;
+        /**
+         * Create Portfolio
+         * @description Create a portfolio of visible projects (workspace member+).
+         */
+        post: operations["create_portfolio_api_v1_workspaces__workspace_id__portfolios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/project-templates": {
@@ -3549,6 +3725,26 @@ export interface paths {
          * @description Create a project with its board/status seeds; the creator is owner.
          */
         post: operations["create_project_api_v1_workspaces__workspace_id__projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/strategy-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Strategy Map
+         * @description Goals plus portfolio health for the workspace strategy map.
+         */
+        get: operations["get_strategy_map_api_v1_workspaces__workspace_id__strategy_map_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4966,7 +5162,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "count" | "completion" | "overdue" | "workload";
+            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio";
             /** Position */
             position?: number | null;
             /** Title */
@@ -5004,7 +5200,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "count" | "completion" | "overdue" | "workload";
+            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio";
             /** Position Key */
             position_key: string;
             /** Title */
@@ -5485,6 +5681,209 @@ export interface components {
             /** Token Prefix */
             token_prefix: string;
         };
+        /** GoalCreate */
+        GoalCreate: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Kind
+             * @default objective
+             * @enum {string}
+             */
+            kind: "objective" | "key_result";
+            /** Owner Id */
+            owner_id?: number | null;
+            /** Parent Goal Id */
+            parent_goal_id?: number | null;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Progress Mode
+             * @default manual
+             * @enum {string}
+             */
+            progress_mode: "manual" | "projects" | "tasks";
+            /** Project Ids */
+            project_ids?: number[];
+            /**
+             * Status
+             * @default not_started
+             * @enum {string}
+             */
+            status: "not_started" | "on_track" | "at_risk" | "off_track" | "completed" | "cancelled";
+            /** Task Ids */
+            task_ids?: number[];
+            /** Title */
+            title: string;
+        };
+        /**
+         * GoalLinkedTaskRead
+         * @description One visible linked task with its completion state.
+         */
+        GoalLinkedTaskRead: {
+            /** Completed */
+            completed: boolean;
+            /** Due Date */
+            due_date: string | null;
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Status Name */
+            status_name: string;
+            /** Title */
+            title: string;
+        };
+        /** GoalPatch */
+        GoalPatch: {
+            /** Description */
+            description?: string | null;
+            /** Kind */
+            kind?: ("objective" | "key_result") | null;
+            /** Owner Id */
+            owner_id?: number | null;
+            /** Parent Goal Id */
+            parent_goal_id?: number | null;
+            /** Progress */
+            progress?: number | null;
+            /** Progress Mode */
+            progress_mode?: ("manual" | "projects" | "tasks") | null;
+            /** Status */
+            status?: ("not_started" | "on_track" | "at_risk" | "off_track" | "completed" | "cancelled") | null;
+            /** Title */
+            title?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * GoalRead
+         * @description One goal with its caller-visible linked projects and tasks.
+         */
+        GoalRead: {
+            /** Can Write */
+            can_write: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "objective" | "key_result";
+            /** Linked Project Count */
+            linked_project_count: number;
+            /** Linked Projects */
+            linked_projects?: components["schemas"]["ProjectRollupRead"][];
+            /** Linked Task Count */
+            linked_task_count: number;
+            /** Linked Tasks */
+            linked_tasks?: components["schemas"]["GoalLinkedTaskRead"][];
+            /** Owner Display Name */
+            owner_display_name: string | null;
+            /** Owner Id */
+            owner_id: number;
+            /** Parent Goal Id */
+            parent_goal_id: number | null;
+            /** Progress */
+            progress: number;
+            /** Progress Completed */
+            progress_completed: number;
+            /**
+             * Progress Mode
+             * @enum {string}
+             */
+            progress_mode: "manual" | "projects" | "tasks";
+            /** Progress Total */
+            progress_total: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "on_track" | "at_risk" | "off_track" | "completed" | "cancelled";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * GoalSummaryRead
+         * @description Goal progress without the per-link lists (list/widget/map views).
+         */
+        GoalSummaryRead: {
+            /** Can Write */
+            can_write: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "objective" | "key_result";
+            /** Linked Project Count */
+            linked_project_count: number;
+            /** Linked Task Count */
+            linked_task_count: number;
+            /** Owner Display Name */
+            owner_display_name: string | null;
+            /** Owner Id */
+            owner_id: number;
+            /** Parent Goal Id */
+            parent_goal_id: number | null;
+            /** Progress */
+            progress: number;
+            /** Progress Completed */
+            progress_completed: number;
+            /**
+             * Progress Mode
+             * @enum {string}
+             */
+            progress_mode: "manual" | "projects" | "tasks";
+            /** Progress Total */
+            progress_total: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "on_track" | "at_risk" | "off_track" | "completed" | "cancelled";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
         /**
          * ImportCounts
          * @description How many entities an import created (or would create, on a dry run).
@@ -5743,6 +6142,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["FormSubmissionRead"][];
         };
+        /** Items[GoalSummaryRead] */
+        Items_GoalSummaryRead_: {
+            /** Items */
+            items: components["schemas"]["GoalSummaryRead"][];
+        };
         /** Items[InboxEntryRead] */
         Items_InboxEntryRead_: {
             /** Items */
@@ -5752,6 +6156,11 @@ export interface components {
         Items_NotificationMuteRead_: {
             /** Items */
             items: components["schemas"]["NotificationMuteRead"][];
+        };
+        /** Items[PortfolioRead] */
+        Items_PortfolioRead_: {
+            /** Items */
+            items: components["schemas"]["PortfolioRead"][];
         };
         /** Items[ProjectCustomFieldRead] */
         Items_ProjectCustomFieldRead_: {
@@ -6105,6 +6514,128 @@ export interface components {
             /** Username Or Email */
             username_or_email: string;
         };
+        /** PortfolioCreate */
+        PortfolioCreate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: number | null;
+            /** Project Ids */
+            project_ids?: number[];
+        };
+        /**
+         * PortfolioDetailRead
+         * @description One portfolio with its caller-visible linked project rows.
+         */
+        PortfolioDetailRead: {
+            /** Can Write */
+            can_write: boolean;
+            /** Completed Tasks */
+            completed_tasks: number;
+            /** Completion Percent */
+            completion_percent: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "on_track" | "at_risk" | "off_track" | "no_tasks" | "no_projects";
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Open Tasks */
+            open_tasks: number;
+            /** Overdue Tasks */
+            overdue_tasks: number;
+            /** Owner Display Name */
+            owner_display_name: string | null;
+            /** Owner Id */
+            owner_id: number;
+            /** Project Count */
+            project_count: number;
+            /** Projects */
+            projects?: components["schemas"]["ProjectRollupRead"][];
+            /** Task Count */
+            task_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** PortfolioPatch */
+        PortfolioPatch: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Owner Id */
+            owner_id?: number | null;
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * PortfolioRead
+         * @description A portfolio summary with its visibility-scoped health rollup.
+         */
+        PortfolioRead: {
+            /** Can Write */
+            can_write: boolean;
+            /** Completed Tasks */
+            completed_tasks: number;
+            /** Completion Percent */
+            completion_percent: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "on_track" | "at_risk" | "off_track" | "no_tasks" | "no_projects";
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Open Tasks */
+            open_tasks: number;
+            /** Overdue Tasks */
+            overdue_tasks: number;
+            /** Owner Display Name */
+            owner_display_name: string | null;
+            /** Owner Id */
+            owner_id: number;
+            /** Project Count */
+            project_count: number;
+            /** Task Count */
+            task_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Description */
@@ -6362,6 +6893,37 @@ export interface components {
             updated_at: string;
             /** Url */
             url: string;
+        };
+        /**
+         * ProjectRollupRead
+         * @description One visible linked project with its task counts and derived health.
+         */
+        ProjectRollupRead: {
+            /** Completed Tasks */
+            completed_tasks: number;
+            /** Completion Percent */
+            completion_percent: number;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "on_track" | "at_risk" | "off_track" | "no_tasks";
+            /** Id */
+            id: number;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Key Prefix */
+            key_prefix: string;
+            /** Name */
+            name: string;
+            /** Open Tasks */
+            open_tasks: number;
+            /** Overdue Tasks */
+            overdue_tasks: number;
+            /** Slug */
+            slug: string;
+            /** Task Count */
+            task_count: number;
         };
         /**
          * ProjectTemplateCreate
@@ -7310,6 +7872,23 @@ export interface components {
             state: "on_track" | "at_risk" | "off_track" | "on_hold" | "complete";
             /** Title */
             title: string;
+        };
+        /**
+         * StrategyMapRead
+         * @description Workspace strategy overview: goal summaries plus portfolio health.
+         */
+        StrategyMapRead: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Goals */
+            goals?: components["schemas"]["GoalSummaryRead"][];
+            /** Portfolios */
+            portfolios?: components["schemas"]["PortfolioRead"][];
+            /** Workspace Id */
+            workspace_id: number;
         };
         /** TagCreate */
         TagCreate: {
@@ -8375,12 +8954,14 @@ export interface components {
             buckets?: components["schemas"]["BreakdownBucket"][];
             /** Completion */
             completion?: components["schemas"]["CompletionPoint"][];
+            goal?: components["schemas"]["GoalSummaryRead"] | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "count" | "completion" | "overdue" | "workload";
+            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio";
             overdue?: components["schemas"]["OverdueData"] | null;
+            portfolio?: components["schemas"]["PortfolioRead"] | null;
             /** Title */
             title: string;
             /** Total */
@@ -11336,6 +11917,288 @@ export interface operations {
             };
         };
     };
+    get_goal_api_v1_goals__goal_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_goal_api_v1_goals__goal_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_goal_api_v1_goals__goal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    link_goal_project_api_v1_goals__goal_id__projects__project_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlink_goal_project_api_v1_goals__goal_id__projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    link_goal_task_api_v1_goals__goal_id__tasks__task_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlink_goal_task_api_v1_goals__goal_id__tasks__task_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     healthz_api_v1_healthz_get: {
         parameters: {
             query?: never;
@@ -11782,6 +12645,208 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UnsubscribeResult"];
                 };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_portfolio_api_v1_portfolios__portfolio_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDetailRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_portfolio_api_v1_portfolios__portfolio_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_portfolio_api_v1_portfolios__portfolio_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDetailRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    link_portfolio_project_api_v1_portfolios__portfolio_id__projects__project_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: number;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDetailRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlink_portfolio_project_api_v1_portfolios__portfolio_id__projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: number;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {
@@ -17436,6 +18501,95 @@ export interface operations {
             };
         };
     };
+    list_goals_api_v1_workspaces__workspace_id__goals_get: {
+        parameters: {
+            query?: {
+                kind?: ("objective" | "key_result") | null;
+                status?: ("not_started" | "on_track" | "at_risk" | "off_track" | "completed" | "cancelled") | null;
+                owner_id?: number | null;
+                parent_goal_id?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_GoalSummaryRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_goal_api_v1_workspaces__workspace_id__goals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_workspace_members_api_v1_workspaces__workspace_id__members_get: {
         parameters: {
             query?: {
@@ -17585,6 +18739,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceMemberRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_portfolios_api_v1_workspaces__workspace_id__portfolios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_PortfolioRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_portfolio_api_v1_workspaces__workspace_id__portfolios_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDetailRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -17947,6 +19185,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_strategy_map_api_v1_workspaces__workspace_id__strategy_map_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyMapRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

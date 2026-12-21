@@ -21,6 +21,8 @@ Widget kinds and their config keys (validated in
 | `completion` | `interval`: `day`/`week`/`month`, `window_days` (1-365, default 30) | `total` and zero-filled `completion` points |
 | `overdue` | `mode`: `overdue`/`upcoming`, `horizon_days`, `limit` | `overdue` counts plus a bounded task list |
 | `workload` | `include_estimate` (default true) | `workload` rows per assignee; with false the estimate sum is not computed (`estimate_total` is null) |
+| `goal` | `goal_id` (same workspace, EAB-102) | `goal` summary and `total` = progress percentage |
+| `portfolio` | `portfolio_id` (same workspace, EAB-102) | `portfolio` summary and `total` = completion percentage |
 
 Adding a kind means extending `DashboardWidgetKind`, its validator branch,
 the result renderer in the web app and this table. The storage is one JSONB

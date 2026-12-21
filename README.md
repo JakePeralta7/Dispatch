@@ -73,6 +73,11 @@ Compose file on your own machine.
   dates) and instantiate it with a new name, start date and owner,
   weekend-aware date shifting and an assignee policy; task templates
   prefill repeated tasks and their subtasks. See `docs/templates.md`.
+- **Goals, OKRs and portfolios** - workspace objectives and key results with
+  manual progress or visibility-scoped rollups from linked projects/tasks,
+  and project portfolios with per-project completion/health rollups. The web
+  UI adds `/goals`, `/portfolios` and a `/strategy` map; dashboards can
+  embed goal and portfolio widgets. See `docs/goals-portfolios.md`.
 - **Installable app and offline use** - an installable PWA with a manifest,
   service worker and app-shell cache; recently viewed projects, tasks, My
   Tasks and Inbox stay readable offline, and task creates, comments and

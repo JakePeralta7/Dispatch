@@ -48,6 +48,11 @@ READ_TOOLS = {
     "get_workspace_custom_field",
     "export_dashboard_csv",
     "get_dashboard",
+    "get_goal",
+    "get_portfolio",
+    "get_strategy_map",
+    "list_goals",
+    "list_portfolios",
     "get_dashboard_data",
     "get_project_dashboard",
     "list_automation_rules",
@@ -106,6 +111,8 @@ WRITE_TOOLS = {
     "create_notification_mute",
     "create_dashboard",
     "create_dashboard_widget",
+    "create_goal",
+    "create_portfolio",
     "create_project",
     "create_project_status_update",
     "clear_default_saved_filter",
@@ -127,6 +134,8 @@ WRITE_TOOLS = {
     "delete_notification_mute",
     "delete_dashboard",
     "delete_dashboard_widget",
+    "delete_goal",
+    "delete_portfolio",
     "delete_project",
     "delete_project_resource",
     "delete_project_status_update",
@@ -191,6 +200,14 @@ WRITE_TOOLS = {
     "update_project_template",
     "update_dashboard",
     "update_dashboard_widget",
+    "update_goal",
+    "update_portfolio",
+    "link_goal_project",
+    "unlink_goal_project",
+    "link_goal_task",
+    "unlink_goal_task",
+    "link_portfolio_project",
+    "unlink_portfolio_project",
     "update_saved_filter",
     "update_status",
     "update_status_update_comment",
@@ -215,6 +232,8 @@ DESTRUCTIVE_TOOLS = {
     "delete_notification_mute",
     "delete_dashboard",
     "delete_dashboard_widget",
+    "delete_goal",
+    "delete_portfolio",
     "delete_project",
     "delete_project_resource",
     "delete_project_status_update",
@@ -231,6 +250,9 @@ DESTRUCTIVE_TOOLS = {
     "delete_workspace_automation_rule",
     "delete_workspace_custom_field",
     "disable_project_custom_field",
+    "unlink_goal_project",
+    "unlink_goal_task",
+    "unlink_portfolio_project",
     "remove_project_member",
     "remove_task_assignee",
     "remove_task_tag",
@@ -250,6 +272,11 @@ DESTRUCTIVE_ARGS = {
     "delete_notification_mute": {"mute_id": 1},
     "delete_dashboard": {"dashboard_id": 5},
     "delete_dashboard_widget": {"dashboard_id": 5, "widget_id": 8},
+    "delete_goal": {"goal_id": 3},
+    "delete_portfolio": {"portfolio_id": 4},
+    "unlink_goal_project": {"goal_id": 3, "project_id": 11},
+    "unlink_goal_task": {"goal_id": 3, "task_id": 5},
+    "unlink_portfolio_project": {"portfolio_id": 4, "project_id": 11},
     "delete_project": {"project_id": 11},
     "delete_project_resource": {"project_id": 11, "resource_id": 3},
     "delete_project_status_update": {"project_id": 11, "update_id": 4},
@@ -282,10 +309,10 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # Merged main (EAB-91 automations + EAB-103 approvals) plus EAB-107's two
-    # read-only discovery meta-tools.
-    assert len(READ_TOOLS) == 63
-    assert len(WRITE_TOOLS) == 115
-    assert len(READ_TOOLS | WRITE_TOOLS) == 178
+    # read-only discovery meta-tools, plus EAB-102's 5 read/12 write goals tools.
+    assert len(READ_TOOLS) == 68
+    assert len(WRITE_TOOLS) == 127
+    assert len(READ_TOOLS | WRITE_TOOLS) == 195
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -322,7 +349,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 178
+    assert len(names) == 195
     assert helpers.writes_registered() is True
 
 
@@ -363,11 +390,17 @@ IDEMPOTENT_WRITES = {
     "clear_default_dashboard",
     "set_primary_assignee",
     "set_task_recurrence",
+    "link_goal_project",
+    "link_goal_task",
+    "link_portfolio_project",
 }
 IDEMPOTENT_DESTRUCTIVE = {
     "remove_task_assignee",
     "remove_task_tag",
     "remove_task_watcher",
+    "unlink_goal_project",
+    "unlink_goal_task",
+    "unlink_portfolio_project",
 }
 
 

@@ -625,6 +625,48 @@ def test_automations_resource_builds_paths_and_forwards_version() -> None:
     ]
 
 
+def test_goals_and_portfolios_resource_paths() -> None:
+    transport = FakeTransport(
+        [
+            make_response(200, {"items": []}),
+            make_response(204),
+            make_response(204),
+            make_response(200, {"items": []}),
+            make_response(204),
+            make_response(204),
+        ]
+    )
+    client = make_client(transport)
+    assert client.goals.list(7).status == 200
+    assert client.goals.delete(3).status == 204
+    assert client.goals.unlink_project(3, 2).status == 204
+    assert client.portfolios.list(7).status == 200
+    assert client.portfolios.delete(4).status == 204
+    assert client.portfolios.unlink_project(4, 2).status == 204
+    assert [(request.method, request.url) for request in transport.requests] == [
+        ("GET", f"{BASE_URL}/workspaces/7/goals"),
+        ("DELETE", f"{BASE_URL}/goals/3"),
+        ("DELETE", f"{BASE_URL}/goals/3/projects/2"),
+        ("GET", f"{BASE_URL}/workspaces/7/portfolios"),
+        ("DELETE", f"{BASE_URL}/portfolios/4"),
+        ("DELETE", f"{BASE_URL}/portfolios/4/projects/2"),
+    ]
+
+
+def test_goals_list_forwards_filters() -> None:
+    transport = FakeTransport([make_response(200, {"items": []})])
+    make_client(transport).goals.list(
+        7,
+        kind="key_result",
+        status="at_risk",
+        owner_id=3,
+        parent_goal_id=5,
+    )
+    assert transport.requests[0].url == (
+        f"{BASE_URL}/workspaces/7/goals?kind=key_result&status=at_risk&owner_id=3&parent_goal_id=5"
+    )
+
+
 def test_tasks_create_forwards_the_idempotency_key() -> None:
     transport = FakeTransport([make_response(201, task_read_payload())])
     client = make_client(transport)

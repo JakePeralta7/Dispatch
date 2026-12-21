@@ -11,6 +11,8 @@ import {
   type DashboardWidgetKind,
   type DashboardWidgetPatchPayload,
   type DashboardWidgetRead,
+  useGoals,
+  usePortfolios,
   useWorkspaceCustomFields,
 } from '../../api/hooks';
 import {
@@ -61,7 +63,27 @@ export function WidgetDialog({
   const [includeEstimate, setIncludeEstimate] = useState(
     config.include_estimate === undefined ? true : config.include_estimate === true,
   );
+  const [goalId, setGoalId] = useState(config.goal_id === undefined ? '' : String(config.goal_id));
+  const [portfolioId, setPortfolioId] = useState(
+    config.portfolio_id === undefined ? '' : String(config.portfolio_id),
+  );
   const fields = useWorkspaceCustomFields(workspaceId);
+  // Fetch target lists only for the kind being edited (no extra requests for
+  // count/completion/overdue/workload widgets).
+  const goals = useGoals(workspaceId, {}, kind === 'goal');
+  const portfolios = usePortfolios(workspaceId, kind === 'portfolio');
+  const goalItems = goals.data?.items ?? [];
+  const portfolioItems = portfolios.data?.items ?? [];
+  const goalAvailable = goalItems.some((goal) => String(goal.id) === goalId);
+  const portfolioAvailable = portfolioItems.some(
+    (portfolio) => String(portfolio.id) === portfolioId,
+  );
+  const goalMissing = kind === 'goal' && goalId !== '' && goals.isSuccess && !goalAvailable;
+  const portfolioMissing =
+    kind === 'portfolio' && portfolioId !== '' && portfolios.isSuccess && !portfolioAvailable;
+  const targetReady =
+    (kind !== 'goal' || (goals.isSuccess && goalAvailable)) &&
+    (kind !== 'portfolio' || (portfolios.isSuccess && portfolioAvailable));
 
   const buildConfig = (): Record<string, unknown> => {
     if (kind === 'count') {
@@ -75,7 +97,9 @@ export function WidgetDialog({
     if (kind === 'overdue') {
       return { mode, horizon_days: Number(horizonDays), limit: Number(limit) };
     }
-    return { include_estimate: includeEstimate };
+    if (kind === 'workload') return { include_estimate: includeEstimate };
+    if (kind === 'goal') return { goal_id: Number(goalId) };
+    return { portfolio_id: Number(portfolioId) };
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -216,6 +240,54 @@ export function WidgetDialog({
             Sum task estimates per assignee
           </label>
         ) : null}
+        {kind === 'goal' ? (
+          <>
+            <SelectField
+              id="widget-goal"
+              label="Goal"
+              value={goalId}
+              onChange={setGoalId}
+              options={[
+                { value: '', label: 'Choose a goal…' },
+                ...(goalMissing ? [{ value: goalId, label: `Unavailable goal #${goalId}` }] : []),
+                ...goalItems.map((goal) => ({
+                  value: String(goal.id),
+                  label: `${goal.title} (${String(goal.progress)}%)`,
+                })),
+              ]}
+            />
+            {goalMissing ? (
+              <p className="text-caption text-danger-700">
+                This goal is no longer available; choose another goal to save the widget.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+        {kind === 'portfolio' ? (
+          <>
+            <SelectField
+              id="widget-portfolio"
+              label="Portfolio"
+              value={portfolioId}
+              onChange={setPortfolioId}
+              options={[
+                { value: '', label: 'Choose a portfolio…' },
+                ...(portfolioMissing
+                  ? [{ value: portfolioId, label: `Unavailable portfolio #${portfolioId}` }]
+                  : []),
+                ...portfolioItems.map((portfolio) => ({
+                  value: String(portfolio.id),
+                  label: `${portfolio.name} (${portfolio.health.replace('_', ' ')})`,
+                })),
+              ]}
+            />
+            {portfolioMissing ? (
+              <p className="text-caption text-danger-700">
+                This portfolio is no longer available; choose another portfolio to save the widget.
+              </p>
+            ) : null}
+          </>
+        ) : null}
         <div className="flex justify-end gap-2">
           <Button
             type="button"
@@ -230,7 +302,10 @@ export function WidgetDialog({
             type="submit"
             className="touch-target"
             loading={pending}
-            disabled={kind === 'count' && countGroup === 'custom_field' && fieldId === ''}
+            disabled={
+              (kind === 'count' && countGroup === 'custom_field' && fieldId === '') ||
+              ((kind === 'goal' || kind === 'portfolio') && !targetReady)
+            }
           >
             {widget === null ? 'Add widget' : 'Save widget'}
           </Button>
