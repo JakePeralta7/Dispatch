@@ -26,6 +26,7 @@ from dispatch_mcp.results import (
 _REF_TEMPLATE = "#/$defs/{model}"
 
 LIST_ITEM_MODELS: dict[str, Any] = {
+    "list_approvals": dm.ApprovalListItemRead,
     "list_automation_rules": dm.AutomationRuleRead,
     "list_automation_runs": dm.AutomationRunRead,
     "list_workspace_automation_rules": dm.AutomationRuleRead,
@@ -62,12 +63,14 @@ CUSTOM_OUTPUTS: dict[str, Any] = {
 
 MODEL_OUTPUTS: dict[str, Any] = {
     "add_comment_reaction": dm.CommentReactionRead,
+    "cancel_task_approval": dm.TaskApprovalRead,
     "create_automation_rule": dm.AutomationRuleRead,
     "create_workspace_automation_rule": dm.AutomationRuleRead,
     "dry_run_automation_rule": dm.AutomationDryRunRead,
     "duplicate_automation_rule": dm.AutomationRuleRead,
     "get_automation_catalog": dm.AutomationCatalogRead,
     "get_automation_rule": dm.AutomationRuleRead,
+    "get_task_approval": dm.TaskApprovalRead,
     "get_automation_run": dm.AutomationRunRead,
     "get_workspace_automation_rule": dm.AutomationRuleRead,
     "retry_automation_run": dm.AutomationRunRead,
@@ -144,6 +147,8 @@ MODEL_OUTPUTS: dict[str, Any] = {
     "update_workspace": dm.WorkspaceRead,
     "update_workspace_custom_field": dm.CustomFieldRead,
     "update_workspace_member": dm.WorkspaceMemberRead,
+    "decide_task_approval": dm.TaskApprovalRead,
+    "request_task_approval": dm.TaskApprovalRead,
 }
 
 UNION_OUTPUTS: dict[str, tuple[Any, ...]] = {

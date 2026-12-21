@@ -586,6 +586,18 @@
           "title": "Add Tag Ids",
           "type": "array"
         },
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Assignees": {
           "items": {
             "type": "integer"
@@ -807,6 +819,16 @@
           "title": "Category",
           "type": "string"
         },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
+          "type": "string"
+        },
         "Operation": {
           "enum": [
             "update",
@@ -985,6 +1007,44 @@
         },
         "TaskRead": {
           "properties": {
+            "approval_approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Approver Ids"
+            },
+            "approval_pending": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Approval Pending"
+            },
+            "approval_state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ApprovalState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "not_required",
+              "title": "Approval State"
+            },
             "assignee": {
               "anyOf": [
                 {
@@ -1197,6 +1257,17 @@
             "key": {
               "title": "Key",
               "type": "string"
+            },
+            "my_approval_decision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MyApprovalDecision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "My Approval Decision"
             },
             "parent_task_id": {
               "anyOf": [
@@ -1579,6 +1650,18 @@
           "title": "Add Tag Ids",
           "type": "array"
         },
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Assignees": {
           "items": {
             "type": "integer"
@@ -1800,6 +1883,16 @@
           "title": "Category",
           "type": "string"
         },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
+          "type": "string"
+        },
         "Operation": {
           "enum": [
             "update",
@@ -1934,6 +2027,44 @@
         },
         "TaskRead": {
           "properties": {
+            "approval_approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Approver Ids"
+            },
+            "approval_pending": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Approval Pending"
+            },
+            "approval_state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ApprovalState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "not_required",
+              "title": "Approval State"
+            },
             "assignee": {
               "anyOf": [
                 {
@@ -2147,6 +2278,17 @@
               "title": "Key",
               "type": "string"
             },
+            "my_approval_decision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MyApprovalDecision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "My Approval Decision"
+            },
             "parent_task_id": {
               "anyOf": [
                 {
@@ -2345,7 +2487,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Cancel a pending approval (requester, creator or admin).",
+    "description": "Cancel a pending approval (requester, creator or admin). Not decide.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2383,8 +2525,357 @@
       "type": "object"
     },
     "output_schema": {
-      "additionalProperties": true,
-      "title": "cancel_task_approvalDictOutput",
+      "$defs": {
+        "ApprovalApproverRead": {
+          "properties": {
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decision": {
+              "$ref": "#/$defs/Decision"
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "decided_at",
+            "decision",
+            "decision_note",
+            "user"
+          ],
+          "title": "ApprovalApproverRead",
+          "type": "object"
+        },
+        "ApprovalHistoryRead": {
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "actor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Ids"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Policy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policy"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/State"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          "required": [
+            "action",
+            "actor",
+            "created_at",
+            "id",
+            "note",
+            "policy",
+            "state"
+          ],
+          "title": "ApprovalHistoryRead",
+          "type": "object"
+        },
+        "Decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "MyDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyDecision",
+          "type": "string"
+        },
+        "Policy": {
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "State": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "approvers": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalApproverRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approvers"
+        },
+        "can_cancel": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Cancel"
+        },
+        "can_decide": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Decide"
+        },
+        "decided_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decided At"
+        },
+        "decided_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Note"
+        },
+        "history": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalHistoryRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "History"
+        },
+        "my_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Decision"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Policy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Policy"
+        },
+        "requested_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested At"
+        },
+        "requested_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Round"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "task_id",
+        "version"
+      ],
+      "title": "TaskApprovalRead",
       "type": "object"
     },
     "title": "Cancel task approval"
@@ -5196,6 +5687,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -5203,6 +5706,16 @@
             "done"
           ],
           "title": "Category",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
           "type": "string"
         },
         "Priority": {
@@ -5336,6 +5849,44 @@
         }
       },
       "properties": {
+        "approval_approver_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval Approver Ids"
+        },
+        "approval_pending": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Approval Pending"
+        },
+        "approval_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "not_required",
+          "title": "Approval State"
+        },
         "assignee": {
           "anyOf": [
             {
@@ -5548,6 +6099,17 @@
         "key": {
           "title": "Key",
           "type": "string"
+        },
+        "my_approval_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Approval Decision"
         },
         "parent_task_id": {
           "anyOf": [
@@ -6266,6 +6828,9 @@
             "status.created",
             "status.updated",
             "status.deleted",
+            "task.approval_requested",
+            "task.approval_decided",
+            "task.approval_cancelled",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -7402,7 +7967,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Approve, request changes or reject (approver or project admin).",
+    "description": "Record a decision (approve/request changes/reject). Not request/cancel.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -7450,8 +8015,357 @@
       "type": "object"
     },
     "output_schema": {
-      "additionalProperties": true,
-      "title": "decide_task_approvalDictOutput",
+      "$defs": {
+        "ApprovalApproverRead": {
+          "properties": {
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decision": {
+              "$ref": "#/$defs/Decision"
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "decided_at",
+            "decision",
+            "decision_note",
+            "user"
+          ],
+          "title": "ApprovalApproverRead",
+          "type": "object"
+        },
+        "ApprovalHistoryRead": {
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "actor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Ids"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Policy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policy"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/State"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          "required": [
+            "action",
+            "actor",
+            "created_at",
+            "id",
+            "note",
+            "policy",
+            "state"
+          ],
+          "title": "ApprovalHistoryRead",
+          "type": "object"
+        },
+        "Decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "MyDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyDecision",
+          "type": "string"
+        },
+        "Policy": {
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "State": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "approvers": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalApproverRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approvers"
+        },
+        "can_cancel": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Cancel"
+        },
+        "can_decide": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Decide"
+        },
+        "decided_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decided At"
+        },
+        "decided_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Note"
+        },
+        "history": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalHistoryRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "History"
+        },
+        "my_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Decision"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Policy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Policy"
+        },
+        "requested_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested At"
+        },
+        "requested_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Round"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "task_id",
+        "version"
+      ],
+      "title": "TaskApprovalRead",
       "type": "object"
     },
     "title": "Decide task approval"
@@ -10839,6 +11753,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -10846,6 +11772,16 @@
             "done"
           ],
           "title": "Category",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
           "type": "string"
         },
         "Priority": {
@@ -10979,6 +11915,44 @@
         }
       },
       "properties": {
+        "approval_approver_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval Approver Ids"
+        },
+        "approval_pending": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Approval Pending"
+        },
+        "approval_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "not_required",
+          "title": "Approval State"
+        },
         "assignee": {
           "anyOf": [
             {
@@ -11191,6 +12165,17 @@
         "key": {
           "title": "Key",
           "type": "string"
+        },
+        "my_approval_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Approval Decision"
         },
         "parent_task_id": {
           "anyOf": [
@@ -15302,6 +16287,144 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalApproverRead": {
+          "properties": {
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decision": {
+              "$ref": "#/$defs/Decision"
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "decided_at",
+            "decision",
+            "decision_note",
+            "user"
+          ],
+          "title": "ApprovalApproverRead",
+          "type": "object"
+        },
+        "ApprovalHistoryRead": {
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "actor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Ids"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Policy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policy"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/State"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          "required": [
+            "action",
+            "actor",
+            "created_at",
+            "id",
+            "note",
+            "policy",
+            "state"
+          ],
+          "title": "ApprovalHistoryRead",
+          "type": "object"
+        },
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -15311,6 +16434,16 @@
           "title": "Category",
           "type": "string"
         },
+        "Decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
         "Direction": {
           "enum": [
             "blocks",
@@ -15318,6 +16451,34 @@
             "related"
           ],
           "title": "Direction",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
+          "type": "string"
+        },
+        "MyDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyDecision",
+          "type": "string"
+        },
+        "Policy": {
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
           "type": "string"
         },
         "Priority": {
@@ -15362,6 +16523,18 @@
           ],
           "title": "RelationRead",
           "type": "object"
+        },
+        "State": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
         },
         "StatusSummary": {
           "properties": {
@@ -15466,6 +16639,169 @@
           "title": "TagRead",
           "type": "object"
         },
+        "TaskApprovalRead": {
+          "properties": {
+            "approvers": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/ApprovalApproverRead"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approvers"
+            },
+            "can_cancel": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Cancel"
+            },
+            "can_decide": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Decide"
+            },
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decided_by": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "history": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/ApprovalHistoryRead"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "History"
+            },
+            "my_decision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MyDecision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "My Decision"
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Policy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policy"
+            },
+            "requested_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested At"
+            },
+            "requested_by": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "round": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Round"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "state",
+            "task_id",
+            "version"
+          ],
+          "title": "TaskApprovalRead",
+          "type": "object"
+        },
         "TaskAssigneeRead": {
           "properties": {
             "is_primary": {
@@ -15507,6 +16843,44 @@
         },
         "TaskRead": {
           "properties": {
+            "approval_approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Approver Ids"
+            },
+            "approval_pending": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Approval Pending"
+            },
+            "approval_state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ApprovalState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "not_required",
+              "title": "Approval State"
+            },
             "assignee": {
               "anyOf": [
                 {
@@ -15720,6 +17094,17 @@
               "title": "Key",
               "type": "string"
             },
+            "my_approval_decision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MyApprovalDecision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "My Approval Decision"
+            },
             "parent_task_id": {
               "anyOf": [
                 {
@@ -15875,6 +17260,47 @@
         }
       },
       "properties": {
+        "approval": {
+          "$ref": "#/$defs/TaskApprovalRead"
+        },
+        "approval_approver_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval Approver Ids"
+        },
+        "approval_pending": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Approval Pending"
+        },
+        "approval_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "not_required",
+          "title": "Approval State"
+        },
         "assignee": {
           "anyOf": [
             {
@@ -16088,6 +17514,17 @@
           "title": "Key",
           "type": "string"
         },
+        "my_approval_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Approval Decision"
+        },
         "parent_task_id": {
           "anyOf": [
             {
@@ -16228,10 +17665,20 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "Get a task's approval state, approver votes and history.",
+    "description": "Get a task's approval state, votes and history. Not request/decide actions.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
         "task_id": {
           "description": "Task id.",
           "minimum": 1,
@@ -16246,8 +17693,352 @@
       "type": "object"
     },
     "output_schema": {
-      "additionalProperties": true,
-      "title": "get_task_approvalDictOutput",
+      "$defs": {
+        "ApprovalApproverRead": {
+          "properties": {
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decision": {
+              "$ref": "#/$defs/Decision"
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "decided_at",
+            "decision",
+            "decision_note",
+            "user"
+          ],
+          "title": "ApprovalApproverRead",
+          "type": "object"
+        },
+        "ApprovalHistoryRead": {
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "actor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Ids"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Policy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policy"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/State"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          "required": [
+            "action",
+            "actor",
+            "created_at",
+            "id",
+            "note",
+            "policy",
+            "state"
+          ],
+          "title": "ApprovalHistoryRead",
+          "type": "object"
+        },
+        "Decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "MyDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyDecision",
+          "type": "string"
+        },
+        "Policy": {
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "State": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "approvers": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalApproverRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approvers"
+        },
+        "can_cancel": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Cancel"
+        },
+        "can_decide": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Decide"
+        },
+        "decided_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decided At"
+        },
+        "decided_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Note"
+        },
+        "history": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalHistoryRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "History"
+        },
+        "my_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Decision"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Policy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Policy"
+        },
+        "requested_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested At"
+        },
+        "requested_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Round"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "title": "TaskApprovalRead",
       "type": "object"
     },
     "title": "Get task approval"
@@ -16822,6 +18613,9 @@
             "status.created",
             "status.updated",
             "status.deleted",
+            "task.approval_requested",
+            "task.approval_decided",
+            "task.approval_cancelled",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -19551,6 +21345,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -19588,6 +21394,16 @@
           ],
           "title": "ImportMessage",
           "type": "object"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
+          "type": "string"
         },
         "Priority": {
           "enum": [
@@ -19697,6 +21513,44 @@
         },
         "TaskRead": {
           "properties": {
+            "approval_approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Approver Ids"
+            },
+            "approval_pending": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Approval Pending"
+            },
+            "approval_state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ApprovalState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "not_required",
+              "title": "Approval State"
+            },
             "assignee": {
               "anyOf": [
                 {
@@ -19909,6 +21763,17 @@
             "key": {
               "title": "Key",
               "type": "string"
+            },
+            "my_approval_decision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MyApprovalDecision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "My Approval Decision"
             },
             "parent_task_id": {
               "anyOf": [
@@ -20124,7 +21989,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List approvals across visible projects (approver_me = My Approvals).",
+    "description": "List approvals across visible projects. Not one task; use get_task_approval.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -20146,9 +22011,19 @@
           "title": "Approver Me",
           "type": "boolean"
         },
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
         "limit": {
-          "default": 50,
-          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "default": 20,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
           "minimum": 1,
           "title": "Limit",
           "type": "integer"
@@ -20204,15 +22079,237 @@
       "type": "object"
     },
     "output_schema": {
+      "$defs": {
+        "ApprovalApproverRead": {
+          "properties": {
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decision": {
+              "$ref": "#/$defs/Decision"
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "decided_at",
+            "decision",
+            "decision_note",
+            "user"
+          ],
+          "title": "ApprovalApproverRead",
+          "type": "object"
+        },
+        "Decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "MyDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyDecision",
+          "type": "string"
+        },
+        "Policy": {
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "State": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
       "description": "Uniform envelope for paginated list tools.",
       "properties": {
         "has_more": {
           "title": "Has More",
           "type": "boolean"
         },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
         "items": {
           "items": {
-            "additionalProperties": true,
+            "properties": {
+              "approvers": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/ApprovalApproverRead"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Approvers"
+              },
+              "decided_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Decided At"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Due Date"
+              },
+              "my_decision": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MyDecision"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "My Decision"
+              },
+              "policy": {
+                "$ref": "#/$defs/Policy"
+              },
+              "priority": {
+                "title": "Priority",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_key": {
+                "title": "Project Key",
+                "type": "string"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "requested_at": {
+                "format": "date-time",
+                "title": "Requested At",
+                "type": "string"
+              },
+              "requested_by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "round": {
+                "title": "Round",
+                "type": "integer"
+              },
+              "state": {
+                "$ref": "#/$defs/State"
+              },
+              "task_id": {
+                "title": "Task Id",
+                "type": "integer"
+              },
+              "task_key": {
+                "title": "Task Key",
+                "type": "string"
+              },
+              "task_title": {
+                "title": "Task Title",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "ApprovalListItemRead",
             "type": "object"
           },
           "title": "Items",
@@ -25081,6 +27178,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -25088,6 +27197,16 @@
             "done"
           ],
           "title": "Category",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
           "type": "string"
         },
         "Priority": {
@@ -25233,6 +27352,44 @@
         "items": {
           "items": {
             "properties": {
+              "approval_approver_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Approval Approver Ids"
+              },
+              "approval_pending": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": false,
+                "title": "Approval Pending"
+              },
+              "approval_state": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ApprovalState"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": "not_required",
+                "title": "Approval State"
+              },
               "assignee": {
                 "anyOf": [
                   {
@@ -25445,6 +27602,17 @@
               "key": {
                 "title": "Key",
                 "type": "string"
+              },
+              "my_approval_decision": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MyApprovalDecision"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "My Approval Decision"
               },
               "parent_task_id": {
                 "anyOf": [
@@ -25894,6 +28062,9 @@
             "status.created",
             "status.updated",
             "status.deleted",
+            "task.approval_requested",
+            "task.approval_decided",
+            "task.approval_cancelled",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -27335,6 +29506,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -27342,6 +29525,16 @@
             "done"
           ],
           "title": "Category",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
           "type": "string"
         },
         "Priority": {
@@ -27475,6 +29668,44 @@
         }
       },
       "properties": {
+        "approval_approver_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval Approver Ids"
+        },
+        "approval_pending": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Approval Pending"
+        },
+        "approval_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "not_required",
+          "title": "Approval State"
+        },
         "assignee": {
           "anyOf": [
             {
@@ -27687,6 +29918,17 @@
         "key": {
           "title": "Key",
           "type": "string"
+        },
+        "my_approval_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Approval Decision"
         },
         "parent_task_id": {
           "anyOf": [
@@ -28766,7 +31008,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Request approval from project members (version is the task's).",
+    "description": "Request approval from project members (task version). Not decide/cancel.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -28826,8 +31068,357 @@
       "type": "object"
     },
     "output_schema": {
-      "additionalProperties": true,
-      "title": "request_task_approvalDictOutput",
+      "$defs": {
+        "ApprovalApproverRead": {
+          "properties": {
+            "decided_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decision": {
+              "$ref": "#/$defs/Decision"
+            },
+            "decision_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Note"
+            },
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "decided_at",
+            "decision",
+            "decision_note",
+            "user"
+          ],
+          "title": "ApprovalApproverRead",
+          "type": "object"
+        },
+        "ApprovalHistoryRead": {
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "actor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approver_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Ids"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Policy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policy"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/State"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          "required": [
+            "action",
+            "actor",
+            "created_at",
+            "id",
+            "note",
+            "policy",
+            "state"
+          ],
+          "title": "ApprovalHistoryRead",
+          "type": "object"
+        },
+        "Decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "MyDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyDecision",
+          "type": "string"
+        },
+        "Policy": {
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "State": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "approvers": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalApproverRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approvers"
+        },
+        "can_cancel": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Cancel"
+        },
+        "can_decide": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Decide"
+        },
+        "decided_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decided At"
+        },
+        "decided_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Note"
+        },
+        "history": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovalHistoryRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "History"
+        },
+        "my_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Decision"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Policy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Policy"
+        },
+        "requested_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested At"
+        },
+        "requested_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Round"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "task_id",
+        "version"
+      ],
+      "title": "TaskApprovalRead",
       "type": "object"
     },
     "title": "Request task approval"
@@ -29058,6 +31649,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -29065,6 +31668,16 @@
             "done"
           ],
           "title": "Category",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
           "type": "string"
         },
         "Priority": {
@@ -29198,6 +31811,44 @@
         }
       },
       "properties": {
+        "approval_approver_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval Approver Ids"
+        },
+        "approval_pending": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Approval Pending"
+        },
+        "approval_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "not_required",
+          "title": "Approval State"
+        },
         "assignee": {
           "anyOf": [
             {
@@ -29410,6 +32061,17 @@
         "key": {
           "title": "Key",
           "type": "string"
+        },
+        "my_approval_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Approval Decision"
         },
         "parent_task_id": {
           "anyOf": [
@@ -29858,6 +32520,9 @@
             "status.created",
             "status.updated",
             "status.deleted",
+            "task.approval_requested",
+            "task.approval_decided",
+            "task.approval_cancelled",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -35003,6 +37668,18 @@
     },
     "output_schema": {
       "$defs": {
+        "ApprovalState": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "ApprovalState",
+          "type": "string"
+        },
         "Category": {
           "enum": [
             "todo",
@@ -35010,6 +37687,16 @@
             "done"
           ],
           "title": "Category",
+          "type": "string"
+        },
+        "MyApprovalDecision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "MyApprovalDecision",
           "type": "string"
         },
         "Priority": {
@@ -35143,6 +37830,44 @@
         }
       },
       "properties": {
+        "approval_approver_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval Approver Ids"
+        },
+        "approval_pending": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Approval Pending"
+        },
+        "approval_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "not_required",
+          "title": "Approval State"
+        },
         "assignee": {
           "anyOf": [
             {
@@ -35355,6 +38080,17 @@
         "key": {
           "title": "Key",
           "type": "string"
+        },
+        "my_approval_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MyApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "My Approval Decision"
         },
         "parent_task_id": {
           "anyOf": [
@@ -36036,6 +38772,9 @@
             "status.created",
             "status.updated",
             "status.deleted",
+            "task.approval_requested",
+            "task.approval_decided",
+            "task.approval_cancelled",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"

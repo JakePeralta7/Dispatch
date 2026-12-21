@@ -26,8 +26,9 @@ The ten recorded read-only answers in `dispatch.xml` remain valid; the eval
 runner was not re-run in M2 because it needs a live seeded Dispatch instance.
 Structured error payloads (`code`, `fields`, `retryable`, `hint`) are
 covered by unit/contract tests instead. The EAB-91 automation tools (17
-tools, `automations` toolset) are included in the typed catalog, detail
-mode, scoping and discovery tests.
+tools, `automations` toolset) and the EAB-103 approval tools (5 tools,
+`approvals` toolset) are included in the typed catalog, detail mode, scoping
+and discovery tests.
 
 ## Start the fixture
 

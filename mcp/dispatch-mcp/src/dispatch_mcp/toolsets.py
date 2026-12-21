@@ -135,6 +135,12 @@ TOOL_TOOLSET: dict[str, str] = {
     "list_task_templates": "templates",
     "update_project_template": "templates",
     "update_task_template": "templates",
+    # approvals
+    "cancel_task_approval": "approvals",
+    "decide_task_approval": "approvals",
+    "get_task_approval": "approvals",
+    "list_approvals": "approvals",
+    "request_task_approval": "approvals",
     # automations
     "create_automation_rule": "automations",
     "create_workspace_automation_rule": "automations",

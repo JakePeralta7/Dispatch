@@ -43,8 +43,8 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - `src/dispatch_mcp/toolsets.py` — the tool -> domain-toolset catalog
   (`core`, `workspaces`, `projects`, `boards`, `statuses`, `tasks`,
   `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
-  `inbox`, `notifications`, `dashboards`, `automations`, `webhooks`,
-  `export`), plus
+  `inbox`, `notifications`, `dashboards`, `approvals`, `automations`,
+  `webhooks`, `export`), plus
   `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS` parsing and scope checks.
 - `src/dispatch_mcp/outputs.py` — maps every tool to a typed output schema
   (shared `dispatch_client.models` wire models, typed list envelopes,

@@ -3,8 +3,8 @@
 An MCP server (stdio) for the Dispatch REST API. Connect your AI assistant
 to a Dispatch instance to work with workspaces, projects, boards, statuses,
 tasks, comments, tags, search, the inbox, saved views (filters, layouts,
-sharing), automations, dashboards, templates and webhooks through natural
-language.
+sharing), automations, approvals, dashboards, templates and webhooks through
+natural language.
 
 Single Python package, one HTTP client created at startup, configuration via
 environment variables only. Built on the official MCP SDK
@@ -57,7 +57,8 @@ unknown `DISPATCH_TOOLS` entries abort with close/substring suggestions
 
 Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
 `tasks`, `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
-`inbox`, `notifications`, `dashboards`, `automations`, `webhooks`, `export`. A narrowed
+`inbox`, `notifications`, `dashboards`, `approvals`, `automations`, `webhooks`,
+`export`. A narrowed
 scope is reflected in `tools/list`, `tools/call` (out-of-scope names are
 unknown), and `search_tools`/`get_tool_details` (they only see exposed
 tools).

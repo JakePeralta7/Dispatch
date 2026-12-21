@@ -31,6 +31,14 @@ TOOL_GUIDE = """# Dispatch MCP tool guide
 - `list_task_activity` vs `list_project_activity`: one task's history vs
   the whole project's history.
 
+## Approvals
+- Task sign-off uses `request_task_approval`, `decide_task_approval` and
+  `cancel_task_approval` (all version-checked with the task's `version`;
+  approval never changes the task status). Read state with
+  `get_task_approval` (votes/history) or `list_approvals` (state filter,
+  `approver_me` for My Approvals, project/workspace scope). Concise approval
+  reads drop the nested `approvers` and `history` collections.
+
 ## Automations
 - `get_automation_catalog` describes triggers, condition fields/operators and
   actions. Use `list_automation_rules` (project + workspace rules),

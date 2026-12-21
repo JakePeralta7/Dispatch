@@ -43,6 +43,8 @@ CONCISE_DROP_KEYS = frozenset(
         "actions",
         "conditions",
         "trigger_config",
+        "approvers",
+        "history",
         "visible_columns",
         "sort",
         "group_by",

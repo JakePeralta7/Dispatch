@@ -121,7 +121,7 @@ class TestConciseDetail:
                 detailed.append(name)
             else:
                 assert "detail" not in props, name
-        assert len(detailed) == 48
+        assert len(detailed) == 50
         schema = tools["list_tasks"].input_schema
         assert schema["properties"]["detail"]["enum"] == ["concise", "detailed"]
         assert "default" not in schema["properties"]["detail"] or (
@@ -171,6 +171,42 @@ class TestConciseDetail:
         assert content["id"] == 5
         assert "description_text" not in content
         assert "tags" not in content
+
+    def test_concise_approval_drops_nested_votes_and_history(self):
+        _all_tools()
+        approval = {
+            "task_id": 5,
+            "state": "pending",
+            "policy": "all",
+            "round": 1,
+            "version": 2,
+            "approvers": [{"decision": "pending", "user": {"id": 7, "username": "ada"}}],
+            "history": [{"id": 1, "action": "requested", "state": "pending"}],
+            "can_decide": True,
+        }
+        runtime.set_client(
+            FakeClient(
+                [
+                    make_response(approval),
+                    make_response(approval),
+                    make_response({"items": [{"task_id": i} for i in range(25)]}),
+                ]
+            )
+        )
+        concise = call_tool(
+            "get_task_approval", {"task_id": 5, "detail": "concise"}
+        ).structured_content
+        detailed = call_tool(
+            "get_task_approval", {"task_id": 5, "detail": "detailed"}
+        ).structured_content
+        assert concise["task_id"] == 5 and concise["state"] == "pending"
+        assert concise["version"] == 2 and concise["can_decide"] is True
+        for dropped in ("approvers", "history"):
+            assert dropped not in concise and dropped in detailed
+        listed = call_tool("list_approvals", {}).structured_content
+        assert listed["returned_count"] == 20
+        assert listed["has_more"] is True
+        assert "page=2 and limit=20" in listed["hint"]
 
     def test_concise_dashboard_keeps_widgets_and_filters(self):
         _all_tools()
@@ -237,7 +273,7 @@ class TestConciseDetail:
 class TestTypedOutputSchemas:
     def test_every_tool_has_a_typed_output_schema(self):
         tools = _all_tools()
-        assert len(tools) == 148
+        assert len(tools) == 153
         for name, tool in tools.items():
             schema = tool.output_schema
             assert schema, name
@@ -404,6 +440,42 @@ class TestToolSelectionAndCatalog:
         with pytest.raises(Exception) as bad:
             call_tool("search_tools", {"query": "task", "toolset": "nope"})
         assert "INVALID_INPUT" in str(bad.value)
+
+    def test_approval_tools_are_typed_catalogued_and_scoped(self):
+        tools = _all_tools()
+        approval_names = {
+            name for name, tool in tools.items() if toolsets.toolset_for(name) == "approvals"
+        }
+        assert approval_names == {
+            "get_task_approval",
+            "list_approvals",
+            "request_task_approval",
+            "decide_task_approval",
+            "cancel_task_approval",
+        }
+        assert len(toolsets.KNOWN_TOOLSETS) == 18
+        assert "approvals" in toolsets.KNOWN_TOOLSETS
+        for name in approval_names:
+            assert "DictOutput" not in str(tools[name].output_schema.get("title", "")), name
+        assert tools["get_task_approval"].output_schema["title"] == "TaskApprovalRead"
+        assert tools["request_task_approval"].output_schema["title"] == "TaskApprovalRead"
+        list_schema = tools["list_approvals"].output_schema
+        assert list_schema["properties"]["items"]["items"]["title"] == "ApprovalListItemRead"
+        assert "detail" in tools["get_task_approval"].input_schema["properties"]
+        assert "detail" in tools["list_approvals"].input_schema["properties"]
+        assert "detail" not in tools["request_task_approval"].input_schema["properties"]
+
+        runtime.configure_tool_scope(("approvals",), None)
+        scoped = _all_tools()
+        assert approval_names <= set(scoped)
+        assert "list_tasks" not in scoped
+        found = call_tool(
+            "search_tools", {"query": "task approval", "toolset": "approvals", "limit": 50}
+        ).structured_content
+        assert "get_task_approval" in [item["name"] for item in found["tools"]]
+        detail = call_tool("get_tool_details", {"name": "list_approvals"}).structured_content
+        assert detail["toolset"] == "approvals"
+        assert detail["annotations"]["read_only_hint"] is True
 
     def test_automation_tools_are_typed_catalogued_and_scoped(self):
         tools = _all_tools()
