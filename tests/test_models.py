@@ -87,6 +87,8 @@ EXPECTED_TABLES = {
     "user_mfa",
     "webhook_delivery",
     "webhook_subscription",
+    "workload_capacity",
+    "workload_setting",
     "workspace",
     "workspace_member",
 }

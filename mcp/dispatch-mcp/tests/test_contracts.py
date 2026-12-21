@@ -63,6 +63,9 @@ READ_TOOLS = {
     "list_portfolios",
     "get_dashboard_data",
     "get_project_dashboard",
+    "get_project_workload",
+    "get_workload_settings",
+    "get_workspace_workload",
     "list_automation_rules",
     "list_automation_runs",
     "list_approvals",
@@ -70,6 +73,7 @@ READ_TOOLS = {
     "list_dashboards",
     "list_form_submissions",
     "list_forms",
+    "list_workload_capacities",
     "list_inbox",
     "list_notification_mutes",
     "list_project_activity",
@@ -235,6 +239,9 @@ WRITE_TOOLS = {
     "update_workspace",
     "update_workspace_custom_field",
     "update_workspace_member",
+    "update_workload_settings",
+    "set_workload_capacity",
+    "clear_workload_capacity",
 }
 
 EXPECTED_TOOLS = READ_TOOLS | WRITE_TOOLS
@@ -242,6 +249,7 @@ EXPECTED_TOOLS = READ_TOOLS | WRITE_TOOLS
 # Every DELETE-based tool: WRITE_DESTRUCTIVE annotation plus a confirm gate.
 DESTRUCTIVE_TOOLS = {
     "bulk_delete_tasks",
+    "clear_workload_capacity",
     "delete_attachment",
     "delete_automation_rule",
     "delete_board",
@@ -291,6 +299,7 @@ DESTRUCTIVE_ARGS = {
     "delete_notification_mute": {"mute_id": 1},
     "delete_dashboard": {"dashboard_id": 5},
     "delete_dashboard_widget": {"dashboard_id": 5, "widget_id": 8},
+    "clear_workload_capacity": {"workspace_id": 7, "user_id": 3},
     "delete_time_entry": {"entry_id": 9},
     "delete_goal": {"goal_id": 3},
     "delete_portfolio": {"portfolio_id": 4},
@@ -329,10 +338,11 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # Merged main (EAB-91 automations + EAB-103 approvals) plus EAB-107's two
-    # read-only discovery meta-tools, plus EAB-102's 5 read/12 write goals tools.
-    assert len(READ_TOOLS) == 76
-    assert len(WRITE_TOOLS) == 137
-    assert len(READ_TOOLS | WRITE_TOOLS) == 213
+    # read-only discovery meta-tools, plus EAB-102's 5 read/12 write goals tools,
+    # plus EAB-100's four read/three write workload tools.
+    assert len(READ_TOOLS) == 80
+    assert len(WRITE_TOOLS) == 140
+    assert len(READ_TOOLS | WRITE_TOOLS) == 220
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -369,7 +379,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 213
+    assert len(names) == 220
     assert helpers.writes_registered() is True
 
 

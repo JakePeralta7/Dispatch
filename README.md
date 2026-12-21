@@ -68,6 +68,12 @@ Compose file on your own machine.
 - **Import/export** - project JSON archive import (dry run, user mapping)
   and CSV/JSON export, importers for Asana/Monday/Trello/Jira exports, and a
   streaming workspace/instance NDJSON export; see `docs/import-export.md`.
+- **Workload & capacity planning** - per-assignee workload for a
+  workspace or project in calendar week/month buckets from open tasks,
+  due dates and estimates, with a configurable points/hours unit, default
+  and per-user weekly capacity, over-capacity highlights, filters,
+  drag-or-dialog version-checked reassignment and a dashboard workload
+  widget. See `docs/workload.md`.
 - **Templates** - save a project as a reusable workspace template
   (statuses, boards, fields, tasks, subtasks, tags, relations and relative
   dates) and instantiate it with a new name, start date and owner,

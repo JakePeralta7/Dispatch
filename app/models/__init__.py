@@ -76,6 +76,7 @@ from app.models.time_tracking import (
     monday_of,
 )
 from app.models.webhooks import WebhookDelivery, WebhookSubscription
+from app.models.workload import WorkloadCapacity, WorkloadSetting
 from app.models.workspace import (
     Board,
     Project,
@@ -163,6 +164,8 @@ __all__ = [
     "UserMfa",
     "WebhookDelivery",
     "WebhookSubscription",
+    "WorkloadCapacity",
+    "WorkloadSetting",
     "Workspace",
     "WorkspaceMember",
     "utcnow",

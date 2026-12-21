@@ -30,6 +30,7 @@ export * from './hooks/templates';
 export * from './hooks/timeTracking';
 export * from './hooks/tokens';
 export * from './hooks/webhooks';
+export * from './hooks/workload';
 export * from './hooks/workspaces';
 // Query keys moved to the leaf ./queryKeys module; re-exported so every
 // existing `from './hooks'` import keeps working.
@@ -225,7 +226,18 @@ export type {
   WebhookSubscriptionPatchPayload,
   WebhookSubscriptionRead,
   WidgetDataRead,
+  WorkloadBucketRead,
+  WorkloadCapacityPutPayload,
+  WorkloadCapacityRead,
+  WorkloadEstimateUnit,
+  WorkloadFilters,
+  WorkloadGranularity,
+  WorkloadRead,
   WorkloadRow,
+  WorkloadRowRead,
+  WorkloadSettingPatchPayload,
+  WorkloadSettingRead,
+  WorkloadTaskRead,
   WorkspaceMemberCreatePayload,
   WorkspaceMemberPatchPayload,
   WorkspaceMemberRead,

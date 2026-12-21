@@ -6,6 +6,7 @@ import {
   Bell,
   Briefcase,
   Clock,
+  Gauge,
   Inbox,
   KeyRound,
   LayoutDashboard,
@@ -43,6 +44,7 @@ const baseItems: NavItem[] = [
   { path: '/goals', label: 'Goals', icon: Target },
   { path: '/portfolios', label: 'Portfolios', icon: Briefcase },
   { path: '/strategy', label: 'Strategy map', icon: MapIcon },
+  { path: '/workload', label: 'Workload', icon: Gauge },
   { path: '/settings/security', label: 'Security', icon: ShieldCheck },
   { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
 ];

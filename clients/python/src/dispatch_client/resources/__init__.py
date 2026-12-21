@@ -24,6 +24,7 @@ from .statuses import StatusesResource
 from .tasks import TasksResource
 from .templates import TemplatesResource
 from .time_tracking import TimeTrackingResource
+from .workload import WorkloadResource
 
 __all__ = [
     "AuthResource",
@@ -40,6 +41,7 @@ __all__ = [
     "TasksResource",
     "TemplatesResource",
     "TimeTrackingResource",
+    "WorkloadResource",
     "typed_operation_ids",
 ]
 
@@ -61,6 +63,7 @@ class Resources:
         self.tasks = TasksResource(execute)
         self.templates = TemplatesResource(execute)
         self.time_tracking = TimeTrackingResource(execute)
+        self.workload = WorkloadResource(execute)
 
 
 def typed_operation_ids() -> frozenset[str]:
@@ -79,6 +82,7 @@ def typed_operation_ids() -> frozenset[str]:
         TasksResource,
         TemplatesResource,
         TimeTrackingResource,
+        WorkloadResource,
     )
     return frozenset(
         operation_id for resource in classes for operation_id in resource.operation_ids

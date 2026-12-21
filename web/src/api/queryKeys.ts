@@ -101,6 +101,20 @@ export const dashboardDataQueryKey = (dashboardId: number) =>
   ['dashboard-data', dashboardId] as const;
 export const projectDashboardQueryKey = (projectId: number) =>
   ['project-dashboard', projectId] as const;
+/** Prefix matching every workload report/settings/capacity query (invalidation only). */
+export const workloadPrefixQueryKey = ['workload'] as const;
+export const workspaceWorkloadQueryKey = (workspaceId: number, query = '') =>
+  query === ''
+    ? (['workload', 'workspace', workspaceId] as const)
+    : (['workload', 'workspace', workspaceId, query] as const);
+export const projectWorkloadQueryKey = (projectId: number, query = '') =>
+  query === ''
+    ? (['workload', 'project', projectId] as const)
+    : (['workload', 'project', projectId, query] as const);
+export const workloadSettingsQueryKey = (workspaceId: number) =>
+  ['workload-settings', workspaceId] as const;
+export const workloadCapacitiesQueryKey = (workspaceId: number) =>
+  ['workload-capacities', workspaceId] as const;
 export const inboxQueryKey = ['inbox'] as const;
 /** Prefix matching every filtered inbox list (invalidation only). */
 export const inboxListQueryKey = (filters = '') =>

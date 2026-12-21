@@ -149,6 +149,26 @@ DRY_RUN_CASES = [
         {"workspace_id": 7, "template_id": 4},
         [lambda: make_response({"items": [TASK_TEMPLATE]})],
     ),
+    (
+        "clear_workload_capacity",
+        {"workspace_id": 7, "user_id": 3},
+        [
+            lambda: make_response(
+                {
+                    "items": [
+                        {
+                            "user_id": 3,
+                            "display_name": "Ann",
+                            "weekly_capacity": 24,
+                            "override_weekly_capacity": 24,
+                            "is_override": True,
+                            "version": 2,
+                        }
+                    ]
+                }
+            )
+        ],
+    ),
 ]
 
 

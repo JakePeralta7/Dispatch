@@ -152,6 +152,11 @@ GoalProgressMode = Literal["manual", "projects", "tasks"]
 #: Derived per-portfolio and per-project health states.
 ProjectHealth = Literal["on_track", "at_risk", "off_track", "no_tasks"]
 PortfolioHealth = Literal["on_track", "at_risk", "off_track", "no_tasks", "no_projects"]
+#: Workload/capacity planning unit for task estimate totals. Estimates are
+#: unitless integers on tasks; this only labels how the workspace counts them.
+WorkloadEstimateUnit = Literal["points", "hours"]
+#: Workload bucket width: a calendar week (Monday-Sunday) or month.
+WorkloadGranularity = Literal["week", "month"]
 
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
@@ -183,6 +188,8 @@ GOAL_STATUSES: tuple[GoalStatus, ...] = get_args(GoalStatus)
 GOAL_PROGRESS_MODES: tuple[GoalProgressMode, ...] = get_args(GoalProgressMode)
 PROJECT_HEALTH_STATES: tuple[ProjectHealth, ...] = get_args(ProjectHealth)
 PORTFOLIO_HEALTH_STATES: tuple[PortfolioHealth, ...] = get_args(PortfolioHealth)
+WORKLOAD_ESTIMATE_UNITS: tuple[WorkloadEstimateUnit, ...] = get_args(WorkloadEstimateUnit)
+WORKLOAD_GRANULARITIES: tuple[WorkloadGranularity, ...] = get_args(WorkloadGranularity)
 
 #: Task-list grouping keys; a custom field is addressed as ``field:<id>``.
 TASK_GROUP_FIELDS = ("status", "assignee", "priority", "due_date")

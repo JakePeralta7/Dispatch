@@ -20,7 +20,7 @@ Widget kinds and their config keys (validated in
 | `count` | `group_by`: `status`/`assignee`/`priority`/`custom_field`, `field_id` (custom field only) | `total` and `buckets` |
 | `completion` | `interval`: `day`/`week`/`month`, `window_days` (1-365, default 30) | `total` and zero-filled `completion` points |
 | `overdue` | `mode`: `overdue`/`upcoming`, `horizon_days`, `limit` | `overdue` counts plus a bounded task list |
-| `workload` | `include_estimate` (default true) | `workload` rows per assignee; with false the estimate sum is not computed (`estimate_total` is null) |
+| `workload` | `include_estimate` (default true) | `workload` rows per assignee; with false the estimate sum is not computed (`estimate_total` is null). Rows also carry `weekly_capacity`, `capacity_total` and `over_capacity` from the workspace capacity settings (see `docs/workload.md`). |
 | `goal` | `goal_id` (same workspace, EAB-102) | `goal` summary and `total` = progress percentage |
 | `portfolio` | `portfolio_id` (same workspace, EAB-102) | `portfolio` summary and `total` = completion percentage |
 
@@ -64,6 +64,13 @@ column and one CHECK value, so no migration is needed.
   integer field, whatever unit the team uses it for (points or hours): the
   widget never invents a unit. `include_estimate=false` reports counts,
   overdue and next due only, and the estimate column is omitted from the UI.
+- Workload capacity fields (E20): `weekly_capacity` is the effective weekly
+  capacity (workspace default or per-user override), `capacity_total` prorates
+  it over the dashboard's pinned date range in calendar days (minimum 1;
+  without both bounds it equals one week) and `over_capacity` is true when
+  estimates are enabled and `estimate_total > capacity_total`. Unassigned rows
+  have null capacity and are never flagged. The dedicated report, settings and
+  capacity management live in `docs/workload.md`.
 
 ## Sharing and authorization
 

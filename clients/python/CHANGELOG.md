@@ -24,6 +24,12 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `strategy_map.get`, `portfolios.list/create/get/update/delete` and
   `portfolios.projects.link/unlink`) with typed `goals` and `portfolios`
   resources, generated wire models and registry coverage.
+- Workload & capacity planning operations (`workload.workspace`,
+  `workload.project`, `workload.get_settings`,
+  `workload.update_settings`, `workload.list_capacities`,
+  `workload.set_capacity`, `workload.clear_capacity`) with a typed
+  `workload` resource, generated wire models and registry coverage
+  (62 operations).
 - Dashboard operations (`dashboards.list/create/get/update/delete/
   set_default/clear_default/data/project` and `dashboards.widgets.create/
   update/delete/data`) with a typed `dashboards` resource, generated wire

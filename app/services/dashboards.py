@@ -57,6 +57,8 @@ from app.models import (
     TaskStatus,
     TimeEntry,
     User,
+    WorkloadCapacity,
+    WorkloadSetting,
     utcnow,
 )
 from app.ordering import initial_key, key_between
@@ -84,6 +86,7 @@ from app.schemas.dashboards import (
     dashboard_read,
     widget_read,
 )
+from app.schemas.workload import DEFAULT_WEEKLY_CAPACITY
 from app.services import goals as goal_service
 from app.services.authz import (
     admin_project_id_select,
@@ -1151,8 +1154,24 @@ async def _overdue_widget(
 # --- workload widget ------------------------------------------------------------
 
 
+def _capacity_for_range(weekly_capacity: int, date_from: date | None, date_to: date | None) -> int:
+    """Weekly capacity projected over the dashboard's pinned date range.
+
+    A complete range is prorated by calendar days (minimum 1); without both
+    bounds the dashboard workload compares against one week of capacity.
+    """
+    if date_from is not None and date_to is not None and date_to >= date_from:
+        days = (date_to - date_from).days + 1
+        return max(1, round(weekly_capacity * days / 7))
+    return weekly_capacity
+
+
 async def _workload_widget(
-    db: AsyncSession, scope: Select[int], filters: DashboardFilters, config: dict[str, object]
+    db: AsyncSession,
+    scope: Select[int],
+    filters: DashboardFilters,
+    config: dict[str, object],
+    workspace_id: int,
 ) -> tuple[int, list[WorkloadRow]]:
     zone = _zone(filters.timezone)
     today = datetime.now(zone).date()
@@ -1164,6 +1183,18 @@ async def _workload_widget(
     estimate_sum = (
         func.coalesce(func.sum(Task.estimate), 0) if include_estimate else sql_cast(null(), Integer)
     )
+    setting = await db.get(WorkloadSetting, workspace_id)
+    default_capacity = (
+        int(setting.default_weekly_capacity) if setting is not None else DEFAULT_WEEKLY_CAPACITY
+    )
+    overrides = {
+        int(row.user_id): int(row.weekly_capacity)
+        for row in (
+            await db.scalars(
+                select(WorkloadCapacity).where(WorkloadCapacity.workspace_id == workspace_id)
+            )
+        ).all()
+    }
     rows = await db.execute(
         select(
             TaskAssignee.user_id,
@@ -1179,17 +1210,27 @@ async def _workload_widget(
         .where(*open_task)
         .group_by(TaskAssignee.user_id, User.display_name)
     )
-    workload = [
-        WorkloadRow(
-            user_id=int(user_id),
-            display_name=str(name),
-            open_tasks=int(open_tasks),
-            estimate_total=None if estimate_total is None else int(estimate_total),
-            overdue_tasks=int(overdue),
-            next_due_date=next_due,
+    workload: list[WorkloadRow] = []
+    for user_id, name, open_tasks, estimate_total, overdue, next_due in rows.all():
+        weekly = overrides.get(int(user_id), default_capacity)
+        capacity_total = _capacity_for_range(weekly, filters.date_from, filters.date_to)
+        workload.append(
+            WorkloadRow(
+                user_id=int(user_id),
+                display_name=str(name),
+                open_tasks=int(open_tasks),
+                estimate_total=None if estimate_total is None else int(estimate_total),
+                overdue_tasks=int(overdue),
+                next_due_date=next_due,
+                weekly_capacity=weekly,
+                capacity_total=capacity_total,
+                over_capacity=(
+                    include_estimate
+                    and estimate_total is not None
+                    and int(estimate_total) > capacity_total
+                ),
+            )
         )
-        for user_id, name, open_tasks, estimate_total, overdue, next_due in rows.all()
-    ]
     unassigned = (
         await db.execute(
             select(
@@ -1212,6 +1253,9 @@ async def _workload_widget(
                 estimate_total=(None if unassigned[1] is None else int(unassigned[1])),
                 overdue_tasks=int(unassigned[2]),
                 next_due_date=unassigned[3],
+                weekly_capacity=None,
+                capacity_total=None,
+                over_capacity=False,
             )
         )
     workload.sort(key=lambda item: (-item.open_tasks, item.display_name))
@@ -1353,7 +1397,7 @@ async def _widget_data(
         )
     elif kind == "workload":
         result.total, result.workload = await _workload_widget(
-            db, _task_scope(scope, filters), filters, config
+            db, _task_scope(scope, filters), filters, config, dashboard.workspace_id
         )
     elif kind == "goal":
         # Goal/portfolio widgets honour the dashboard's resolved project scope

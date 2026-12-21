@@ -374,6 +374,10 @@ mode and toolset scope):
 | `get_strategy_map` | `GET /workspaces/{workspace_id}/strategy-map` (goal summaries + portfolio health) |
 | `list_portfolios` | `GET /workspaces/{workspace_id}/portfolios` |
 | `get_portfolio` | `GET /portfolios/{portfolio_id}` (visible project health rows) |
+| `get_workspace_workload` | `GET /workspaces/{workspace_id}/workload` (per-assignee week/month buckets; filters + dates) |
+| `get_project_workload` | `GET /projects/{project_id}/workload` (project-scoped workload report) |
+| `get_workload_settings` | `GET /workspaces/{workspace_id}/workload/settings` (estimate unit + default weekly capacity) |
+| `list_workload_capacities` | `GET /workspaces/{workspace_id}/workload/capacities` (member effective weekly capacities) |
 | `list_webhooks` | `GET /projects/{project_id}/webhooks` (project admin+) |
 | `get_webhook` | `GET /projects/{project_id}/webhooks/{webhook_id}` (never includes the secret) |
 | `list_webhook_deliveries` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries` (newest first) |
@@ -517,6 +521,9 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `delete_portfolio` | `DELETE /portfolios/{portfolio_id}` (destructive, confirm=true) |
 | `link_portfolio_project` | `PUT /portfolios/{portfolio_id}/projects/{project_id}` |
 | `unlink_portfolio_project` | `DELETE /portfolios/{portfolio_id}/projects/{project_id}` (destructive, confirm=true) |
+| `update_workload_settings` | `PATCH /workspaces/{workspace_id}/workload/settings` (stale `version` is CONFLICT) |
+| `set_workload_capacity` | `PUT /workspaces/{workspace_id}/workload/capacities/{user_id}` (optional `version`) |
+| `clear_workload_capacity` | `DELETE /workspaces/{workspace_id}/workload/capacities/{user_id}` (destructive, confirm=true) |
 | `list_project_templates` | `GET /workspaces/{workspace_id}/project-templates` (optional `include_archived`) |
 | `get_project_template` | `GET /workspaces/{workspace_id}/project-templates/{template_id}` (snapshot included) |
 | `create_project_template` | `POST /workspaces/{workspace_id}/project-templates` (snapshot a project) |

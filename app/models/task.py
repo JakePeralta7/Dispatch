@@ -114,6 +114,14 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
             "completed_at",
             postgresql_where=text("completed_at IS NOT NULL"),
         ),
+        # Workload/capacity planning (E20): open, non-deleted tasks by
+        # workspace and due date across a workload date range.
+        Index(
+            "ix_task_workspace_due_open",
+            "workspace_id",
+            "due_date",
+            postgresql_where=text("completed_at IS NULL AND deleted_at IS NULL"),
+        ),
     )
 
 

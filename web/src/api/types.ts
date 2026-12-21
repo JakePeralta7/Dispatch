@@ -290,6 +290,20 @@ export type TimesheetReviewPayload = Schemas['TimesheetReview'];
 export type TimeRow = Schemas['TimeRow'];
 export type TimesheetStatus = TimesheetRead['status'];
 
+// --- workload & capacity planning (E20) ----------------------------------------
+
+export type WorkloadRead = Schemas['WorkloadRead'];
+export type WorkloadTaskRead = Schemas['WorkloadTaskRead'];
+export type WorkloadBucketRead = Schemas['WorkloadBucketRead'];
+export type WorkloadRowRead = Schemas['WorkloadRowRead'];
+export type WorkloadFilters = Schemas['WorkloadFilters'];
+export type WorkloadSettingRead = Schemas['WorkloadSettingRead'];
+export type WorkloadSettingPatchPayload = Schemas['WorkloadSettingPatch'];
+export type WorkloadCapacityRead = Schemas['WorkloadCapacityRead'];
+export type WorkloadCapacityPutPayload = Schemas['WorkloadCapacityPut'];
+export type WorkloadGranularity = WorkloadRead['granularity'];
+export type WorkloadEstimateUnit = WorkloadRead['estimate_unit'];
+
 // --- outbound webhooks (E10) -------------------------------------------------
 
 export type WebhookSubscriptionRead = Schemas['WebhookSubscriptionRead'];
