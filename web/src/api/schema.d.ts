@@ -1816,7 +1816,7 @@ export interface paths {
         };
         /**
          * List Project Templates
-         * @description List the workspace project-template library (workspace viewer+).
+         * @description List templates from visible projects (workspace viewer+), paged optionally.
          */
         get: operations["list_project_templates_api_v1_workspaces__workspace_id__project_templates_get"];
         put?: never;
@@ -1939,7 +1939,7 @@ export interface paths {
         };
         /**
          * List Task Templates
-         * @description List the workspace task-template library (workspace viewer+).
+         * @description List the workspace task-template library (workspace viewer+), paged optionally.
          */
         get: operations["list_task_templates_api_v1_workspaces__workspace_id__task_templates_get"];
         put?: never;
@@ -9587,6 +9587,10 @@ export interface operations {
             query?: {
                 /** @description Include archived templates in the listing. */
                 include_archived?: boolean;
+                /** @description Optional page size. */
+                limit?: number | null;
+                /** @description Rows to skip. */
+                offset?: number;
             };
             header?: never;
             path: {
@@ -10029,6 +10033,10 @@ export interface operations {
             query?: {
                 /** @description Include archived templates in the listing. */
                 include_archived?: boolean;
+                /** @description Optional page size. */
+                limit?: number | null;
+                /** @description Rows to skip. */
+                offset?: number;
             };
             header?: never;
             path: {

@@ -15052,7 +15052,7 @@
     },
     "/api/v1/workspaces/{workspace_id}/project-templates": {
       "get": {
-        "description": "List the workspace project-template library (workspace viewer+).",
+        "description": "List templates from visible projects (workspace viewer+), paged optionally.",
         "operationId": "list_project_templates_api_v1_workspaces__workspace_id__project_templates_get",
         "parameters": [
           {
@@ -15074,6 +15074,38 @@
               "description": "Include archived templates in the listing.",
               "title": "Include Archived",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Optional page size.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional page size.",
+              "title": "Limit"
+            }
+          },
+          {
+            "description": "Rows to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Rows to skip.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -15691,7 +15723,7 @@
     },
     "/api/v1/workspaces/{workspace_id}/task-templates": {
       "get": {
-        "description": "List the workspace task-template library (workspace viewer+).",
+        "description": "List the workspace task-template library (workspace viewer+), paged optionally.",
         "operationId": "list_task_templates_api_v1_workspaces__workspace_id__task_templates_get",
         "parameters": [
           {
@@ -15713,6 +15745,38 @@
               "description": "Include archived templates in the listing.",
               "title": "Include Archived",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Optional page size.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional page size.",
+              "title": "Limit"
+            }
+          },
+          {
+            "description": "Rows to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Rows to skip.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],

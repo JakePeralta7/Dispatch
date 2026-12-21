@@ -92,6 +92,7 @@ from app.services.authz import (
     visible_project_ids,
 )
 from app.services.custom_fields import enabled_fields, parse_value
+from app.services.pagination import paginate
 from app.services.project_import import _unique_key_prefix
 from app.services.slugs import slugify, unique_project_slug
 from app.services.tasks import not_orphan_condition
@@ -597,6 +598,8 @@ async def list_project_templates(
     workspace_id: int,
     *,
     include_archived: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Items[ProjectTemplateRead]:
     """List templates from projects the caller can see (workspace viewer+).
 
@@ -615,7 +618,15 @@ async def list_project_templates(
     )
     if not include_archived:
         stmt = stmt.where(ProjectTemplate.is_archived.is_(False))
-    rows = (await db.scalars(stmt.order_by(ProjectTemplate.name, ProjectTemplate.id))).all()
+    rows = (
+        await db.scalars(
+            paginate(
+                stmt.order_by(ProjectTemplate.name, ProjectTemplate.id),
+                limit=limit,
+                offset=offset,
+            )
+        )
+    ).all()
     return Items(items=[_project_template_read(row) for row in rows])
 
 
@@ -782,13 +793,23 @@ async def list_task_templates(
     workspace_id: int,
     *,
     include_archived: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Items[TaskTemplateRead]:
     """List the workspace task-template library (viewer+)."""
     workspace = await _template_workspace(db, user, workspace_id, "viewer")
     stmt = select(TaskTemplate).where(TaskTemplate.workspace_id == workspace.id)
     if not include_archived:
         stmt = stmt.where(TaskTemplate.is_archived.is_(False))
-    rows = (await db.scalars(stmt.order_by(TaskTemplate.name, TaskTemplate.id))).all()
+    rows = (
+        await db.scalars(
+            paginate(
+                stmt.order_by(TaskTemplate.name, TaskTemplate.id),
+                limit=limit,
+                offset=offset,
+            )
+        )
+    ).all()
     return Items(items=[_task_template_read(row) for row in rows])
 
 

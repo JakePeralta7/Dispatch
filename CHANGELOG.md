@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Project and task templates (E13/EAB-93, migration `0011`): a
+- Project and task templates (E13/EAB-93, migration `0012`): a
   workspace-scoped project-template library that snapshots statuses, boards,
   custom-field definitions/enablement, tasks, subtasks, tags and
   blocks/related relations with dates stored as offsets from the earliest

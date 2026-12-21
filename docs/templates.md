@@ -6,7 +6,7 @@ and a **task template** stores a reusable task definition (defaults, subtasks,
 custom-field values, tags) applied inside an existing project.
 
 Templates are workspace-scoped library rows (`project_template`,
-`task_template`, migration `0011`). They are not archives: the project
+`task_template`, migration `0012`). They are not archives: the project
 export/import format (`docs/import-export.md`) is unchanged, and a project
 created from a template exports exactly like any other project.
 
@@ -130,6 +130,8 @@ role are 403 (the usual project-private rule).
 - REST: `/api/v1/workspaces/{workspace_id}/project-templates`,
   `/api/v1/workspaces/{workspace_id}/task-templates` and the two
   `.../instantiate` routes; OpenAPI and the TypeScript schema are generated.
+  Both list routes accept optional `limit`/`offset` (omitting `limit` returns
+  the rest, capped at 500 rows).
 - Python client: `client.templates.*` (`dispatch_client.resources.templates`).
 - MCP: `list_project_templates`, `get_project_template`,
   `create_project_template`, `update_project_template`,
@@ -138,6 +140,14 @@ role are 403 (the usual project-private rule).
 - Web: `/workspaces/:workspaceId/templates` (library, instantiate and task
   template creation), the Save as template action in project settings and
   the template picker in the New task dialog.
+
+## Webhook catalogue
+
+Instantiation records a `project.created_from_template` activity verb. It is
+deliberately **not** mapped to a webhook event type: the catalogue has no
+`project.created` event, and every task the instantiation creates already
+emits `task.created`. A test pins that decision so catalogue drift fails
+loudly instead of silently dropping deliveries.
 
 ## Known limitations
 

@@ -66,6 +66,26 @@ WORKSPACE = {
 }
 MEMBER = {"user_id": 3, "username": "ann", "display_name": "Ann", "role": "member"}
 SAVED = {"id": 3, "name": "Mine", "project_id": 11, "updated_at": "2026-01-01T00:00:00Z"}
+PROJECT_TEMPLATE = {
+    "id": 2,
+    "workspace_id": 7,
+    "source_project_id": 11,
+    "name": "Delivery",
+    "task_count": 3,
+    "subtask_count": 1,
+    "field_count": 2,
+    "is_archived": False,
+    "updated_at": "2026-01-01T00:00:00Z",
+}
+TASK_TEMPLATE = {
+    "id": 4,
+    "workspace_id": 7,
+    "name": "Incident",
+    "title": "Investigate",
+    "priority": "high",
+    "is_archived": False,
+    "updated_at": "2026-01-01T00:00:00Z",
+}
 
 DRY_RUN_CASES = [
     ("delete_task", {"task_id": 5}, [lambda: make_response(TASK)]),
@@ -118,6 +138,16 @@ DRY_RUN_CASES = [
         [lambda: make_response({"items": [MEMBER]})],
     ),
     ("delete_saved_filter", {"filter_id": 3}, [lambda: make_response(SAVED)]),
+    (
+        "delete_project_template",
+        {"workspace_id": 7, "template_id": 2},
+        [lambda: make_response({"items": [PROJECT_TEMPLATE]})],
+    ),
+    (
+        "delete_task_template",
+        {"workspace_id": 7, "template_id": 4},
+        [lambda: make_response({"items": [TASK_TEMPLATE]})],
+    ),
 ]
 
 

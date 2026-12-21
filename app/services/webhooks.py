@@ -104,6 +104,9 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     # project.deleted is deliberately unmapped: the subscriptions are removed
     # with the project, so no subscription could receive the event.
     "project.imported": "project.imported",
+    # project.created_from_template is deliberately unmapped: there is no
+    # project.created event type, and every task the instantiation creates
+    # already emits task.created. The activity log still records the verb.
     "status.created": "status.created",
     "status.updated": "status.updated",
     "status.deleted": "status.deleted",

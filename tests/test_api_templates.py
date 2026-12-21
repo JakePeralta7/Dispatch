@@ -602,3 +602,18 @@ async def test_project_template_instantiate_validation_and_archive(
         refused = await client.post(path, json={"name": "Archived"})
         assert refused.status_code == 409, refused.text
         assert refused.json()["code"] == "template_archived"
+
+
+async def test_project_template_list_is_paginated(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    library = f"/api/v1/workspaces/{env['workspace'].id}/project-templates"
+    async with authed_client(env["owner"]) as client:
+        await _seed_source(client, env)
+        for name in ("Alpha", "Beta", "Gamma"):
+            saved = await client.post(
+                library, json={"project_id": env["project"].id, "name": name}
+            )
+            assert saved.status_code == 201, saved.text
+        page = await client.get(f"{library}?limit=1&offset=1")
+        assert page.status_code == 200, page.text
+        assert [row["name"] for row in page.json()["items"]] == ["Beta"]

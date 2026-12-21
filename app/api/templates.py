@@ -59,10 +59,17 @@ async def list_project_templates(
     include_archived: Annotated[
         bool, Query(description="Include archived templates in the listing.")
     ] = False,
+    limit: Annotated[int | None, Query(ge=1, description="Optional page size.")] = None,
+    offset: Annotated[int, Query(ge=0, description="Rows to skip.")] = 0,
 ) -> Items[ProjectTemplateRead]:
-    """List the workspace project-template library (workspace viewer+)."""
+    """List templates from visible projects (workspace viewer+), paged optionally."""
     return await template_service.list_project_templates(
-        db, current.user, workspace_id, include_archived=include_archived
+        db,
+        current.user,
+        workspace_id,
+        include_archived=include_archived,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -191,10 +198,17 @@ async def list_task_templates(
     include_archived: Annotated[
         bool, Query(description="Include archived templates in the listing.")
     ] = False,
+    limit: Annotated[int | None, Query(ge=1, description="Optional page size.")] = None,
+    offset: Annotated[int, Query(ge=0, description="Rows to skip.")] = 0,
 ) -> Items[TaskTemplateRead]:
-    """List the workspace task-template library (workspace viewer+)."""
+    """List the workspace task-template library (workspace viewer+), paged optionally."""
     return await template_service.list_task_templates(
-        db, current.user, workspace_id, include_archived=include_archived
+        db,
+        current.user,
+        workspace_id,
+        include_archived=include_archived,
+        limit=limit,
+        offset=offset,
     )
 
 

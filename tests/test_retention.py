@@ -411,7 +411,6 @@ async def test_retention_loop_retries_after_failure(
     assert "retention sweep failed" in caplog.text
 
 
-<<<<<<< HEAD
 # --- webhook delivery retention (E10 follow-up) ---------------------------------
 
 
