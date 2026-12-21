@@ -47,7 +47,6 @@ def _task_read_payload() -> dict:
         priority="none",
         reminder_lead_minutes=None,
         project_id=11,
-        reminder_lead_minutes=None,
         start_date=None,
         status={
             "category": "todo",

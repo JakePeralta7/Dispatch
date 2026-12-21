@@ -3,12 +3,13 @@
 E06 adds the outbound half of Dispatch's notification system: SMTP transport,
 a durable email outbox, per-user routing preferences, digests, mutes,
 unsubscribe tokens, inbox filters and the password-reset/invitation
-primitives E24 builds on. Migration `0011_notifications_email` owns the schema.
+primitives E24 builds on. Migration `0016_notifications_email` owns the schema.
 
 ## Design
 
 The **in-app inbox stays derived**. `GET /api/v1/inbox` computes entries live
-from `activity_event` (actor is not me; I am assignee, creator or watcher, or
+from `activity_event` (actor is not me; I am the primary or a co-assignee,
+creator or watcher, or
 the event names me as newly mentioned; the project is visible). Nothing is
 copied into it, so changing an assignee or watcher applies retroactively.
 

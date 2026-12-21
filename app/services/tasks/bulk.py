@@ -58,6 +58,7 @@ from app.schemas.tasks import (
     BulkTaskUpdateItem,
 )
 from app.services.authz import has_role, require_project_role
+from app.services.notifications import notify_assignees
 from app.services.tasks.activity import _record, publish_activity_row
 from app.services.tasks.assignees import (
     _plan_patch_assignees,
@@ -267,6 +268,15 @@ async def _apply_update_item(
                 else (assignee_plan.old_ids[0] if assignee_plan.old_ids else None)
             )
             await _write_task_assignees(db, task, assignee_plan.wanted)
+            added_assignees = set(assignee_plan.wanted.user_ids) - set(assignee_plan.old_ids)
+            if added_assignees:
+                await notify_assignees(
+                    db,
+                    task=task,
+                    project=project,
+                    actor=user,
+                    user_ids=sorted(added_assignees),
+                )
 
     if "priority" in data:
         if data["priority"] is None:

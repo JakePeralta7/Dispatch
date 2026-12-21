@@ -435,6 +435,40 @@ async def test_reassignment_and_self_assignment(authed_client, db_session) -> No
     assert owner_rows == []
 
 
+async def test_co_assignee_add_notifies_and_receives_comment(authed_client, db_session) -> None:
+    """E17 reconciliation: co-assignees are notified and are recipients."""
+    env = await _env(db_session, name="CoAssign")
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(client, env["project"])
+        added = await client.put(f"/api/v1/tasks/{task['id']}/assignees/{env['member'].id}")
+        assert added.status_code == 204, added.text
+        comment = await client.post(
+            f"/api/v1/tasks/{task['id']}/comments",
+            json={"body_json": _doc("ping")},
+        )
+        assert comment.status_code == 201, comment.text
+    rows = await _notifications(db_session, env["member"])
+    assert [row.type for row in rows] == ["assignment", "comment"]
+
+
+async def test_bulk_update_notifies_new_assignees(authed_client, db_session) -> None:
+    """EAB-84 reconciliation: a bulk assignee change notifies too."""
+    env = await _env(db_session, name="BulkAssign")
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(client, env["project"])
+        result = await client.post(
+            f"/api/v1/projects/{env['project'].id}/tasks/bulk",
+            json={
+                "operation": "update",
+                "items": [{"task_id": task["id"], "fields": {"assignees": [env["member"].id]}}],
+            },
+        )
+        assert result.status_code == 200, result.text
+        assert result.json()["succeeded"] == 1
+    rows = await _notifications(db_session, env["member"])
+    assert [row.type for row in rows] == ["assignment"]
+
+
 async def test_mention_and_comment_notifications(authed_client, db_session) -> None:
     env = await _env(db_session, name="Comment")
     await _preference(db_session, env["member"], cadence="immediate")

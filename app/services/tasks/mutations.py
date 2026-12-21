@@ -31,7 +31,7 @@ from app.services.custom_fields import (
     copy_task_values,
     plan_task_patch_fields,
 )
-from app.services.notifications import notify_assignment
+from app.services.notifications import notify_assignees
 from app.services.task_status import stamp_initial_completed_at
 from app.services.tasks.activity import (
     _record,
@@ -178,15 +178,14 @@ async def _create_task_flush(
     await apply_create_task_fields(db, project, task, payload)
     await _attach_recurrence(db, task, project, user, payload.recurrence)
     row = await _record(db, task, actor_id=user.id, verb="task.created", changes=None)
-    if assignee is not None:
-        await notify_assignment(
-            db,
-            task=task,
-            project=project,
-            actor=user,
-            assignee=assignee,
-            activity_id=row.id,
-        )
+    await notify_assignees(
+        db,
+        task=task,
+        project=project,
+        actor=user,
+        user_ids=wanted_assignees.user_ids,
+        activity_id=row.id,
+    )
     return task, row
 
 
@@ -383,11 +382,18 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
         acknowledge=payload.acknowledge_blockers is True,
         actor_id=user.id,
     )
-    if "assignee_id" in changes and assignee is not None:
-        # The patch's activity row is written by _finish_task_write below;
-        # the assignment notification is linked to the notification itself
-        # (activity_id NULL) and commits in the same transaction.
-        await notify_assignment(db, task=task, project=project, actor=user, assignee=assignee)
+    if assignee_plan is not None:
+        added_assignees = set(assignee_plan.wanted.user_ids) - set(assignee_plan.old_ids)
+        if added_assignees:
+            # The patch's activity row is written by _finish_task_write below;
+            # the notification commits in the same transaction.
+            await notify_assignees(
+                db,
+                task=task,
+                project=project,
+                actor=user,
+                user_ids=sorted(added_assignees),
+            )
     await _finish_task_write(
         db,
         user,

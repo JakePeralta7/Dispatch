@@ -97,7 +97,18 @@ def _type_condition(filter_type: InboxFilterType) -> Any:
     if filter_type == "comment":
         return ActivityEvent.verb.like("comment.%")
     if filter_type == "assignment":
-        return ActivityEvent.changes.has_key("assignee_id")  # noqa: W601 - SQLA JSONB key test
+        # Primary patch, multi-assignee plan, or the assignee subresource.
+        return or_(
+            ActivityEvent.verb.in_(
+                (
+                    "task.assignee_added",
+                    "task.assignee_removed",
+                    "task.assignee_primary_changed",
+                )
+            ),
+            ActivityEvent.changes.has_key("assignee_id"),  # noqa: W601 - JSONB key test
+            ActivityEvent.changes.has_key("assignee_ids"),  # noqa: W601 - JSONB key test
+        )
     if filter_type == "reminder":
         return ActivityEvent.verb.in_(("task.due_soon", "task.overdue"))
     return ActivityEvent.verb.like("task.%")

@@ -556,7 +556,8 @@ OPERATIONS: tuple[Operation, ...] = (
         response_model=None,  # 204 No Content
         path_params=("mute_id",),
         summary="Delete one of the caller's mutes (204 No Content).",
-    ),)
+    ),
+)
 
 
 def default_registry() -> OperationRegistry:

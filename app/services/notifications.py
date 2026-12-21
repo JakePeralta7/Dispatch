@@ -28,6 +28,7 @@ from app.models import (
     NotificationPreference,
     Project,
     Task,
+    TaskAssignee,
     TaskWatcher,
     User,
 )
@@ -123,6 +124,13 @@ async def task_recipients(
         ids.add(task.creator_id)
     ids.update(
         (await db.scalars(select(TaskWatcher.user_id).where(TaskWatcher.task_id == task.id))).all()
+    )
+    # Multi-assignee (E17): co-assignees are recipients too, not just the
+    # primary mirrored on Task.assignee_id.
+    ids.update(
+        (
+            await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == task.id))
+        ).all()
     )
     ids.difference_update(excluded)
     if not ids:
@@ -272,22 +280,34 @@ async def notify_task_event(
     )
 
 
-async def notify_assignment(
+async def notify_assignees(
     db: AsyncSession,
     *,
     task: Task,
     project: Project,
     actor: User,
-    assignee: User,
+    user_ids: Iterable[int],
     activity_id: int | None = None,
 ) -> list[Notification]:
-    """Notify a newly assigned user (never the actor assigning themselves)."""
-    if assignee.id == actor.id:
+    """Notify newly assigned users (primary or co-assignees), never the actor."""
+    wanted = {user_id for user_id in user_ids if user_id != actor.id}
+    if not wanted:
+        return []
+    assignees = list(
+        (
+            await db.scalars(
+                select(User)
+                .where(User.id.in_(wanted), User.is_disabled.is_(False))
+                .order_by(User.id)
+            )
+        ).all()
+    )
+    if not assignees:
         return []
     key = task_key(project, task)
     return await notify_users(
         db,
-        [assignee],
+        assignees,
         type="assignment",
         title=f"{actor.display_name} assigned you {key}",
         body=task.title,

@@ -1,6 +1,7 @@
 """Notification preferences, durable notifications and email delivery (expand).
 
-Additive migration on the 0010 head:
+Additive migration on the 0015 head (renumbered from the provisional 0011
+after the merge queue; 0011 is webhooks on main):
 
 * ``notification_preference`` -- per-user routing (in-app/email, digest
   cadence/hour/timezone) with an optimistic ``version``.
@@ -25,8 +26,8 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0011"
-down_revision: str | None = "0010"
+revision: str = "0016"
+down_revision: str | None = "0015"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
