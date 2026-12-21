@@ -27,8 +27,9 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
 }
 
 export function assigneePeople(task: TaskRead): TaskRead['assignees'] {
-  if (task.assignees.length > 0) return task.assignees;
-  // Defensive fallback for stale caches fetched before the API returned the set.
+  // Optional chain on purpose: a stale cache entry fetched before the API
+  // returned the set must fall back, not throw on an absent field.
+  if (task.assignees?.length > 0) return task.assignees;
   return task.assignee ? [{ user: task.assignee, is_primary: true }] : [];
 }
 

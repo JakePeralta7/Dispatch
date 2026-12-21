@@ -62,6 +62,7 @@ _FINGERPRINT_FIELDS = (
     "parent_task_id",
     "priority",
     "assignee_id",
+    "assignees",
     "due_date",
     "start_date",
     "estimate",
@@ -113,14 +114,41 @@ def _idempotency_key_hash(key: str) -> str:
 
 
 def _task_create_fingerprint(payload: TaskCreate) -> str:
-    """SHA-256 over canonical JSON of the creation-affecting fields."""
+    """SHA-256 over canonical JSON of the creation-affecting fields.
+
+    ``assignees[]`` is canonicalised as a sorted set before hashing: member order
+    never changes the resolved assignment (the service sorts it), while the
+    primary is already carried by ``assignee_id``. Omitting the field from this
+    fingerprint would let a reused key with different assignees replay the
+    wrong task instead of answering 422 idempotency_key_reused.
+    """
+    data = payload.model_dump(mode="json", include=set(_FINGERPRINT_FIELDS))
+    if data.get("assignees") is not None:
+        data["assignees"] = sorted({int(user_id) for user_id in data["assignees"]})
     canonical = json.dumps(
-        payload.model_dump(mode="json", include=set(_FINGERPRINT_FIELDS)),
+        data,
         sort_keys=True,
         separators=(",", ":"),
         default=str,
     )
     return _sha256_hex(canonical)
+
+
+def _task_read_from_stored(body: dict[str, object]) -> TaskRead:
+    """Validate a stored create response, tolerating pre-E17 rows.
+
+    Idempotency rows live for seven days, spanning a deploy. Rows written
+    before ``assignees[]`` existed replay with the set derived from the legacy
+    assignee summary (or empty) instead of raising a Pydantic error (500) and
+    breaking the documented retry contract.
+    """
+    candidate = dict(body)
+    if "assignees" not in candidate:
+        assignee = candidate.get("assignee")
+        candidate["assignees"] = (
+            [{"user": assignee, "is_primary": True}] if isinstance(assignee, dict) else []
+        )
+    return TaskRead.model_validate(candidate)
 
 
 def _is_lock_timeout_error(exc: DBAPIError) -> bool:
@@ -297,7 +325,7 @@ async def create_task_idempotent(
             if row.response_status == _IDEMPOTENCY_IN_PROGRESS_STATUS:
                 raise _in_progress_error()
             return TaskCreateOutcome(
-                task=TaskRead.model_validate(row.response_body),
+                task=_task_read_from_stored(row.response_body),
                 status_code=row.response_status,
                 replayed=True,
             )

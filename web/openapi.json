@@ -4907,6 +4907,7 @@
                 "items": {
                   "type": "integer"
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {
@@ -5566,6 +5567,7 @@
                 "items": {
                   "type": "integer"
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {

@@ -104,6 +104,11 @@ DateString = Annotated[
 
 AssigneePolicy = Literal["drop", "owner", "caller", "preserve"]
 
+AssigneeIds = Annotated[
+    list[UserId] | None,
+    Field(description="Assignee user ids; assignee_id (when in the set) is the primary."),
+]
+
 AttachmentId = Annotated[
     int,
     Field(description="Attachment id.", ge=1),
@@ -269,6 +274,7 @@ __all__ = [
     "Role",
     "StatusId",
     "TagId",
+    "AssigneeIds",
     "TaskId",
     "TemplateId",
     "TaskKey",

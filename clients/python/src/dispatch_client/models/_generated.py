@@ -767,6 +767,17 @@ class TagRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class Assignees(RootModel[list[int]]):
+    root: Annotated[
+        list[int],
+        Field(
+            description="Full set; assignee_id stays primary and joins it.",
+            max_length=100,
+            title="Assignees",
+        ),
+    ]
+
+
 class Estimate(RootModel[int]):
     root: Annotated[int, Field(ge=0, title="Estimate")]
 
@@ -779,7 +790,7 @@ class TaskCreate(BaseModel):
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
     assignees: Annotated[
-        list[int] | None,
+        Assignees | None,
         Field(description="Full set; assignee_id stays primary and joins it.", title="Assignees"),
     ] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
@@ -823,6 +834,17 @@ class TaskMove(BaseModel):
     version: Annotated[int | None, Field(title="Version")] = None
 
 
+class Assignees1(RootModel[list[int]]):
+    root: Annotated[
+        list[int],
+        Field(
+            description="Replace the set; assignee_id picks the primary.",
+            max_length=100,
+            title="Assignees",
+        ),
+    ]
+
+
 class Title(RootModel[str]):
     root: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
 
@@ -832,7 +854,7 @@ class TaskPatch(BaseModel):
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
     assignees: Annotated[
-        list[int] | None,
+        Assignees1 | None,
         Field(description="Replace the set; assignee_id picks the primary.", title="Assignees"),
     ] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None

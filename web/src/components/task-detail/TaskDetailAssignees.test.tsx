@@ -117,6 +117,18 @@ describe('TaskDetailAssignees', () => {
     expect(patchDetail).toHaveBeenCalledWith({ assignees: [1], assignee_id: 1 });
   });
 
+  it('changes the primary through the primary select', () => {
+    const patchDetail = renderAssignees();
+    fireEvent.change(screen.getByLabelText('Primary assignee'), { target: { value: '1' } });
+    expect(patchDetail).toHaveBeenCalledWith({ assignee_id: 1 });
+  });
+
+  it('removes a co-assignee without changing the primary', () => {
+    const patchDetail = renderAssignees();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Alice Admin' }));
+    expect(patchDetail).toHaveBeenCalledWith({ assignees: [2], assignee_id: 2 });
+  });
+
   it('is read-only for viewers', () => {
     renderAssignees(vi.fn(), true);
     expect(screen.getByRole('button', { name: 'Remove Bob Builder' })).toBeDisabled();

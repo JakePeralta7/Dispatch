@@ -408,6 +408,11 @@ class TestUpdateTask:
             "version": 2,
         }
 
+    def test_assignees_are_forwarded_as_the_full_set(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_update_task(client, 5, assignees=[3, 4], version=2)
+        assert client.calls[0].json == {"assignees": [3, 4], "version": 2}
+
     def test_fetches_current_version_when_omitted(self):
         client = FakeClient(
             [

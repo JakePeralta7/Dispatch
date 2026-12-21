@@ -523,6 +523,48 @@ async def test_replay_survives_deleting_the_task(authed_client, db_session) -> N
     assert await _task_count(db_session, env["project"]) == 1  # still the one soft-deleted row
 
 
+async def test_reused_key_with_different_assignees_is_422(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    first_body = {**BODY, "assignees": [env["member"].id]}
+    async with authed_client(env["owner"]) as client:
+        first = await client.post(_path(env["project"]), json=first_body, headers=_headers(KEY))
+        assert first.status_code == 201, first.text
+        reused = await client.post(
+            _path(env["project"]),
+            json={**BODY, "assignees": [env["viewer"].id]},
+            headers=_headers(KEY),
+        )
+    assert reused.status_code == 422, reused.text
+    assert reused.json()["code"] == "idempotency_key_reused"
+    assert await _task_count(db_session, env["project"]) == 1
+
+
+async def test_replays_a_legacy_stored_response_without_assignees(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    payload = {**BODY, "assignee_id": env["member"].id}
+    async with authed_client(env["owner"]) as client:
+        created = await client.post(_path(env["project"]), json=payload, headers=_headers(KEY))
+        assert created.status_code == 201, created.text
+        legacy_body = dict(created.json())
+        legacy_body.pop("assignees")
+
+    # Simulate a row written by the pre-E17 server (same key/fingerprint).
+    row = (await _idempotency_rows(db_session))[0]
+    row.response_body = legacy_body
+    await db_session.commit()
+
+    async with authed_client(env["owner"]) as client:
+        replay = await client.post(_path(env["project"]), json=payload, headers=_headers(KEY))
+    assert replay.status_code == 201, replay.text
+    assert replay.headers["Idempotency-Replayed"] == "true"
+    assert replay.json()["assignee_id"] == env["member"].id
+    assert [entry["user"]["id"] for entry in replay.json()["assignees"]] == [env["member"].id]
+    assert replay.json()["assignees"][0]["is_primary"] is True
+    assert await _task_count(db_session, env["project"]) == 1
+
+
 # --- pure helpers and retention ------------------------------------------------
 
 
@@ -546,6 +588,15 @@ def test_scope_and_fingerprint_are_deterministic_and_field_sensitive() -> None:
             custom_field_values=[CustomFieldValueInput(field_id=1, value="a")],
         )
     )
+    # assignees[] is canonicalised as a set but is part of the fingerprint,
+    # and assignee_id (the primary) stays a distinct input.
+    assert base != _task_create_fingerprint(TaskCreate(title="Same", assignees=[1]))
+    assert _task_create_fingerprint(
+        TaskCreate(title="Same", assignees=[1, 2])
+    ) == _task_create_fingerprint(TaskCreate(title="Same", assignees=[2, 1]))
+    assert _task_create_fingerprint(
+        TaskCreate(title="Same", assignees=[1, 2])
+    ) != _task_create_fingerprint(TaskCreate(title="Same", assignees=[1, 2], assignee_id=2))
 
 
 async def test_retention_purges_only_expired_idempotency_rows(session_factory, db_session) -> None:

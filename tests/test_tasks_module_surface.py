@@ -35,11 +35,11 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 103,
     "activity.py": 95,
-    "assignees.py": 379,
+    "assignees.py": 453,
     "bulk.py": 662,
     "core.py": 155,
     "dependencies.py": 282,
-    "idempotency.py": 304,
+    "idempotency.py": 332,
     "materialize.py": 342,
     "mutations.py": 510,
     "positions.py": 194,

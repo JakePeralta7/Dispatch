@@ -25,9 +25,10 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import not_found, validation_error
-from app.models import Project, Task, TaskAssignee, User
+from app.models import Project, ProjectMember, Task, TaskAssignee, User, WorkspaceMember
 from app.schemas.tasks import TaskAssigneeRead, TaskCreate
 from app.schemas.users import user_ref
+from app.services.authz import project_role_from
 from app.services.tasks.activity import _record, publish_activity_row
 from app.services.tasks.core import (
     _eligible_user,
@@ -100,6 +101,62 @@ async def _assignee_reads_by_task(
     return grouped
 
 
+async def _eligible_users(
+    db: AsyncSession, project: Project, user_ids: Iterable[int], field: str
+) -> None:
+    """One batched project-access check for a set of candidate assignees.
+
+    Mirrors ``effective_project_role`` (instance admin -> owner, workspace
+    owner/admin -> admin, else the project membership role) with three queries
+    instead of one per user, so a long ``assignees[]`` cannot fan out into
+    unbounded lookups.
+    """
+    ids = set(user_ids)
+    if not ids:
+        return
+    users = {
+        user.id: user for user in (await db.scalars(select(User).where(User.id.in_(ids)))).all()
+    }
+    workspace_roles = dict(
+        (
+            await db.execute(
+                select(WorkspaceMember.user_id, WorkspaceMember.role).where(
+                    WorkspaceMember.workspace_id == project.workspace_id,
+                    WorkspaceMember.user_id.in_(ids),
+                )
+            )
+        ).all()
+    )
+    project_roles = dict(
+        (
+            await db.execute(
+                select(ProjectMember.user_id, ProjectMember.role).where(
+                    ProjectMember.project_id == project.id,
+                    ProjectMember.user_id.in_(ids),
+                )
+            )
+        ).all()
+    )
+    invalid = [
+        user_id
+        for user_id in sorted(ids)
+        if (target := users.get(user_id)) is None
+        or project_role_from(
+            workspace_roles.get(user_id),
+            project_roles.get(user_id),
+            is_instance_admin=target.is_instance_admin,
+        )
+        is None
+    ]
+    if invalid:
+        raise validation_error(
+            "not_project_member",
+            "The user does not have access to this project.",
+            field,
+            "Only users with access to this project can be assigned or watch its tasks.",
+        )
+
+
 async def _resolve_assignee_set(
     db: AsyncSession,
     project: Project,
@@ -107,8 +164,15 @@ async def _resolve_assignee_set(
     user_ids: Iterable[int],
     primary_id: int | None,
     field: str = "assignees",
+    already_assigned: Iterable[int] = (),
 ) -> AssigneeSet:
-    """Validate a proposed set: dedupe, project access, primary membership."""
+    """Validate a proposed set: dedupe, project access, primary membership.
+
+    ``already_assigned`` ids are preserved without re-validation: a task may
+    legitimately carry an assignee who has since lost project access (imported
+    projects, removed members), and an unrelated assignee edit must not turn
+    that into a 422. Only newly added users must have access.
+    """
     ids = tuple(sorted(_dedupe(user_ids)))
     if primary_id is not None and primary_id not in ids:
         raise validation_error(
@@ -117,8 +181,9 @@ async def _resolve_assignee_set(
             field,
             "Send an assignee_id that appears in assignees, or omit it.",
         )
-    for user_id in ids:
-        await _eligible_user(db, project, user_id, field)
+    preserved = set(already_assigned)
+    newly_assigned = (user_id for user_id in ids if user_id not in preserved)
+    await _eligible_users(db, project, newly_assigned, field)
     if not ids:
         primary_id = None
     elif primary_id is None:
@@ -202,7 +267,14 @@ async def _plan_patch_assignees(
             if primary not in ids:
                 ids.append(primary)
     field = "assignees" if "assignees" in data else "assignee_id"
-    wanted = await _resolve_assignee_set(db, project, user_ids=ids, primary_id=primary, field=field)
+    wanted = await _resolve_assignee_set(
+        db,
+        project,
+        user_ids=ids,
+        primary_id=primary,
+        field=field,
+        already_assigned=old_ids,
+    )
     return AssigneePatchPlan(old_ids=old_ids, old_primary=old_primary, wanted=wanted)
 
 
@@ -302,10 +374,12 @@ async def add_task_assignee(db: AsyncSession, user: User, task_id: int, user_id:
     version bump.
     """
     task, project = await _locked_task(db, user, task_id)
-    await _eligible_user(db, project, user_id, "user_id")
+    # Idempotent no-op first: a repeat PUT for someone who has since lost
+    # access must still answer 204, not 422.
     existing = await db.get(TaskAssignee, (task.id, user_id))
     if existing is not None:
         return None
+    await _eligible_user(db, project, user_id, "user_id")
     db.add(TaskAssignee(task_id=task.id, user_id=user_id, is_primary=False))
     await db.flush()
     primary = task.assignee_id

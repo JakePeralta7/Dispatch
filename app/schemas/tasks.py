@@ -146,6 +146,7 @@ class TaskCreate(BaseModel):
     assignee_id: int | None = None
     assignees: list[int] | None = Field(
         default=None,
+        max_length=100,
         description="Full set; assignee_id stays primary and joins it.",
     )
     due_date: date | None = None
@@ -167,6 +168,7 @@ class TaskPatch(BaseModel):
     assignee_id: int | None = None
     assignees: list[int] | None = Field(
         default=None,
+        max_length=100,
         description="Replace the set; assignee_id picks the primary.",
     )
     due_date: date | None = None

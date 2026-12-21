@@ -100,6 +100,8 @@ describe('assignee display', () => {
       assignee: { id: 9, username: 'legacy', display_name: 'Legacy User' },
       assignee_id: 9,
     });
+    // A stale cache entry fetched before the API returned the set.
+    delete (task as Partial<TaskRead>).assignees;
     expect(assigneeNames(task)).toBe('Legacy User');
     render(<AssigneeChip task={task} />);
     expect(screen.getByRole('img', { name: 'Assigned to Legacy User' })).toBeInTheDocument();

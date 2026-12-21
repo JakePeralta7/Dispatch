@@ -107,7 +107,7 @@ export function TaskListView({
       id: 'assignee',
       header: 'Assignee',
       sortable: true,
-      sortValue: (task) => task.assignee?.display_name ?? '',
+      sortValue: (task) => assigneeNames(task),
       cell: (task) =>
         assigneeNames(task) !== '' ? (
           <span className="inline-flex items-center gap-2">

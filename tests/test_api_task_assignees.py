@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 
+from sqlalchemy import delete
+
+from app.models import ProjectMember
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -82,6 +85,12 @@ async def test_create_assignees_keeps_assignee_id_as_primary(authed_client, db_s
 
         unassigned = await _create(client, env)
         assert unassigned["assignees"] == [] and unassigned["assignee_id"] is None
+
+        too_many = await client.post(
+            f"/api/v1/projects/{env['project'].id}/tasks",
+            json={"title": "Too many", "assignees": [env["member"].id] * 101},
+        )
+        assert too_many.status_code == 422
 
         outsider = await client.post(
             f"/api/v1/projects/{env['project'].id}/tasks",
@@ -231,6 +240,12 @@ async def test_assignee_subresource_writes_authz_and_version(authed_client, db_s
         assert detail["assignee_id"] == env["member"].id
         assert _by_id(detail["assignees"]) == {env["member"].id: True}
 
+        last = await client.delete(f"/api/v1/tasks/{task['id']}/assignees/{env['member'].id}")
+        assert last.status_code == 204
+        detail = (await client.get(f"/api/v1/tasks/{task['id']}")).json()
+        assert detail["assignee_id"] is None
+        assert detail["assignees"] == []
+
         missing = await client.post(
             f"/api/v1/tasks/{task['id']}/assignees/{env['viewer'].id}/primary"
         )
@@ -248,6 +263,60 @@ async def test_assignee_subresource_writes_authz_and_version(authed_client, db_s
     async with authed_client(env["outsider"]) as client:
         hidden = await client.put(f"/api/v1/tasks/{task['id']}/assignees/{env['outsider'].id}")
         assert hidden.status_code == 404
+
+
+async def test_patch_preserves_existing_non_member_assignees(authed_client, db_session) -> None:
+    env = await _env(db_session, name="Preserve")
+    async with authed_client(env["owner"]) as client:
+        task = await _create(client, env, assignee_id=env["member"].id)
+
+    # Remove the assignee's project membership: the assignment row stays (as it
+    # does after an import or a member removal), but they are no longer
+    # eligible for a NEW assignment.
+    await db_session.execute(
+        delete(ProjectMember).where(
+            ProjectMember.project_id == env["project"].id,
+            ProjectMember.user_id == env["member"].id,
+        )
+    )
+    await db_session.commit()
+
+    async with authed_client(env["owner"]) as client:
+        # A primary-only change does not re-validate the existing set.
+        promoted = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={"assignee_id": env["co"].id, "version": task["version"]},
+        )
+        assert promoted.status_code == 200, promoted.text
+        assert _by_id(promoted.json()["assignees"]) == {
+            env["member"].id: False,
+            env["co"].id: True,
+        }
+
+        # A set edit that keeps the non-member still succeeds...
+        kept = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={
+                "assignees": [env["member"].id, env["co"].id],
+                "version": promoted.json()["version"],
+            },
+        )
+        assert kept.status_code == 200, kept.text
+
+        # ...but a NEWLY added non-member is rejected.
+        rejected = await client.patch(
+            f"/api/v1/tasks/{task['id']}",
+            json={
+                "assignees": [env["member"].id, env["co"].id, env["outsider"].id],
+                "version": kept.json()["version"],
+            },
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["code"] == "not_project_member"
+
+        # An idempotent add of someone who lost access is still a 204 no-op.
+        noop = await client.put(f"/api/v1/tasks/{task['id']}/assignees/{env['member'].id}")
+        assert noop.status_code == 204
 
 
 async def test_co_assignee_receives_inbox_entries(authed_client, db_session) -> None:

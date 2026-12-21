@@ -24,6 +24,7 @@ from dispatch_mcp.helpers._shared import (
 from dispatch_mcp.operations import Operations
 from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult, object_value
 from dispatch_mcp.schema import (
+    AssigneeIds,
     AttachmentId,
     BoardId,
     Confirm,
@@ -1152,7 +1153,7 @@ def _register_create_task() -> None:
         parent_task_id: TaskId | None = None,
         priority: TaskPriority | None = None,
         assignee_id: UserId | None = None,
-        assignees: list[UserId] | None = None,
+        assignees: AssigneeIds = None,
         due_date: str | None = None,
         start_date: str | None = None,
         estimate: int | None = None,
@@ -1197,7 +1198,7 @@ def _register_update_task() -> None:
         description_json: dict[str, Any] | None = None,
         priority: TaskPriority | None = None,
         assignee_id: UserId | None = None,
-        assignees: list[UserId] | None = None,
+        assignees: AssigneeIds = None,
         due_date: str | None = None,
         start_date: str | None = None,
         estimate: int | None = None,
