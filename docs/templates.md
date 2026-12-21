@@ -121,7 +121,9 @@ created project/task commit in one transaction.
 A project template is derived project content, so it inherits the source
 project's visibility: a workspace viewer or member who cannot see the source
 project gets an empty listing and the same 404 as a missing template for
-detail/instantiate, and no snapshot metadata is returned. Invisible
+detail/instantiate, and no snapshot metadata is returned. Instantiation checks
+project visibility first (a non-member always gets the same 404), then the
+workspace/project member gates (a project viewer gets 403). Invisible
 workspaces/projects/templates are 404; visible resources with an insufficient
 role are 403 (the usual project-private rule).
 

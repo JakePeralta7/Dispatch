@@ -1501,21 +1501,25 @@ async def instantiate_project_template(
     payload: ProjectTemplateInstantiate,
     idempotency_key: str | None = None,
 ) -> ProjectTemplateInstantiateRead:
-    """Create a project from a template (workspace member+).
+    """Create a project from a template (workspace and project member+).
 
     Dates shift from ``start_date`` (today when omitted) by the snapshot's
     day offsets; ``skip_weekends`` counts Mon-Fri days only. Assignees follow
     ``assignee_policy``: drop (default), owner, caller, or preserve (a source
     user kept only when they can access the new project).
     """
-    template, workspace, workspace_role, _source_project, _project_role = await _workspace_template(
+    template, workspace, workspace_role, _source_project, project_role = await _workspace_template(
         db,
         user,
         workspace_id,
         template_id,
-        workspace_minimum="member",
-        project_minimum="member",
+        # Project visibility is checked first so a non-member always sees
+        # the same 404 as a missing template; the role gates come after.
+        workspace_minimum="viewer",
+        project_minimum="viewer",
     )
+    if not has_role(workspace_role, "member") or not has_role(project_role, "member"):
+        raise forbidden()
     if template.is_archived:
         raise conflict("template_archived", "This template is archived; unarchive it first.")
     snapshot = _parse_snapshot(template.snapshot)

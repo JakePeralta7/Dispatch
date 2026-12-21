@@ -455,7 +455,7 @@ async def test_project_template_inherits_project_visibility(authed_client, db_se
             instantiate = await client.post(
                 f"{library}/{template_id}/instantiate", json={"name": "Leak"}
             )
-            assert instantiate.status_code in {403, 404}, instantiate.text
+            assert instantiate.status_code == 404, instantiate.text
             assert "First" not in instantiate.text
 
     # A project viewer can read the snapshot but cannot instantiate a copy.
@@ -610,9 +610,7 @@ async def test_project_template_list_is_paginated(authed_client, db_session) -> 
     async with authed_client(env["owner"]) as client:
         await _seed_source(client, env)
         for name in ("Alpha", "Beta", "Gamma"):
-            saved = await client.post(
-                library, json={"project_id": env["project"].id, "name": name}
-            )
+            saved = await client.post(library, json={"project_id": env["project"].id, "name": name})
             assert saved.status_code == 201, saved.text
         page = await client.get(f"{library}?limit=1&offset=1")
         assert page.status_code == 200, page.text

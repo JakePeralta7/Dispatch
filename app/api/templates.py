@@ -166,7 +166,7 @@ async def instantiate_project_template(
     response: Response,
     idempotency_key: _IdempotencyKey = None,
 ) -> ProjectTemplateInstantiateRead:
-    """Create a project from a template (workspace member+).
+    """Create a project from a template (workspace member+ and project member+).
 
     Dates shift from ``start_date`` (today when omitted); ``skip_weekends``
     counts business days; assignees follow ``assignee_policy``.
