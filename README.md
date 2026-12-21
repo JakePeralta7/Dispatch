@@ -820,3 +820,391 @@ anyone holding a set holds material worth attacking offline.
    > **Warning:** `docker compose down -v` destroys the target deployment's
    > Postgres data and attachment files. That is the point — the verified
    > backup set is the source of truth for the restored instance. Do not
+   > run this against a deployment whose current data you still need.
+
+   ```sh
+   docker compose down -v
+   docker compose up -d db
+   docker compose exec -T db pg_restore -U dispatch -d dispatch --no-owner < <stamp>-dispatch.dump
+   docker run --rm -v dispatch_attachments:/dst -v "$PWD/backups:/src" postgres:18-alpine \
+     tar xzf /src/<stamp>-attachments.tar.gz -C /dst
+   docker compose up -d
+   ```
+
+   (`pg_restore` major must be >= the dump's format major; any current
+   `pg_restore` from a matching-or-newer client works. Outside Compose,
+   extract the tarball into whatever directory the restored instance's
+   `DISPATCH_ATTACHMENT_DIR` names.) If your `.env` sets a non-default
+   `DATABASE_NAME`/`DATABASE_USERNAME`, use those values instead of
+   `dispatch`.
+
+3. **Place the secrets by name.** Set `DATABASE_URL` — or, under Compose,
+   `DATABASE_PASSWORD` / `DATABASE_NAME` / `DATABASE_USERNAME` in the
+   restored instance's `.env` — to the restored database's credentials
+   before starting the app, and set `DISPATCH_SETTINGS_KEY` to the key
+   that encrypted any stored UI secrets in the dump (or a new key followed
+   by Clear + re-enter in Settings). Take these values from separate
+   custody, never from the backup set (they are not in it).
+
+4. **Check the migration head.** The restored database's stamp should
+   match `database.alembic_version` in the manifest:
+
+   ```sql
+   SELECT version_num FROM alembic_version;
+   ```
+
+   On startup the app upgrades an older stamp to head automatically
+   (including its baseline-stamp recovery); a stamp **newer** than the
+   deployed code understands means you restored onto older code — deploy
+   matching code first instead of starting the older app against it.
+
+5. **Boot and verify.** Start the stack, then:
+
+   - `curl http://127.0.0.1:8080/api/v1/healthz` answers
+     `{"status": "ok", ...}` (liveness only; it never touches the
+     database). `GET /api/v1/readyz` answers 200 `ready` only when the
+     database is reachable (503 `not_ready` otherwise, with
+     `checks.database` reporting `ok`/`unavailable`/`not_configured`);
+     `GET /healthz` and `GET /readyz` at the root serve the same handlers.
+   - Sign in with a restored account and check that setup still shows as
+     completed (`GET /api/v1/setup/status` reports
+     `setup_completed: true` — the setup page also reflects this).
+   - Spot-check row counts (projects, tasks, comments) against what you
+     expect from before the backup, and confirm foreign keys join (e.g.
+     attachment rows resolve to their tasks).
+   - **Attachment reconciliation:** every non-deleted attachment row's
+     file must exist in the restored tree with the row's `sha256`:
+
+     ```sql
+     SELECT storage_key, sha256 FROM attachment
+     WHERE deleted_at IS NULL AND storage_key IS NOT NULL;
+     ```
+
+     Compare each `storage_key`/`sha256` pair against the restored
+     attachments directory (the manifest's `attachments.files` listing
+     gives the same pairs to check the tarball before restoring). A
+     missing file means an upload raced the backup window (see the skew
+     note above): the bytes are still on the live system, so re-take the
+     backup or copy the file across. Orphan files with no live row are
+     harmless and are reclaimed by the tidy-up below.
+
+6. **Tidy up orphans.** A restore may carry files whose attachment row was
+   soft-deleted (or that raced the backup window). A dry run (list only,
+   the default) is always safe to run against a live app; stop the app
+   before `--delete`, because an upload in flight renames its temp file
+   into place before its database row commits, and sweeping inside that
+   gap could strand the committed row without its file:
+
+   ```sh
+   docker compose stop app
+   docker compose exec app python -m app.cli storage-sweep --delete
+   docker compose start app
+   ```
+
+   That removes the candidates and prunes directories left empty. Objects
+   referenced by a non-deleted attachment row are never listed, in-progress
+   `.part-` upload temps are always excluded, and unreferenced objects
+   less than the grace period old (1 hour by default; `--grace-hours`
+   adjusts it, `0` sweeps everything else) are skipped as possibly
+   in-flight uploads.
+
+### Scheduling, encryption, shipping
+
+The producer deliberately stops at writing one finished, timestamped set
+(dump + attachments tarball + manifest) to a directory you choose.
+Scheduling it, encrypting the set at rest, copying it off the host, and
+alerting on missing or stale sets are operator tooling concerns that wrap
+the producer from the outside — the set format (manifest last,
+hash-verified, never overwritten) is the contract such tooling picks up,
+and a restore drill like the one above is how you prove the whole chain
+works. Nothing in the committed code or configuration names a scheduler,
+an encryption tool, or a destination.
+
+## Retention sweeps
+
+Dispatch keeps its otherwise unbounded tables finite by default
+(decision DP8). A background loop inside the app process sweeps, on a
+bounded and metered basis:
+
+| Table | Horizon | Notes |
+| --- | --- | --- |
+| `activity_event` (and its `inbox_read` receipts) | 90 days from `created_at` | Receipts are deleted with their activity, in the same batch. The inbox is derived from activity rows, so entries older than the horizon age out of the inbox whether read or unread. |
+| `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
+| `scheduler_job` (succeeded only) | 90 days from `finished_at` | Failed and dead-letter jobs stay for admin inspection/requeue; the `task_reminder` ledger remains the duplicate-delivery guard after a job row is swept. |
+| `webhook_delivery` | 30 days from `created_at` for finished rows, plus a 1000-row cap per subscription | Pending rows are the outbox and are never pruned; a row with replay children is pruned only after them. Configure with `retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription` (`0` disables each bound). |
+| `security_event` | `security_retention_days` (default 365; `0` keeps forever) | The security audit log (auth, MFA, sessions, tokens, admin/settings changes); separate from activity and exported only to instance admins. |
+
+Each tick deletes in batches of `retention_batch_size` rows
+per transaction (default 500), oldest first, up to `retention_max_per_run`
+primary rows per table (default 5000), then waits
+`retention_interval_seconds` (default 900). Enabling this on a live
+install with a large backlog therefore removes old rows gradually over
+successive ticks; there is no
+big-bang delete, and re-runs are harmless once caught up.
+
+The 90-day horizon is far longer than any realtime resync needs:
+`activity_event.id` is the monotonic cursor clients replay after a
+disconnect (`id > after_id`, oldest first), and deletes only ever
+remove a prefix of that order. A client offline longer than the
+horizon resumes with the surviving rows after its cursor; the
+expired range is simply history that has aged out.
+
+Everything else is kept: tasks, comments, and attachments are
+product data (soft-deleted rows stay restorable), and orphaned
+attachment files remain the manual stop-the-app `storage-sweep` CLI
+described under Backup and restore. Webhook delivery retention is
+separate from the activity horizon: deleting a subscription still
+cascades its whole delivery log immediately.
+
+To adjust or disable, edit the Retention fields in the instance-admin
+Settings UI (`/settings`): `retention_enabled=false` stops every sweep,
+`retention_activity_days=0` retains activity forever (sessions still
+purge while retention is enabled), and the two webhook delivery bounds can
+likewise be set to `0` to keep deliveries forever / disable the size cap. Retention settings are persisted
+immediately but are **restart_required**: the sweep loop starts with the
+startup snapshot, so changes take effect after the app process restarts
+(the UI shows a restart banner listing the saved fields). Legacy
+`DISPATCH_RETENTION_*` env values are imported once only (see
+"Legacy runtime env import" above).
+
+## Scheduler, recurring tasks and reminders
+
+A scheduler loop in the app process (like the retention sweep, started by
+the lifespan and stopped gracefully on shutdown) owns durable background
+work. Leadership is a PostgreSQL session advisory lock `(0, "SCHD")`: one
+process leads, a second stays a standby and retries instead of
+double-claiming jobs. The leadership connection commits right after taking
+the session lock, so it stays idle (no open transaction, no snapshot holding
+back vacuum), and a lost lock (killed backend, restart) is detected on the
+next tick and reacquired. Jobs live in the `scheduler_job` table with
+attempts, backoff, a unique idempotency key and a `dead_letter` state after
+`scheduler_max_attempts`; instance admins can inspect counts and history and
+requeue failed jobs at `/scheduler` (API: `/api/v1/admin/scheduler/*`).
+
+Reminders are enqueued by a bounded scan of unfinished tasks with due dates
+inside the reminder window, then delivered as system `activity_event` rows
+(`task.due_soon` / `task.overdue`) with a NULL actor -- exactly what the
+derived inbox already shows the assignee, creator and watchers. The same
+events also write durable notification rows that E06's email/digest pipeline
+delivers when SMTP is configured (see "Notifications and email"). The
+scan is a page, not a starvation cap: (task, kind, due date) triples that
+already have a job or ledger row are excluded, so later tasks are reached
+even past the page size. Due dates are calendar dates, so a minute lead
+rounds up to whole days. The `task_reminder` ledger's unique (task, kind,
+due date) constraint plus the job idempotency key make delivery exactly-once
+even across retries.
+
+Recurrence rules (`task_recurrence`) support `daily`, `weekly` (with
+weekdays), `monthly` (with month days), `yearly`, an `interval`, an optional
+`until_date` and an IANA `timezone`. The API also accepts the supported
+RRULE subset (`FREQ`, `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `UNTIL`). When a
+recurring task enters a done status, the task is copied into the next
+occurrence with the rule's timezone-aware next due date; the rule moves to
+the successor and the `task_recurrence_occurrence` ledger's unique
+(recurrence, source task) pair guarantees exactly one successor even if the
+task is reopened and completed again. A completion later than the due date
+skips straight to the next future occurrence instead of backfilling. UNTIL
+deactivates the rule when no occurrence remains. A status category change to
+done also materialises successors for the recurring tasks it bulk-completes,
+through the same ledger. Status transitions still go through the single
+owner in `app.services.task_status`.
+
+Configure a rule per task in the task detail slideover ("Repeat & reminders")
+or with `PUT /api/v1/tasks/{task_id}/recurrence` (`version` is the task's
+optimistic version); `GET` returns the rule and `DELETE` removes it. The
+task's `reminder_lead_minutes` overrides the instance due-soon lead
+(`null` = default, `0` = disabled for that task).
+
+## Notifications and email
+
+The in-app inbox is still **derived** from activity (nothing is copied into
+it), so assignment/watch changes apply retroactively. Alongside each relevant
+activity row, Dispatch writes a durable `notification` record for the
+affected user; that record is what email and digests are built from, and it
+is idempotent per (user, activity).
+
+**Per-user preferences** (`/settings/notifications`, or
+`GET/PUT /api/v1/notification-preferences`): in-app on/off, email on/off,
+email cadence (`immediate`, `daily`, `weekly`, `off`), digest hour and IANA
+timezone, plus project/task mutes (`/api/v1/notification-mutes`). In-app off
+empties the Inbox and its nav badge; mutes hide their project/task from the
+Inbox and suppress email. Updates are versioned (`expected_version`, 409 on a
+stale write). Every notification email carries an unsubscribe link
+(`/unsubscribe#token=...`, a URL fragment so the bearer never reaches the
+server or a Referer header); only the token's SHA-256 is stored, and using it
+turns email and digests off (transactional password-reset/invitation mail is
+unaffected). Users can re-enable email in preferences at any time. Queued
+messages are re-checked at send time, so mutes, unsubscribes and membership
+removal also stop mail that was already queued.
+
+**Delivery**: SMTP is configured by instance admins in Settings (host, port,
+`starttls`/`ssl`/`none`, optional username, write-only password encrypted
+with `DISPATCH_SETTINGS_KEY`, from address/name, timeout, and
+`public_base_url` for links). The Settings page also shows transport status,
+offers a synchronous **send test email**, and lists the durable outbox with
+retry for failed/dead-letter messages. Delivery itself is ordinary E09
+scheduler work: a scan enqueues `email.send` jobs for due outbox rows (one
+attempt key per row/attempt) and `notification.digest` jobs at each user's
+local digest hour, so retries, backoff, dead letters, leadership and admin
+visibility all come from the existing scheduler rather than a second loop.
+Templates are code-owned and versioned; the outbox stores the rendered
+subject/body plus `(template_key, template_version)` so a retry sends exactly
+what was enqueued. SMTP transport is at-least-once by nature; the unique
+enqueue key and row locks prevent duplicate messages in normal operation.
+The SMTP password is never logged, returned by the API, or stored in the
+outbox. Delivered notifications, sent outbox rows and expired tokens follow
+the finite-retention sweep.
+
+**Password reset and invitations (E24 primitives)**: the same hashed-token
+discipline backs both flows. `POST /api/v1/auth/password-reset/request`
+accepts a username or email and always answers `202 {"status": "accepted"}`
+(no account enumeration; the in-process throttle speed-bumps repeated
+requests). For an existing account with an email address, a 32-byte URL-safe
+token is emailed; only its SHA-256, purpose and expiry (60 minutes) are
+stored. `POST /api/v1/auth/password-reset/confirm` redeems it under a row
+lock, validates the password policy before consuming it, sets the Argon2id
+hash and revokes every session. Admins can invite a passwordless account
+with `POST /api/v1/admin/users/{user_id}/invitation` (email configured
+required), and `POST /api/v1/auth/invitation/accept` sets its first password
+(7-day token; an account that already has a password is refused so a stale
+invitation can never take one over). The security work in E24
+(MFA, audit, session revocation) builds on these primitives directly; see
+`docs/security.md` and `docs/notifications.md` for the endpoint and
+data-model details.
+
+## Database connection budget
+
+Postgres is provisioned with `max_connections=200` (`POSTGRES_INITDB_ARGS`
+in `compose.yaml`). Every production engine is built by
+`app.db.create_engine` with explicit pool settings (from `Settings`'s
+`DISPATCH_DB_*` variables, defaults below) — never SQLAlchemy's implicit
+defaults:
+
+| Setting | Default |
+|---|---|
+| `pool_size` | 10 |
+| `max_overflow` | 5 |
+| `pool_timeout` | 30s |
+| `pool_recycle` | 3600s |
+| `pool_pre_ping` | true |
+| `statement_timeout` (web/CLI connections) | 60000ms (`0` disables) |
+
+Worst case per app process is `pool_size + max_overflow` = **15**
+connections. The startup migration lock's pinned connection is drawn from
+the migration engine's pool, so it is inside that 15, not additive; the
+scheduler's advisory-lock leadership connection is likewise drawn from the
+web engine's pool for the life of the process (a standby process connects
+only for its retry probe), so it is inside that 15 too, not additive; the
+table still reserves headroom beyond the raw sum for admin/`psql` sessions
+and a concurrently running operator CLI (`create-admin` / `storage-sweep`,
+each its own short-lived process with the same pool settings):
+
+| Topology | Worst case | Share of 200 |
+|---|---|---|
+| Default Compose: 1 app process | 15 | 7.5% |
+| + 1 concurrent CLI process | 30 | 15% |
+| 2 app processes (not supported today — see below) | 30 | 15% |
+| 4 app processes | 60 | 30% |
+| 8 app processes | 120 | 60% |
+
+Even 8 processes stay under the ~70% ceiling (140 of 200). Scaling beyond
+that, or raising the `DISPATCH_DB_*` pool sizes, requires re-running this
+arithmetic and raising `max_connections` to match. Multiple app processes
+are not supported today regardless: realtime events travel over an
+in-process bus, so Compose pins exactly one app replica (see
+`AGENTS.md`); the multi-process rows are budget headroom only.
+
+> **Existing volumes:** `POSTGRES_INITDB_ARGS` is applied only when
+> Postgres first initialises an empty data directory. An existing
+> `pgdata` volume keeps its current `max_connections` (the image default
+> when unset) until an operator runs
+> `ALTER SYSTEM SET max_connections = 200;` and restarts the `db`
+> service — or recreates the volume from a backup. This change does not
+> touch a live database.
+
+Per-role `statement_timeout`: web and CLI engines set it per connection
+(asyncpg `server_settings` at connect time, the Ampy3 pattern). Migration
+engines — `init_db`'s temporary engine, the lifespan's migration engine,
+and the bare `alembic` CLI (`NullPool`, one connection) — run with it
+disabled, because DDL and the session advisory-lock wait can legitimately
+exceed any query timeout. There is no `LISTEN`/`NOTIFY` connection today
+(realtime is an in-process bus, single replica by design); if one is ever
+added it must use a dedicated connection with `statement_timeout`
+disabled so an idle listener is never cancelled.
+
+## Metrics
+
+`GET /metrics` serves Prometheus text format for scraping:
+
+- `dispatch_http_requests_total{method, route, status}` and
+  `dispatch_http_request_duration_seconds{method, route}` (RED). The
+  `route` label is always a route **template** (e.g.
+  `/api/v1/tasks/{task_id}`) — ids and raw paths never appear in labels;
+  requests that match no route (404s, SPA fallback, guard rejections
+  before routing) collapse to the single bounded value `unmatched`.
+  Latency is measured to response start, scrapes of `/metrics` itself are
+  not counted, and WebSocket traffic is represented by the gauge below
+  rather than HTTP RED.
+- `dispatch_realtime_connections` — live realtime WebSocket connections
+  in this process (no labels).
+- `dispatch_scheduler_jobs{status}` (bounded job-status labels),
+  `dispatch_scheduler_last_tick_timestamp_seconds` and
+  `dispatch_scheduler_leader` — scheduler queue depth, last completed
+  tick and whether this process holds the advisory lock.
+
+- Process/platform/GC collectors (`process_*`, `python_info`,
+  `python_gc_*`) from the serving process itself. Dispatch runs as a
+  single app process (compose pins one replica; realtime is in-process),
+  so the in-process collectors are used and multiprocess mode is
+  deliberately not configured. Note `process_*` series require `/proc`
+  and are absent on platforms without it (e.g. Windows dev runs); the
+  production Linux containers serve them.
+
+The endpoint is **unauthenticated by design**: Prometheus scrapers do not
+carry credentials, so anyone who can reach it can read it. It reveals the
+route inventory and process statistics, so restrict it at your reverse
+proxy (allowlist the scraper, or block the path) and keep it off any
+publicly reachable surface — with the default loopback bind this needs no
+extra work, but if you widen `DISPATCH_BIND_HOST`, gate `/metrics` at
+the proxy. No Prometheus or Alertmanager is shipped with Dispatch:
+`/metrics` is scrape-ready for operator-provided monitoring. Finally,
+instrumentation is fail-open (a metrics failure never breaks a request;
+only a broken scrape itself may error).
+
+## Alerting
+
+For operators running their own Prometheus/Alertmanager, symptom alert
+rules (scrape failure, readiness via an operator prober, HTTP 5xx burn)
+with a runbook per alert live in [docs/alerting.md](docs/alerting.md).
+No Prometheus or Alertmanager is shipped (DP9): those rules are
+docs-only, grounded in the series above, and the same page records the
+known signal gaps (realtime gauge, retention, backup age) instead of
+inventing rules for them.
+
+## Development
+
+```sh
+uv sync --frozen
+uv run pytest
+python tools/verify.py   # the full CI gate: lockfile, lint, format, types, tests
+python -m app            # run the backend directly (reads .env / environment); mounts web/dist if present
+```
+
+Tests run against real PostgreSQL 18 (there is no SQLite path). For the test
+step, `tools/verify.py` starts a throwaway `postgres:18-alpine` container on a
+free loopback port — the same digest `compose.yaml` deploys — and removes it
+afterwards; CI mirrors this with a `services: postgres` container. Both use the
+`dispatch_test` database. To use an existing server instead, set
+`DISPATCH_TEST_DATABASE_URL` to a PostgreSQL 18 database whose name contains
+`_test` (for example `postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test`)
+before running `uv run pytest`. The fixtures truncate every table and the
+migration tests drop the `public` schema, so the suite refuses any database
+without that marker unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set to
+acknowledge the data loss. The role must own the database and be able to
+create/drop scratch databases (the guard's own tests do this).
+
+### Schema migrations
+
+Startup runs `alembic upgrade head` with the baseline-stamp recovery in
+`app/db.py`. The whole check/restamp/upgrade sequence is serialised by a
+PostgreSQL session advisory lock keyed `(0, 0x4D494752)` (`"MIGR"`), released

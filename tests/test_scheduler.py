@@ -492,7 +492,8 @@ async def test_scheduler_loop_reloads_settings_every_tick(
     async def fake_held(connection):
         return True
 
-    async def fake_tick(factory, settings, *, now=None, state=None):
+    async def fake_tick(factory, settings, *, now=None, state=None, event_bus=None):
+        assert event_bus is None
         observed.append(settings.smtp_host)
         if len(observed) >= 2:
             raise asyncio.CancelledError
