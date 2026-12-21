@@ -25,6 +25,7 @@ export * from './hooks/overview';
 export * from './hooks/savedFilters';
 export * from './hooks/search';
 export * from './hooks/security';
+export * from './hooks/sharing';
 export * from './hooks/tasks';
 export * from './hooks/templates';
 export * from './hooks/timeTracking';

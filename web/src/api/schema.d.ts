@@ -2267,6 +2267,56 @@ export interface paths {
         patch: operations["update_project_resource_api_v1_projects__project_id__overview_resources__resource_id__patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/share-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Share Links
+         * @description List a project's share links, newest first (viewer+; no token material).
+         */
+        get: operations["list_share_links_api_v1_projects__project_id__share_links_get"];
+        put?: never;
+        /**
+         * Create Share Link
+         * @description Create one read-only link for the project, a board or a task (admin+).
+         *
+         *     The plaintext token is returned exactly once; only its hash is stored.
+         */
+        post: operations["create_share_link_api_v1_projects__project_id__share_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/share-links/{share_link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Share Link
+         * @description Read one link's metadata (viewer+).
+         */
+        get: operations["get_share_link_api_v1_projects__project_id__share_links__share_link_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Share Link
+         * @description Revoke a link (admin+, idempotent); every later access is a 404.
+         */
+        delete: operations["revoke_share_link_api_v1_projects__project_id__share_links__share_link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/status-updates": {
         parameters: {
             query?: never;
@@ -2757,6 +2807,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/shares/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Public Share
+         * @description Sanitized read-only payload for a public link; anything invalid is 404.
+         */
+        get: operations["read_public_share_api_v1_public_shares__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/shares/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlock Public Share
+         * @description Check a link password (rate limited, audited) and mint an unlock token.
+         */
+        post: operations["unlock_public_share_api_v1_public_shares__token__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/readyz": {
         parameters: {
             query?: never;
@@ -3178,7 +3268,7 @@ export interface paths {
         put?: never;
         /**
          * Create Comment
-         * @description Post a comment or one-level reply (member+); body_text is derived server-side.
+         * @description Post a comment or one-level reply (commenter+); body_text is derived server-side.
          */
         post: operations["create_comment_api_v1_tasks__task_id__comments_post"];
         delete?: never;
@@ -3765,6 +3855,85 @@ export interface paths {
          */
         post: operations["create_goal_api_v1_workspaces__workspace_id__goals_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Guests
+         * @description Guests of the workspace with their project grants (workspace admin+).
+         */
+        get: operations["list_guests_api_v1_workspaces__workspace_id__guests_get"];
+        put?: never;
+        /**
+         * Invite Guest
+         * @description Invite an existing user as a guest with explicit project grants (admin+).
+         *
+         *     ``send_invitation`` queues the existing invitation email when the user has
+         *     no password yet; the membership itself is the workspace-member row.
+         */
+        post: operations["invite_guest_api_v1_workspaces__workspace_id__guests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/guests/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Guest
+         * @description One guest with grants (workspace admin+).
+         */
+        get: operations["get_guest_api_v1_workspaces__workspace_id__guests__user_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Guest
+         * @description Remove a guest from the workspace and delete every grant (admin+).
+         */
+        delete: operations["revoke_guest_api_v1_workspaces__workspace_id__guests__user_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Guest
+         * @description Replace a guest's project grants (workspace admin+).
+         */
+        patch: operations["update_guest_api_v1_workspaces__workspace_id__guests__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/guests/{user_id}/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grant Guest Project
+         * @description Grant one project to a guest as read or comment (workspace admin+).
+         */
+        put: operations["grant_guest_project_api_v1_workspaces__workspace_id__guests__user_id__projects__project_id__put"];
+        post?: never;
+        /**
+         * Revoke Guest Project
+         * @description Remove one project grant from a guest (workspace admin+, idempotent).
+         */
+        delete: operations["revoke_guest_project_api_v1_workspaces__workspace_id__guests__user_id__projects__project_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6325,6 +6494,91 @@ export interface components {
             workspace_id: number;
         };
         /**
+         * GuestCreate
+         * @description Invite an existing user as a workspace guest with explicit grants.
+         */
+        GuestCreate: {
+            /**
+             * Project Grants
+             * @default []
+             */
+            project_grants: components["schemas"]["GuestProjectGrant"][];
+            /**
+             * Send Invitation
+             * @default false
+             */
+            send_invitation: boolean;
+            /** User Id */
+            user_id: number;
+        };
+        /**
+         * GuestPatch
+         * @description Replace a guest's project grants (the full desired set).
+         */
+        GuestPatch: {
+            /** Project Grants */
+            project_grants: components["schemas"]["GuestProjectGrant"][];
+        };
+        /**
+         * GuestProjectGrant
+         * @description One explicit project grant for a guest: read-only or comment access.
+         */
+        GuestProjectGrant: {
+            /**
+             * Access
+             * @default read
+             * @enum {string}
+             */
+            access: "read" | "comment";
+            /** Project Id */
+            project_id: number;
+        };
+        /** GuestProjectGrantRead */
+        GuestProjectGrantRead: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "comment";
+            /** Project Id */
+            project_id: number;
+            /** Project Key */
+            project_key: string;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "viewer" | "commenter";
+        };
+        /**
+         * GuestRead
+         * @description A workspace guest with their grants (admin-only view).
+         */
+        GuestRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string;
+            /** Project Grants */
+            project_grants: components["schemas"]["GuestProjectGrantRead"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
          * ImportCounts
          * @description How many entities an import created (or would create, on a dry run).
          */
@@ -6596,6 +6850,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["GoalSummaryRead"][];
         };
+        /** Items[GuestRead] */
+        Items_GuestRead_: {
+            /** Items */
+            items: components["schemas"]["GuestRead"][];
+        };
         /** Items[InboxEntryRead] */
         Items_InboxEntryRead_: {
             /** Items */
@@ -6650,6 +6909,11 @@ export interface components {
         Items_SessionRead_: {
             /** Items */
             items: components["schemas"]["SessionRead"][];
+        };
+        /** Items[ShareLinkRead] */
+        Items_ShareLinkRead_: {
+            /** Items */
+            items: components["schemas"]["ShareLinkRead"][];
         };
         /** Items[StatusRead] */
         Items_StatusRead_: {
@@ -7195,7 +7459,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
             /** User Id */
             user_id: number;
         };
@@ -7205,7 +7469,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
         };
         /** ProjectMemberRead */
         ProjectMemberRead: {
@@ -7220,7 +7484,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
             /** User Id */
             user_id: number;
             /** Username */
@@ -7301,7 +7565,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
             /** Slug */
             slug: string;
             /**
@@ -7564,6 +7828,11 @@ export interface components {
             /** Tasks */
             tasks?: components["schemas"]["TemplateTask"][];
         };
+        /** PublicBoardInfo */
+        PublicBoardInfo: {
+            /** Name */
+            name: string;
+        };
         /**
          * PublicFormField
          * @description A question as an anonymous submitter sees it (no workspace ids).
@@ -7618,6 +7887,118 @@ export interface components {
              * @default true
              */
             submitted: boolean;
+        };
+        /** PublicProjectInfo */
+        PublicProjectInfo: {
+            /** Description */
+            description: string | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * PublicShareRead
+         * @description Everything one public link may reveal, and nothing else.
+         *
+         *     ``scope`` selects which section is populated: ``project`` fills
+         *     ``boards`` + ``tasks``, ``board`` fills ``board`` + ``statuses`` +
+         *     ``tasks``, ``task`` fills ``task``.
+         */
+        PublicShareRead: {
+            board?: components["schemas"]["PublicBoardInfo"] | null;
+            project: components["schemas"]["PublicProjectInfo"];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "board" | "task";
+            /**
+             * Statuses
+             * @default []
+             */
+            statuses: components["schemas"]["PublicStatusInfo"][];
+            task?: components["schemas"]["PublicTaskDetail"] | null;
+            /**
+             * Tasks
+             * @default []
+             */
+            tasks: components["schemas"]["PublicTaskSummary"][];
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /** PublicStatusInfo */
+        PublicStatusInfo: {
+            /** Category */
+            category: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * PublicTaskDetail
+         * @description One task as shown through a task-scoped link.
+         */
+        PublicTaskDetail: {
+            /** Assignee */
+            assignee: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description Text */
+            description_text: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /** Is Completed */
+            is_completed: boolean;
+            /** Key */
+            key: string;
+            /** Priority */
+            priority: string;
+            /** Status */
+            status: string;
+            /** Status Category */
+            status_category: string;
+            /** Subtasks */
+            subtasks: components["schemas"]["PublicTaskSummary"][];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PublicTaskSummary
+         * @description One task row as shown in a public project/board listing.
+         */
+        PublicTaskSummary: {
+            /** Assignee */
+            assignee: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /** Is Completed */
+            is_completed: boolean;
+            /** Key */
+            key: string;
+            /** Priority */
+            priority: string;
+            /** Status */
+            status: string;
+            /** Status Category */
+            status_category: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ReadinessChecks
@@ -8167,6 +8548,150 @@ export interface components {
             needs_admin: boolean;
             /** Setup Completed */
             setup_completed: boolean;
+        };
+        /**
+         * ShareLinkCreate
+         * @description Create one read-only link; the target fields must match ``scope``.
+         */
+        ShareLinkCreate: {
+            /** Board Id */
+            board_id?: number | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Password */
+            password?: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "board" | "task";
+            /** Task Id */
+            task_id?: number | null;
+        };
+        /**
+         * ShareLinkCreated
+         * @description Creation response: the plaintext capability is shown exactly once.
+         */
+        ShareLinkCreated: {
+            /** Access Count */
+            access_count: number;
+            /** Board Id */
+            board_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Has Password */
+            has_password: boolean;
+            /** Id */
+            id: number;
+            /** Is Expired */
+            is_expired: boolean;
+            /** Label */
+            label: string | null;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Project Id */
+            project_id: number;
+            /** Public Path */
+            public_path: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "board" | "task";
+            /** Task Id */
+            task_id: number | null;
+            /** Token */
+            token: string;
+            /** Token Prefix */
+            token_prefix: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * ShareLinkRead
+         * @description Share-link metadata (never the token or its hash).
+         */
+        ShareLinkRead: {
+            /** Access Count */
+            access_count: number;
+            /** Board Id */
+            board_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Has Password */
+            has_password: boolean;
+            /** Id */
+            id: number;
+            /** Is Expired */
+            is_expired: boolean;
+            /** Label */
+            label: string | null;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Project Id */
+            project_id: number;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "board" | "task";
+            /** Task Id */
+            task_id: number | null;
+            /** Token Prefix */
+            token_prefix: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * ShareUnlockRead
+         * @description Short-lived proof of a successful password check for one link.
+         */
+        ShareUnlockRead: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Unlock Token */
+            unlock_token: string;
+        };
+        /**
+         * ShareUnlockRequest
+         * @description Password presented for a protected link.
+         */
+        ShareUnlockRequest: {
+            /** Password */
+            password: string;
         };
         /** StatusCreate */
         StatusCreate: {
@@ -9022,7 +9547,7 @@ export interface components {
          */
         TemplateAssignee: {
             /** Role */
-            role?: ("owner" | "admin" | "member" | "viewer") | null;
+            role?: ("owner" | "admin" | "member" | "commenter" | "viewer" | "guest") | null;
             /** User Id */
             user_id: number;
         };
@@ -10001,7 +10526,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
             /** User Id */
             user_id: number;
         };
@@ -10011,7 +10536,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
         };
         /** WorkspaceMemberRead */
         WorkspaceMemberRead: {
@@ -10026,7 +10551,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
             /** User Id */
             user_id: number;
             /** Username */
@@ -10056,7 +10581,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "member" | "viewer";
+            role: "owner" | "admin" | "member" | "commenter" | "viewer" | "guest";
             /** Slug */
             slug: string;
             /**
@@ -15753,6 +16278,173 @@ export interface operations {
             };
         };
     };
+    list_share_links_api_v1_projects__project_id__share_links_get: {
+        parameters: {
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_ShareLinkRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_share_link_api_v1_projects__project_id__share_links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareLinkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkCreated"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_share_link_api_v1_projects__project_id__share_links__share_link_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                share_link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_share_link_api_v1_projects__project_id__share_links__share_link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                share_link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_project_status_updates_api_v1_projects__project_id__status_updates_get: {
         parameters: {
             query?: {
@@ -17193,6 +17885,135 @@ export interface operations {
                 content?: never;
             };
             /** @description Too many attempts: 10 per 300 seconds per form and source address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_public_share_api_v1_public_shares__token__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Unlock token from POST /public/shares/{token}/unlock. */
+                "x-share-unlock"?: string | null;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicShareRead"];
+                };
+            };
+            /** @description The link is password protected (share_password_required). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, revoked, expired, archived or deleted target (all indistinguishable). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many reads for this link and source address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlock_public_share_api_v1_public_shares__token__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareUnlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareUnlockRead"];
+                };
+            };
+            /** @description Wrong password (share_password_invalid). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, revoked, expired, archived or deleted target (all indistinguishable). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many password attempts for this link and source address. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20128,6 +20949,302 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GoalRead"];
                 };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_guests_api_v1_workspaces__workspace_id__guests_get: {
+        parameters: {
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_GuestRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_guest_api_v1_workspaces__workspace_id__guests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_guest_api_v1_workspaces__workspace_id__guests__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_guest_api_v1_workspaces__workspace_id__guests__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_guest_api_v1_workspaces__workspace_id__guests__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    grant_guest_project_api_v1_workspaces__workspace_id__guests__user_id__projects__project_id__put: {
+        parameters: {
+            query: {
+                access: "read" | "comment";
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_guest_project_api_v1_workspaces__workspace_id__guests__user_id__projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {
