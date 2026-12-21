@@ -1,6 +1,7 @@
 import { AppLayout, Button, type NavItem, useTheme } from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
+  BarChart3,
   Bell,
   Inbox,
   KeyRound,
@@ -28,6 +29,7 @@ const baseItems: NavItem[] = [
   { path: '/inbox', label: 'Inbox', icon: Inbox },
   { path: '/search', label: 'Search', icon: Search },
   { path: '/settings/notifications', label: 'Notifications', icon: Bell },
+  { path: '/dashboards', label: 'Dashboards', icon: BarChart3 },
   { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
 ];
 

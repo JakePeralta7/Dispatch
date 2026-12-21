@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 from ..executor import OperationResult
 from .auth import AuthResource
+from .dashboards import DashboardsResource
 from .notifications import NotificationsResource
 from .projects import ProjectsResource
 from .saved_filters import SavedFiltersResource
@@ -23,6 +24,7 @@ from .templates import TemplatesResource
 __all__ = [
     "AuthResource",
     "NotificationsResource",
+    "DashboardsResource",
     "ProjectsResource",
     "Resources",
     "SavedFiltersResource",
@@ -39,6 +41,7 @@ class Resources:
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
         self.auth = AuthResource(execute)
         self.notifications = NotificationsResource(execute)
+        self.dashboards = DashboardsResource(execute)
         self.projects = ProjectsResource(execute)
         self.saved_filters = SavedFiltersResource(execute)
         self.statuses = StatusesResource(execute)
@@ -51,6 +54,7 @@ def typed_operation_ids() -> frozenset[str]:
     classes = (
         AuthResource,
         NotificationsResource,
+        DashboardsResource,
         ProjectsResource,
         SavedFiltersResource,
         StatusesResource,

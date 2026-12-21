@@ -252,6 +252,11 @@ Read tools (all `READ_ONLY`):
 | `list_notification_mutes` | `GET /notification-mutes` |
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
+| `list_dashboards` | `GET /workspaces/{workspace_id}/dashboards` |
+| `get_dashboard` | `GET /dashboards/{dashboard_id}` (ordered widgets included) |
+| `get_dashboard_data` | `GET /dashboards/{dashboard_id}/data` (aggregates under project visibility) |
+| `get_project_dashboard` | `GET /projects/{project_id}/dashboard` (built-in six-widget project report) |
+| `export_dashboard_csv` | `GET /dashboards/{dashboard_id}/export?format=csv` (CSV text; untrusted content) |
 | `list_webhooks` | `GET /projects/{project_id}/webhooks` (project admin+) |
 | `get_webhook` | `GET /projects/{project_id}/webhooks/{webhook_id}` (never includes the secret) |
 | `list_webhook_deliveries` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries` (newest first) |
@@ -334,6 +339,14 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `delete_saved_filter` | `DELETE /saved-filters/{filter_id} (destructive, confirm=true)` |
 | `set_default_saved_filter` | `PUT /saved-filters/{filter_id}/default` |
 | `clear_default_saved_filter` | `DELETE /saved-filters/{filter_id}/default` |
+| `create_dashboard` | `POST /workspaces/{workspace_id}/dashboards` |
+| `update_dashboard` | `PATCH /dashboards/{dashboard_id}` (stale `version` is CONFLICT) |
+| `delete_dashboard` | `DELETE /dashboards/{dashboard_id}` (destructive, confirm=true) |
+| `create_dashboard_widget` | `POST /dashboards/{dashboard_id}/widgets` |
+| `update_dashboard_widget` | `PATCH /dashboards/{dashboard_id}/widgets/{widget_id}` |
+| `delete_dashboard_widget` | `DELETE /dashboards/{dashboard_id}/widgets/{widget_id}` (destructive, confirm=true) |
+| `set_default_dashboard` | `PUT /dashboards/{dashboard_id}/default` |
+| `clear_default_dashboard` | `DELETE /dashboards/{dashboard_id}/default` |
 | `list_project_templates` | `GET /workspaces/{workspace_id}/project-templates` (optional `include_archived`) |
 | `get_project_template` | `GET /workspaces/{workspace_id}/project-templates/{template_id}` (snapshot included) |
 | `create_project_template` | `POST /workspaces/{workspace_id}/project-templates` (snapshot a project) |

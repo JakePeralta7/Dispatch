@@ -49,6 +49,12 @@ _REQUIRED_INDEXES = {
     "ix_webhook_delivery_finished_created_at",
     "uq_webhook_delivery_subscription_activity",
     "ix_task_assignee_user_task",
+    "ix_task_project_completed_at",
+    "ix_dashboard_workspace_id",
+    "ix_dashboard_project_id",
+    "ix_dashboard_user_id",
+    "ix_dashboard_widget_dashboard_position",
+    "ix_dashboard_default_dashboard_id",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -80,6 +86,8 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_webhook_delivery_status",
     "ck_saved_filter_layout",
     "ck_saved_filter_sharing",
+    "ck_dashboard_sharing",
+    "ck_dashboard_widget_kind",
 }
 
 # Composite/natural primary keys are part of the naming contract.
@@ -94,6 +102,9 @@ _REQUIRED_PRIMARY_KEYS = {
     "inbox_read": ["user_id", "activity_id"],
     "saved_filter": ["id"],
     "saved_view_default": ["user_id", "project_id"],
+    "dashboard": ["id"],
+    "dashboard_widget": ["id"],
+    "dashboard_default": ["user_id", "workspace_id"],
 }
 
 _REQUIRED_JSONB_COLUMNS = {
@@ -107,6 +118,8 @@ _REQUIRED_JSONB_COLUMNS = {
     ("activity_event", "changes"),
     ("saved_filter", "criteria"),
     ("saved_filter", "visible_columns"),
+    ("dashboard", "filters"),
+    ("dashboard_widget", "config"),
     ("app_settings", "values"),
     ("task_idempotency", "response_body"),
     ("scheduler_job", "payload"),

@@ -55,6 +55,8 @@ function makeTask(overrides: Record<string, unknown> = {}) {
     status_id: 10,
     assignee: null,
     assignee_id: null,
+    // EAB-97 added the full assignee set; TaskDetailAssignees maps over it.
+    assignees: [],
     creator_id: 1,
     due_date: null,
     start_date: null,

@@ -1,5 +1,5 @@
 /** Workspaces, projects, boards, statuses and project/workspace members. */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BoardColumns } from '../../features/board/board';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import {
@@ -347,12 +347,19 @@ export function useRemoveProjectMember() {
   });
 }
 
+/** Query options for one project's statuses (shared by dynamic fans). */
+export function projectStatusesQueryOptions(projectId: number) {
+  return queryOptions({
+    queryKey: projectStatusesQueryKey(projectId),
+    queryFn: ({ signal }) =>
+      apiGet<Items<StatusRead>>(`/projects/${projectId}/statuses`, { signal }),
+  });
+}
+
 /** Project statuses in board order (GET /projects/{id}/statuses). */
 export function useProjectStatuses(projectId: number | null) {
   return useQuery({
-    queryKey: projectStatusesQueryKey(projectId ?? -1),
-    queryFn: ({ signal }) =>
-      apiGet<Items<StatusRead>>(`/projects/${projectId}/statuses`, { signal }),
+    ...projectStatusesQueryOptions(projectId ?? -1),
     enabled: projectId !== null,
   });
 }

@@ -30,12 +30,27 @@ InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task"
 SavedViewLayout = Literal["list", "board", "calendar", "timeline"]
 SavedViewSharing = Literal["private", "project"]
 
+#: Dashboard sharing scope: private (owner), project (its members) or the
+#: whole workspace.
+DashboardSharing = Literal["private", "project", "workspace"]
+#: Extensible widget kinds; each kind owns a config validator in
+#: app.services.dashboards (add a literal + validator + UI renderer).
+DashboardWidgetKind = Literal["count", "completion", "overdue", "workload"]
+#: Grouping dimension of a count widget (a custom field needs field_id).
+DashboardCountGroup = Literal["status", "assignee", "priority", "custom_field"]
+#: Completion-over-time bucket width.
+DashboardInterval = Literal["day", "week", "month"]
+
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
 DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)
 CUSTOM_FIELD_TYPES: tuple[CustomFieldType, ...] = get_args(CustomFieldType)
 SAVED_VIEW_LAYOUTS: tuple[SavedViewLayout, ...] = get_args(SavedViewLayout)
 SAVED_VIEW_SHARINGS: tuple[SavedViewSharing, ...] = get_args(SavedViewSharing)
+DASHBOARD_SHARINGS: tuple[DashboardSharing, ...] = get_args(DashboardSharing)
+DASHBOARD_WIDGET_KINDS: tuple[DashboardWidgetKind, ...] = get_args(DashboardWidgetKind)
+DASHBOARD_COUNT_GROUPS: tuple[DashboardCountGroup, ...] = get_args(DashboardCountGroup)
+DASHBOARD_INTERVALS: tuple[DashboardInterval, ...] = get_args(DashboardInterval)
 
 #: Task-list grouping keys; a custom field is addressed as ``field:<id>``.
 TASK_GROUP_FIELDS = ("status", "assignee", "priority", "due_date")

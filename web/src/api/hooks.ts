@@ -15,6 +15,7 @@ export * from './hooks/comments';
 // One module per resource; this hub only re-exports their surfaces.
 export { createQueryClient } from './hooks/common';
 export * from './hooks/customFields';
+export * from './hooks/dashboards';
 export { invalidateProjectTaskQueries } from './hooks/invalidation';
 export * from './hooks/notifications';
 export * from './hooks/savedFilters';
@@ -45,6 +46,7 @@ export type {
   BoardPatchPayload,
   BoardRead,
   BootstrapPayload,
+  BreakdownBucket,
   BulkTaskItemResult,
   BulkTaskOperationPayload,
   BulkTaskResult,
@@ -53,12 +55,24 @@ export type {
   CommentCreatePayload,
   CommentReactionRead,
   CommentRead,
+  CompletionPoint,
   CustomFieldCreatePayload,
   CustomFieldOption,
   CustomFieldPatchPayload,
   CustomFieldRead,
   CustomFieldType,
   CustomFieldValueInput,
+  DashboardCreatePayload,
+  DashboardDataRead,
+  DashboardDetailRead,
+  DashboardFilters,
+  DashboardPatchPayload,
+  DashboardRead,
+  DashboardSharing,
+  DashboardWidgetCreatePayload,
+  DashboardWidgetKind,
+  DashboardWidgetPatchPayload,
+  DashboardWidgetRead,
   EmailOutboxRead,
   EmailStatusRead,
   EmailTestResult,
@@ -72,6 +86,8 @@ export type {
   NotificationPreferenceRead,
   NotificationPreferenceUpdatePayload,
   OidcConfig,
+  OverdueData,
+  OverdueTask,
   ProjectCreatePayload,
   ProjectCustomFieldCreatePayload,
   ProjectCustomFieldPatchPayload,
@@ -129,6 +145,8 @@ export type {
   WebhookSubscriptionCreatePayload,
   WebhookSubscriptionPatchPayload,
   WebhookSubscriptionRead,
+  WidgetDataRead,
+  WorkloadRow,
   WorkspaceMemberCreatePayload,
   WorkspaceMemberPatchPayload,
   WorkspaceMemberRead,

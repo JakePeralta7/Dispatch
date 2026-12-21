@@ -35,7 +35,12 @@ READ_TOOLS = {
     "get_webhook_delivery",
     "get_workspace",
     "get_workspace_custom_field",
+    "export_dashboard_csv",
+    "get_dashboard",
+    "get_dashboard_data",
+    "get_project_dashboard",
     "list_boards",
+    "list_dashboards",
     "list_inbox",
     "list_notification_mutes",
     "list_project_activity",
@@ -72,6 +77,8 @@ WRITE_TOOLS = {
     "create_board",
     "create_comment",
     "create_notification_mute",
+    "create_dashboard",
+    "create_dashboard_widget",
     "create_project",
     "clear_default_saved_filter",
     "create_project_template",
@@ -87,6 +94,8 @@ WRITE_TOOLS = {
     "delete_board",
     "delete_comment",
     "delete_notification_mute",
+    "delete_dashboard",
+    "delete_dashboard_widget",
     "delete_project",
     "delete_project_template",
     "delete_saved_filter",
@@ -129,7 +138,11 @@ WRITE_TOOLS = {
     "update_project_custom_field",
     "update_project_member",
     "set_default_saved_filter",
+    "set_default_dashboard",
+    "clear_default_dashboard",
     "update_project_template",
+    "update_dashboard",
+    "update_dashboard_widget",
     "update_saved_filter",
     "update_status",
     "update_task",
@@ -149,6 +162,8 @@ DESTRUCTIVE_TOOLS = {
     "delete_board",
     "delete_comment",
     "delete_notification_mute",
+    "delete_dashboard",
+    "delete_dashboard_widget",
     "delete_project",
     "delete_project_template",
     "delete_saved_filter",
@@ -176,6 +191,8 @@ DESTRUCTIVE_ARGS = {
     "delete_board": {"project_id": 11, "board_id": 22},
     "delete_comment": {"comment_id": 7},
     "delete_notification_mute": {"mute_id": 1},
+    "delete_dashboard": {"dashboard_id": 5},
+    "delete_dashboard_widget": {"dashboard_id": 5, "widget_id": 8},
     "delete_project": {"project_id": 11},
     "delete_project_template": {"workspace_id": 7, "template_id": 2},
     "delete_saved_filter": {"filter_id": 3},
@@ -203,9 +220,9 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    assert len(READ_TOOLS) == 38
-    # 75 on the merged main + E06's three write tools.
-    assert len(WRITE_TOOLS) == 78
+    # 116 on merged main + five read and eight write dashboard tools.
+    assert len(READ_TOOLS) == 43
+    assert len(WRITE_TOOLS) == 86
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -242,7 +259,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 116
+    assert len(names) == 129
     assert helpers.writes_registered() is True
 
 
@@ -279,6 +296,8 @@ IDEMPOTENT_WRITES = {
     "create_notification_mute",
     "mark_all_inbox_read",
     "mark_inbox_read",
+    "set_default_dashboard",
+    "clear_default_dashboard",
     "set_primary_assignee",
     "set_task_recurrence",
 }

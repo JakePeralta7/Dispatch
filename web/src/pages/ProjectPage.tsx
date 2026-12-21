@@ -15,6 +15,7 @@ import {
   Tabs,
 } from '@ui';
 import {
+  BarChart3,
   CheckSquare,
   ChevronDown,
   Download,
@@ -708,6 +709,14 @@ export function ProjectPage() {
           >
             <Settings2 size={16} aria-hidden="true" />
             Fields
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => navigate(`/projects/${projectId}/dashboard`)}
+          >
+            <BarChart3 size={16} aria-hidden="true" />
+            Dashboard
           </Button>
           {canManageWebhooks ? (
             <Button

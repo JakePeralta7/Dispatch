@@ -67,6 +67,14 @@ export const taskTemplateDetailQueryKey = (workspaceId: number, templateId: numb
   ['workspace-templates', workspaceId, 'task', templateId] as const;
 export const searchQueryKey = (q: string) => ['search', q] as const;
 export const savedFiltersQueryKey = ['saved-filters'] as const;
+/** Prefix matching every workspace dashboard list (invalidation only). */
+export const dashboardsPrefixQueryKey = ['dashboards'] as const;
+export const dashboardsQueryKey = (workspaceId: number) => ['dashboards', workspaceId] as const;
+export const dashboardQueryKey = (dashboardId: number) => ['dashboard', dashboardId] as const;
+export const dashboardDataQueryKey = (dashboardId: number) =>
+  ['dashboard-data', dashboardId] as const;
+export const projectDashboardQueryKey = (projectId: number) =>
+  ['project-dashboard', projectId] as const;
 export const inboxQueryKey = ['inbox'] as const;
 /** Prefix matching every filtered inbox list (invalidation only). */
 export const inboxListQueryKey = (filters = '') =>

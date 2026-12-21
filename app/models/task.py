@@ -107,6 +107,13 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
         Index("ix_task_project_creator", "project_id", "creator_id"),
         # Milestone filters (EAB-94).
         Index("ix_task_project_milestone", "project_id", "is_milestone"),
+        # Dashboard completion reports (EAB-96): only completed rows matter.
+        Index(
+            "ix_task_project_completed_at",
+            "project_id",
+            "completed_at",
+            postgresql_where=text("completed_at IS NOT NULL"),
+        ),
     )
 
 

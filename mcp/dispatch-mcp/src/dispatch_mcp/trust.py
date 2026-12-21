@@ -39,7 +39,7 @@ _TEXT_KEYS = frozenset(
     }
 )
 # Structured containers whose string leaves are user-authored.
-_CONTAINER_KEYS = frozenset({"changes", "custom_fields", "criteria"})
+_CONTAINER_KEYS = frozenset({"changes", "custom_fields", "criteria", "filters", "config"})
 
 _ESCAPED_OPEN = "<\\untrusted-dispatch-content>"
 _ESCAPED_CLOSE = "<\\/untrusted-dispatch-content>"

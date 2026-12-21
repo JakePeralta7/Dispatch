@@ -9,6 +9,17 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ### Added
 
+- Dashboard operations (`dashboards.list/create/get/update/delete/
+  set_default/clear_default/data/project` and `dashboards.widgets.create/
+  update/delete/data`) with a typed `dashboards` resource, generated wire
+  models and registry coverage.
+
+  Note on generated model names: `models/_generated.py` names inline
+  OpenAPI enums by traversal order (`Sharing`, `Version`, `Name2`, ...),
+  so adding schemas can move those synthetic names between releases. They
+  are an implementation detail of the generated module: consumers should
+  import the named models (`SavedFilterRead`, `DashboardRead`, ...) rather
+  than the inline aliases.
 - Template operations (`project_templates.list/create/get/update/delete/
   instantiate` and `task_templates.list/create/get/update/delete/instantiate`)
   with a typed `templates` resource, generated wire models and registry

@@ -546,6 +546,51 @@
     },
     "title": "Bulk update tasks"
   },
+  "clear_default_dashboard": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Clear the caller's default when it points at this dashboard.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "clear_default_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for writes that return no JSON body.",
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "success": {
+          "title": "Success",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "success",
+        "status"
+      ],
+      "title": "SuccessResult",
+      "type": "object"
+    },
+    "title": "Clear default dashboard"
+  },
   "clear_default_saved_filter": {
     "annotations": {
       "destructive_hint": false,
@@ -721,6 +766,196 @@
       "type": "object"
     },
     "title": "Create comment"
+  },
+  "create_dashboard": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Save a dashboard (private, project-shared or workspace-shared).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "filters": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dashboard filters: project_ids[], status_ids[], assignee_ids[], priority[], date_from/date_to (YYYY-MM-DD), include_subtasks, timezone (IANA name). Omitted keys keep their defaults; explicit null clears via update.",
+          "title": "Filters"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "description": "Project id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "sharing": {
+          "default": "private",
+          "enum": [
+            "private",
+            "project",
+            "workspace"
+          ],
+          "title": "Sharing",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name"
+      ],
+      "title": "create_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_dashboardDictOutput",
+      "type": "object"
+    },
+    "title": "Create dashboard"
+  },
+  "create_dashboard_widget": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Add a widget (count, completion, overdue or workload) to a dashboard.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Widget config per kind. count: group_by (status|assignee|priority|custom_field), field_id. completion: interval (day|week|month), window_days. overdue: mode (overdue|upcoming), horizon_days, limit. workload: include_estimate.",
+          "title": "Config"
+        },
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "kind": {
+          "enum": [
+            "count",
+            "completion",
+            "overdue",
+            "workload"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Zero-based widget index; omitted appends.",
+          "title": "Position"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "dashboard_id",
+        "kind"
+      ],
+      "title": "create_dashboard_widgetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_dashboard_widgetDictOutput",
+      "type": "object"
+    },
+    "title": "Create dashboard widget"
   },
   "create_notification_mute": {
     "annotations": {
@@ -2150,6 +2385,173 @@
     },
     "title": "Delete comment"
   },
+  "delete_dashboard": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a dashboard; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "delete_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete dashboard"
+  },
+  "delete_dashboard_widget": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a widget; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "widget_id": {
+          "description": "Dashboard widget id.",
+          "minimum": 1,
+          "title": "Widget Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id",
+        "widget_id"
+      ],
+      "title": "delete_dashboard_widgetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete dashboard widget"
+  },
   "delete_notification_mute": {
     "annotations": {
       "destructive_hint": true,
@@ -3355,6 +3757,37 @@
     },
     "title": "Enable project custom field"
   },
+  "export_dashboard_csv": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Export every widget result as sectioned CSV text (verbatim, untrusted).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "export_dashboard_csvArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "export_dashboard_csvDictOutput",
+      "type": "object"
+    },
+    "title": "Export dashboard csv"
+  },
   "export_project": {
     "annotations": {
       "destructive_hint": false,
@@ -3416,6 +3849,68 @@
       "type": "object"
     },
     "title": "Export workspace"
+  },
+  "get_dashboard": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one dashboard with its ordered widgets.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "get_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_dashboardDictOutput",
+      "type": "object"
+    },
+    "title": "Get dashboard"
+  },
+  "get_dashboard_data": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Evaluate every widget (counts, completion, overdue, workload).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "get_dashboard_dataArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_dashboard_dataDictOutput",
+      "type": "object"
+    },
+    "title": "Get dashboard data"
   },
   "get_inbox_unread_count": {
     "annotations": {
@@ -3510,6 +4005,37 @@
       "type": "object"
     },
     "title": "Get project"
+  },
+  "get_project_dashboard": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "The built-in project report (six widgets over one project).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "get_project_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_project_dashboardDictOutput",
+      "type": "object"
+    },
+    "title": "Get project dashboard"
   },
   "get_project_template": {
     "annotations": {
@@ -4396,6 +4922,103 @@
       "type": "object"
     },
     "title": "List boards"
+  },
+  "list_dashboards": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List readable dashboards of a workspace (paginated ListResult).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_dashboardsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List dashboards"
   },
   "list_inbox": {
     "annotations": {
@@ -7718,6 +8341,37 @@
     },
     "title": "Search"
   },
+  "set_default_dashboard": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Make a dashboard the caller's default for its workspace.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "set_default_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "set_default_dashboardDictOutput",
+      "type": "object"
+    },
+    "title": "Set default dashboard"
+  },
   "set_default_saved_filter": {
     "annotations": {
       "destructive_hint": false,
@@ -8123,6 +8777,226 @@
       "type": "object"
     },
     "title": "Update comment"
+  },
+  "update_dashboard": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a dashboard (>=1 field); omitted (None) fields are unchanged.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "filters": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dashboard filters: project_ids[], status_ids[], assignee_ids[], priority[], date_from/date_to (YYYY-MM-DD), include_subtasks, timezone (IANA name). Omitted keys keep their defaults; explicit null clears via update.",
+          "title": "Filters"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "description": "Project id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "project",
+                "workspace"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sharing"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "dashboard_id"
+      ],
+      "title": "update_dashboardArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_dashboardDictOutput",
+      "type": "object"
+    },
+    "title": "Update dashboard"
+  },
+  "update_dashboard_widget": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a widget (>=1 field); a stale version fails with CONFLICT.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Widget config per kind. count: group_by (status|assignee|priority|custom_field), field_id. completion: interval (day|week|month), window_days. overdue: mode (overdue|upcoming), horizon_days, limit. workload: include_estimate.",
+          "title": "Config"
+        },
+        "dashboard_id": {
+          "description": "Dashboard id.",
+          "minimum": 1,
+          "title": "Dashboard Id",
+          "type": "integer"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Zero-based widget index; omitted appends.",
+          "title": "Position"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        },
+        "widget_id": {
+          "description": "Dashboard widget id.",
+          "minimum": 1,
+          "title": "Widget Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dashboard_id",
+        "widget_id"
+      ],
+      "title": "update_dashboard_widgetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_dashboard_widgetDictOutput",
+      "type": "object"
+    },
+    "title": "Update dashboard widget"
   },
   "update_notification_preferences": {
     "annotations": {

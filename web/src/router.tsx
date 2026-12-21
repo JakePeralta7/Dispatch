@@ -66,6 +66,17 @@ const ResetPasswordPage = lazy(() =>
 const AcceptInvitationPage = lazy(() =>
   import('./pages/AccountEmailPages').then((module) => ({ default: module.AcceptInvitationPage })),
 );
+const DashboardsPage = lazy(() =>
+  import('./pages/DashboardsPage').then((module) => ({ default: module.DashboardsPage })),
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })),
+);
+const ProjectDashboardPage = lazy(() =>
+  import('./pages/ProjectDashboardPage').then((module) => ({
+    default: module.ProjectDashboardPage,
+  })),
+);
 
 /** Shared non-blocking fallback for every lazily loaded route. */
 function RouteFallback() {
@@ -125,6 +136,12 @@ export function AppRoutes() {
                 element={withSuspense(<WorkspaceSettingsPage />)}
               />
               <Route path="projects/:projectId/webhooks" element={withSuspense(<WebhooksPage />)} />
+              <Route
+                path="projects/:projectId/dashboard"
+                element={withSuspense(<ProjectDashboardPage />)}
+              />
+              <Route path="dashboards" element={withSuspense(<DashboardsPage />)} />
+              <Route path="dashboards/:dashboardId" element={withSuspense(<DashboardPage />)} />
               <Route
                 path="workspaces/:workspaceId/templates"
                 element={withSuspense(<TemplatesPage />)}
