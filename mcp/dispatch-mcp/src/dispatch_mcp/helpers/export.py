@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import functools
 import json
+from collections.abc import Callable
 from typing import Any
+
+import anyio
+from mcp.server.mcpserver.context import Context
 
 from dispatch_mcp import idempotency, runtime
 from dispatch_mcp.client import DispatchClient
@@ -21,6 +26,37 @@ from dispatch_mcp.schema import (
 )
 
 _IMPORT_FILENAME = "export.json"
+
+
+async def _run_in_worker(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Run one blocking helper off the event loop.
+
+    The HTTP client is synchronous, so the tool coroutine keeps the event loop
+    free by delegating the actual call to an anyio worker thread. Contextvars
+    (the correlation ID) are copied into the worker.
+    """
+    return await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs))
+
+
+async def _bridge_progress(ctx: Context, done: int, total: int, text: str) -> bool:
+    """Report progress from the event loop; False means the client cancelled."""
+    await runtime.report_progress(ctx, done, total, runtime.progress_message(text))
+    return not runtime.cancellation_requested(ctx)
+
+
+def _thread_progress(ctx: Context, done: int, total: int, text: str) -> bool:
+    """Report progress from inside a worker thread (best-effort).
+
+    Returns False when the client has cancelled so a multi-step export can
+    stop between projects. Any progress failure keeps the export going.
+    """
+    if runtime.cancellation_requested(ctx):
+        return False
+    try:
+        return anyio.from_thread.run(_bridge_progress, ctx, done, total, text)
+    except Exception:  # progress must never fail the export
+        runtime.logger.debug("progress bridge failed", exc_info=True)
+        return not runtime.cancellation_requested(ctx)
 
 
 @runtime.dispatch_errors
@@ -43,13 +79,23 @@ def do_export_project(client: DispatchClient, project_id: int) -> dict[str, Any]
 
 
 @runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
-def export_project(project_id: ProjectId) -> dict[str, Any]:
+async def export_project(project_id: ProjectId, ctx: Context) -> dict[str, Any]:
     """Export one project JSON archive (capped, truncated flag). Not a whole workspace."""
-    return do_export_project(runtime.get_client(), project_id)
+    await runtime.report_progress(
+        ctx, 0, 1, runtime.progress_message("export_project: reading project archive")
+    )
+    result = await _run_in_worker(do_export_project, runtime.get_client(), project_id)
+    await runtime.report_progress(ctx, 1, 1, runtime.progress_message("export_project: complete"))
+    return result
 
 
 @runtime.dispatch_errors
-def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, Any]:
+def do_export_workspace(
+    client: DispatchClient,
+    workspace_id: int,
+    *,
+    on_progress: Callable[[int, int, str], bool] | None = None,
+) -> dict[str, Any]:
     # The workspace NDJSON stream is not a JSON body the shared client can
     # validate, so the MCP composes the same data from the project-export
     # endpoint. The REST workspace export requires workspace admin+, so this
@@ -67,7 +113,15 @@ def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, 
     skipped: list[dict[str, Any]] = []
     remaining = cap
     truncated = bool(listing["has_more"])
-    for row in listing["items"]:
+    total_projects = len(listing["items"])
+    for index, row in enumerate(listing["items"], start=1):
+        if on_progress is not None and not on_progress(
+            index - 1, total_projects, f"export_workspace: project {index}/{total_projects}"
+        ):
+            # The client cancelled: stop between projects and mark the output
+            # incomplete. The in-flight project export already finished.
+            truncated = True
+            break
         project_id = row.get("id")
         if not isinstance(project_id, int) or isinstance(project_id, bool):
             continue
@@ -99,13 +153,23 @@ def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, 
         "projects": projects,
         "skipped": skipped,
         "truncated": truncated,
+        "query_id": runtime.current_query_id(),
     }
 
 
 @runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
-def export_workspace(workspace_id: WorkspaceId) -> dict[str, Any]:
+async def export_workspace(workspace_id: WorkspaceId, ctx: Context) -> dict[str, Any]:
     """Export workspace projects as JSON archives. Not one project; use export_project."""
-    return do_export_workspace(runtime.get_client(), workspace_id)
+
+    def on_progress(done: int, total: int, text: str) -> bool:
+        return _thread_progress(ctx, done, total, text)
+
+    return await _run_in_worker(
+        do_export_workspace,
+        runtime.get_client(),
+        workspace_id,
+        on_progress=on_progress,
+    )
 
 
 def _json_bytes(value: dict[str, Any]) -> bytes:
@@ -177,15 +241,23 @@ def do_import_project(
 
 def _register_import_project() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
-    def import_project(
+    async def import_project(
         workspace_id: WorkspaceId,
         export_document: ExportDocument,
         dry_run: DryRun = True,
         user_map: UserMap = None,
         idempotency_key: IdempotencyKey = None,
+        ctx: Context | None = None,
     ) -> dict[str, Any]:
         """Import project export JSON (dry run unless dry_run=false). Not CSV; see import_tasks."""
-        return do_import_project(
+        await runtime.report_progress(
+            ctx,
+            0,
+            1,
+            runtime.progress_message(f"import_project: starting (dry_run={dry_run})"),
+        )
+        result = await _run_in_worker(
+            do_import_project,
             runtime.get_client(),
             workspace_id,
             export_document,
@@ -193,6 +265,10 @@ def _register_import_project() -> None:
             user_map,
             idempotency_key,
         )
+        await runtime.report_progress(
+            ctx, 1, 1, runtime.progress_message("import_project: complete")
+        )
+        return result
 
 
 def _source_file(file_text: str, source: str) -> tuple[str, bytes, str]:
@@ -290,7 +366,7 @@ def do_import_tasks(
 
 def _register_import_tasks() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
-    def import_tasks(
+    async def import_tasks(
         workspace_id: WorkspaceId,
         file_text: str,
         source: ImportSource = "auto",
@@ -299,9 +375,19 @@ def _register_import_tasks() -> None:
         dry_run: DryRun = True,
         user_map: UserMap = None,
         idempotency_key: IdempotencyKey = None,
+        ctx: Context | None = None,
     ) -> dict[str, Any]:
         """Import CSV/JSON task text (dry run unless dry_run=false). Not project archive."""
-        return do_import_tasks(
+        await runtime.report_progress(
+            ctx,
+            0,
+            1,
+            runtime.progress_message(
+                f"import_tasks: starting (source={source}, dry_run={dry_run})"
+            ),
+        )
+        result = await _run_in_worker(
+            do_import_tasks,
             runtime.get_client(),
             workspace_id,
             file_text,
@@ -312,6 +398,8 @@ def _register_import_tasks() -> None:
             user_map=user_map,
             idempotency_key=idempotency_key,
         )
+        await runtime.report_progress(ctx, 1, 1, runtime.progress_message("import_tasks: complete"))
+        return result
 
 
 def register_writes() -> None:

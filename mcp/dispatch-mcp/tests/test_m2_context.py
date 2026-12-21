@@ -884,7 +884,12 @@ class TestContextResourcesAndPrompts:
 
     def test_prompts_are_user_invoked_and_validate_arguments(self):
         prompts = asyncio.run(runtime.mcp.list_prompts())
-        assert {prompt.name for prompt in prompts} == {"triage_inbox", "project_review"}
+        assert {prompt.name for prompt in prompts} == {
+            "draft_task",
+            "project_review",
+            "standup_summary",
+            "triage_inbox",
+        }
         triage = asyncio.run(runtime.mcp.get_prompt("triage_inbox", {"focus": "bugs"}))
         text = triage.messages[0].content.text
         assert "list_inbox" in text and "detail='concise'" in text and "bugs" in text

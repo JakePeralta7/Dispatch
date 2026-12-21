@@ -181,9 +181,17 @@ the Dispatch app container is attached to `mcp-gateway-net`.
 - **Actionable structured errors:** see "Result shapes" below.
 - **Context resources and prompts:** static read-only guides are exposed as
   resources `dispatch://guides/tools`, `dispatch://guides/workflows` and
-  `dispatch://guides/errors`; user-invoked prompts `triage_inbox` and
-  `project_review` describe read-first sequences. They contain no user data
-  or secrets.
+  `dispatch://guides/errors`, alongside read-only resource templates for data
+  the token can see: `dispatch://workspaces/{workspace_id}`,
+  `dispatch://projects/{project_id}`, `dispatch://projects/{project_id}/tasks`,
+  `dispatch://projects/{project_id}/export`, `dispatch://tasks/{task_id}` and
+  `dispatch://saved-filters/{filter_id}`. Dynamic resources follow the same
+  404/403 project-private rules as the API, are gated by
+  `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS`, fence user-authored text as untrusted
+  and never write. User-invoked prompts `triage_inbox`, `project_review`,
+  `standup_summary` and `draft_task` describe read-first sequences
+  (`draft_task` creates only after explicit confirmation). The guides contain
+  no user data or secrets.
 
 ## Result shapes
 
@@ -275,6 +283,26 @@ available `fields`, `retry_after_seconds` (for 429 responses) and
 `retryable: true` with the parsed `Retry-After` seconds when present.
 Argument-validation failures and out-of-scope/unknown tool calls use the
 same shape.
+
+## Progress, cancellation and observability
+
+Long-running tools (`export_project`, `export_workspace`,
+`import_project`, `import_tasks`) send MCP progress notifications when the
+client supplied a `progressToken`: staged messages for single calls and
+per-project updates for a workspace export. Cancellation is checked between
+projects, so a cancelled workspace export stops before starting the next
+one and returns what it finished with `truncated: true`; a single in-flight
+HTTP request cannot be interrupted. Without a progress token the
+notifications are a no-op and the result shape is unchanged. The installed
+MCP SDK (2.3) does not implement the Tasks extension for the 2026-07-28
+protocol, so there is no durable task handle: the call stays synchronous.
+
+Every tool call gets one `query_id` correlation ID. It appears in stderr
+logs, list envelopes and error `structuredContent`, is embedded in progress
+messages, and is recorded with process-local per-tool counters (calls,
+errors by code, retryable errors, rows returned, truncation, duration and the
+last query_id) that never contain arguments or result content.
+`export_workspace` also returns its `query_id` in the result.
 
 ## Tools
 
@@ -454,7 +482,9 @@ cap) is rejected with `INVALID_INPUT` instead of importing a partial project:
 raise `DISPATCH_MAX_ROWS` and re-export first. Large imports can exceed the
 default `DISPATCH_TIMEOUT` (30s); raise it for big archives. The import
 endpoint has no idempotency key, so a timed-out request may still have
-committed -- check the workspace before retrying.
+committed -- check the workspace before retrying. When the client requests
+progress, both import tools report staged progress around the single HTTP
+call (which itself cannot be interrupted mid-flight).
 
 Read tools default to `detail="detailed"`; pass `detail="concise"` for
 compact list rows/objects (heavy rich-text JSON, nested collections and

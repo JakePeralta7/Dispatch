@@ -188,6 +188,8 @@ TOOL_TOOLSET: dict[str, str] = {
 
 KNOWN_TOOLS: frozenset[str] = frozenset(TOOL_TOOLSET)
 KNOWN_TOOLSETS: frozenset[str] = frozenset(TOOL_TOOLSET.values())
+# Canonical deterministic order for discovery output, docs and error text.
+TOOLSETS: tuple[str, ...] = tuple(sorted(KNOWN_TOOLSETS))
 META_TOOLS: frozenset[str] = frozenset({"search_tools", "get_tool_details"})
 
 
@@ -210,7 +212,7 @@ def parse_toolset_filter(raw: str | None) -> tuple[str, ...] | None:
             all_flag = True
             continue
         if item not in KNOWN_TOOLSETS:
-            valid = ", ".join(sorted(KNOWN_TOOLSETS | {"all"}))
+            valid = ", ".join((*TOOLSETS, "all"))
             raise RuntimeError(f"Invalid DISPATCH_TOOLSETS entry {item!r} (valid: {valid})")
         if item not in values:
             values.append(item)
@@ -279,6 +281,7 @@ __all__ = [
     "KNOWN_TOOLSETS",
     "META_TOOLS",
     "TOOL_TOOLSET",
+    "TOOLSETS",
     "is_tool_in_scope",
     "parse_tool_filter",
     "parse_toolset_filter",

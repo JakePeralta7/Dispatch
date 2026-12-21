@@ -21,6 +21,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   explicitly; read tests run in either mode.
 - Run: `uv run python -m dispatch_mcp` with `DISPATCH_URL` and
   `DISPATCH_API_TOKEN`. Logs go to stderr; stdout is MCP stdio only.
+- Structural evals (no live server, real in-process MCP surface over the fake
+  HTTP client): `uv run python evals/structural.py`. The live Q&A set is
+  `evals/dispatch.xml` (needs a seeded instance; see `evals/README.md`).
 - Build image from the Dispatch repo root (the context must include
   `clients/python` for the path dependency):
   `docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .`.
@@ -33,10 +36,15 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 ## Layout / architecture
 
 - `src/dispatch_mcp/runtime.py` — the single `MCPServer`, the injected
-  `DispatchClient`, the `ContextVar` correlation ID, tool annotations
-  (`READ_ONLY`, `WRITE_SAFE`, `WRITE_SAFE_IDEMPOTENT`, `WRITE_DESTRUCTIVE`,
+  `DispatchClient`, the `ContextVar` correlation ID (`correlation_scope`
+  reuses an outer ID so a tool wrapper and its `dispatch_errors` helper share
+  one `query_id`), tool annotations (`READ_ONLY`, `WRITE_SAFE`,
+  `WRITE_SAFE_IDEMPOTENT`, `WRITE_DESTRUCTIVE`,
   `WRITE_DESTRUCTIVE_IDEMPOTENT`), the `tool()` registration wrapper (title,
-  strict input schema, untrusted-content fencing), `DispatchMcpError`,
+  strict input schema, untrusted-content fencing, async support, per-tool
+  metrics), the process-local metric registry (`metrics_snapshot`/
+  `reset_metrics`), progress/cancellation helpers (`report_progress`,
+  `progress_message`, `cancellation_requested`), `DispatchMcpError`,
   `require_confirm`, `ensure_writes_allowed`, the log-safe argument/error
   helpers, and the `dispatch_errors` decorator. Helpers import this module;
   it imports no helpers, so there is no cycle.
@@ -45,14 +53,22 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
   `inbox`, `notifications`, `dashboards`, `approvals`, `automations`,
   `webhooks`, `export`), plus
-  `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS` parsing and scope checks.
+  `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS` parsing and scope checks. The
+  canonical sorted order is `TOOLSETS`; every published list (tools,
+  resources, templates, prompts, search hits) is deterministically sorted.
 - `src/dispatch_mcp/outputs.py` — maps every tool to a typed output schema
   (shared `dispatch_client.models` wire models, typed list envelopes,
   dry-run/delete envelopes and composed export TypedDicts). Concise-capable
   read tools drop root `required` because concise omits fields.
 - `src/dispatch_mcp/context.py` — static read-only MCP resources
-  (`dispatch://guides/{tools,workflows,errors}`) and user prompts
-  (`triage_inbox`, `project_review`). No user data or secrets.
+  (`dispatch://guides/{tools,workflows,errors}`), dynamic read-only resource
+  templates backed by Dispatch reads (`dispatch://workspaces/{id}`,
+  `dispatch://projects/{id}`, `dispatch://projects/{id}/tasks`,
+  `dispatch://projects/{id}/export`, `dispatch://tasks/{id}`,
+  `dispatch://saved-filters/{id}`; same 404/403 visibility, toolset-gated,
+  untrusted-fenced) and user prompts (`triage_inbox`, `project_review`,
+  `standup_summary`, `draft_task`). `RESOURCE_TEMPLATE_TOOLSETS` maps each
+  template to its gating toolset.
 - `src/dispatch_mcp/helpers/meta.py` — `search_tools` and
   `get_tool_details` over the exposed tool catalog (`untrusted=False`:
   definitions are static server content, not user data).
@@ -179,6 +195,14 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Never log API tokens or request bodies. `runtime._safe_args` redacts by
   parameter name (`token`, `password`, `content`, `body`, `data`);
   add sensitive names to `runtime._SENSITIVE_KEY` if you introduce one.
+- Long-running tools (imports/exports) may be async: take `ctx: Context` and
+  report staged progress with `runtime.report_progress` (a no-op without a
+  client progress token), and run the blocking client call with
+  `anyio.to_thread.run_sync`. Multi-step loops check
+  `runtime.cancellation_requested` between steps. Progress is best-effort
+  and must never change the result shape or fail the call.
+- Metrics are recorded by the `tool()` wrapper (no arguments or result
+  content); keep `runtime.metrics_snapshot()` bounded and reset it in tests.
 
 ## Error handling
 
@@ -235,15 +259,22 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   the write/confirm gates, annotations and server metadata.
 - `tests/test_golden_parity.py` pins the MCP tool surface
   (`tests/golden/tools.json`: title, input/output schema, annotations,
-  description), the registration order (`tests/golden/tool_order.json`) and
-  the HTTP status -> error code mapping (`tests/golden/error_codes.json`).
-  All files are deterministic (sorted keys, no timestamps).
-  Regenerate the two tool files only after an intentional tool-surface
-  change: `python tests/test_golden_parity.py`.
+  description), the deterministic tool order
+  (`tests/golden/tool_order.json`, sorted by name), the context surface
+  (`tests/golden/context_surface.json`: resources, resource templates and
+  prompts) and the HTTP status -> error code mapping
+  (`tests/golden/error_codes.json`). All files are deterministic (sorted
+  keys, no timestamps). Regenerate the three MCP-surface files only after an
+  intentional surface change: `python tests/test_golden_parity.py`.
 - `tests/test_m2_context.py` covers M2: default limits/pagination hints,
   concise/detailed projection, typed output schemas, toolset/tool filters,
   meta discovery tools, structured error details, wire error results,
   resources and prompts.
+- `tests/test_m3_ops.py` covers M3: deterministic ordering (independent of
+  registration order), progress notifications and cancellation/fallback for
+  long import/export tools, per-tool metrics (`query_id`, rows, truncation,
+  error codes) and the dynamic resource surface (scope, 404/403, fencing,
+  unknown URIs) plus the new prompts.
 - `tests/test_hardening.py` covers the M1 safety behavior (dry-run previews
   for every destructive tool, plan-token apply/conflict, trust fencing,
   expected_updated_at, version-conflict state, idempotency replay);

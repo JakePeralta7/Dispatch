@@ -1,0 +1,119 @@
+{
+  "prompts": [
+    {
+      "arguments": [
+        {
+          "name": "project_id",
+          "required": true
+        },
+        {
+          "name": "request",
+          "required": true
+        }
+      ],
+      "description": "Turn a request into a task draft, creating it only after explicit confirmation.",
+      "name": "draft_task",
+      "title": "Draft task"
+    },
+    {
+      "arguments": [
+        {
+          "name": "project_id",
+          "required": true
+        }
+      ],
+      "description": "Summarize a project's status, risks and blockers (read-only).",
+      "name": "project_review",
+      "title": "Project review"
+    },
+    {
+      "arguments": [
+        {
+          "name": "workspace_id",
+          "required": false
+        }
+      ],
+      "description": "Collect recent work, blockers and due items before a standup (read-only).",
+      "name": "standup_summary",
+      "title": "Standup summary"
+    },
+    {
+      "arguments": [
+        {
+          "name": "focus",
+          "required": false
+        }
+      ],
+      "description": "Review unread inbox entries and suggest next actions (read-only by default).",
+      "name": "triage_inbox",
+      "title": "Triage inbox"
+    }
+  ],
+  "resource_templates": [
+    {
+      "description": "One project the token can see (key, status summary, your role).",
+      "mime_type": "application/json",
+      "name": "dispatch_project",
+      "title": "Dispatch project",
+      "uri_template": "dispatch://projects/{project_id}"
+    },
+    {
+      "description": "Capped JSON archive of one project (truncated flag when capped).",
+      "mime_type": "application/json",
+      "name": "dispatch_project_export",
+      "title": "Dispatch project export",
+      "uri_template": "dispatch://projects/{project_id}/export"
+    },
+    {
+      "description": "First bounded page of tasks in one project (filters via the tools).",
+      "mime_type": "application/json",
+      "name": "dispatch_project_tasks",
+      "title": "Dispatch project tasks",
+      "uri_template": "dispatch://projects/{project_id}/tasks"
+    },
+    {
+      "description": "One saved view/filter the token can see (criteria and layout).",
+      "mime_type": "application/json",
+      "name": "dispatch_saved_filter",
+      "title": "Dispatch saved view",
+      "uri_template": "dispatch://saved-filters/{filter_id}"
+    },
+    {
+      "description": "One task detail the token can see (description, tags, relations).",
+      "mime_type": "application/json",
+      "name": "dispatch_task",
+      "title": "Dispatch task",
+      "uri_template": "dispatch://tasks/{task_id}"
+    },
+    {
+      "description": "One workspace the token can see (members, settings, role).",
+      "mime_type": "application/json",
+      "name": "dispatch_workspace",
+      "title": "Dispatch workspace",
+      "uri_template": "dispatch://workspaces/{workspace_id}"
+    }
+  ],
+  "resources": [
+    {
+      "description": "Error codes, retryability and structuredContent fields.",
+      "mime_type": "text/markdown",
+      "name": "dispatch_errors",
+      "title": "Dispatch MCP errors",
+      "uri": "dispatch://guides/errors"
+    },
+    {
+      "description": "Tool selection, pagination, concise detail and safety guidance.",
+      "mime_type": "text/markdown",
+      "name": "dispatch_tool_guide",
+      "title": "Dispatch tool guide",
+      "uri": "dispatch://guides/tools"
+    },
+    {
+      "description": "Read-first sequences for inbox triage and project review.",
+      "mime_type": "text/markdown",
+      "name": "dispatch_workflows",
+      "title": "Dispatch workflows",
+      "uri": "dispatch://guides/workflows"
+    }
+  ]
+}
