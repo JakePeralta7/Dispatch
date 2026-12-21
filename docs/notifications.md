@@ -49,10 +49,12 @@ apply without a restart.
 | `email_outbox` | Rendered subject/text/html, template key/version/context, status, attempts, max attempts, next attempt, last error, sent stamp, unique idempotency key. |
 | `email_action_token` | SHA-256 of a password-reset or invitation bearer, purpose, expiry, `used_at`. |
 
-Statuses: outbox `pending -> sent | failed -> dead_letter` (or `cancelled`;
-admin retry resets to `pending`); notification types `mention`, `assignment`,
-`comment`, `due_soon`, `overdue`, `task_update`; digest cadences `off`,
-`immediate`, `daily`, `weekly`.
+Statuses: outbox `pending -> sent | failed -> dead_letter` (or `cancelled`
+when delivery-time suppression stops it; admin retry resets to `pending`);
+notification types `mention`, `assignment`, `comment`, `due_soon`,
+`overdue`, and the reserved `task_update` (no producer yet; `read_at` is
+likewise reserved for future in-app consumers of the durable rows); digest
+cadences `off`, `immediate`, `daily`, `weekly`.
 
 ## SMTP settings (Settings UI)
 
@@ -90,6 +92,28 @@ The web surfaces these in Inbox (URL-backed filters), the nav badge and
 `/settings/notifications` (routing + mutes). `/unsubscribe` is a public SPA
 route: an email footer link opens it and the page posts the token.
 
+### Delivery-time rechecks and leases
+
+Immediate and digest scans re-authorize each recipient against the live
+project visibility before enqueueing, and the outbox re-checks at send time:
+a mute, unsubscribe, preference change, disabled account or project-member
+removal after a message was queued cancels it (`cancelled` status) instead
+of delivering it. A sender claims a row by moving `next_attempt_at` forward
+(a 300 s lease) and commits before the blocking SMTP conversation, so no row
+lock or scheduler transaction is held across network I/O; a crashed sender's
+lease expires and the reclaimed scheduler job retries (at-least-once).
+
+Unsubscribe, password-reset and invitation links carry their bearer in the
+URL **fragment** (`/unsubscribe#token=...`, `/reset-password#token=...`,
+`/accept-invitation#token=...`): fragments never reach the server or a
+Referer header, and the SPA posts the token in a request body. Only SHA-256
+hashes are stored. The public unsubscribe route is still CSRF-guarded (the
+page primes `/auth/csrf` first).
+
+Defaults are explicit: a user without a preference row has in-app on, email
+on and a **daily digest at 08:00 in UTC**. Admins enabling SMTP therefore
+enable digest mail for existing users; every message has an unsubscribe link
+and users can switch to immediate, weekly or off at any time.
 ## Password reset and invitation (E24 primitives)
 
 Both flows use `email_action_token`: the plaintext is a `dna_`-prefixed
@@ -101,12 +125,15 @@ and a second one sees `used_at`.
 - `POST /api/v1/auth/password-reset/request` `{username_or_email}` ->
   `202 {"status":"accepted"}` always (no account enumeration; repeated
   requests are throttled per source IP). Existing, enabled users with an
-  email get a 60-minute link to `{public_base_url}/reset-password?token=...`.
+  email get a 60-minute link to `{public_base_url}/reset-password#token=...`.
 - `POST /api/v1/auth/password-reset/confirm` `{token,new_password}` ->
   validates the password policy (a failed policy leaves the link usable),
   stores the Argon2id hash, revokes all sessions and consumes the token.
 - `POST /api/v1/admin/users/{user_id}/invitation` (instance admin; requires
   configured email) -> 7-day invitation link for a **passwordless** account.
+  Today only SSO provisioning (or E24's future signup) creates passwordless
+  accounts, and the web has no admin invitation button yet; it is an API
+  primitive by design. A malformed stored address answers 422, never 500.
   An account that already has a password is 409: use reset instead, so a
   stale invitation can never take over an account.
 - `POST /api/v1/auth/invitation/accept` `{token,password}` -> sets the first
@@ -135,7 +162,8 @@ and templated-email helpers; no token handling needs to change.
   owns that), matching the single-replica, no-external-worker design.
 - Digests and immediate mail require `scheduler_enabled`; with the scheduler
   off, outbox rows queue but nothing is sent.
-- Sent outbox rows and expired tokens are not yet swept by the retention
-  loop; admins can inspect them and they are small text rows.
+- The retention loop now sweeps delivered `notification` rows, sent/cancelled
+  `email_outbox` rows past the activity horizon, and expired unsubscribe/
+  action tokens. Failed and dead-letter outbox rows stay for admin retry.
 - The unsubscribe route still passes the normal CSRF middleware (the SPA
   primes `/auth/csrf` first); it is unauthenticated but not CSRF-exempt.

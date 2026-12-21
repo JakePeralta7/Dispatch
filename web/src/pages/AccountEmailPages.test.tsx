@@ -27,7 +27,8 @@ describe('account email pages', () => {
         return { body: { unsubscribed: true } };
       },
     });
-    renderAt('/unsubscribe?token=dnu_abc', <UnsubscribePage />);
+    // Fragment link (the form the backend emails): never sent to a server.
+    renderAt('/unsubscribe#token=dnu_abc', <UnsubscribePage />);
     fireEvent.click(
       await screen.findByRole('button', { name: 'Unsubscribe from notification email' }),
     );

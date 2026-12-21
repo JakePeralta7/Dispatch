@@ -74,10 +74,13 @@ export function InboxPage() {
           disabled={unreadCount === 0 || markAll.isPending}
           loading={markAll.isPending}
           onClick={() =>
-            markAll.mutate(undefined, {
-              onSuccess: () => toast.success('All caught up'),
-              onError: (error) => toast.error(errorMessage(error, 'Could not mark all read.')),
-            })
+            markAll.mutate(
+              { type: type || null, projectId },
+              {
+                onSuccess: () => toast.success('All caught up'),
+                onError: (error) => toast.error(errorMessage(error, 'Could not mark all read.')),
+              },
+            )
           }
         >
           Mark all read

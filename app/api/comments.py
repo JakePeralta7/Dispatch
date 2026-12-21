@@ -411,6 +411,17 @@ async def update_comment(
     mention_row = await _record_mention_activity(
         db, task, comment, current.user.id, newly_mentioned
     )
+    if newly_mentioned:
+        # A mention added by editing notifies exactly like a new one.
+        await notify_mentions(
+            db,
+            task=task,
+            project=project,
+            actor=current.user,
+            mentioned=newly_mentioned,
+            activity_id=mention_row.id if mention_row is not None else None,
+            excerpt=body_text,
+        )
     await db.commit()
     await publish_activity_row(db, row)
     if mention_row is not None:

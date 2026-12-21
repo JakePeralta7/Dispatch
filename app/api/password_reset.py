@@ -14,6 +14,7 @@ password-takeover path.
 
 from __future__ import annotations
 
+import logging
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
@@ -35,7 +36,7 @@ from app.schemas.password_reset import (
     PasswordResetConfirm,
     PasswordResetRequest,
 )
-from app.services.email import enqueue_email
+from app.services.email import EmailSendError, enqueue_email
 from app.services.email_templates import render_email
 from app.services.notification_preferences import (
     INVITATION_TTL,
@@ -46,6 +47,8 @@ from app.services.notification_preferences import (
 )
 
 router = APIRouter(tags=["auth"])
+
+logger = logging.getLogger("dispatch.auth.email")
 
 
 def _settings(request: Request) -> Settings:
@@ -70,8 +73,9 @@ def _invalid_token() -> AppError:
 
 
 def _link(settings: Settings, path: str, token: str) -> str:
+    """Fragment link: the token never reaches the server in a URL or Referer."""
     base = settings.public_base_url.strip().rstrip("/")
-    return f"{base}{path}?token={quote(token)}"
+    return f"{base}{path}#token={quote(token)}"
 
 
 @router.post("/auth/password-reset/request", response_model=ActionStatus, status_code=202)
@@ -106,13 +110,18 @@ async def request_password_reset(
                 "expires_at": expires_at.strftime("%Y-%m-%d %H:%M UTC"),
             },
         )
-        await enqueue_email(
-            db,
-            to_address=user.email,
-            rendered=rendered,
-            user_id=user.id,
-            max_attempts=settings.scheduler_max_attempts,
-        )
+        try:
+            await enqueue_email(
+                db,
+                to_address=user.email,
+                rendered=rendered,
+                user_id=user.id,
+                max_attempts=settings.scheduler_max_attempts,
+            )
+        except EmailSendError:
+            # Malformed stored address: keep the generic answer instead of a
+            # 500 that would both break the request and leak account state.
+            logger.warning("password reset email not queued for user %s: invalid address", user.id)
         await db.commit()
     return ActionStatus(status="accepted")
 
@@ -196,12 +205,20 @@ async def send_invitation(
             "expires_at": expires_at.strftime("%Y-%m-%d %H:%M UTC"),
         },
     )
-    await enqueue_email(
-        db,
-        to_address=user.email,
-        rendered=rendered,
-        user_id=user.id,
-        max_attempts=settings.scheduler_max_attempts,
-    )
+    try:
+        await enqueue_email(
+            db,
+            to_address=user.email,
+            rendered=rendered,
+            user_id=user.id,
+            max_attempts=settings.scheduler_max_attempts,
+        )
+    except EmailSendError:
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "email",
+            "The user's stored email address is not a valid recipient.",
+        ) from None
     await db.commit()
     return InvitationSendResult(sent=True, expires_at=expires_at)

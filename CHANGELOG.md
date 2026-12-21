@@ -332,6 +332,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   materialises recurrences through the same ledger, succeeded job history is
   swept, and the recurrence/reminder UI plus MCP clear-field handling were
   hardened.
+- EAB-86 notification review follow-ups: digest eligibility is filtered in
+  SQL so users past the scan page are no longer starved; task notification
+  recipients are re-authorized against live project visibility and queued
+  mail is re-checked at send time (mute/unsubscribe/membership removal);
+  the scheduler reloads runtime settings every tick; edited-in mentions
+  notify; filtered "mark all read" and race-safe mute/unsubscribe writes;
+  email links carry tokens in the URL fragment; notification/outbox/token
+  rows follow retention; the outbox leases rows instead of holding a lock
+  across SMTP I/O.
 
 ### Security
 

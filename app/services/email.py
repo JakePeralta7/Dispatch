@@ -35,8 +35,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.log_redaction import redact_text
-from app.models import EmailOutbox, SchedulerJob, utcnow
+from app.models import (
+    EmailOutbox,
+    Notification,
+    NotificationPreference,
+    SchedulerJob,
+    User,
+    utcnow,
+)
 from app.services.email_templates import RenderedEmail
+from app.services.notifications import muted_targets, user_can_access_project
 
 logger = logging.getLogger("dispatch.email")
 
@@ -45,6 +53,10 @@ SCAN_LIMIT = 100
 
 #: Retry backoff ceiling for the outbox (seconds).
 MAX_BACKOFF_SECONDS = 3600
+
+#: How long a claimed outbox row is leased to one sender. Longer than the
+#: maximum SMTP timeout (120s) so a live send is never re-claimed.
+OUTBOX_LEASE_SECONDS = 300
 
 
 class EmailSendError(Exception):
@@ -228,13 +240,20 @@ async def handle_email_job(
     if raw_id is None:
         return
     outbox_id = raw_id if isinstance(raw_id, int) else int(str(raw_id))
-    row = await db.scalar(
-        select(EmailOutbox)
-        .where(EmailOutbox.id == outbox_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
+    moment = utcnow()
+    row = await _locked_outbox(db, outbox_id)
     if row is None or row.status in {"sent", "cancelled"}:
+        return
+    if row.next_attempt_at > moment:
+        # Another worker holds the lease, or the retry backoff has not
+        # elapsed. The scan/ requeue path owns the next attempt.
+        return
+    if await _delivery_suppressed(db, row):
+        # Delivery-time re-check: a mute, unsubscribe, preference change or
+        # project removal after enqueue must still stop the message.
+        row.status = "cancelled"
+        row.last_error = "suppressed by preferences or access"
+        await db.commit()
         return
     message = EmailMessage(
         to_address=row.to_address,
@@ -242,12 +261,97 @@ async def handle_email_job(
         text=row.body_text,
         html=row.body_html,
     )
-    moment = utcnow()
+    # Lease the row and release the lock before the SMTP conversation: a send
+    # can take up to smtp_timeout_seconds and must not pin a row lock or the
+    # scheduler's transaction open across network I/O. A crashed sender's
+    # lease expires and the reclaimed scheduler job retries (at-least-once).
+    row.next_attempt_at = moment + timedelta(seconds=OUTBOX_LEASE_SECONDS)
+    await db.commit()
     try:
         await send_email(resolved, message)
     except EmailSendError as exc:
-        row.attempts += 1
-        row.last_error = str(exc)[:2000]
+        await _finish_attempt(db, outbox_id, error=str(exc))
+        return
+    except Exception as exc:  # noqa: BLE001 - unexpected transport bug, still no crash
+        await _finish_attempt(db, outbox_id, error=redact_text(f"{type(exc).__name__}: {exc}"))
+        return
+    await _finish_attempt(db, outbox_id, error=None)
+
+
+async def _locked_outbox(db: AsyncSession, outbox_id: int) -> EmailOutbox | None:
+    """Row-lock one outbox row with a fresh read (short lock only)."""
+    return await db.scalar(
+        select(EmailOutbox)
+        .where(EmailOutbox.id == outbox_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def _delivery_suppressed(db: AsyncSession, row: EmailOutbox) -> bool:
+    """Whether routing/access state changed since this message was queued.
+
+    Re-checks the owner's live preference, the linked notification's project
+    visibility and any project/task mute. Digest messages carry every
+    included notification id in context, so one removed membership suppresses
+    the whole digest instead of leaking its items.
+    """
+    if row.user_id is None:
+        return False
+    # populate_existing: the caller's session may hold a pre-change copy
+    # (unsubscribe/mute just committed elsewhere), and a stale read would send
+    # mail the user already opted out of.
+    user = await db.scalar(
+        select(User).where(User.id == row.user_id).execution_options(populate_existing=True)
+    )
+    if user is None or user.is_disabled:
+        return True
+    preference = await db.scalar(
+        select(NotificationPreference)
+        .where(NotificationPreference.user_id == row.user_id)
+        .execution_options(populate_existing=True)
+    )
+    if preference is not None and (
+        not preference.email_enabled or preference.digest_cadence == "off"
+    ):
+        return True
+    context = dict(row.context or {})
+    ids: list[int] = []
+    raw = context.get("notification_id")
+    if isinstance(raw, int):
+        ids.append(raw)
+    raw_many = context.get("digest_notification_ids")
+    if isinstance(raw_many, list):
+        ids.extend(item for item in raw_many if isinstance(item, int))
+    for notification_id in ids:
+        notification = await db.get(Notification, notification_id)
+        if notification is None:
+            continue
+        if notification.project_id is not None and not await user_can_access_project(
+            db, user, notification.project_id
+        ):
+            return True
+        if await muted_targets(
+            db, user.id, project_id=notification.project_id, task_id=notification.task_id
+        ):
+            return True
+    return False
+
+
+async def _finish_attempt(db: AsyncSession, outbox_id: int, *, error: str | None) -> None:
+    """Record one delivery outcome in its own short transaction."""
+    row = await _locked_outbox(db, outbox_id)
+    if row is None or row.status in {"sent", "cancelled"}:
+        return
+    moment = utcnow()
+    row.attempts += 1
+    if error is None:
+        row.status = "sent"
+        row.sent_at = moment
+        row.last_error = None
+        logger.info("email outbox %s sent (%s)", row.id, row.template_key)
+    else:
+        row.last_error = error[:2000]
         if row.attempts >= row.max_attempts:
             row.status = "dead_letter"
         else:
@@ -260,28 +364,7 @@ async def handle_email_job(
             row.max_attempts,
             row.last_error,
         )
-        return
-    except Exception as exc:  # noqa: BLE001 - unexpected transport bug, still no crash
-        row.attempts += 1
-        row.last_error = redact_text(f"{type(exc).__name__}: {exc}")[:2000]
-        if row.attempts >= row.max_attempts:
-            row.status = "dead_letter"
-        else:
-            row.status = "failed"
-            row.next_attempt_at = moment + _backoff(row.attempts)
-        logger.warning(
-            "email outbox %s unexpected failure attempt %s/%s: %s",
-            row.id,
-            row.attempts,
-            row.max_attempts,
-            row.last_error,
-        )
-        return
-    row.status = "sent"
-    row.sent_at = moment
-    row.attempts += 1
-    row.last_error = None
-    logger.info("email outbox %s sent (%s)", row.id, row.template_key)
+    await db.commit()
 
 
 async def send_test_email(settings: Settings, to_address: str) -> None:

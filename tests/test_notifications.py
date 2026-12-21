@@ -9,8 +9,10 @@ SMTP server.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select, text
 
 from app.config import Settings
@@ -20,6 +22,7 @@ from app.models import (
     EmailOutbox,
     InboxRead,
     Notification,
+    NotificationMute,
     NotificationPreference,
     NotificationUnsubscribeToken,
     SchedulerJob,
@@ -27,10 +30,15 @@ from app.models import (
     utcnow,
 )
 from app.scheduler import run_scheduler_tick
+from app.services.email import handle_email_job
 from app.services.notification_delivery import (
     handle_digest_job,
     scan_immediate_notifications,
     scan_notification_digests,
+)
+from app.services.notification_preferences import (
+    consume_unsubscribe_token,
+    issue_unsubscribe_token,
 )
 from tests.api_helpers import (
     add_project_member,
@@ -39,8 +47,16 @@ from tests.api_helpers import (
     create_user,
     create_workspace,
 )
+from tests.fake_smtp import FakeSmtp, fake_smtp_server
+from tests.fake_smtp import smtp_settings as fake_smtp_settings
 
 NOW = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture()
+def fake_smtp() -> Iterator[FakeSmtp]:
+    with fake_smtp_server() as server:
+        yield server
 
 
 def email_settings(**overrides: object) -> Settings:
@@ -376,7 +392,7 @@ async def test_assignment_creates_notification_and_immediate_email(
     assert outbox[0].template_key == "assignment"
     assert outbox[0].to_address == env["member"].email
     assert "NTF-" in outbox[0].subject
-    assert "unsubscribe?token=" in outbox[0].body_text
+    assert "unsubscribe#token=" in outbox[0].body_text
     assert (await _notifications(db_session, env["member"]))[0].emailed_at is not None
     # A second scan cannot double-send.
     assert await scan_immediate_notifications(db_session, email_settings(), now=scan_now) == 0
@@ -492,11 +508,239 @@ async def test_digest_job_is_idempotent(authed_client, db_session) -> None:
 
 async def test_off_cadence_and_mutes_suppress_email(authed_client, db_session) -> None:
     env = await _env(db_session, name="Suppress")
-    await _preference(db_session, env["member"], cadence="off")
+    preference = await _preference(db_session, env["member"], cadence="off")
     async with authed_client(env["owner"]) as client:
         await _create_task(client, env["project"], assignee_id=env["member"].id)
     assert await scan_immediate_notifications(db_session, email_settings()) == 0
     assert await _outbox(db_session) == []
+
+    # Mutes suppress too, even with an immediate cadence.
+    preference.digest_cadence = "immediate"
+    db_session.add(NotificationMute(user_id=env["member"].id, project_id=env["project"].id))
+    await db_session.commit()
+    assert await scan_immediate_notifications(db_session, email_settings()) == 0
+    assert await _outbox(db_session) == []
+
+
+# -- review follow-ups -------------------------------------------------------
+
+
+async def test_digest_scan_covers_users_past_the_scan_limit(db_session) -> None:
+    """H-1: the limit applies to eligible users, not the first N user ids."""
+    users: list[User] = []
+    for index in range(51):
+        user = User(
+            username=f"digest-user-{index}",
+            display_name=f"Digest User {index}",
+            email=f"digest-{index}@example.test",
+        )
+        db_session.add(user)
+        await db_session.flush()
+        db_session.add(
+            NotificationPreference(user_id=user.id, digest_cadence="daily", digest_hour=0)
+        )
+        db_session.add(Notification(user_id=user.id, type="comment", title=f"Item {index}"))
+        users.append(user)
+    await db_session.commit()
+    moment = datetime.now(UTC) + timedelta(hours=1)
+    assert await scan_notification_digests(db_session, email_settings(), now=moment) == 50
+    assert await scan_notification_digests(db_session, email_settings(), now=moment) == 1
+    assert await scan_notification_digests(db_session, email_settings(), now=moment) == 0
+    jobs = (
+        await db_session.scalars(
+            select(SchedulerJob).where(SchedulerJob.kind == "notification.digest")
+        )
+    ).all()
+    assert {job.payload["user_id"] for job in jobs} == {user.id for user in users}
+
+
+async def test_removed_member_loses_notifications_and_queued_mail(
+    authed_client, db_session, fake_smtp
+) -> None:
+    """M-1: membership removal stops fan-out and suppresses queued email."""
+    env = await _env(db_session, name="Removed")
+    await _preference(db_session, env["member"], cadence="immediate")
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(client, env["project"])
+        watching = await client.put(f"/api/v1/tasks/{task['id']}/watchers/{env['member'].id}")
+        assert watching.status_code == 204, watching.text
+        comment = await client.post(
+            f"/api/v1/tasks/{task['id']}/comments",
+            json={"body_json": _doc("first note")},
+        )
+        assert comment.status_code == 201, comment.text
+    assert [row.type for row in await _notifications(db_session, env["member"])] == ["comment"]
+    # Past the scan's settle delay without moving the outbox clock forward.
+    await db_session.execute(
+        text("UPDATE notification SET created_at = now() - interval '5 minutes'")
+    )
+    await db_session.commit()
+    settings = fake_smtp_settings(fake_smtp.port)
+    assert await scan_immediate_notifications(db_session, settings) == 1
+    outbox_row = (await _outbox(db_session))[0]
+
+    async with authed_client(env["owner"]) as client:
+        removed = await client.delete(
+            f"/api/v1/projects/{env['project'].id}/members/{env['member'].id}"
+        )
+        assert removed.status_code == 204, removed.text
+        second = await client.post(
+            f"/api/v1/tasks/{task['id']}/comments",
+            json={"body_json": _doc("after removal")},
+        )
+        assert second.status_code == 201, second.text
+    # No new row for the removed member (the first stays as history).
+    assert len(await _notifications(db_session, env["member"])) == 1
+    await handle_email_job(
+        db_session,
+        SchedulerJob(kind="email.send", payload={"outbox_id": outbox_row.id}),
+        settings,
+    )
+    await db_session.refresh(outbox_row)
+    assert outbox_row.status == "cancelled"
+    assert fake_smtp.messages == []
+
+
+async def test_edited_comment_mention_notifies(authed_client, db_session) -> None:
+    """L-1: a mention added by editing behaves like a new mention."""
+    env = await _env(db_session, name="Edited")
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(client, env["project"])
+        created = await client.post(
+            f"/api/v1/tasks/{task['id']}/comments",
+            json={"body_json": _doc("no mention yet")},
+        )
+        assert created.status_code == 201, created.text
+        edited = await client.patch(
+            f"/api/v1/comments/{created.json()['id']}",
+            json={"body_json": _doc(f"now ping @{env['member'].username}")},
+        )
+        assert edited.status_code == 200, edited.text
+    rows = await _notifications(db_session, env["member"])
+    assert [row.type for row in rows] == ["mention"]
+    assert rows[0].activity_id is not None
+
+
+async def test_unsubscribe_suppresses_queued_email(authed_client, db_session, fake_smtp) -> None:
+    """L-2: delivery-time re-check, not just enqueue-time suppression."""
+    env = await _env(db_session, name="Queued")
+    await _preference(db_session, env["member"], cadence="immediate")
+    async with authed_client(env["owner"]) as client:
+        await _create_task(client, env["project"], assignee_id=env["member"].id)
+    await db_session.execute(
+        text("UPDATE notification SET created_at = now() - interval '5 minutes'")
+    )
+    await db_session.commit()
+    settings = fake_smtp_settings(fake_smtp.port)
+    assert await scan_immediate_notifications(db_session, settings) == 1
+    outbox_row = (await _outbox(db_session))[0]
+
+    token = await issue_unsubscribe_token(db_session, env["member"].id)
+    await db_session.commit()
+    assert await consume_unsubscribe_token(db_session, token) is not None
+
+    await handle_email_job(
+        db_session,
+        SchedulerJob(kind="email.send", payload={"outbox_id": outbox_row.id}),
+        settings,
+    )
+    await db_session.refresh(outbox_row)
+    assert outbox_row.status == "cancelled"
+    assert fake_smtp.messages == []
+
+
+async def test_mark_all_read_respects_inbox_filters(authed_client, db_session) -> None:
+    """L-3: filtered mark-all must not clear the rest of the inbox."""
+    env = await _env(db_session, name="ReadAll")
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(client, env["project"])
+    await _seed_activity(db_session, env, task, env["member"])
+    async with authed_client(env["owner"]) as client:
+        marked = await client.post("/api/v1/inbox/read-all?type=mention")
+        assert marked.status_code == 200, marked.text
+        assert marked.json()["marked"] == 1
+        assert (await client.get("/api/v1/inbox/unread-count")).json() == {"unread": 3}
+        all_marked = await client.post("/api/v1/inbox/read-all")
+        assert all_marked.json()["marked"] == 3
+
+
+async def test_malformed_stored_email_keeps_generic_reset_and_rejects_invite(
+    authed_client, db_session, app
+) -> None:
+    """L-7: a bad stored address is never a 500 (and no enumeration)."""
+    env = await _env(db_session, name="BadMail")
+    broken = User(username="broken-mail", display_name="Broken", email="not-an-email")
+    db_session.add(broken)
+    await db_session.commit()
+    previous = await _enable_email(app)
+    try:
+        async with authed_client(env["owner"]) as client:
+            requested = await client.post(
+                "/api/v1/auth/password-reset/request",
+                json={"username_or_email": "not-an-email"},
+            )
+            assert requested.status_code == 202
+            assert requested.json() == {"status": "accepted"}
+        async with authed_client(env["admin"]) as client:
+            invitation = await client.post(f"/api/v1/admin/users/{broken.id}/invitation")
+            assert invitation.status_code == 422, invitation.text
+    finally:
+        app.state.settings = previous
+
+
+async def test_retention_purges_notification_email_history(db_session, session_factory) -> None:
+    """L-6: delivered notifications, outbox history and expired tokens sweep."""
+    from app.retention import run_retention_sweep
+
+    user = User(username="retention-mail", display_name="Retention")
+    db_session.add(user)
+    await db_session.flush()
+    old = utcnow() - timedelta(days=200)
+    db_session.add(
+        Notification(
+            user_id=user.id,
+            type="comment",
+            title="Old",
+            created_at=old,
+            updated_at=old,
+        )
+    )
+    db_session.add(
+        EmailOutbox(
+            to_address="someone@example.test",
+            subject="Old",
+            body_text="old",
+            template_key="test_email",
+            template_version=1,
+            status="sent",
+            next_attempt_at=old,
+            sent_at=old,
+            created_at=old,
+            updated_at=old,
+        )
+    )
+    db_session.add(
+        NotificationUnsubscribeToken(
+            user_id=user.id, token_hash="a" * 64, expires_at=old, created_at=old, updated_at=old
+        )
+    )
+    db_session.add(
+        EmailActionToken(
+            user_id=user.id,
+            purpose="password_reset",
+            token_hash="b" * 64,
+            expires_at=old,
+            created_at=old,
+            updated_at=old,
+        )
+    )
+    await db_session.commit()
+    result = await run_retention_sweep(
+        session_factory, retention_days=90, batch_size=10, max_per_run=100
+    )
+    assert result.notifications_deleted == 1
+    assert result.email_outbox_deleted == 1
+    assert result.email_tokens_deleted == 2
 
 
 # -- admin email surface -----------------------------------------------------
@@ -570,7 +814,8 @@ async def _enable_email(app) -> Settings:
 
 
 def _token_from_body(body: str, path: str) -> str:
-    match = re.search(rf"{re.escape(path)}\?token=([A-Za-z0-9_%.-]+)", body)
+    # Fragment links (preferred) with a query fallback for older mail.
+    match = re.search(rf"{re.escape(path)}[?#]token=([A-Za-z0-9_%.-]+)", body)
     assert match is not None, body
     return match.group(1)
 

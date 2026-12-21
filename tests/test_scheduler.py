@@ -13,6 +13,7 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+import pytest
 from sqlalchemy import select, text
 
 from app.config import Settings
@@ -27,6 +28,7 @@ from app.models import (
     utcnow,
 )
 from app.scheduler import (
+    SchedulerState,
     _backoff,
     acquire_leadership,
     leadership_held,
@@ -34,6 +36,7 @@ from app.scheduler import (
     release_leadership,
     run_one_job,
     run_scheduler_tick,
+    scheduler_loop,
 )
 from app.services.reminders import reminder_kinds, reminder_window_days, scan_due_reminders
 from tests.api_helpers import (
@@ -473,6 +476,43 @@ async def test_scheduler_tick_processes_reminders_once(
     second = await run_scheduler_tick(session_factory, Settings(), now=NOW)
     assert second.reminders_enqueued == 0
     assert second.jobs_claimed == 0
+
+
+async def test_scheduler_loop_reloads_settings_every_tick(
+    monkeypatch, session_factory, db_engine
+) -> None:
+    """M-2: SMTP/runtime settings refresh while leadership is held, not once."""
+    reloads: list[str] = []
+    observed: list[str] = []
+
+    async def fake_reload(factory, settings):
+        reloads.append(settings.smtp_host)
+        return settings.model_copy(update={"smtp_host": f"host-{len(reloads)}"})
+
+    async def fake_held(connection):
+        return True
+
+    async def fake_tick(factory, settings, *, now=None, state=None):
+        observed.append(settings.smtp_host)
+        if len(observed) >= 2:
+            raise asyncio.CancelledError
+
+    async def fake_acquire(engine):
+        return object()
+
+    async def fake_release(connection):
+        return None
+
+    monkeypatch.setattr("app.scheduler.reload_effective_settings", fake_reload)
+    monkeypatch.setattr("app.scheduler.leadership_held", fake_held)
+    monkeypatch.setattr("app.scheduler.run_scheduler_tick", fake_tick)
+    monkeypatch.setattr("app.scheduler.acquire_leadership", fake_acquire)
+    monkeypatch.setattr("app.scheduler.release_leadership", fake_release)
+    with pytest.raises(asyncio.CancelledError):
+        await scheduler_loop(db_engine, session_factory, Settings(), SchedulerState())
+    # One reload before leadership plus one per inner tick: the changing host
+    # proves the snapshot is refreshed while the advisory lock is held.
+    assert observed == ["host-2", "host-3"]
 
 
 async def test_advisory_lock_has_one_leader(db_engine) -> None:

@@ -22,9 +22,8 @@ import html as html_module
 import logging
 from datetime import datetime, timedelta
 from urllib.parse import quote
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,6 +42,7 @@ from app.services.notifications import (
     PreferenceValues,
     muted_targets,
     preference_values,
+    user_can_access_project,
 )
 
 logger = logging.getLogger("dispatch.notifications")
@@ -77,7 +77,8 @@ def _absolute(settings: Settings, path: str | None) -> str:
 
 
 def _unsubscribe_url(settings: Settings, token: str) -> str:
-    return f"{_base_url(settings)}/unsubscribe?token={quote(token)}"
+    # Fragment, not query: the bearer never reaches the server or Referer.
+    return f"{_base_url(settings)}/unsubscribe#token={quote(token)}"
 
 
 def _with_unsubscribe_footer(
@@ -119,20 +120,6 @@ def render_notification_email(
     return _with_unsubscribe_footer(rendered, settings, unsubscribe_token)
 
 
-def _zone(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(name)
-    except ZoneInfoNotFoundError, ValueError:
-        return ZoneInfo("UTC")
-
-
-def _period_key(cadence: str, local_now: datetime) -> str:
-    if cadence == "weekly":
-        year, week, _weekday = local_now.isocalendar()
-        return f"{year}-W{week:02d}"
-    return local_now.date().isoformat()
-
-
 async def scan_immediate_notifications(
     db: AsyncSession,
     settings: Settings,
@@ -169,6 +156,12 @@ async def scan_immediate_notifications(
     for notification, user, preference_row in rows:
         preference = preference_values(preference_row)
         if not preference.email_enabled or preference.digest_cadence != "immediate":
+            continue
+        if notification.project_id is not None and not await user_can_access_project(
+            db, user, notification.project_id
+        ):
+            # Membership removed since the event: suppress, don't leak titles.
+            notification.emailed_at = moment
             continue
         if await muted_targets(
             db,
@@ -221,51 +214,56 @@ async def scan_notification_digests(
     now: datetime | None = None,
     limit: int = DIGEST_SCAN_LIMIT,
 ) -> int:
-    """Enqueue due daily/weekly digest jobs (idempotent per user/period)."""
+    """Enqueue due daily/weekly digest jobs (idempotent per user/period).
+
+    Eligibility, the local digest hour and the exact per-period idempotency
+    key are all computed in SQL. That way ``limit`` pages through users who
+    actually need a job: previously it capped the first N user ids and every
+    later user starved forever. Users whose job for this exact period already
+    exists are excluded too, so successive ticks advance instead of
+    re-selecting the same page (the scheduler owns retries; a dead-lettered
+    job is requeued by an admin).
+    """
     if not settings.email_configured:
         return 0
     moment = now if now is not None else utcnow()
-    # A missing preference row means the documented defaults (daily, email on),
-    # so the join is outer and the defaults are coalesced in SQL.
-    preferences = (
+    # A missing preference row means the documented defaults (daily, email on).
+    cadence = func.coalesce(NotificationPreference.digest_cadence, "daily")
+    local_now = func.timezone(func.coalesce(NotificationPreference.timezone, "UTC"), moment)
+    period = case(
+        (cadence == "weekly", func.to_char(local_now, 'IYYY-"W"IW')),
+        else_=func.to_char(local_now, "YYYY-MM-DD"),
+    )
+    digest_key = func.concat("notification.digest:", User.id, ":", cadence, ":", period)
+    pending = exists(
+        select(1).where(
+            Notification.user_id == User.id,
+            Notification.emailed_at.is_(None),
+            Notification.created_at <= moment - SETTLE_DELAY,
+            Notification.created_at >= moment - DIGEST_WINDOW,
+        )
+    )
+    already_scheduled = exists(select(1).where(SchedulerJob.idempotency_key == digest_key))
+    eligible = (
         await db.execute(
-            select(
-                User.id,
-                func.coalesce(NotificationPreference.digest_cadence, "daily"),
-                func.coalesce(NotificationPreference.digest_hour, 8),
-                func.coalesce(NotificationPreference.timezone, "UTC"),
-            )
+            select(User.id, cadence, period)
             .join(NotificationPreference, NotificationPreference.user_id == User.id, isouter=True)
             .where(
-                func.coalesce(NotificationPreference.digest_cadence, "daily").in_(
-                    ("daily", "weekly")
-                ),
+                cadence.in_(("daily", "weekly")),
                 func.coalesce(NotificationPreference.email_enabled, True).is_(True),
                 User.email.is_not(None),
                 User.is_disabled.is_(False),
+                func.extract("hour", local_now)
+                >= func.coalesce(NotificationPreference.digest_hour, 8),
+                pending,
+                ~already_scheduled,
             )
             .order_by(User.id)
             .limit(limit)
         )
     ).all()
     enqueued = 0
-    for user_id, cadence, digest_hour, timezone in preferences:
-        local_now = moment.astimezone(_zone(str(timezone)))
-        if local_now.hour < int(digest_hour):
-            continue
-        period = _period_key(str(cadence), local_now)
-        has_pending = await db.scalar(
-            select(Notification.id)
-            .where(
-                Notification.user_id == user_id,
-                Notification.emailed_at.is_(None),
-                Notification.created_at <= moment - SETTLE_DELAY,
-                Notification.created_at >= moment - DIGEST_WINDOW,
-            )
-            .limit(1)
-        )
-        if has_pending is None:
-            continue
+    for user_id, user_cadence, user_period in eligible:
         result = await db.execute(
             pg_insert(SchedulerJob)
             .values(
@@ -274,10 +272,10 @@ async def scan_notification_digests(
                 run_at=moment,
                 payload={
                     "user_id": user_id,
-                    "cadence": str(cadence),
-                    "period": period,
+                    "cadence": str(user_cadence),
+                    "period": str(user_period),
                 },
-                idempotency_key=(f"notification.digest:{user_id}:{cadence}:{period}"),
+                idempotency_key=(f"notification.digest:{user_id}:{user_cadence}:{user_period}"),
                 attempts=0,
                 max_attempts=settings.scheduler_max_attempts,
             )
@@ -337,6 +335,11 @@ async def handle_digest_job(
         return
     deliverable: list[Notification] = []
     for row in rows:
+        if row.project_id is not None and not await user_can_access_project(
+            db, user, row.project_id
+        ):
+            row.emailed_at = moment
+            continue
         if await muted_targets(db, user_id, project_id=row.project_id, task_id=row.task_id):
             row.emailed_at = moment
             continue
@@ -361,7 +364,11 @@ async def handle_digest_job(
             db,
             to_address=user.email,
             rendered=rendered,
-            context={"digest_user_id": user_id, "period": period},
+            context={
+                "digest_user_id": user_id,
+                "period": period,
+                "digest_notification_ids": [row.id for row in deliverable],
+            },
             user_id=user_id,
             idempotency_key=f"notification.digest.email:{user_id}:{cadence}:{period}",
             max_attempts=resolved.scheduler_max_attempts,

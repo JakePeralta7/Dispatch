@@ -31,6 +31,7 @@ from app.models import (
     TaskWatcher,
     User,
 )
+from app.services.authz import visible_project_id_select
 
 logger = logging.getLogger("dispatch.notifications")
 
@@ -86,10 +87,34 @@ async def muted_targets(
     )
 
 
+async def user_can_access_project(db: AsyncSession, user: User, project_id: int) -> bool:
+    """Whether *user* may still see *project_id* (the canonical 404 rule).
+
+    Reuses :func:`visible_project_id_select` so instance-admin,
+    workspace-admin and project-member bypass logic is never duplicated.
+    """
+    return (
+        await db.scalar(
+            select(Project.id).where(
+                Project.id == project_id,
+                Project.id.in_(visible_project_id_select(user)),
+            )
+        )
+    ) is not None
+
+
 async def task_recipients(
-    db: AsyncSession, task: Task, *, exclude_user_ids: Iterable[int] = ()
+    db: AsyncSession,
+    task: Task,
+    *,
+    exclude_user_ids: Iterable[int] = (),
 ) -> list[User]:
-    """Active users watching or owning a task, minus the excluded ids."""
+    """Active users watching or owning a task who can still see its project.
+
+    Assignment and watcher rows outlive membership removal, so candidates are
+    re-authorized against current project visibility before any notification
+    (and therefore any email) is written for them.
+    """
     excluded = set(exclude_user_ids)
     ids: set[int] = set()
     if task.assignee_id is not None:
@@ -102,13 +127,12 @@ async def task_recipients(
     ids.difference_update(excluded)
     if not ids:
         return []
-    return list(
-        (
-            await db.scalars(
-                select(User).where(User.id.in_(ids), User.is_disabled.is_(False)).order_by(User.id)
-            )
-        ).all()
-    )
+    candidates = (
+        await db.scalars(
+            select(User).where(User.id.in_(ids), User.is_disabled.is_(False)).order_by(User.id)
+        )
+    ).all()
+    return [user for user in candidates if await user_can_access_project(db, user, task.project_id)]
 
 
 async def create_notification(

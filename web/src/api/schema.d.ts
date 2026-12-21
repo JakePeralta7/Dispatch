@@ -727,7 +727,11 @@ export interface paths {
         put?: never;
         /**
          * Mark All Read
-         * @description Mark every currently-matching entry read (single INSERT..SELECT).
+         * @description Mark the currently-matching entries read (single INSERT..SELECT).
+         *
+         *     Accepts the same ``project_id``/``task_id``/``type`` filters as the list,
+         *     so "Mark all read" while a filter is active never clears the rest of the
+         *     inbox.
          */
         post: operations["mark_all_read_api_v1_inbox_read_all_post"];
         delete?: never;
@@ -7007,7 +7011,11 @@ export interface operations {
     };
     mark_all_read_api_v1_inbox_read_all_post: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: number | null;
+                task_id?: number | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

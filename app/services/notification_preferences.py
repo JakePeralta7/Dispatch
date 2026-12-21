@@ -163,26 +163,32 @@ async def add_mute(
         raise ValueError("exactly one of project_id / task_id is required")
     if project_id is not None:
         await _visible_project(db, user, project_id)
-        existing = await db.scalar(
-            select(NotificationMute).where(
-                NotificationMute.user_id == user.id,
-                NotificationMute.project_id == project_id,
-            )
-        )
+        target = ["user_id", "project_id"]
+        target_where = NotificationMute.project_id.is_not(None)
     else:
         assert task_id is not None
         await _visible_task(db, user, task_id)
-        existing = await db.scalar(
+        target = ["user_id", "task_id"]
+        target_where = NotificationMute.task_id.is_not(None)
+    # ON CONFLICT makes two concurrent identical mutes one 201 + one replay,
+    # never an IntegrityError.
+    row_id = await db.scalar(
+        pg_insert(NotificationMute)
+        .values(user_id=user.id, project_id=project_id, task_id=task_id)
+        .on_conflict_do_nothing(index_elements=target, index_where=target_where)
+        .returning(NotificationMute.id)
+    )
+    row = await db.get(NotificationMute, row_id) if row_id is not None else None
+    if row is None:
+        row = await db.scalar(
             select(NotificationMute).where(
                 NotificationMute.user_id == user.id,
-                NotificationMute.task_id == task_id,
+                NotificationMute.project_id == project_id
+                if project_id is not None
+                else NotificationMute.task_id == task_id,
             )
         )
-    if existing is not None:
-        return existing
-    row = NotificationMute(user_id=user.id, project_id=project_id, task_id=task_id)
-    db.add(row)
-    await db.flush()
+    assert row is not None
     # A mute suppresses queued mail too: stamp pending notifications of the
     # target as handled in the same transaction (unmuting does not replay).
     conditions = [Notification.user_id == user.id, Notification.emailed_at.is_(None)]
@@ -287,11 +293,14 @@ async def consume_unsubscribe_token(
     user = await db.get(User, row.user_id)
     if user is None:
         return None
+    await db.execute(
+        pg_insert(NotificationPreference)
+        .values(user_id=user.id, version=1)
+        .on_conflict_do_nothing(index_elements=["user_id"])
+    )
     preference = await _locked_preference(db, user.id)
-    if preference is None:
-        preference = NotificationPreference(user_id=user.id, version=1)
-        db.add(preference)
-        await db.flush()
+    if preference is None:  # pragma: no cover - the insert above guarantees a row
+        raise RuntimeError("notification preference row is missing")
     preference.email_enabled = False
     preference.digest_cadence = "off"
     preference.version += 1

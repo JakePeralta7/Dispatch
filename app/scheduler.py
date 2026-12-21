@@ -335,12 +335,7 @@ async def scheduler_loop(
     the lifespan's ``await task`` completes promptly.
     """
     while True:
-        # Runtime settings (SMTP, intervals, batch size) are UI-owned: refresh
-        # the snapshot each pass so an admin change applies without a restart.
-        try:
-            settings = await reload_effective_settings(session_factory, settings)
-        except Exception:  # noqa: BLE001 - keep the last good snapshot
-            logger.exception("scheduler settings reload failed; using last snapshot")
+        settings = await _refresh_runtime_settings(session_factory, settings)
         interval = settings.scheduler_interval_seconds
         try:
             connection = await acquire_leadership(engine)
@@ -362,6 +357,11 @@ async def scheduler_loop(
                 if not await leadership_held(connection):
                     logger.warning("scheduler leadership lost; reacquiring")
                     break
+                # Runtime settings (SMTP, intervals, batch size) are UI-owned:
+                # refresh every tick, not just on leadership acquisition, so an
+                # admin change applies on the next pass without a restart.
+                settings = await _refresh_runtime_settings(session_factory, settings)
+                interval = settings.scheduler_interval_seconds
                 try:
                     await run_scheduler_tick(session_factory, settings, state=state)
                 except asyncio.CancelledError:
@@ -373,6 +373,17 @@ async def scheduler_loop(
             state.leader = False
             await release_leadership(connection)
             logger.info("scheduler leadership released")
+
+
+async def _refresh_runtime_settings(
+    session_factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> Settings:
+    """Reload the effective settings snapshot, keeping the last good one."""
+    try:
+        return await reload_effective_settings(session_factory, settings)
+    except Exception:  # noqa: BLE001 - a settings read failure must not stop ticks
+        logger.exception("scheduler settings reload failed; using last snapshot")
+        return settings
 
 
 def start_scheduler_task(

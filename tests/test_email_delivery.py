@@ -8,15 +8,13 @@ tests drive the outbox state machine directly with an unreachable port.
 
 from __future__ import annotations
 
-import socketserver
-import threading
+import asyncio
 from collections.abc import Iterator
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import Settings
 from app.models import EmailOutbox, SchedulerJob, User
 from app.services.email import (
     EmailMessage,
@@ -32,76 +30,13 @@ from app.services.email_templates import (
     get_template,
     render_email,
 )
-
-
-class _FakeSmtpHandler(socketserver.StreamRequestHandler):
-    """Minimal ESMTP dialogue: EHLO, MAIL, RCPT, DATA, QUIT (no auth/TLS)."""
-
-    def handle(self) -> None:
-        self.wfile.write(b"220 fake ESMTP ready\r\n")
-        while True:
-            line = self.rfile.readline()
-            if not line:
-                return
-            command = line.decode("utf-8", "replace").strip()
-            upper = command.upper()
-            if upper.startswith(("EHLO", "HELO")):
-                self.wfile.write(b"250-fake\r\n250 8BITMIME\r\n")
-            elif upper.startswith(("MAIL FROM", "RCPT TO")):
-                self.wfile.write(b"250 OK\r\n")
-            elif upper == "DATA":
-                self.wfile.write(b"354 End data with <CR><LF>.<CR><LF>\r\n")
-                chunks: list[bytes] = []
-                while True:
-                    data_line = self.rfile.readline()
-                    if data_line in (b".\r\n", b".\n", b""):
-                        break
-                    chunks.append(data_line)
-                server = self.server
-                assert isinstance(server, _FakeSmtp)
-                server.messages.append(b"".join(chunks))
-                self.wfile.write(b"250 OK\r\n")
-            elif upper == "QUIT":
-                self.wfile.write(b"221 Bye\r\n")
-                return
-            else:
-                self.wfile.write(b"250 OK\r\n")
-
-
-class _FakeSmtp(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-    def __init__(self) -> None:
-        super().__init__(("127.0.0.1", 0), _FakeSmtpHandler)
-        self.messages: list[bytes] = []
+from tests.fake_smtp import FakeSmtp, fake_smtp_server, smtp_settings
 
 
 @pytest.fixture()
-def fake_smtp() -> Iterator[_FakeSmtp]:
-    server = _FakeSmtp()
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
+def fake_smtp() -> Iterator[FakeSmtp]:
+    with fake_smtp_server() as server:
         yield server
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def smtp_settings(port: int, **overrides: object) -> Settings:
-    values: dict[str, object] = {
-        "email_enabled": True,
-        "smtp_host": "127.0.0.1",
-        "smtp_port": port,
-        "smtp_security": "none",
-        "smtp_from_address": "dispatch@example.test",
-        "smtp_from_name": "Dispatch Test",
-        "smtp_username": "",
-        "smtp_password": "",
-    }
-    values.update(overrides)
-    return Settings(**values)  # type: ignore[arg-type]
 
 
 # -- templates ---------------------------------------------------------------
@@ -152,8 +87,8 @@ def test_template_html_escapes_user_values() -> None:
 # -- SMTP transport ----------------------------------------------------------
 
 
-async def test_smtp_transport_delivers_mime_message(fake_smtp: _FakeSmtp) -> None:
-    settings = smtp_settings(fake_smtp.server_address[1])
+async def test_smtp_transport_delivers_mime_message(fake_smtp: FakeSmtp) -> None:
+    settings = smtp_settings(fake_smtp.port)
     await send_email(
         settings,
         EmailMessage(
@@ -215,7 +150,7 @@ async def _enqueue(db: AsyncSession, user: User, key: str, **kwargs: object) -> 
 
 
 async def test_outbox_enqueue_is_idempotent_and_scans_once(
-    db_session: AsyncSession, fake_smtp: _FakeSmtp
+    db_session: AsyncSession, fake_smtp: FakeSmtp
 ) -> None:
     user = await _user(db_session)
     row = await _enqueue(db_session, user, "outbox-once")
@@ -228,7 +163,7 @@ async def test_outbox_enqueue_is_idempotent_and_scans_once(
     )
     assert duplicate is None
 
-    settings = smtp_settings(fake_smtp.server_address[1])
+    settings = smtp_settings(fake_smtp.port)
     assert await scan_email_outbox(db_session, settings) == 1
     assert await scan_email_outbox(db_session, settings) == 0
     job = await db_session.scalar(select(SchedulerJob).where(SchedulerJob.kind == "email.send"))
@@ -270,12 +205,35 @@ async def test_outbox_retry_backoff_is_bounded() -> None:
 
 
 async def test_email_disabled_scan_does_nothing(
-    db_session: AsyncSession, fake_smtp: _FakeSmtp
+    db_session: AsyncSession, fake_smtp: FakeSmtp
 ) -> None:
     user = await _user(db_session, "disabled-email-user")
     await _enqueue(db_session, user, "outbox-disabled")
     settings = smtp_settings(fake_smtp.server_address[1], email_enabled=False)
     assert await scan_email_outbox(db_session, settings) == 0
+
+
+async def test_concurrent_senders_deliver_once(
+    db_session: AsyncSession, session_factory, fake_smtp: FakeSmtp
+) -> None:
+    """A claimed/leased row is not sent twice by two concurrent handlers."""
+    user = await _user(db_session, "concurrent-user")
+    await _enqueue(db_session, user, "outbox-concurrent")
+    settings = smtp_settings(fake_smtp.port)
+    assert await scan_email_outbox(db_session, settings) == 1
+    job_id = await db_session.scalar(
+        select(SchedulerJob.id).where(SchedulerJob.kind == "email.send")
+    )
+    assert job_id is not None
+
+    async def run() -> None:
+        async with session_factory() as db:
+            job = await db.get(SchedulerJob, job_id)
+            assert job is not None
+            await handle_email_job(db, job, settings)
+
+    await asyncio.gather(run(), run())
+    assert len(fake_smtp.messages) == 1
 
 
 def test_smtp_password_is_not_in_settings_repr() -> None:

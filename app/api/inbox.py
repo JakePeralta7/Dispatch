@@ -236,8 +236,25 @@ async def mark_read(payload: InboxMarkRead, db: DbSession, current: Caller) -> I
 
 
 @router.post("/inbox/read-all", response_model=InboxMarkResult)
-async def mark_all_read(db: DbSession, current: Caller) -> InboxMarkResult:
-    """Mark every currently-matching entry read (single INSERT..SELECT)."""
+async def mark_all_read(
+    db: DbSession,
+    current: Caller,
+    project_id: int | None = Query(default=None, ge=1),
+    task_id: int | None = Query(default=None, ge=1),
+    type: InboxFilterType | None = None,  # noqa: A002 - public query-param name
+) -> InboxMarkResult:
+    """Mark the currently-matching entries read (single INSERT..SELECT).
+
+    Accepts the same ``project_id``/``task_id``/``type`` filters as the list,
+    so "Mark all read" while a filter is active never clears the rest of the
+    inbox.
+    """
     matching = _derived_activity_ids(current.user.id, visible_project_id_select(current.user))
+    if project_id is not None:
+        matching = matching.where(Task.project_id == project_id)
+    if task_id is not None:
+        matching = matching.where(Task.id == task_id)
+    if type is not None:
+        matching = matching.where(_type_condition(type))
     marked = await _insert_reads(db, current.user.id, matching)
     return InboxMarkResult(marked=marked)

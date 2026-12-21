@@ -1,6 +1,6 @@
 import { Alert, Button, FirstRunShell, FormField } from '@ui';
 import { type FormEvent, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import {
   useAcceptInvitation,
@@ -9,10 +9,21 @@ import {
   useUnsubscribe,
 } from '../api/hooks';
 
+/**
+ * Read a bearer token from the URL fragment (preferred: fragments are never
+ * sent to the server or leaked through Referer) with a query fallback for
+ * links generated before the switch.
+ */
+function tokenFromUrl(searchParams: URLSearchParams, hash: string): string {
+  const fromHash = new URLSearchParams(hash.replace(/^#/, '')).get('token');
+  return fromHash ?? searchParams.get('token') ?? '';
+}
+
 /** Footer-token unsubscribe page (no sign-in required). */
 export function UnsubscribePage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') ?? '';
+  const location = useLocation();
+  const token = tokenFromUrl(searchParams, location.hash);
   const unsubscribe = useUnsubscribe();
 
   return (
@@ -108,7 +119,8 @@ export function ForgotPasswordPage() {
 /** Redeem a reset link and choose a new password. */
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') ?? '';
+  const location = useLocation();
+  const token = tokenFromUrl(searchParams, location.hash);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [mismatch, setMismatch] = useState(false);
@@ -185,7 +197,8 @@ export function ResetPasswordPage() {
 /** Accept an admin invitation by setting the account's first password. */
 export function AcceptInvitationPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') ?? '';
+  const location = useLocation();
+  const token = tokenFromUrl(searchParams, location.hash);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [mismatch, setMismatch] = useState(false);

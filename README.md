@@ -881,9 +881,12 @@ timezone, plus project/task mutes (`/api/v1/notification-mutes`). In-app off
 empties the Inbox and its nav badge; mutes hide their project/task from the
 Inbox and suppress email. Updates are versioned (`expected_version`, 409 on a
 stale write). Every notification email carries an unsubscribe link
-(`/unsubscribe?token=...`); only the token's SHA-256 is stored, and using it
+(`/unsubscribe#token=...`, a URL fragment so the bearer never reaches the
+server or a Referer header); only the token's SHA-256 is stored, and using it
 turns email and digests off (transactional password-reset/invitation mail is
-unaffected). Users can re-enable email in preferences at any time.
+unaffected). Users can re-enable email in preferences at any time. Queued
+messages are re-checked at send time, so mutes, unsubscribes and membership
+removal also stop mail that was already queued.
 
 **Delivery**: SMTP is configured by instance admins in Settings (host, port,
 `starttls`/`ssl`/`none`, optional username, write-only password encrypted
@@ -900,7 +903,8 @@ subject/body plus `(template_key, template_version)` so a retry sends exactly
 what was enqueued. SMTP transport is at-least-once by nature; the unique
 enqueue key and row locks prevent duplicate messages in normal operation.
 The SMTP password is never logged, returned by the API, or stored in the
-outbox.
+outbox. Delivered notifications, sent outbox rows and expired tokens follow
+the finite-retention sweep.
 
 **Password reset and invitations (E24 primitives)**: the same hashed-token
 discipline backs both flows. `POST /api/v1/auth/password-reset/request`

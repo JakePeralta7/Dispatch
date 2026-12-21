@@ -37,14 +37,20 @@ export interface InboxFilters {
   type?: string | null;
 }
 
-/** Query string for one filtered inbox page (limit included). */
-export function inboxFilterQuery(filters: InboxFilters = {}): string {
+/** Shared filter params (no limit) for the inbox list and read-all routes. */
+export function inboxFilterParams(filters: InboxFilters = {}): URLSearchParams {
   const params = new URLSearchParams();
-  params.set('limit', '50');
   if (filters.unreadOnly) params.set('unread_only', 'true');
   if (filters.projectId != null) params.set('project_id', String(filters.projectId));
   if (filters.taskId != null) params.set('task_id', String(filters.taskId));
   if (filters.type) params.set('type', filters.type);
+  return params;
+}
+
+/** Query string for one filtered inbox page (limit included). */
+export function inboxFilterQuery(filters: InboxFilters = {}): string {
+  const params = inboxFilterParams(filters);
+  params.set('limit', '50');
   return params.toString();
 }
 
@@ -89,13 +95,14 @@ export function useMarkInboxRead() {
   });
 }
 
-/** Mark every matching inbox entry read (POST /inbox/read-all). */
+/** Mark every entry matching the active filters read (POST /inbox/read-all). */
 export function useMarkAllInboxRead() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (filters: InboxFilters = {}) => {
       await primeCsrf();
-      return apiPost<InboxMarkResult>('/inbox/read-all');
+      const query = inboxFilterParams(filters).toString();
+      return apiPost<InboxMarkResult>(`/inbox/read-all${query ? `?${query}` : ''}`);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey });

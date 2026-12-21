@@ -10922,8 +10922,67 @@
     },
     "/api/v1/inbox/read-all": {
       "post": {
-        "description": "Mark every currently-matching entry read (single INSERT..SELECT).",
+        "description": "Mark the currently-matching entries read (single INSERT..SELECT).\n\nAccepts the same ``project_id``/``task_id``/``type`` filters as the list,\nso \"Mark all read\" while a filter is active never clears the rest of the\ninbox.",
         "operationId": "mark_all_read_api_v1_inbox_read_all_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mention",
+                    "comment",
+                    "assignment",
+                    "reminder",
+                    "task"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
