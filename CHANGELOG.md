@@ -333,6 +333,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+- MCP M2 review follow-ups (EAB-107): real-client 429 errors now forward
+  `retry_after_seconds` into structured wire details; `search` at the
+  50-row API cap still adds the pagination `hint`; pagination hints name the
+  caller's active `limit`; the read-only guard allows only the explicit
+  non-mutating `dry_run_automation_rule` POST while refusing every other
+  non-safe request; invalid `DISPATCH_TOOLS` values suggest close matches;
+  concise dashboard reads keep `widgets` and `filters`; and the inbox
+  unread-count tool is grouped with the `inbox` toolset.
 - Dependencies and milestones follow-ups (EAB-94): saved filters accept the
   `is_milestone` criterion the web milestone filter emits; the blocked-start
   dialog resets after an acknowledged retry (a second blocked start is not

@@ -7,7 +7,7 @@ from typing import Any, Literal
 from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient, validate_page
 from dispatch_mcp.helpers._shared import _rows
-from dispatch_mcp.results import ListResult, list_result
+from dispatch_mcp.results import ListResult, list_result, pagination_hint
 from dispatch_mcp.schema import Detail, Limit, Page, ProjectId, StatusId, UserId
 
 SearchType = Literal["task", "subtask"]
@@ -70,6 +70,7 @@ def do_search(
     if not result["has_more"] and isinstance(next_cursor, str) and len(rows) >= limit:
         result["has_more"] = True
         result["next_page"] = page + 1
+        result["hint"] = pagination_hint(page, limit)
     return result
 
 

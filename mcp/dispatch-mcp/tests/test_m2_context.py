@@ -13,6 +13,8 @@ import pytest
 from mcp.types import CallToolRequestParams
 
 from dispatch_mcp import helpers, outputs, runtime, server, toolsets
+from dispatch_mcp.client import DispatchClient
+from dispatch_mcp.helpers.search import do_search
 from dispatch_mcp.helpers.tasks import do_list_tasks
 from dispatch_mcp.runtime import DispatchMcpError, error_details
 from tests.fakes import FakeClient, call_tool, make_response
@@ -35,6 +37,18 @@ def _run_handler(name: str, arguments: dict[str, object]):
     )
 
 
+def _real_client(responses: list[object]) -> tuple[DispatchClient, object]:
+    from dispatch_client.testing import FakeTransport
+
+    transport = FakeTransport(responses)
+    client = DispatchClient(
+        "https://dispatch.invalid",
+        api_token="secret-token",
+        transport=transport,
+    )
+    return client, transport
+
+
 class TestLimitsAndPaginationHints:
     def test_default_list_limit_is_20(self):
         client = FakeClient([make_response({"items": []})])
@@ -52,7 +66,7 @@ class TestLimitsAndPaginationHints:
         assert first["items"] == [{"id": 1}, {"id": 2}]
         assert first["has_more"] is True
         assert first["next_page"] == 2
-        assert "page=2" in first["hint"]
+        assert "page=2 and limit=2" in first["hint"]
         assert "defaults to 20" in first["hint"]
         assert "concise" in first["hint"]
 
@@ -68,6 +82,17 @@ class TestLimitsAndPaginationHints:
         assert result["returned_count"] == 3
         assert result["has_more"] is True
         assert "capped at 3" in result["hint"]
+        assert "limit=3" in result["hint"]
+
+    def test_search_at_api_row_cap_still_adds_hint(self):
+        rows = [{"task_id": i, "key": f"DSP-{i}", "matched_in": "title"} for i in range(50)]
+        client = FakeClient([make_response({"items": rows, "next_cursor": "cursor-1"})])
+        result = do_search(client, "test", limit=50)
+        assert result["returned_count"] == 50
+        assert result["has_more"] is True
+        assert result["next_page"] == 2
+        assert "page=2 and limit=50" in result["hint"]
+        assert "concise" in result["hint"]
 
 
 class TestConciseDetail:
@@ -146,6 +171,67 @@ class TestConciseDetail:
         assert content["id"] == 5
         assert "description_text" not in content
         assert "tags" not in content
+
+    def test_concise_dashboard_keeps_widgets_and_filters(self):
+        _all_tools()
+        data = {
+            "dashboard_id": 5,
+            "name": "Ops",
+            "workspace_id": 7,
+            "generated_at": "2026-01-01T00:00:00Z",
+            "project_ids": [11],
+            "filters": {"timezone": "UTC"},
+            "widgets": [
+                {
+                    "widget_id": 1,
+                    "kind": "count",
+                    "title": "By status",
+                    "total": 2,
+                    "buckets": [{"key": "todo", "label": "Todo", "count": 2}],
+                    "completion": [],
+                    "overdue": None,
+                    "workload": [],
+                }
+            ],
+        }
+        config = {
+            "id": 5,
+            "name": "Ops",
+            "sharing": "private",
+            "filters": {"timezone": "UTC"},
+            "widgets": [{"id": 1, "kind": "count", "title": "By status"}],
+        }
+        runtime.set_client(
+            FakeClient(
+                [
+                    make_response(data),
+                    make_response(data),
+                    make_response(data),
+                    make_response(config),
+                ]
+            )
+        )
+        concise = call_tool(
+            "get_dashboard_data", {"dashboard_id": 5, "detail": "concise"}
+        ).structured_content
+        detailed = call_tool(
+            "get_dashboard_data", {"dashboard_id": 5, "detail": "detailed"}
+        ).structured_content
+        assert concise["widgets"] == detailed["widgets"]
+        assert concise["widgets"][0]["widget_id"] == 1
+        assert concise["widgets"][0]["total"] == 2
+        assert "By status" in concise["widgets"][0]["title"]
+        assert "UTC" in concise["filters"]["timezone"]
+        project = call_tool(
+            "get_project_dashboard", {"project_id": 11, "detail": "concise"}
+        ).structured_content
+        assert project["widgets"] == concise["widgets"]
+        dashboard = call_tool(
+            "get_dashboard", {"dashboard_id": 5, "detail": "concise"}
+        ).structured_content
+        assert len(dashboard["widgets"]) == 1
+        assert "By status" in dashboard["widgets"][0]["title"]
+        assert "UTC" in dashboard["filters"]["timezone"]
 
 
 class TestTypedOutputSchemas:
@@ -244,8 +330,22 @@ class TestToolSelectionAndCatalog:
             toolsets.parse_toolset_filter("tasks,nope")
         with pytest.raises(RuntimeError, match="DISPATCH_TOOLSETS"):
             toolsets.parse_toolset_filter("all,nope")
-        with pytest.raises(RuntimeError, match="DISPATCH_TOOLS"):
-            toolsets.parse_tool_filter("list_tasks,nope")
+        with pytest.raises(RuntimeError) as bad_tool:
+            toolsets.parse_tool_filter("list_task")
+        assert "DISPATCH_TOOLS" in str(bad_tool.value)
+        assert "list_tasks" in str(bad_tool.value)
+        assert "search_tools" in str(bad_tool.value)
+        with pytest.raises(RuntimeError) as bad_toolset:
+            toolsets.parse_toolset_filter("tasks,nope")
+        assert "automations" in str(bad_toolset.value)
+
+    def test_inbox_unread_count_lives_in_the_inbox_toolset(self):
+        _all_tools()
+        assert toolsets.toolset_for("get_inbox_unread_count") == "inbox"
+        runtime.configure_tool_scope(("inbox",), None)
+        names = {tool.name for tool in runtime.list_exposed_tools()}
+        assert {"list_inbox", "get_inbox_unread_count"} <= names
+        assert "get_notification_preferences" not in names
 
     def test_settings_parse_tool_scope_and_reject_unknown(self):
         base = {
@@ -505,6 +605,44 @@ class TestToolSelectionAndCatalogReadOnly:
 
 
 class TestStructuredErrors:
+    def test_real_client_429_and_422_wire_details(self):
+        from dispatch_client.testing import make_response as client_response
+
+        _all_tools()
+        client, transport = _real_client(
+            [
+                client_response(
+                    429,
+                    {"code": "rate_limited", "detail": "slow down"},
+                    headers={"Retry-After": "7"},
+                ),
+                client_response(
+                    422,
+                    {
+                        "code": "validation_error",
+                        "detail": "Request validation failed.",
+                        "errors": [
+                            {"field": "name", "code": "missing", "detail": "Field required"}
+                        ],
+                    },
+                ),
+            ]
+        )
+        runtime.set_client(client)
+        rate = _run_handler("list_workspaces", {})
+        assert rate.is_error is True
+        assert rate.structured_content["code"] == "RATE_LIMITED"
+        assert rate.structured_content["retry_after_seconds"] == 7
+        assert rate.structured_content["retryable"] is True
+        assert "retry_after_seconds" in rate.structured_content["hint"]
+        assert rate.structured_content["query_id"]
+
+        invalid = _run_handler("list_workspaces", {})
+        assert invalid.is_error is True
+        assert invalid.structured_content["code"] == "INVALID_INPUT"
+        assert invalid.structured_content["fields"] == {"name": ["Field required"]}
+        assert len(transport.requests) == 2
+
     def test_error_details_defaults(self):
         error = DispatchMcpError("RATE_LIMITED", "slow down", retry_after_seconds=7)
         details = error.details()
@@ -592,6 +730,62 @@ class TestStructuredErrors:
         assert result.is_error is False
         assert result.structured_content["returned_count"] == 1
 
+    def test_read_only_allows_only_explicit_non_mutating_dry_run_post(self):
+        from dispatch_client.testing import make_response as client_response
+
+        from dispatch_mcp.plugins import is_read_only_safe_request
+
+        _all_tools()
+        client, transport = _real_client(
+            [
+                client_response(
+                    200,
+                    {
+                        "rule_id": 3,
+                        "matched": True,
+                        "score": 1.0,
+                        "conditions": [],
+                        "actions": [],
+                    },
+                )
+            ]
+        )
+        runtime.set_read_only(True)
+        runtime.set_client(client)
+        try:
+            names = {tool.name for tool in runtime.list_exposed_tools()}
+            assert "dry_run_automation_rule" in names
+            assert runtime.tool_is_exposed("dry_run_automation_rule") is True
+            result = _run_handler("dry_run_automation_rule", {"rule_id": 3})
+            assert result.is_error is False
+            assert result.structured_content["rule_id"] == 3
+            assert len(transport.requests) == 1
+            request = transport.requests[0]
+            assert request.method == "POST"
+            assert request.url.endswith("/automation-rules/3/dry-run")
+
+            with pytest.raises(DispatchMcpError) as blocked:
+                client.request_response("POST", "/automation-rules/3/run")
+            assert blocked.value.code == "READ_ONLY"
+            assert len(transport.requests) == 1
+        finally:
+            runtime.set_read_only(False)
+
+        assert is_read_only_safe_request(
+            method="POST", path="/automation-rules/12/dry-run", operation_id=None
+        )
+        assert is_read_only_safe_request(
+            method="post", path="/whatever", operation_id="automation_rules.dry_run"
+        )
+        for method, path, operation in (
+            ("POST", "/automation-rules/3/run", "automation_rules.run"),
+            ("POST", "/automation-rules/0/dry-run", None),
+            ("PATCH", "/automation-rules/3/dry-run", None),
+            ("DELETE", "/automation-rules/3/dry-run", None),
+            ("POST", "/projects/1/tasks/bulk", "mcp.tasks.bulk"),
+        ):
+            assert not is_read_only_safe_request(method=method, path=path, operation_id=operation)
+
 
 class TestContextResourcesAndPrompts:
     def test_resources_are_static_and_readable(self):
@@ -612,6 +806,9 @@ class TestContextResourcesAndPrompts:
             for item in asyncio.run(runtime.mcp.read_resource("dispatch://guides/errors"))
         )
         assert "structuredContent" in error_guide
+        assert "isError=true" in error_guide
+        assert "is_error=true" not in error_guide
+        assert "dry_run_automation_rule" in text
 
     def test_prompts_are_user_invoked_and_validate_arguments(self):
         prompts = asyncio.run(runtime.mcp.list_prompts())

@@ -12,7 +12,10 @@ environment variables only. Built on the official MCP SDK
 Python client, pinned from this monorepo).
 
 > **Safety model:** reads are always available. Write tools are only
-> registered when `DISPATCH_READ_ONLY=false`. Every tool carries honest MCP
+> registered when `DISPATCH_READ_ONLY=false`. In read-only mode the client
+> guard allows only HTTP-safe methods plus the explicit non-mutating
+> `dry_run_automation_rule` preview POST (it writes nothing; a write-scope
+> API token may still be required by Dispatch). Every tool carries honest MCP
 > annotations (`openWorldHint` is false: Dispatch is one closed instance) and
 > a strict input schema (`additionalProperties: false`, so a misspelled
 > argument is rejected instead of silently ignored). Destructive tools take
@@ -47,9 +50,10 @@ Python client, pinned from this monorepo).
 
 Missing `DISPATCH_URL`/`DISPATCH_API_TOKEN` or an invalid value aborts
 startup with a clear error naming the variable. Booleans accept
-`true/false/1/0/yes/no/on/off` (case-insensitive). Unknown toolsets/tool
-names in `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS` abort startup listing the
-valid values.
+`true/false/1/0/yes/no/on/off` (case-insensitive). Unknown
+`DISPATCH_TOOLSETS` entries abort startup listing every valid toolset;
+unknown `DISPATCH_TOOLS` entries abort with close/substring suggestions
+(run `search_tools` or see the tool tables below for valid names).
 
 Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
 `tasks`, `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
@@ -162,7 +166,9 @@ the Dispatch app container is attached to `mcp-gateway-net`.
   `detail="concise"` (drops rich-text duplicates such as `description_json`/
   `body_json`, nested collections and empty/null fields while keeping ids,
   keys, titles, statuses, dates and counts). Concise list rows are compacted
-  individually; the pagination envelope keys stay intact.
+  individually; the pagination envelope keys stay intact. Dashboard read
+  tools keep `widgets` and `filters` in concise mode because the widget
+  payload is the report result.
 - **Bounded lists and pagination hints:** paginated list tools default to
   `limit=20` (clamped to `DISPATCH_MAX_ROWS`, default cap 100). When
   `has_more` is true the envelope adds a `hint` naming the next `page` and
@@ -191,7 +197,7 @@ accept `page`/`limit` and return a uniform envelope:
   "has_more": true,
   "next_page": 2,
   "query_id": "abc123def456",
-  "hint": "More rows available: call again with page=2 (limit defaults to 20 and is capped at 100), or narrow the filters. Use detail='concise' for compact rows."
+  "hint": "More rows available: call again with page=2 and limit=20 (limit defaults to 20 and is capped at 100), or narrow the filters. Use detail='concise' for compact rows."
 }
 ```
 
@@ -324,7 +330,7 @@ mode and toolset scope):
 | `get_automation_run` | `GET /automation-rules/{rule_id}/runs/{run_id}` (per-action results) |
 | `list_workspace_automation_rules` | `GET /workspaces/{workspace_id}/automation-rules` (workspace admin+) |
 | `get_workspace_automation_rule` | `GET /workspaces/{workspace_id}/automation-rules/{rule_id}` |
-| `dry_run_automation_rule` | `POST /automation-rules/{rule_id}/dry-run` (condition score + validated action plan; writes nothing) |
+| `dry_run_automation_rule` | `POST /automation-rules/{rule_id}/dry-run` (condition score + validated action plan; writes nothing; allowed through the read-only guard) |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
 | `export_workspace` | `GET /workspaces/{workspace_id}` (admin check), `GET /workspaces/{workspace_id}/projects`, then one `GET /projects/{project_id}/export?format=json` per project (project archives only -- the REST NDJSON stream also carries workspace metadata and activity; combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped; viewer-only projects are reported in `skipped`) |
 

@@ -84,7 +84,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `_shared` find it.
 - `src/dispatch_mcp/plugins.py` — the consumer plugins: `ReadOnlyGuard`
   blocks writes at the client seam (validated by
-  `PluginChain.build(required={"read_only_guard"})`), and
+  `PluginChain.build(required={"read_only_guard"})`; allowlists only the
+  non-mutating `automation_rules.dry_run` POST via
+  `READ_ONLY_SAFE_POST_OPERATIONS`), and
   `MultipartContentType` restores the multipart Content-Type/boundary for the
   raw-body import request.
 - `src/dispatch_mcp/multipart.py` — dependency-free `multipart/form-data`
@@ -211,8 +213,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `true`; writes require an explicit `false`), `DISPATCH_MAX_ROWS`
   (default `100`), `DISPATCH_TOOLSETS` (comma-separated toolset allow-list,
   `all`/unset = all), `DISPATCH_TOOLS` (comma-separated exact tool names,
-  intersected with toolsets; meta-tools stay available). Unknown entries abort
-  startup with the valid choices. `server.register_helpers` takes optional
+  intersected with toolsets; meta-tools stay available). Unknown toolset
+  entries abort with the valid toolset list; unknown tool names abort with
+  bounded close/substring suggestions. `server.register_helpers` takes optional
   `toolset_filter`/`tool_filter` keywords and applies them via
   `runtime.configure_tool_scope`.
 - Booleans accept `true/false/1/0/yes/no/on/off` (case-insensitive); invalid
@@ -259,7 +262,7 @@ Guidance for AI agents working on the dispatch-mcp codebase.
    `_shared.write`/`deleted`.
 2. Validate identifiers through the `schema.py` aliases and page bounds
    through `paged`/`validate_page`.
-3. Add a thin synchronous `@runtime.mcp.tool(annotations=...)` wrapper with a
+3. Add a thin synchronous `@runtime.tool(annotations=...)` wrapper with a
    one-line docstring. Reads are module-level; writes go inside
    `helpers.register_writes()` wiring, never at import time.
 4. Destructive tools take `confirm: Confirm = False` and call

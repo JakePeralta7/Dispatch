@@ -10,6 +10,7 @@ tools that are actually exposed in the configured scope.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from difflib import get_close_matches
 
 TOOL_TOOLSET: dict[str, str] = {
     # boards
@@ -56,13 +57,13 @@ TOOL_TOOLSET: dict[str, str] = {
     "import_project": "export",
     "import_tasks": "export",
     # inbox
+    "get_inbox_unread_count": "inbox",
     "list_inbox": "inbox",
     "mark_all_inbox_read": "inbox",
     "mark_inbox_read": "inbox",
     # notifications
     "create_notification_mute": "notifications",
     "delete_notification_mute": "notifications",
-    "get_inbox_unread_count": "notifications",
     "get_notification_preferences": "notifications",
     "list_notification_mutes": "notifications",
     "update_notification_preferences": "notifications",
@@ -212,6 +213,16 @@ def parse_toolset_filter(raw: str | None) -> tuple[str, ...] | None:
     return tuple(values) or None
 
 
+def _tool_suggestions(item: str) -> list[str]:
+    """Return a bounded list of close/substring matches for a typo."""
+    suggestions = [name for name in sorted(KNOWN_TOOLS) if item in name or name in item]
+    close = get_close_matches(item, sorted(KNOWN_TOOLS), n=5, cutoff=0.45)
+    for name in close:
+        if name not in suggestions:
+            suggestions.append(name)
+    return suggestions[:5]
+
+
 def parse_tool_filter(raw: str | None) -> tuple[str, ...] | None:
     """Parse a comma-separated DISPATCH_TOOLS allow-list with validation."""
     if raw is None or not raw.strip():
@@ -222,7 +233,16 @@ def parse_tool_filter(raw: str | None) -> tuple[str, ...] | None:
         if not item:
             continue
         if item not in KNOWN_TOOLS:
-            raise RuntimeError(f"Invalid DISPATCH_TOOLS entry {item!r} (unknown tool)")
+            suggestions = _tool_suggestions(item)
+            hint = (
+                "did you mean " + ", ".join(repr(name) for name in suggestions) + "? "
+                if suggestions
+                else ""
+            )
+            raise RuntimeError(
+                f"Invalid DISPATCH_TOOLS entry {item!r} (unknown tool; "
+                f"{hint}use search_tools to discover valid names)"
+            )
         if item not in values:
             values.append(item)
     return tuple(values) or None

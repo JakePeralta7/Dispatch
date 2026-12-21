@@ -50,6 +50,16 @@ CONCISE_DROP_KEYS = frozenset(
 )
 
 
+# Concise output normally drops bulky collections; dashboard result tools keep
+# their widgets (the actual report) and filter context because otherwise the
+# concise answer would carry no report data.
+CONCISE_KEEP_BY_TOOL: dict[str, frozenset[str]] = {
+    "get_dashboard": frozenset({"widgets", "filters"}),
+    "get_dashboard_data": frozenset({"widgets", "filters"}),
+    "get_project_dashboard": frozenset({"widgets", "filters"}),
+}
+
+
 class ListResult(TypedDict):
     """Uniform envelope for paginated list tools."""
 
@@ -160,6 +170,18 @@ class ToolDetailsResult(TypedDict):
     output_schema: dict[str, Any] | None
 
 
+def pagination_hint(page: int, limit: int) -> str:
+    """Build the next-page hint, preserving the caller's active limit."""
+    from dispatch_mcp import runtime
+
+    return (
+        f"More rows available: call again with page={page + 1} and limit={limit} "
+        f"(limit defaults to {runtime.DEFAULT_LIST_LIMIT} and is capped at "
+        f"{runtime.get_max_rows()}), or narrow the filters. Use detail='concise' "
+        "for compact rows."
+    )
+
+
 def list_result(
     rows: list[dict[str, Any]],
     *,
@@ -169,8 +191,6 @@ def list_result(
     query_id: str,
 ) -> ListResult:
     """Trim the probe row and build the standard pagination envelope."""
-    from dispatch_mcp import runtime
-
     has_more = len(rows) > limit
     items = rows[:limit]
     result: ListResult = {
@@ -182,20 +202,15 @@ def list_result(
         "query_id": query_id,
     }
     if has_more:
-        result["hint"] = (
-            f"More rows available: call again with page={page + 1} "
-            f"(limit defaults to {runtime.DEFAULT_LIST_LIMIT} and is capped at "
-            f"{runtime.get_max_rows()}), or narrow the filters. Use detail='concise' "
-            "for compact rows."
-        )
+        result["hint"] = pagination_hint(page, limit)
     return result
 
 
-def compact_item(item: Mapping[str, Any]) -> dict[str, Any]:
+def compact_item(item: Mapping[str, Any], *, keep: frozenset[str] = frozenset()) -> dict[str, Any]:
     """Drop heavy or empty fields from one object for concise output."""
     compacted: dict[str, Any] = {}
     for key, value in item.items():
-        if key in CONCISE_DROP_KEYS:
+        if key in CONCISE_DROP_KEYS and key not in keep:
             continue
         if value is None or value == "" or value == [] or value == {}:
             continue
@@ -203,7 +218,7 @@ def compact_item(item: Mapping[str, Any]) -> dict[str, Any]:
     return compacted
 
 
-def compact_result(result: Any) -> Any:
+def compact_result(result: Any, *, tool_name: str | None = None) -> Any:
     """Apply concise projection to a list envelope or single object."""
     if isinstance(result, dict):
         items = result.get("items")
@@ -213,7 +228,8 @@ def compact_result(result: Any) -> Any:
                 compact_item(item) if isinstance(item, dict) else item for item in items
             ]
             return envelope
-        return compact_item(result)
+        keep = CONCISE_KEEP_BY_TOOL.get(tool_name or "", frozenset())
+        return compact_item(result, keep=keep)
     return result
 
 
@@ -243,6 +259,7 @@ def object_value(data: Any) -> dict[str, Any]:
 
 __all__ = [
     "CONCISE_DROP_KEYS",
+    "CONCISE_KEEP_BY_TOOL",
     "DashboardCsvResult",
     "DeletedResult",
     "ExportProjectResult",
@@ -258,4 +275,5 @@ __all__ = [
     "json_value",
     "list_result",
     "object_value",
+    "pagination_hint",
 ]

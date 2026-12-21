@@ -46,7 +46,8 @@ TOOL_GUIDE = """# Dispatch MCP tool guide
   has_more, next_page, query_id and a next-step hint when has_more is true.
 - List and get read tools accept `detail="concise"` to omit rich-text
   duplicates, nested collections and empty fields; the default
-  `detail="detailed"` returns the full API object.
+  `detail="detailed"` returns the full API object. Dashboard reads keep
+  their `widgets` and `filters` because the widgets are the report result.
 - Large exports are capped by DISPATCH_MAX_ROWS with truncated=true; raise
   DISPATCH_MAX_ROWS and re-export rather than importing a truncated archive.
 
@@ -60,6 +61,9 @@ TOOL_GUIDE = """# Dispatch MCP tool guide
   then call with `confirm=true` and optionally the returned `plan_token`.
   `confirm` is a second gate, not human approval; the host's tool-approval
   prompt is the human gate.
+- In read-only mode the only non-GET request that may pass the guard is the
+  non-mutating `dry_run_automation_rule` preview (it writes nothing; the
+  underlying API token still needs write scope if the server enforces it).
 - Creates accept `idempotency_key`; updates accept `expected_updated_at`
   (tasks use `version`). A conflict returns the current state.
 """
@@ -85,7 +89,7 @@ WORKFLOW_GUIDE = """# Dispatch MCP workflows
 
 ERROR_GUIDE = """# Dispatch MCP errors
 
-Failures return is_error=true with the readable `CODE: detail` text and a
+Failures return isError=true with the readable `CODE: detail` text and a
 structuredContent object containing: code, message, retryable,
 retry_after_seconds (when rate limited), hint, fields (when validation
 errors exist) and query_id when available.

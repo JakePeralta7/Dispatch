@@ -294,11 +294,15 @@ class DispatchClient:
             ):
                 # dispatch-client's typed error already carries the redacted
                 # message and fields; never re-parse the recorded raw body.
+                retry_after = getattr(exc, "retry_after", None)
+                if retry_after is None:
+                    retry_after = getattr(exc, "retry_after_seconds", None)
                 return runtime.dispatch_error_from_parts(
                     status=status,
                     code=getattr(exc, "code", None),
                     message=getattr(exc, "message", None),
                     fields=getattr(exc, "fields", None),
+                    retry_after_seconds=retry_after,
                     secrets=self._secrets,
                 )
             response = self._recorded.last_response
@@ -426,9 +430,11 @@ class DispatchClient:
         json: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """Send a request and return an httpx-shaped response, raising on error."""
-        if method.upper() != "GET":
-            runtime.ensure_writes_allowed()
+        from dispatch_mcp import plugins
+
         normalized_path = path if path.startswith("/") else f"/{path}"
+        if not plugins.is_read_only_safe_request(method=method, path=normalized_path):
+            runtime.ensure_writes_allowed()
         result = self._execute_route(method, normalized_path, params=params, json=json)
         content = b"" if result.data is None else _json_bytes(json_value(result.data))
         return httpx.Response(

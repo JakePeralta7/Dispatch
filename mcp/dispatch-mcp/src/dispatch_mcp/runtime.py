@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import inspect
 import logging
+import math
 import re
 import uuid
 from collections.abc import Callable, Iterable, Mapping
@@ -230,7 +231,7 @@ def tool(
             clean_kwargs = {key: trust.unfence_payload(value) for key, value in kwargs.items()}
             result = fn(*clean_args, **clean_kwargs)
             if kwargs.get("detail") == "concise":
-                result = results.compact_result(result)
+                result = results.compact_result(result, tool_name=fn.__name__)
             return trust.fence_payload(result) if untrusted else result
 
         mcp.tool(annotations=annotations, title=title or tool_title(fn.__name__))(wrapper)
@@ -725,16 +726,25 @@ def _http_detail(exc: httpx.HTTPStatusError, *, secrets: Iterable[str] = ()) -> 
     return safe_message(RuntimeError(text), secrets=secrets) if text else exc.__class__.__name__
 
 
+def _normalize_retry_after_seconds(value: Any) -> int | None:
+    """Normalize a client/header retry-after value to non-negative seconds."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return int(value)
+
+
 def _retry_after_seconds(exc: httpx.HTTPStatusError) -> int | None:
     """Parse a numeric Retry-After header on a rate-limit response."""
     raw = exc.response.headers.get("retry-after")
     if raw is None:
         return None
     try:
-        value = int(raw.strip())
+        value = float(raw.strip())
     except ValueError:
         return None
-    return value if value >= 0 else None
+    return _normalize_retry_after_seconds(value)
 
 
 def _http_problem_fields(exc: httpx.HTTPStatusError) -> dict[str, list[str]] | None:
@@ -782,6 +792,7 @@ def dispatch_error_from_parts(
     code: Any,
     message: Any,
     fields: Any = None,
+    retry_after_seconds: Any = None,
     secrets: Iterable[str] = (),
 ) -> DispatchMcpError:
     """Translate a typed dispatch-client error into a coded DispatchMcpError."""
@@ -792,6 +803,7 @@ def dispatch_error_from_parts(
         error_code,
         f"HTTP {status}: {rendered}",
         fields=fields if isinstance(fields, Mapping) else None,
+        retry_after_seconds=_normalize_retry_after_seconds(retry_after_seconds),
     )
 
 
