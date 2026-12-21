@@ -5,7 +5,7 @@ import {
   LocalStorageQueueStore,
   MemoryQueueStore,
   parseStoredOperations,
-  QUEUE_STORAGE_KEY,
+  queueStorageKey,
 } from './storage';
 import type { QueuedOperation } from './types';
 
@@ -46,12 +46,31 @@ describe('queue storage', () => {
     const read = await store.read();
 
     expect(read.map((entry) => entry.id)).toEqual(['op-1', 'op-2']);
-    expect(window.localStorage.getItem(QUEUE_STORAGE_KEY)).toContain('op-1');
+    expect(window.localStorage.getItem(queueStorageKey(null))).toContain('op-1');
   });
 
-  it('survives corrupt localStorage content', async () => {
-    window.localStorage.setItem(QUEUE_STORAGE_KEY, '{not json');
+  it('quarantines corrupt localStorage content instead of losing it', async () => {
+    window.localStorage.setItem(queueStorageKey(null), '{not json');
+
     expect(await new LocalStorageQueueStore(window.localStorage).read()).toEqual([]);
+
+    const keys = Object.keys(window.localStorage);
+    expect(keys).toContain(queueStorageKey(null) + ':corrupt:' + keys[0]?.split(':').pop());
+    const quarantined = keys.find((key) => key.includes(':corrupt:'));
+    expect(window.localStorage.getItem(quarantined ?? '')).toBe('{not json');
+    expect(window.localStorage.getItem(queueStorageKey(null))).toBeNull();
+  });
+
+  it('namespaces storage per user so queues never cross accounts', async () => {
+    expect(queueStorageKey(1)).not.toBe(queueStorageKey(2));
+    expect(queueStorageKey(null)).toContain('anonymous');
+    const alice = new LocalStorageQueueStore(window.localStorage, queueStorageKey(1));
+    const bob = new LocalStorageQueueStore(window.localStorage, queueStorageKey(2));
+
+    await alice.write([operation()]);
+
+    expect(await bob.read()).toEqual([]);
+    expect(await alice.read()).toHaveLength(1);
   });
 
   it('drops malformed rows and turns a dead syncing row back into pending', () => {

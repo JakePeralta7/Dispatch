@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   currentVersionFromError,
   isNetworkError,
+  isRetryableError,
   isVersionConflict,
   OfflineQueue,
   queuedLabelForStatus,
@@ -235,6 +236,70 @@ describe('offline queue', () => {
     expect(queue.getSnapshot().total).toBe(0);
   });
 
+  it('keeps a retryable 409 pending with backoff instead of a dead conflict', async () => {
+    const { queue } = makeQueue();
+    await queue.enqueue({ ...CREATE, idempotencyKey: 'key-1' });
+
+    await queue.replay(async () => {
+      throw Object.assign(new Error('A request with this key is in progress.'), {
+        status: 409,
+        code: 'idempotency_in_progress',
+      });
+    });
+
+    const operation = queue.getSnapshot().operations[0];
+    expect(operation?.status).toBe('pending');
+    expect(operation?.conflict).toBeUndefined();
+    expect(operation?.nextAttemptAt).toBeGreaterThan(0);
+    expect(queue.getSnapshot().conflicts).toBe(0);
+  });
+
+  it('backs off on server errors and retries them later', async () => {
+    let failing = true;
+    const { queue } = makeQueue();
+    await queue.enqueue(CREATE);
+    const transport = async () => {
+      if (failing) throw Object.assign(new Error('boom'), { status: 503 });
+    };
+
+    await queue.replay(transport);
+    expect(queue.getSnapshot().operations[0]?.status).toBe('pending');
+    expect(queue.getSnapshot().operations[0]?.nextAttemptAt).toBeGreaterThan(0);
+    // Not due yet: a second replay does not call the transport again.
+    await queue.replay(transport);
+
+    failing = false;
+    await queue.retry('op-1');
+    await queue.replay(transport);
+    expect(queue.getSnapshot().synced).toBe(1);
+  });
+
+  it('keeps in-memory operations when the store read fails, and persists nothing', async () => {
+    let failRead = true;
+    const written: unknown[] = [];
+    const store = {
+      read: async () => {
+        if (failRead) throw new Error('IndexedDB read failed');
+        return [];
+      },
+      write: async (operations: readonly unknown[]) => {
+        written.push(operations);
+      },
+    };
+    const queue = new OfflineQueue({ store, now: () => 1, createId: () => 'op-1' });
+
+    await expect(queue.init()).rejects.toThrow('IndexedDB read failed');
+    expect(queue.getSnapshot().storageError).toBe('IndexedDB read failed');
+    await expect(queue.enqueue(CREATE)).rejects.toThrow('IndexedDB read failed');
+    expect(written).toEqual([]);
+
+    failRead = false;
+    await queue.init();
+    expect(queue.getSnapshot().storageError).toBeNull();
+    await queue.enqueue(CREATE);
+    expect(written).toHaveLength(1);
+  });
+
   it('reloads operations persisted by another tab', async () => {
     const store = new MemoryQueueStore();
     const first = new OfflineQueue({ store, now: () => 10, createId: () => 'a' });
@@ -274,12 +339,26 @@ describe('queue error classification', () => {
     expect(isNetworkError(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
   });
 
-  it('recognises version conflicts', () => {
-    expect(isVersionConflict(Object.assign(new Error('x'), { status: 409 }))).toBe(true);
+  it('recognises version conflicts, not every 409', () => {
     expect(isVersionConflict(Object.assign(new Error('x'), { code: 'version_conflict' }))).toBe(
       true,
     );
+    expect(
+      isVersionConflict(
+        Object.assign(new Error('x'), { status: 409, body: { current_version: 4 } }),
+      ),
+    ).toBe(true);
+    // A bare 409 (e.g. idempotency_in_progress) is retryable, not a conflict.
+    expect(isVersionConflict(Object.assign(new Error('x'), { status: 409 }))).toBe(false);
     expect(isVersionConflict(Object.assign(new Error('x'), { status: 500 }))).toBe(false);
+  });
+
+  it('classifies retryable failures separately from permanent ones', () => {
+    expect(isRetryableError(Object.assign(new Error('x'), { status: 429 }))).toBe(true);
+    expect(isRetryableError(Object.assign(new Error('x'), { status: 409 }))).toBe(true);
+    expect(isRetryableError(Object.assign(new Error('x'), { status: 503 }))).toBe(true);
+    expect(isRetryableError(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
+    expect(isRetryableError(new TypeError('Failed to fetch'))).toBe(true);
   });
 
   it('reads the current version from a conflict body when present', () => {

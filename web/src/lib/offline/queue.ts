@@ -35,6 +35,8 @@ export interface QueueSnapshot {
   synced: number;
   total: number;
   isReplaying: boolean;
+  /** Why the persisted queue could not be read/written, when it failed. */
+  storageError: string | null;
 }
 
 export interface ReplaySummary {
@@ -42,6 +44,8 @@ export interface ReplaySummary {
   succeeded: number;
   conflicts: number;
   failed: number;
+  /** Retryable failures (429/5xx/non-version 409) left pending with backoff. */
+  retried: number;
   /** The run stopped because the network (or a network error) intervened. */
   stoppedOffline: boolean;
 }
@@ -75,10 +79,30 @@ export function isNetworkError(error: unknown): boolean {
   return shape.name === 'TypeError';
 }
 
-/** Optimistic-concurrency conflict (409 / version_conflict). */
+/**
+ * Optimistic-concurrency conflict. The stable marker is
+ * `code === 'version_conflict'`; a bare 409 only counts when it carries a
+ * version (older surfaces), because 409 is also used for retryable states
+ * like `idempotency_in_progress`.
+ */
 export function isVersionConflict(error: unknown): boolean {
   const shape = shapeOf(error);
-  return shape.status === 409 || shape.code === 'version_conflict';
+  if (shape.code === 'version_conflict') return true;
+  if (shape.status !== 409) return false;
+  return currentVersionFromError(error) !== undefined;
+}
+
+/** Errors worth retrying later (rate limits, server errors, other 409s). */
+export function isRetryableError(error: unknown): boolean {
+  const shape = shapeOf(error);
+  if (isNetworkError(error)) return true;
+  if (shape.status === 409 || shape.status === 429) return true;
+  return typeof shape.status === 'number' && shape.status >= 500;
+}
+
+/** Exponential backoff before a retryable operation is attempted again. */
+function retryDelayMs(attempts: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.min(attempts, 4));
 }
 
 export function readableError(error: unknown): string {
@@ -101,7 +125,7 @@ export function currentVersionFromError(error: unknown): number | undefined {
   return undefined;
 }
 
-function emptySnapshot(isReplaying = false): QueueSnapshot {
+function emptySnapshot(isReplaying = false, storageError: string | null = null): QueueSnapshot {
   return {
     operations: [],
     pending: 0,
@@ -110,12 +134,14 @@ function emptySnapshot(isReplaying = false): QueueSnapshot {
     synced: 0,
     total: 0,
     isReplaying,
+    storageError,
   };
 }
 
 function buildSnapshot(
   operations: readonly QueuedOperation[],
   isReplaying: boolean,
+  storageError: string | null,
 ): QueueSnapshot {
   let pending = 0;
   let conflicts = 0;
@@ -146,6 +172,7 @@ function buildSnapshot(
     synced,
     total: operations.length,
     isReplaying,
+    storageError,
   };
 }
 
@@ -157,12 +184,11 @@ function defaultId(): string {
 }
 
 function pruneOperations(operations: readonly QueuedOperation[], now: number): QueuedOperation[] {
-  return operations.filter(
-    (operation) =>
-      operation.status !== 'synced' ||
-      operation.syncedAt === undefined ||
-      now - operation.syncedAt < SYNCED_RETENTION_MS,
-  );
+  return operations.filter((operation) => {
+    if (operation.status !== 'synced') return true;
+    const syncedAt = operation.syncedAt ?? operation.updatedAt;
+    return now - syncedAt < SYNCED_RETENTION_MS;
+  });
 }
 
 export class OfflineQueue {
@@ -176,6 +202,7 @@ export class OfflineQueue {
   private readonly listeners = new Set<(snapshot: QueueSnapshot) => void>();
   private loading: Promise<void> | null = null;
   private replaying: Promise<ReplaySummary> | null = null;
+  private storageError: string | null = null;
 
   constructor(options: OfflineQueueOptions) {
     this.store = options.store;
@@ -185,13 +212,35 @@ export class OfflineQueue {
       options.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
   }
 
-  /** Load persisted operations once; safe to call from every subscriber. */
+  /**
+   * Load persisted operations once; safe to call from every subscriber.
+   * A read failure is surfaced (snapshot.storageError) and NOT treated as an
+   * empty queue: the in-memory operations stay, the promise resets so a
+   * later call retries, and enqueue rejects before it could persist over the
+   * still-stored data.
+   */
   init(): Promise<void> {
-    this.loading ??= (async () => {
-      this.operations = pruneOperations(await this.store.read(), this.now());
-      this.publish();
-    })();
+    if (this.loading === null) {
+      const loading = this.loadFromStore();
+      this.loading = loading;
+      loading.catch(() => {
+        if (this.loading === loading) this.loading = null;
+      });
+    }
     return this.loading;
+  }
+
+  private async loadFromStore(): Promise<void> {
+    try {
+      const operations = await this.store.read();
+      this.operations = pruneOperations(operations, this.now());
+      this.storageError = null;
+    } catch (error) {
+      this.storageError = readableError(error);
+      this.publish();
+      throw error;
+    }
+    this.publish();
   }
 
   /**
@@ -290,10 +339,16 @@ export class OfflineQueue {
       succeeded: 0,
       conflicts: 0,
       failed: 0,
+      retried: 0,
       stoppedOffline: false,
     };
+    const now = this.now();
     const candidates = [...this.operations]
-      .filter((operation) => operation.status === 'pending')
+      .filter(
+        (operation) =>
+          operation.status === 'pending' &&
+          (operation.nextAttemptAt === undefined || operation.nextAttemptAt <= now),
+      )
       .sort((a, b) => a.createdAt - b.createdAt);
     for (const candidate of candidates) {
       if (!this.isOnline()) {
@@ -312,6 +367,7 @@ export class OfflineQueue {
           syncedAt: this.now(),
           lastError: undefined,
           conflict: undefined,
+          nextAttemptAt: undefined,
         });
         summary.succeeded += 1;
       } catch (error) {
@@ -337,6 +393,17 @@ export class OfflineQueue {
           summary.stoppedOffline = true;
           await this.persist();
           break;
+        } else if (isRetryableError(error)) {
+          // Rate limit / server error / non-version 409 (e.g. idempotency in
+          // progress): keep it pending with backoff instead of stranding it.
+          const attempts = operation.attempts + 1;
+          this.replace(operation.id, {
+            status: 'pending',
+            attempts,
+            lastError: readableError(error),
+            nextAttemptAt: this.now() + retryDelayMs(attempts),
+          });
+          summary.retried += 1;
         } else {
           this.replace(operation.id, {
             status: 'failed',
@@ -371,7 +438,12 @@ export class OfflineQueue {
     const operation = this.find(id);
     if (operation === undefined) return false;
     if (operation.status !== 'failed' && operation.status !== 'pending') return false;
-    this.replace(id, { status: 'pending', lastError: undefined, attempts: 0 });
+    this.replace(id, {
+      status: 'pending',
+      lastError: undefined,
+      attempts: 0,
+      nextAttemptAt: undefined,
+    });
     await this.persistAndPublish();
     return true;
   }
@@ -396,6 +468,7 @@ export class OfflineQueue {
       attempts: 0,
       conflict: undefined,
       lastError: undefined,
+      nextAttemptAt: undefined,
     });
     await this.persistAndPublish();
     return true;
@@ -417,11 +490,18 @@ export class OfflineQueue {
   }
 
   private async persist(): Promise<void> {
-    await this.store.write(this.operations);
+    try {
+      await this.store.write(this.operations);
+      this.storageError = null;
+    } catch (error) {
+      this.storageError = readableError(error);
+      this.publish();
+      throw error;
+    }
   }
 
   private publish(): void {
-    this.snapshot = buildSnapshot(this.operations, this.replaying !== null);
+    this.snapshot = buildSnapshot(this.operations, this.replaying !== null, this.storageError);
     for (const listener of this.listeners) listener(this.snapshot);
   }
 }

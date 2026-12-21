@@ -1,10 +1,12 @@
 /**
- * Persistence for the offline queue: one JSON array of operations.
+ * Persistence for the offline queue: one JSON array of operations per user.
  *
  * IndexedDB is the primary store (large comment bodies fit comfortably);
  * localStorage is the fallback when IndexedDB is unavailable, and an
  * in-memory store keeps non-browser environments (tests, SSR) working.
- * Nothing here stores credentials: see `types.ts`.
+ * Every store is namespaced by user id: queued writes never cross accounts,
+ * and a second user on the same browser cannot read or replay the first's
+ * operations. Nothing here stores credentials: see `types.ts`.
  */
 import type { QueuedOperation } from './types';
 
@@ -13,12 +15,17 @@ export interface QueueStore {
   write(operations: readonly QueuedOperation[]): Promise<void>;
 }
 
-export const QUEUE_STORAGE_KEY = 'dispatch:offline-queue:v1';
+/** Storage key prefix; the user id is appended (see `queueStorageKey`). */
+export const QUEUE_STORAGE_PREFIX = 'dispatch:offline-queue:v2';
+
+/** Per-user storage key: the queue never crosses accounts. */
+export function queueStorageKey(userId: number | null): string {
+  return `${QUEUE_STORAGE_PREFIX}:user:${userId === null ? 'anonymous' : userId}`;
+}
 
 const DB_NAME = 'dispatch-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const OBJECT_STORE = 'queue';
-const RECORD_KEY = 'operations';
 
 const OPERATION_STATUSES = new Set(['pending', 'syncing', 'synced', 'failed', 'conflict']);
 
@@ -70,15 +77,22 @@ export class MemoryQueueStore implements QueueStore {
 export class LocalStorageQueueStore implements QueueStore {
   constructor(
     private readonly storage: Storage = window.localStorage,
-    private readonly key: string = QUEUE_STORAGE_KEY,
+    private readonly key: string = queueStorageKey(null),
   ) {}
 
+  /**
+   * Read errors propagate (the queue must not mistake "unavailable" for
+   * "empty"). A corrupt payload is quarantined under a side key before the
+   * live key is cleared, so the next persist cannot silently destroy it.
+   */
   async read(): Promise<QueuedOperation[]> {
+    const raw = this.storage.getItem(this.key);
+    if (raw === null) return [];
     try {
-      const raw = this.storage.getItem(this.key);
-      return raw === null ? [] : parseStoredOperations(JSON.parse(raw));
+      return parseStoredOperations(JSON.parse(raw));
     } catch {
-      // Corrupt or unavailable storage must not brick the app.
+      this.storage.setItem(`${this.key}:corrupt:${Date.now()}`, raw);
+      this.storage.removeItem(this.key);
       return [];
     }
   }
@@ -88,12 +102,18 @@ export class LocalStorageQueueStore implements QueueStore {
   }
 }
 
-/** IndexedDB-backed store with a lazily opened single-record object store. */
+/** IndexedDB-backed store: one record per user namespace. */
 export class IndexedDbQueueStore implements QueueStore {
   private database: Promise<IDBDatabase> | null = null;
+  private readonly recordKey: string;
+
+  constructor(userId: number | null = null) {
+    this.recordKey = `operations:${userId === null ? 'anonymous' : userId}`;
+  }
 
   private open(): Promise<IDBDatabase> {
-    this.database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    if (this.database !== null) return this.database;
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
         const db = request.result;
@@ -101,8 +121,14 @@ export class IndexedDbQueueStore implements QueueStore {
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed.'));
+      request.onblocked = () => reject(new Error('IndexedDB is blocked by another tab.'));
     });
-    return this.database;
+    this.database = opening;
+    // A failed open must be retried next time instead of being cached forever.
+    opening.catch(() => {
+      if (this.database === opening) this.database = null;
+    });
+    return opening;
   }
 
   private async run<T>(
@@ -120,24 +146,22 @@ export class IndexedDbQueueStore implements QueueStore {
     });
   }
 
+  /** Errors propagate: an unavailable database is not an empty queue. */
   async read(): Promise<QueuedOperation[]> {
-    try {
-      const raw = await this.run<unknown>('readonly', (store) => store.get(RECORD_KEY));
-      return parseStoredOperations(raw);
-    } catch {
-      return [];
-    }
+    const raw = await this.run<unknown>('readonly', (store) => store.get(this.recordKey));
+    return parseStoredOperations(raw);
   }
 
   async write(operations: readonly QueuedOperation[]): Promise<void> {
-    await this.run<IDBValidKey>('readwrite', (store) => store.put([...operations], RECORD_KEY));
+    await this.run<IDBValidKey>('readwrite', (store) => store.put([...operations], this.recordKey));
   }
 }
 
-/** Pick the best available store for this environment. */
-export function createQueueStore(): QueueStore {
+/** Pick the best available store for this environment and user. */
+export function createQueueStore(userId: number | null = null): QueueStore {
   if (typeof window === 'undefined') return new MemoryQueueStore();
-  if (typeof indexedDB !== 'undefined') return new IndexedDbQueueStore();
-  if (window.localStorage) return new LocalStorageQueueStore(window.localStorage);
+  if (typeof indexedDB !== 'undefined') return new IndexedDbQueueStore(userId);
+  if (window.localStorage)
+    return new LocalStorageQueueStore(window.localStorage, queueStorageKey(userId));
   return new MemoryQueueStore();
 }

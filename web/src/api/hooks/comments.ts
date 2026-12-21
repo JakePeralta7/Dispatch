@@ -1,5 +1,6 @@
 /** Task comment thread, replies, reactions and resolution mutations. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOfflineQueueInstance } from '../../lib/offline/queueClient';
 import { commentOperation, isQueuedWrite, runOrQueue } from '../../lib/offline/writes';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import { taskActivityQueryKey, taskCommentsQueryKey, taskDetailQueryKey } from '../queryKeys';
@@ -35,6 +36,7 @@ export interface CreateCommentVariables {
  */
 export function useCreateComment(taskId: number) {
   const queryClient = useQueryClient();
+  const offlineQueue = useOfflineQueueInstance();
   return useMutation({
     mutationFn: async ({ bodyJson, parentCommentId }: CreateCommentVariables) =>
       runOrQueue<CommentRead>({
@@ -52,6 +54,7 @@ export function useCreateComment(taskId: number) {
             ...(parentCommentId == null ? {} : { parent_comment_id: parentCommentId }),
           });
         },
+        offlineQueue,
       }),
     onSuccess: (result) => {
       if (isQueuedWrite(result)) return;

@@ -154,7 +154,7 @@ describe('service worker', () => {
 
     await harness.dispatchExtendable('install', {});
 
-    const shell = harness.caches.stores.get('dispatch-shell-v1');
+    const shell = harness.caches.stores.get('dispatch-shell-v2');
     expect(shell).toBeDefined();
     expect([...(shell?.entries.keys() ?? [])].sort()).toEqual(
       expect.arrayContaining([`${ORIGIN}/`, `${ORIGIN}/manifest.json`]),
@@ -206,7 +206,7 @@ describe('service worker', () => {
 
     const live = await harness.dispatchFetch(getRequest(path));
     expect(await live?.json()).toEqual({ items: [{ id: 1 }] });
-    const apiCache = harness.caches.stores.get('dispatch-api-v1');
+    const apiCache = harness.caches.stores.get('dispatch-api-v2');
     const stored = await apiCache?.match(new Request(ORIGIN + path));
     expect(Number(stored?.headers.get('X-Dispatch-Cached-At'))).toBeGreaterThan(0);
 
@@ -255,7 +255,7 @@ describe('service worker', () => {
       },
     });
     await harness.dispatchExtendable('install', {});
-    const shell = harness.caches.stores.get('dispatch-shell-v1');
+    const shell = harness.caches.stores.get('dispatch-shell-v2');
     await shell?.delete('/');
     online = false;
 
@@ -278,13 +278,80 @@ describe('service worker', () => {
     expect(harness.fetchSpy.mock.calls.length).toBe(callsAfterFirst);
   });
 
-  it('wakes open clients for a background sync and honours SKIP_WAITING', async () => {
+  it('wakes open clients for a background sync', async () => {
     const harness = createHarness();
 
     await harness.dispatchExtendable('sync', { tag: 'dispatch-offline-queue' });
-    expect(harness.posted).toContainEqual({ type: 'dispatch:replay-queue' });
 
-    harness.dispatch('message', { data: { type: 'SKIP_WAITING' } });
-    expect(harness.skipWaiting).toHaveBeenCalled();
+    expect(harness.posted).toContainEqual({ type: 'dispatch:replay-queue' });
+  });
+
+  it('clears every API cache on request but keeps the shell', async () => {
+    const harness = createHarness();
+    await harness.dispatchFetch(getRequest('/api/v1/projects'));
+    expect(harness.caches.stores.has('dispatch-api-v2')).toBe(true);
+    await harness.dispatchExtendable('install', {});
+
+    await harness.dispatchExtendable('message', { data: { type: 'dispatch:clear-api-cache' } });
+
+    expect(harness.caches.stores.has('dispatch-api-v2')).toBe(false);
+    expect(harness.caches.stores.has('dispatch-shell-v2')).toBe(true);
+  });
+
+  it('never stores non-SPA navigation documents as the app shell', async () => {
+    let online = true;
+    const harness = createHarness({
+      fetchImpl: async (input) => {
+        if (!online) throw new TypeError('Failed to fetch');
+        const url = keyOf(input as RequestInfo);
+        if (url.includes('/api/')) return jsonResponse({ items: [] });
+        if (url.endsWith('/docs')) {
+          return new Response('<html>swagger</html>', {
+            headers: { 'Content-Type': 'text/html' },
+          });
+        }
+        return new Response('<html>shell</html>', {
+          headers: { 'Content-Type': 'text/html' },
+        });
+      },
+    });
+    await harness.dispatchExtendable('install', {});
+
+    await harness.dispatchFetch(navigationRequest('/api/v1/projects'));
+    await harness.dispatchFetch(navigationRequest('/docs'));
+    const shell = harness.caches.stores.get('dispatch-shell-v2');
+    expect(await (await shell?.match('/'))?.text()).toBe('<html>shell</html>');
+
+    online = false;
+    const response = await harness.dispatchFetch(navigationRequest('/projects/1'));
+    expect(await response?.text()).toBe('<html>shell</html>');
+  });
+
+  it('drops expired API cache entries instead of serving them offline', async () => {
+    let online = true;
+    const harness = createHarness({
+      fetchImpl: async () => {
+        if (!online) throw new TypeError('Failed to fetch');
+        return jsonResponse({ items: [{ id: 1 }] });
+      },
+    });
+    const path = '/api/v1/projects/1';
+    await harness.dispatchFetch(getRequest(path));
+    const cache = harness.caches.stores.get('dispatch-api-v2');
+    const key = ORIGIN + path;
+    const stored = await cache?.match(key);
+    const stale = new Response(await stored?.text(), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Dispatch-Cached-At': String(Date.now() - 8 * 24 * 60 * 60 * 1000),
+      },
+    });
+    await cache?.put(new Request(key), stale);
+
+    online = false;
+
+    await expect(harness.dispatchFetch(getRequest(path))).rejects.toThrow('Failed to fetch');
+    expect(await cache?.match(key)).toBeUndefined();
   });
 });

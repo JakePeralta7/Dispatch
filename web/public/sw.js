@@ -5,14 +5,18 @@
  * classic worker with no imports. Responsibilities:
  * - app-shell precache: index HTML, manifest, theme bootstrap, offline page;
  * - navigation: network-first, falling back to the cached shell (offline
- *   boot) and finally the standalone offline page;
- * - hashed static assets: cache-first (immutable filenames);
+ *   boot) and finally the standalone offline page. Only real SPA documents
+ *   (same-origin, extensionless, non-API, HTML) may refresh the shell;
+ * - hashed static assets: cache-first (immutable filenames), bounded;
  * - safe API GETs: network-first with a cached fallback, restricted to an
  *   allowlist of read-only resource paths. Auth, CSRF, settings, admin,
  *   search/export/attachment endpoints and every non-GET request are never
- *   cached - mutations pass through untouched;
+ *   cached - mutations pass through untouched. Cached entries expire;
  * - cache versioning: bump CACHE_VERSION to invalidate everything; old
- *   `dispatch-*` caches are deleted on activate.
+ *   `dispatch-*` caches are deleted on activate;
+ * - `dispatch:clear-api-cache` deletes every API cache (sent by the page on
+ *   logout/login and user switch, so one account's private JSON can never be
+ *   served to the next).
  *
  * Cached API responses carry X-Dispatch-Cached-At; when one is served the
  * page hears `dispatch:api-cache-served` so the offline banner can show how
@@ -21,7 +25,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = '1';
+const CACHE_VERSION = '2';
 const CACHE_PREFIX = 'dispatch-';
 const SHELL_CACHE = `${CACHE_PREFIX}shell-v${CACHE_VERSION}`;
 const STATIC_CACHE = `${CACHE_PREFIX}static-v${CACHE_VERSION}`;
@@ -45,8 +49,21 @@ const CACHEABLE_API_PREFIXES = [
 // Never cached even under an allowed prefix: downloads, binaries, cursors.
 const EXCLUDED_API_SEGMENTS = ['/export', '/attachments', '/activity'];
 const API_CACHE_MAX_ENTRIES = 100;
+const API_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const STATIC_CACHE_MAX_ENTRIES = 200;
 
 const STATIC_DESTINATIONS = ['script', 'style', 'font', 'image'];
+
+// Non-SPA surfaces that must never be stored as the app shell.
+const SHELL_EXCLUDED_PREFIXES = [
+  '/api',
+  '/docs',
+  '/redoc',
+  '/openapi.json',
+  '/metrics',
+  '/healthz',
+  '/readyz',
+];
 
 function matchesPrefix(path, prefix) {
   return path === prefix || path.startsWith(`${prefix}/`);
@@ -54,6 +71,18 @@ function matchesPrefix(path, prefix) {
 
 function isApiRequest(url) {
   return url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/');
+}
+
+/**
+ * Whether a navigation URL is an app route the SPA shell can answer.
+ * Extensionless, same-origin, and not an API/docs/metrics surface.
+ */
+function isAppNavigationPath(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  if (SHELL_EXCLUDED_PREFIXES.some((prefix) => matchesPrefix(path, prefix))) return false;
+  const finalSegment = path.split('/').pop() || '';
+  return !finalSegment.includes('.');
 }
 
 /**
@@ -95,6 +124,13 @@ async function notifyClients(message) {
   }
 }
 
+async function trimCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  for (let index = 0; index < keys.length - maxEntries; index += 1) {
+    await cache.delete(keys[index]);
+  }
+}
+
 async function stampResponse(response) {
   const headers = new Headers(response.headers);
   headers.set(CACHED_AT_HEADER, String(Date.now()));
@@ -123,17 +159,24 @@ async function pruneApiCache(cache) {
 }
 
 async function handleNavigation(request) {
+  const url = new URL(request.url);
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    const contentType = response.headers.get('Content-Type') || '';
+    // Only a real SPA document may refresh the shell: a navigation to
+    // /api/..., /metrics, /docs or a file would otherwise poison '/' and be
+    // served as the app offline.
+    if (isAppNavigationPath(url) && response.ok && contentType.includes('text/html')) {
       const cache = await caches.open(SHELL_CACHE);
       await cache.put('/', response.clone());
     }
     return response;
   } catch (error) {
     const cache = await caches.open(SHELL_CACHE);
-    const shell = await cache.match('/');
-    if (shell) return shell;
+    if (isAppNavigationPath(url)) {
+      const shell = await cache.match('/');
+      if (shell) return shell;
+    }
     const offline = await cache.match(OFFLINE_FALLBACK_URL);
     if (offline) return offline;
     throw error;
@@ -149,6 +192,7 @@ async function handleStaticAsset(request) {
   // status 0 and is never cacheable anyway.
   if (response.ok) {
     await cache.put(request, response.clone());
+    await trimCache(cache, STATIC_CACHE_MAX_ENTRIES);
   }
   return response;
 }
@@ -173,6 +217,11 @@ async function handleApiGet(request) {
     const cached = await cache.match(request);
     if (!cached) throw error;
     const cachedAt = Number(cached.headers.get(CACHED_AT_HEADER)) || 0;
+    // Unknown or expired age is not safe to present as "recently viewed".
+    if (cachedAt === 0 || Date.now() - cachedAt > API_CACHE_MAX_AGE_MS) {
+      await cache.delete(request);
+      throw error;
+    }
     await notifyClients({
       type: 'dispatch:api-cache-served',
       url: request.url,
@@ -180,6 +229,15 @@ async function handleApiGet(request) {
     });
     return cached;
   }
+}
+
+async function clearApiCaches() {
+  const names = await caches.keys();
+  await Promise.all(
+    names
+      .filter((name) => name.startsWith(`${CACHE_PREFIX}api-`))
+      .map((name) => caches.delete(name)),
+  );
 }
 
 self.addEventListener('install', (event) => {
@@ -232,8 +290,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (data && data.type === 'SKIP_WAITING') {
-    void self.skipWaiting();
+  if (data && data.type === 'dispatch:clear-api-cache') {
+    event.waitUntil(clearApiCaches());
   }
 });
 

@@ -15,7 +15,14 @@ import { ApiError, apiGet } from '../../api/client';
 import type { TaskDetailRead } from '../../api/types';
 import { formatDateTime } from '../../features/shared/dates';
 import { queuedLabelForStatus } from '../../lib/offline/queue';
-import { getOfflineQueue, requestQueueSync, useOfflineQueue } from '../../lib/offline/queueClient';
+import {
+  cancelOfflineOperation,
+  requestQueueSync,
+  resolveOfflineConflict,
+  retryOfflineOperation,
+  useOfflineQueue,
+  useOfflineQueueInstance,
+} from '../../lib/offline/queueClient';
 import type { QueuedOperation, QueueOperationStatus } from '../../lib/offline/types';
 
 const STATUS_VARIANT: Record<
@@ -34,7 +41,7 @@ export interface SyncQueuePanelProps {
 }
 
 export function SyncQueuePanel({ onClose }: SyncQueuePanelProps) {
-  const queue = getOfflineQueue();
+  const queue = useOfflineQueueInstance();
   const snapshot = useOfflineQueue();
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -51,12 +58,12 @@ export function SyncQueuePanel({ onClose }: SyncQueuePanelProps) {
 
   const handleRetry = (operation: QueuedOperation) =>
     withBusy(operation, async () => {
-      if (await queue.retry(operation.id)) await requestQueueSync();
+      if (await retryOfflineOperation(queue, operation.id)) await requestQueueSync(queue);
     });
 
   const handleCancel = (operation: QueuedOperation) =>
     withBusy(operation, async () => {
-      await queue.cancel(operation.id);
+      await cancelOfflineOperation(queue, operation.id);
     });
 
   const handleUseLatest = (operation: QueuedOperation) =>
@@ -64,8 +71,8 @@ export function SyncQueuePanel({ onClose }: SyncQueuePanelProps) {
       if (operation.taskId === null) return;
       try {
         const latest = await apiGet<TaskDetailRead>(`/tasks/${operation.taskId}`);
-        if (await queue.resolveConflict(operation.id, { version: latest.version })) {
-          await requestQueueSync();
+        if (await resolveOfflineConflict(queue, operation.id, latest.version)) {
+          await requestQueueSync(queue);
         }
       } catch (error) {
         toast.error(
@@ -115,6 +122,9 @@ export function SyncQueuePanel({ onClose }: SyncQueuePanelProps) {
                 </div>
                 {operation.lastError ? (
                   <p className="text-small text-danger-700">{operation.lastError}</p>
+                ) : null}
+                {operation.status === 'pending' && operation.nextAttemptAt !== undefined ? (
+                  <p className="text-small text-fg-muted">Will retry automatically.</p>
                 ) : null}
                 {operation.conflict ? (
                   <div className="rounded-md bg-bg-muted p-2 text-small text-fg">

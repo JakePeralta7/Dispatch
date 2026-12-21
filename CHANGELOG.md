@@ -218,6 +218,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- PWA/offline review follow-ups (EAB-105): only SPA HTML navigations refresh
+  the app shell; 409 handling distinguishes `version_conflict` from
+  retryable conflicts (backoff instead of a dead end); enqueue/cancel/retry/
+  resolve share the cross-tab Web Lock; IndexedDB read errors no longer look
+  like an empty queue (and cannot be overwritten by the next persist); API
+  cache entries expire after 7 days and the static cache is bounded; PNG
+  icons are marked binary in `.gitattributes` so `web/** text eol=lf`
+  cannot corrupt them.
+
 - Webhook retention now prunes replay chains bottom-up and never deletes a delivery that still has replay children, so a pending replay is never swept away with its original (the size cap is best-effort for such anchored groups; the age horizon bounds them).
 - Webhook retention wedge: replay deliveries now cascade with their original (`replay_of_id ON DELETE CASCADE`) instead of `SET NULL` colliding on the outbox dedupe index, so pruning an original with multiple replays succeeds; a supporting partial index covers the retention age predicate. Outbox inserts use `ON CONFLICT DO NOTHING` (no N+1 pre-check, no whole-batch rollback on a concurrent double publish). Project and workspace deletion remove orphaned webhook subscriptions, and `project.deleted` is no longer advertised as a webhook event (it cannot be delivered).
 - Webhook delivery hardening: transient DNS/resolution failures now retry with backoff instead of dead-lettering, HTTP 410 dead-letters the subscription's other pending rows, test/replay refuse a disabled subscription, malformed IPv6 URLs return 422 instead of 500, response bodies are streamed with a 2 KiB cap, sends no longer hold a database transaction or row locks, no-op project/status patches emit no events, deleting a project removes its webhook subscriptions, and the outbox dedupes per activity/subscription.
@@ -246,6 +255,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hardened.
 
 ### Security
+
+- PWA/offline account isolation (EAB-105 review): the service-worker API
+  cache is purged on logout, login and user switch (page-side deletion plus a
+  worker message), the in-memory TanStack cache is cleared on auth change,
+  and the offline write queue is namespaced per user so one account can never
+  read or replay another's queued writes. Cold offline reopen uses a bounded,
+  non-secret identity profile that is ignored for 401s and revalidated on
+  reconnect.
 
 - `dispatch-mcp` multipart encoding rejects CR, LF or NUL in field names, filenames and content types, and API paths are matched together with their method so a static import route cannot be captured as a path parameter.
 - API token creation now rejects naive or past `expires_at` values.

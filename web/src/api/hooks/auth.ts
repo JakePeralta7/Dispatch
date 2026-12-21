@@ -1,5 +1,6 @@
 /** Session, first-run setup and the signed-in user (health included). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { purgeOfflineCaches } from '../../lib/offline/session';
 import { apiGet, apiPost } from '../client';
 import {
   csrfQueryKey,
@@ -89,13 +90,17 @@ export function useLogin() {
       return apiPost<User>('/auth/login', payload);
     },
     onSuccess: (user) => {
+      // A new session must never inherit the previous account's cached data
+      // (TanStack memory or the service worker's API cache).
+      queryClient.clear();
       queryClient.setQueryData(meQueryKey, user);
       void queryClient.invalidateQueries({ queryKey: setupStatusQueryKey });
+      void purgeOfflineCaches();
     },
   });
 }
 
-/** Sign out (POST /auth/logout); drops the cached current user. */
+/** Sign out (POST /auth/logout); drops cached data and the offline identity. */
 export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -104,7 +109,8 @@ export function useLogout() {
       await apiPost<void>('/auth/logout');
     },
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: meQueryKey });
+      queryClient.clear();
+      void purgeOfflineCaches();
     },
   });
 }

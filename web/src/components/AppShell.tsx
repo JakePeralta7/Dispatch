@@ -16,7 +16,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useLogout, useMe } from '../api/hooks';
-import { useOfflineSync } from '../lib/offline/queueClient';
+import { OfflineQueueProvider } from '../lib/offline/queueClient';
 import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
 
@@ -45,7 +45,6 @@ function ThemeToggle() {
 }
 
 export function AppShell() {
-  useOfflineSync();
   const navigate = useNavigate();
   const me = useMe();
   const logout = useLogout();
@@ -80,41 +79,43 @@ export function AppShell() {
   };
 
   return (
-    <AppLayout
-      items={items}
-      brand={
-        <span
-          aria-hidden="true"
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
-        >
-          <RadioTower size={18} />
-        </span>
-      }
-      title="Dispatch"
-      user={user?.display_name ?? null}
-      onLogout={handleLogout}
-      storageKey="dispatch:sidebar-collapsed"
-      header={
-        <div className="flex items-center justify-end gap-1 px-4 pt-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="touch-target"
-            aria-label="Search tasks"
-            title="Search tasks (Ctrl+K)"
-            onClick={() => setPaletteOpen(true)}
+    <OfflineQueueProvider userId={user?.id ?? null}>
+      <AppLayout
+        items={items}
+        brand={
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
           >
-            <Search size={16} aria-hidden="true" /> Search…
-          </Button>
-          <ThemeToggle />
-        </div>
-      }
-      toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
-    >
-      <OfflineStatus />
-      <Outlet />
-      <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </AppLayout>
+            <RadioTower size={18} />
+          </span>
+        }
+        title="Dispatch"
+        user={user?.display_name ?? null}
+        onLogout={handleLogout}
+        storageKey="dispatch:sidebar-collapsed"
+        header={
+          <div className="flex items-center justify-end gap-1 px-4 pt-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="touch-target"
+              aria-label="Search tasks"
+              title="Search tasks (Ctrl+K)"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search size={16} aria-hidden="true" /> Search…
+            </Button>
+            <ThemeToggle />
+          </div>
+        }
+        toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
+      >
+        <OfflineStatus />
+        <Outlet />
+        <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      </AppLayout>
+    </OfflineQueueProvider>
   );
 }

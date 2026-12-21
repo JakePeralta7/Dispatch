@@ -42,6 +42,8 @@ export interface QueuedOperation {
   createdAt: number;
   updatedAt: number;
   attempts: number;
+  /** Earliest time a retryable failure may be attempted again. */
+  nextAttemptAt?: number;
   lastError?: string;
   conflict?: QueueConflict;
   syncedAt?: number;

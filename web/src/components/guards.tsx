@@ -1,9 +1,14 @@
 import { Button, Skeleton } from '@ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { errorMessage } from '../api/errors';
 import { useMe, useSetupStatus } from '../api/hooks';
+import { readOfflineProfile, saveOfflineProfile } from '../lib/offline/offlineProfile';
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
 
 function LoadingSkeleton() {
   return (
@@ -34,6 +39,10 @@ export function RequireSetup(): ReactNode {
 
   if (status.isLoading) return <LoadingSkeleton />;
   if (status.isError) {
+    // Offline reopen: setup is a one-time server fact and a stored offline
+    // profile proves it completed. Online, the server check stays
+    // authoritative and this fallback never applies.
+    if (isOffline() && readOfflineProfile() !== null) return <Outlet />;
     return (
       <QueryError
         message={errorMessage(status.error, 'Could not check setup status.')}
@@ -48,24 +57,45 @@ export function RequireSetup(): ReactNode {
 }
 
 /**
- * Authentication gate: a 401 from useMe redirects to /login carrying the
- * validated-intent path in `next` (validation happens on the login page).
- * Other failures show a retry instead of bouncing the user around.
+ * Authentication gate.
+ *
+ * - A 401 always redirects to /login (with a validated `next` target), even
+ *   when an offline profile exists.
+ * - Offline with a stored, non-secret identity renders the shell for
+ *   read-only use; the decision is made BEFORE the loading check and does
+ *   not depend on the retrying session query, so mounting the shell (which
+ *   observes /auth/me too) cannot flip the guard back to a skeleton and
+ *   unmount it in a loop.
+ * - Online, /auth/me is authoritative; a reconnect refetches it.
  */
 export function RequireAuth(): ReactNode {
   const me = useMe();
   const location = useLocation();
+  const offline = isOffline();
+  const offlineProfile = offline ? readOfflineProfile() : null;
+  const usingOfflineProfile = offlineProfile !== null;
 
+  // Keep the offline identity fresh whenever the online check succeeds.
+  useEffect(() => {
+    if (me.data !== undefined) saveOfflineProfile(me.data);
+  }, [me.data]);
+
+  // Revalidate as soon as connectivity returns: a 401 then redirects to
+  // /login instead of leaving the offline shell up.
+  useEffect(() => {
+    if (!usingOfflineProfile) return;
+    const onOnline = () => void me.refetch();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [usingOfflineProfile, me.refetch]);
+
+  if (me.error instanceof ApiError && me.error.status === 401) {
+    const next = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  if (usingOfflineProfile) return <Outlet />;
   if (me.isLoading) return <LoadingSkeleton />;
   if (me.isError) {
-    if (me.error instanceof ApiError && me.error.status === 401) {
-      const next = encodeURIComponent(`${location.pathname}${location.search}`);
-      return <Navigate to={`/login?next=${next}`} replace />;
-    }
-    // Offline gets a specific message: the shell still renders from the
-    // service worker, but the session check (deliberately not cached) needs
-    // the network, while recently viewed data stays readable once in.
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     return (
       <QueryError
         message={

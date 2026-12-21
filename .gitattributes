@@ -1,4 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 web/** text eol=lf
+# Binary assets are never normalized: this must come after web/**.
+*.png binary
 *.sh text eol=lf

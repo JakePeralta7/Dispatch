@@ -216,10 +216,7 @@ async function setOnline(page: Page, online: boolean) {
 test('links the web manifest and theme metadata', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
-    'href',
-    /manifest\.json$/,
-  );
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', /manifest\.json$/);
   await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', /#/);
 });
 

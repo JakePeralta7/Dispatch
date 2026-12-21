@@ -10,7 +10,7 @@
 import { Alert, Button } from '@ui';
 import { lazy, Suspense, useState } from 'react';
 import { useApiCacheFreshness } from '../../lib/offline/cacheStatus';
-import { useOfflineQueue, useOnlineStatus } from '../../lib/offline/queueClient';
+import { useOfflineQueue, useOfflineSync, useOnlineStatus } from '../../lib/offline/queueClient';
 
 // The panel is opened on demand; keeping it out of the entry chunk matches
 // the router's lazy-page pattern.
@@ -19,6 +19,8 @@ const SyncQueuePanel = lazy(() =>
 );
 
 export function OfflineStatus() {
+  // Mounted once in the shell: owns replay-on-reconnect for this user's queue.
+  useOfflineSync();
   const online = useOnlineStatus();
   const queue = useOfflineQueue();
   const freshness = useApiCacheFreshness();
@@ -26,7 +28,7 @@ export function OfflineStatus() {
 
   const unsynced = queue.pending + queue.conflicts + queue.failed;
   const needsAttention = queue.conflicts + queue.failed;
-  if (online && unsynced === 0) return null;
+  if (online && unsynced === 0 && queue.storageError === null) return null;
 
   const parts: string[] = [];
   if (!online) {
@@ -44,13 +46,18 @@ export function OfflineStatus() {
       `${needsAttention} ${needsAttention === 1 ? 'change needs' : 'changes need'} attention.`,
     );
   }
-  if (online && queue.pending > 0 && needsAttention === 0) parts.push('Syncing now.');
+  if (queue.storageError !== null) {
+    parts.push(`Offline changes are unavailable: ${queue.storageError}`);
+  }
+  if (online && queue.pending > 0 && needsAttention === 0) {
+    parts.push(queue.isReplaying ? 'Syncing now.' : 'Waiting to sync.');
+  }
 
   return (
     <>
       <div className="px-4 pt-3 lg:px-8">
         <Alert
-          variant={needsAttention > 0 ? 'warning' : 'info'}
+          variant={needsAttention > 0 || queue.storageError !== null ? 'warning' : 'info'}
           role="status"
           className="flex flex-wrap items-center gap-3"
         >

@@ -1,6 +1,8 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createQueryClient } from '../../api/hooks';
 import { OfflineQueue } from '../../lib/offline/queue';
 import { __setOfflineQueueForTests } from '../../lib/offline/queueClient';
 import { MemoryQueueStore } from '../../lib/offline/storage';
@@ -12,9 +14,11 @@ function setOnline(online: boolean) {
 
 function renderStatus() {
   return render(
-    <MemoryRouter>
-      <OfflineStatus />
-    </MemoryRouter>,
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter>
+        <OfflineStatus />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

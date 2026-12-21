@@ -8,8 +8,9 @@
  * (a blind replay could destroy data), matching the queue's kind union.
  */
 import type { TaskCreatePayload, TaskPatchPayload } from '../../api/types';
+import type { OfflineQueue } from './queue';
 import { isNetworkError } from './queue';
-import { getOfflineQueue } from './queueClient';
+import { enqueueOfflineOperation, getOfflineQueue } from './queueClient';
 import type { QueuedOperation, QueueOperationInput } from './types';
 
 export interface QueuedWrite {
@@ -96,6 +97,8 @@ export interface RunOrQueueOptions<T> {
   request: () => Promise<T>;
   queue: () => QueueOperationInput;
   isOnline?: () => boolean;
+  /** Queue instance (the per-user one from context in the app). */
+  offlineQueue?: OfflineQueue;
 }
 
 /**
@@ -108,7 +111,10 @@ export async function runOrQueue<T>(options: RunOrQueueOptions<T>): Promise<T | 
     options.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
 
   const enqueue = async (): Promise<QueuedWrite> => {
-    const operation = await getOfflineQueue().enqueue(options.queue());
+    const operation = await enqueueOfflineOperation(
+      options.offlineQueue ?? getOfflineQueue(),
+      options.queue(),
+    );
     return { queued: true, operation };
   };
 

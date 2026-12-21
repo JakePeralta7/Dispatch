@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -74,6 +75,23 @@ describe('installable PWA surface', () => {
     expect(html).toContain('name="theme-color"');
     expect(html).toContain('rel="apple-touch-icon"');
     expect(html).toContain('apple-mobile-web-app-capable');
+  });
+
+  it('keeps the manifest colours in sync with the index.html theme-color metas', () => {
+    const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+    const themeColors = [...html.matchAll(/name="theme-color" content="(#[0-9a-f]{6})"/gi)].map(
+      (match) => match[1]?.toLowerCase(),
+    );
+    expect(themeColors).toContain(manifest.theme_color?.toLowerCase());
+    expect(themeColors).toContain(manifest.background_color?.toLowerCase());
+  });
+
+  it('reminds you to regenerate icons when the shared mark changes', () => {
+    // Regenerate with: node scripts/generate-pwa-icons.mjs, then update this
+    // hash. It catches a logo-mark bump that silently leaves stale PNGs.
+    const LOGO_MARK_SHA256 = '6d3f8a84806c04f12fd1f896b709617f61a6f02e71d827f841eabe4d7234f12d';
+    const mark = readFileSync(path.join(root, 'icons', 'logo-mark.svg'));
+    expect(createHash('sha256').update(mark).digest('hex')).toBe(LOGO_MARK_SHA256);
   });
 
   it('ships an apple touch icon', () => {
