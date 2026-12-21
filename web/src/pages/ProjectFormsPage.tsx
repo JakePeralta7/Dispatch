@@ -1,4 +1,5 @@
 import {
+  Alert,
   Badge,
   Breadcrumbs,
   Button,
@@ -33,6 +34,13 @@ import {
   useUpdateForm,
   useWorkspaceTags,
 } from '../api/hooks';
+import {
+  AnswerField,
+  type Answers,
+  answerPayload,
+  hasAnswer,
+  initialValue,
+} from '../components/forms/AnswerField';
 import type { FormDraft, FormFieldDraft, FormFieldKind } from '../features/forms';
 import {
   absolutePublicUrl,
@@ -48,6 +56,8 @@ function parseId(raw: string | undefined): number | null {
   const parsed = raw === undefined ? Number.NaN : Number(raw);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
+
+const MAX_FILES = 5;
 
 const FIELD_KIND_LABELS: Record<FormFieldKind, string> = {
   title: 'Title',
@@ -306,6 +316,9 @@ function FormEditor({
       .map((field) => field.customFieldId),
   );
   const availableCustom = enabledFields.filter((entry) => !usedCustomIds.has(entry.field.id));
+  const missingRequiredFields = enabledFields.filter(
+    (entry) => entry.is_required && !usedCustomIds.has(entry.field.id),
+  );
   const publicUrl = token ? absolutePublicUrl(`/forms/${token}`) : null;
 
   const setField = (index: number, patch: Partial<FormFieldDraft>) => {
@@ -474,6 +487,15 @@ function FormEditor({
               />
             </div>
           </section>
+
+          {missingRequiredFields.length > 0 ? (
+            <Alert variant="warning" role="status">
+              This project requires{' '}
+              {missingRequiredFields.map((entry) => entry.field.name).join(', ')}. Add{' '}
+              {missingRequiredFields.length === 1 ? 'it' : 'them'} as a question or the form cannot
+              be saved or submitted.
+            </Alert>
+          ) : null}
 
           <section
             aria-labelledby="form-fields"
@@ -797,6 +819,11 @@ function FormEditor({
         <h3 id="form-link" className="text-sm font-semibold text-fg">
           Public link
         </h3>
+        <p className="text-xs text-fg-muted">
+          {form.public_token_last_used_at
+            ? `Last used ${new Date(form.public_token_last_used_at).toLocaleString()}`
+            : 'Never used'}
+        </p>
         {publicUrl ? (
           <div className="space-y-2">
             <p className="text-xs text-fg-muted">
@@ -952,6 +979,16 @@ function FormPreview({ draft }: { draft: FormDraft }) {
   );
 }
 
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+  }
+  return btoa(binary);
+}
+
 function InternalFill({
   projectId,
   form,
@@ -960,32 +997,39 @@ function InternalFill({
   form: NonNullable<ReturnType<typeof useForm>['data']>;
 }) {
   const submit = useSubmitForm(projectId, form.id);
-  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [answers, setAnswers] = useState<Answers>({});
+  const [files, setFiles] = useState<File[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
-  const handleSubmit = (event: FormEvent) => {
+  useEffect(() => {
+    setAnswers((current) => {
+      const next: Answers = { ...current };
+      for (const field of form.fields) {
+        if (!(field.id in next)) next[field.id] = initialValue(field);
+      }
+      return next;
+    });
+  }, [form.fields]);
+
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setMessage(null);
+    const values = form.fields
+      .filter((field) => hasAnswer(answers[field.id]))
+      .map((field) => ({ field_id: field.id, value: answerPayload(field, answers[field.id]) }));
+    const attachments = await Promise.all(
+      files.map(async (file) => ({
+        filename: file.name,
+        content_type: file.type || null,
+        data_base64: await fileToBase64(file),
+      })),
+    );
     submit.mutate(
-      {
-        values: form.fields
-          .filter((field) => (answers[field.id] ?? '').trim() !== '')
-          .map((field) => {
-            const raw = answers[field.id] ?? '';
-            let value: unknown = raw;
-            if (field.field_type === 'number') value = Number(raw);
-            else if (field.field_type === 'checkbox') value = raw === 'true';
-            else if (field.field_type === 'multi_select')
-              value = raw
-                .split(',')
-                .map((item) => item.trim())
-                .filter(Boolean);
-            return { field_id: field.id, value };
-          }),
-      },
+      { values, ...(attachments.length > 0 ? { attachments } : {}) },
       {
         onSuccess: (submission) => {
           setAnswers({});
+          setFiles([]);
           setMessage(
             submission.task_key ? `Submitted; created ${submission.task_key}.` : 'Submitted.',
           );
@@ -997,7 +1041,7 @@ function InternalFill({
 
   return (
     <form
-      onSubmit={handleSubmit}
+      onSubmit={(event) => void handleSubmit(event)}
       className="space-y-4 rounded-lg border border-border p-4"
       noValidate
     >
@@ -1005,21 +1049,21 @@ function InternalFill({
         Signed-in members can submit this form without a public link.
       </p>
       {form.fields.map((field) => (
-        <Field
+        <AnswerField
           key={field.id}
-          id={`internal-field-${field.id}`}
-          label={field.is_required ? `${field.label} (required)` : field.label}
-          hint={field.help_text ?? undefined}
-        >
-          <Input
-            id={`internal-field-${field.id}`}
-            value={answers[field.id] ?? ''}
-            onChange={(event) =>
-              setAnswers((current) => ({ ...current, [field.id]: event.target.value }))
-            }
-          />
-        </Field>
+          field={field}
+          value={answers[field.id]}
+          onChange={(value) => setAnswers((current) => ({ ...current, [field.id]: value }))}
+        />
       ))}
+      <Field id="internal-form-files" label="Attachments" hint="Optional; stored with the task.">
+        <Input
+          id="internal-form-files"
+          type="file"
+          multiple
+          onChange={(event) => setFiles(Array.from(event.target.files ?? []).slice(0, MAX_FILES))}
+        />
+      </Field>
       {message ? (
         <p role="status" className="text-sm text-fg-muted">
           {message}

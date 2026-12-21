@@ -63,6 +63,9 @@ class Form(TimestampMixin, Base):
     #: First characters of the live token for display (never enough to use it).
     public_token_prefix: Mapped[str | None] = mapped_column(String(16))
     token_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Last successful public read/submit, coalesced to one write a minute;
+    #: NULL means the link was never used (architecture 5.1 metadata).
+    public_token_last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submission_limit: Mapped[int | None] = mapped_column(Integer)
     submission_count: Mapped[int] = mapped_column(

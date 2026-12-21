@@ -106,6 +106,7 @@ describe('ProjectFormsPage', () => {
     expect(await screen.findByText('Requests forms')).toBeInTheDocument();
     const nameInput = await screen.findByLabelText('Name');
     expect(screen.getAllByText('Bug intake').length).toBeGreaterThan(0);
+    expect(screen.getByText('Never used')).toBeInTheDocument();
 
     fireEvent.change(nameInput, { target: { value: 'Bug reports' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save form' }));

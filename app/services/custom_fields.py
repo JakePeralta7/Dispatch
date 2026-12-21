@@ -25,6 +25,7 @@ from sqlalchemy.orm import aliased
 from app.errors import AppError, conflict, not_found, validation_error
 from app.models import (
     CustomField,
+    FormField,
     Project,
     ProjectCustomField,
     Task,
@@ -716,6 +717,14 @@ async def create_workspace_field(
     return field_read(field)
 
 
+async def _form_uses_field(db: AsyncSession, field_id: int) -> bool:
+    """Whether any intake form question still references this definition."""
+    return (
+        await db.scalar(select(FormField.id).where(FormField.custom_field_id == field_id).limit(1))
+        is not None
+    )
+
+
 async def update_workspace_field(
     db: AsyncSession,
     user: User,
@@ -739,6 +748,12 @@ async def update_workspace_field(
     if "description" in data:
         field.description = cast(str | None, data["description"])
     if "is_archived" in data and data["is_archived"] is not None:
+        archiving = bool(data["is_archived"]) and not field.is_archived
+        if archiving and await _form_uses_field(db, field.id):
+            raise conflict(
+                "field_in_use",
+                "A form uses this field; remove it from the form before archiving it.",
+            )
         field.is_archived = bool(data["is_archived"])
     if "options" in data and data["options"] is not None:
         options = [CustomFieldOption.model_validate(option) for option in data["options"]]
@@ -792,6 +807,8 @@ async def delete_workspace_field(
     """Delete a definition (workspace admin+); 409 while any project uses it."""
     await require_workspace_role(db, user, workspace_id, "admin")
     field = await _workspace_field(db, workspace_id, field_id)
+    if await _form_uses_field(db, field.id):
+        raise conflict("field_in_use", "A form uses this field; remove it from the form first.")
     if (
         await db.scalar(
             select(ProjectCustomField.project_id)
@@ -961,6 +978,8 @@ async def disable_project_field(
     setting = await db.get(ProjectCustomField, (project.id, field_id))
     if setting is None:
         raise not_found("Project custom field")
+    if await _form_uses_field(db, field_id):
+        raise conflict("field_in_use", "A form uses this field; remove it from the form first.")
     # Scoped to live tasks of THIS project: the same workspace field enabled in
     # another project (or a value on a soft-deleted task) must not block
     # disabling it here.

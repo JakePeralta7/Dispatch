@@ -76,6 +76,14 @@ class FormAnswerInput(TypedDict):
     value: NotRequired[Any]
 
 
+class FormAttachmentInput(TypedDict):
+    """One inline attachment for an internal submission."""
+
+    filename: str
+    data_base64: str
+    content_type: NotRequired[str | None]
+
+
 # --- reads -------------------------------------------------------------------
 
 
@@ -345,12 +353,16 @@ def do_submit_form(
     project_id: int,
     form_id: int,
     values: list[FormAnswerInput],
+    attachments: list[FormAttachmentInput] | None = None,
 ) -> dict[str, Any]:
+    body: dict[str, Any] = {"values": values}
+    if attachments:
+        body["attachments"] = attachments
     return write(
         client,
         "POST",
         f"/projects/{project_id}/forms/{form_id}/submissions",
-        json={"values": values},
+        json=body,
     )
 
 
@@ -477,10 +489,13 @@ def _register_revoke_form_token() -> None:
 def _register_submit_form() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def submit_form(
-        project_id: ProjectId, form_id: FormId, values: list[FormAnswerInput]
+        project_id: ProjectId,
+        form_id: FormId,
+        values: list[FormAnswerInput],
+        attachments: list[FormAttachmentInput] | None = None,
     ) -> dict[str, Any]:
         """Submit a form as the caller, creating a task (returns the submission)."""
-        return do_submit_form(runtime.get_client(), project_id, form_id, values)
+        return do_submit_form(runtime.get_client(), project_id, form_id, values, attachments)
 
 
 _WRITE_REGISTRARS = (
@@ -502,6 +517,7 @@ def register_writes() -> None:
 __all__ = [
     "CLEARABLE_FORM_FIELDS",
     "FormAnswerInput",
+    "FormAttachmentInput",
     "FormFieldInput",
     "do_create_form",
     "do_delete_form",

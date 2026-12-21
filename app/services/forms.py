@@ -18,7 +18,10 @@ in-process throttle bounds attempts per form and source address.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import hashlib
+import io
 import json
 import re
 import secrets
@@ -31,7 +34,7 @@ from datetime import timedelta
 from typing import Any, BinaryIO, cast
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
@@ -51,6 +54,7 @@ from app.models import (
     Task,
     TaskTag,
     User,
+    WorkspaceMember,
     utcnow,
 )
 from app.ordering import initial_key, key_between
@@ -58,6 +62,7 @@ from app.schemas.common import Items
 from app.schemas.custom_fields import CustomFieldValueInput
 from app.schemas.forms import (
     FormAnswerInput,
+    FormAttachmentInput,
     FormCreate,
     FormCreated,
     FormFieldInput,
@@ -72,7 +77,12 @@ from app.schemas.forms import (
     PublicFormSubmitRead,
 )
 from app.schemas.tasks import TaskCreate
-from app.services.authz import effective_project_role, require_project_role
+from app.services.authz import (
+    effective_project_role,
+    get_project,
+    has_role,
+    require_project_role,
+)
 from app.services.custom_fields import EnabledField, enabled_fields, field_options, parse_value
 from app.services.notifications import create_notification, user_can_access_project
 from app.services.tasks import create_task_in_transaction, publish_activity_row
@@ -100,6 +110,9 @@ MAX_SUBMISSION_FILES = 5
 MAX_ANSWER_BYTES = 64 * 1024
 MAX_VALUES_JSON_BYTES = 256 * 1024
 DEFAULT_CONFIRMATION = "Thanks! Your request was received."
+#: Public reads update last-used at most once per window (one write a minute
+#: per live link, not one per anonymous request).
+PUBLIC_TOKEN_TOUCH_SECONDS = 60
 
 
 def sha256_hex(value: str) -> str:
@@ -153,8 +166,12 @@ class FormSubmissionThrottle:
         """Record one attempt; False when the key is over its window budget."""
         with self._lock:
             now = self._now()
-            if len(self._hits) > self._max_keys:
+            if key not in self._hits and len(self._hits) >= self._max_keys:
+                # Bounded memory: expired keys go first, then the oldest live
+                # key is evicted (its next attempt starts a fresh window).
                 self._prune(now)
+                while len(self._hits) >= self._max_keys:
+                    self._hits.pop(next(iter(self._hits)))
             hits = self._hits.setdefault(key, deque())
             while hits and now - hits[0] >= self.window_seconds:
                 hits.popleft()
@@ -236,6 +253,7 @@ def _form_read(form: Form, rows: list[tuple[FormField, CustomField | None]]) -> 
         has_public_token=form.public_token_hash is not None,
         public_token_prefix=form.public_token_prefix,
         token_created_at=form.token_created_at,
+        public_token_last_used_at=form.public_token_last_used_at,
         expires_at=form.expires_at,
         submission_limit=form.submission_limit,
         submission_count=form.submission_count,
@@ -252,6 +270,19 @@ def _form_read(form: Form, rows: list[tuple[FormField, CustomField | None]]) -> 
         created_at=form.created_at,
         updated_at=form.updated_at,
     )
+
+
+async def _lock_form(db: AsyncSession, form_id: int) -> Form:
+    """Fresh row under FOR UPDATE (token lifecycle serialisation)."""
+    form = await db.scalar(
+        select(Form)
+        .where(Form.id == form_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if form is None:  # pragma: no cover - the scoped read just found it
+        raise not_found("Form")
+    return form
 
 
 async def _read_form(db: AsyncSession, form: Form) -> FormRead:
@@ -289,10 +320,37 @@ async def _form_by_token(
     form = await db.scalar(statement)
     if form is None:
         raise not_found("Form")
-    project = await db.get(Project, form.project_id)
+    # get_project is the liveness check: it also rejects a soft-deleted
+    # project or workspace, so a capability link dies with its container.
+    project = await get_project(db, form.project_id)
     if project is None:
         raise not_found("Form")
     return form, project
+
+
+async def _touch_public_token(db: AsyncSession, form: Form) -> None:
+    """Record a successful public read, coalesced to one write per minute.
+
+    A direct conditional UPDATE (not a row lock) keeps concurrent anonymous
+    reads from serializing; only the first read in the window matches.
+    """
+    now = utcnow()
+    cutoff = now - timedelta(seconds=PUBLIC_TOKEN_TOUCH_SECONDS)
+    result = await db.execute(
+        update(Form)
+        .where(
+            Form.id == form.id,
+            Form.public_token_hash == form.public_token_hash,
+            or_(
+                Form.public_token_last_used_at.is_(None),
+                Form.public_token_last_used_at < cutoff,
+            ),
+        )
+        .values(public_token_last_used_at=now)
+    )
+    await db.commit()
+    if getattr(result, "rowcount", 0):
+        form.public_token_last_used_at = now
 
 
 # --- builder validation ------------------------------------------------------
@@ -359,6 +417,21 @@ async def _validate_field_specs(
                     "Remove the duplicate description question.",
                 )
             resolved.append((spec, None, spec.label or "Description"))
+    missing_required = [
+        entry.field.name
+        for entry in enabled.values()
+        if entry.setting.is_required and entry.field.id not in seen_custom
+    ]
+    if missing_required:
+        # A required project field that the form cannot collect would make
+        # every submission fail at the task layer; refuse the builder change
+        # with the field names (this caller is an authenticated admin).
+        raise validation_error(
+            "required_custom_field_missing",
+            "Every required project field must be included on the form.",
+            "fields",
+            f"Required project fields missing: {missing_required}.",
+        )
     if not resolved:
         raise validation_error(
             "empty_form", "A form needs at least one field.", "fields", "Add a question."
@@ -576,8 +649,18 @@ async def _apply_field_specs(
                 "fields",
                 f"Field id {spec.id} is not part of this form.",
             )
+        target_custom = definition.id if definition else None
+        if existing_row.kind != spec.kind or existing_row.custom_field_id != target_custom:
+            # Swapping kinds/sources between rows can trip the partial unique
+            # indexes mid-update (a 500); require delete + re-add instead.
+            raise validation_error(
+                "invalid_form_field_change",
+                "A field's kind or custom field cannot be changed.",
+                "fields",
+                f"Remove field {spec.id} and add a new one instead.",
+            )
         existing_row.kind = spec.kind
-        existing_row.custom_field_id = definition.id if definition else None
+        existing_row.custom_field_id = target_custom
         existing_row.label = label
         existing_row.help_text = spec.help_text
         existing_row.is_required = spec.is_required
@@ -653,22 +736,26 @@ async def update_form(
     if resolved_fields is not None:
         await _apply_field_specs(db, form, resolved_fields)
         changed.append("fields")
+    activity = None
     if changed:
-        await _record_form_activity(
+        activity = await _record_form_activity(
             db, project, form, user, "form.updated", {"form_id": form.id, "changed": changed}
         )
     await db.commit()
+    if activity is not None:
+        await publish_activity_row(db, activity)
     return await _read_form(db, form)
 
 
 async def delete_form(db: AsyncSession, user: User, project_id: int, form_id: int) -> None:
     """Delete a form and its submissions (project admin+)."""
     project, form = await _scoped_form(db, user, project_id, form_id, "admin")
-    await _record_form_activity(
+    activity = await _record_form_activity(
         db, project, form, user, "form.deleted", {"form_id": form.id, "name": form.name}
     )
     await db.delete(form)
     await db.commit()
+    await publish_activity_row(db, activity)
 
 
 async def regenerate_token(
@@ -676,14 +763,16 @@ async def regenerate_token(
 ) -> FormTokenRead:
     """Replace the public token; the old link stops working immediately."""
     project, form = await _scoped_form(db, user, project_id, form_id, "admin")
+    form = await _lock_form(db, form.id)
     token, token_hash, prefix = new_public_token()
     form.public_token_hash = token_hash
     form.public_token_prefix = prefix
     form.token_created_at = utcnow()
-    await _record_form_activity(
+    activity = await _record_form_activity(
         db, project, form, user, "form.token_regenerated", {"form_id": form.id}
     )
     await db.commit()
+    await publish_activity_row(db, activity)
     return FormTokenRead(
         public_token=token,
         public_path=public_path(token),
@@ -695,13 +784,17 @@ async def regenerate_token(
 async def revoke_token(db: AsyncSession, user: User, project_id: int, form_id: int) -> None:
     """Revoke the public token (idempotent); the link becomes a 404."""
     project, form = await _scoped_form(db, user, project_id, form_id, "admin")
+    form = await _lock_form(db, form.id)
     if form.public_token_hash is None:
         return
     form.public_token_hash = None
     form.public_token_prefix = None
     form.token_created_at = None
-    await _record_form_activity(db, project, form, user, "form.token_revoked", {"form_id": form.id})
+    activity = await _record_form_activity(
+        db, project, form, user, "form.token_revoked", {"form_id": form.id}
+    )
     await db.commit()
+    await publish_activity_row(db, activity)
 
 
 # --- submissions -------------------------------------------------------------
@@ -781,17 +874,22 @@ async def get_submission(
     return _submission_read(row, project, keys)
 
 
-async def _submission_actor(db: AsyncSession, form: Form, project: Project) -> User:
-    """A live project member to own the created task (public has no user).
+async def _submission_actor(
+    db: AsyncSession, form: Form, project: Project, *, public: bool = False
+) -> User:
+    """A live member to execute the intake task (public has no user).
 
-    Prefers the form creator, then project owners/admins. A form whose whole
-    owning team lost access cannot create tasks: fail with a conflict rather
-    than leaking anything to the public caller.
+    The capability is the form, not any one person's role: the creator is
+    preferred only while they still hold member+, then project owners/admins,
+    workspace owners/admins and instance admins. The chosen executor is used
+    solely for the fixed task-create path (mapped fields, defaults and
+    attachments), never for arbitrary caller-chosen operations. A form whose
+    whole team is gone fails closed.
     """
     candidate_ids: list[int] = []
     if form.created_by_id is not None:
         candidate_ids.append(form.created_by_id)
-    rows = await db.scalars(
+    project_rows = await db.scalars(
         select(ProjectMember.user_id)
         .where(
             ProjectMember.project_id == project.id,
@@ -799,7 +897,22 @@ async def _submission_actor(db: AsyncSession, form: Form, project: Project) -> U
         )
         .order_by(ProjectMember.role.desc(), ProjectMember.user_id)
     )
-    candidate_ids.extend(int(user_id) for user_id in rows.all())
+    candidate_ids.extend(int(user_id) for user_id in project_rows.all())
+    workspace_rows = await db.scalars(
+        select(WorkspaceMember.user_id)
+        .where(
+            WorkspaceMember.workspace_id == project.workspace_id,
+            WorkspaceMember.role.in_(("owner", "admin")),
+        )
+        .order_by(WorkspaceMember.role.desc(), WorkspaceMember.user_id)
+    )
+    candidate_ids.extend(int(user_id) for user_id in workspace_rows.all())
+    admin_rows = await db.scalars(
+        select(User.id)
+        .where(User.is_instance_admin.is_(True), User.is_disabled.is_(False))
+        .order_by(User.id)
+    )
+    candidate_ids.extend(int(user_id) for user_id in admin_rows.all())
     seen: set[int] = set()
     for user_id in candidate_ids:
         if user_id in seen:
@@ -808,11 +921,14 @@ async def _submission_actor(db: AsyncSession, form: Form, project: Project) -> U
         user = await db.get(User, user_id)
         if user is None or user.is_disabled:
             continue
-        if await effective_project_role(db, user, project) is not None:
+        role = await effective_project_role(db, user, project)
+        if has_role(role, "member"):
             return user
     raise conflict(
         "form_owner_unavailable",
-        "The form's owning team no longer has access to this project.",
+        "This form is temporarily unavailable."
+        if public
+        else "The form's owning team no longer has access to this project.",
     )
 
 
@@ -916,7 +1032,14 @@ async def _plan_answers(
             continue
         if raw is not None and len(json.dumps(raw, default=str)) > MAX_ANSWER_BYTES:
             raise _invalid_answer(field_row.id, "Answer is too large.")
-        parsed = parse_value(definition, raw, f"values.{field_row.id}")
+        try:
+            parsed = parse_value(definition, raw, f"values.{field_row.id}")
+        except AppError:
+            # Never echo the workspace field name/definition detail to an
+            # anonymous submitter; the form-field id is enough to locate it.
+            raise _invalid_answer(
+                field_row.id, "That answer is not valid for this question."
+            ) from None
         if field_row.is_required and parsed is None:
             raise _invalid_answer(field_row.id, "This field is required.", "required")
         if parsed is not None:
@@ -967,6 +1090,51 @@ async def _apply_default_tags(
             db.add(TaskTag(task_id=task.id, tag_id=tag_id))
 
 
+async def _cleanup_stored(storage: StorageBackend | None, keys: Sequence[str]) -> None:
+    """Best-effort removal of stored objects after a failed transaction."""
+    if storage is None:
+        return
+    for key in keys:
+        try:
+            await asyncio.to_thread(storage.delete, key)
+        except Exception:  # noqa: BLE001 - the orphan sweep is the backstop
+            pass
+
+
+def _decode_attachments(
+    attachments: Sequence[FormAttachmentInput], max_bytes: int
+) -> list[FormUpload]:
+    """Base64 internal attachments -> uploads, bounded by count and size."""
+    if len(attachments) > MAX_SUBMISSION_FILES:
+        raise validation_error(
+            "too_many_files",
+            f"At most {MAX_SUBMISSION_FILES} files can be attached.",
+            "attachments",
+            "Remove some files.",
+        )
+    uploads: list[FormUpload] = []
+    for item in attachments:
+        try:
+            data = base64.b64decode(item.data_base64, validate=True)
+        except binascii.Error, ValueError:
+            raise validation_error(
+                "invalid_attachment",
+                "An attachment is not valid base64.",
+                "attachments",
+                "Send base64-encoded file bytes.",
+            ) from None
+        if max_bytes and len(data) > max_bytes:
+            raise AppError("file_too_large", "The file exceeds the maximum upload size.", 413)
+        uploads.append(
+            FormUpload(
+                filename=item.filename,
+                content_type=item.content_type,
+                fileobj=io.BytesIO(data),
+            )
+        )
+    return uploads
+
+
 async def _store_attachments(
     db: AsyncSession,
     task: Task,
@@ -991,20 +1159,12 @@ async def _store_attachments(
                 storage.put, upload.fileobj, filename=safe_name, max_bytes=max_bytes
             )
         except FileTooLargeError:
-            for key in stored_keys:
-                try:
-                    await asyncio.to_thread(storage.delete, key)
-                except Exception:  # noqa: BLE001 - orphan sweep is the backstop
-                    pass
+            await _cleanup_stored(storage, stored_keys)
             raise AppError(
                 "file_too_large", "The file exceeds the maximum upload size.", 413
             ) from None
         except Exception:
-            for key in stored_keys:
-                try:
-                    await asyncio.to_thread(storage.delete, key)
-                except Exception:  # noqa: BLE001 - orphan sweep is the backstop
-                    pass
+            await _cleanup_stored(storage, stored_keys)
             raise
         stored_keys.append(stored.key)
         db.add(
@@ -1067,6 +1227,7 @@ async def _create_submission(
     max_attachment_bytes: int,
     actor: User | None = None,
     status: str = "accepted",
+    stored_keys: list[str] | None = None,
 ) -> tuple[FormSubmission, ActivityEventRow | None, ActivityEventRow | None]:
     """Create the task (accepted only), the history row and the activity event."""
     if status != "accepted":
@@ -1082,7 +1243,7 @@ async def _create_submission(
         await db.flush()
         return row, None, None
 
-    resolved_actor = actor or await _submission_actor(db, form, project)
+    resolved_actor = actor or await _submission_actor(db, form, project, public=source == "public")
     payload = _task_payload(form, plan)
     if payload.assignee_id is not None:
         assignee = await db.get(User, payload.assignee_id)
@@ -1092,14 +1253,30 @@ async def _create_submission(
             or await effective_project_role(db, assignee, project) is None
         ):
             payload.assignee_id = None
-    task, task_activity, _project = await create_task_in_transaction(
-        db, resolved_actor, project.id, payload
-    )
+    try:
+        task, task_activity, _project = await create_task_in_transaction(
+            db, resolved_actor, project.id, payload
+        )
+    except AppError:
+        if source == "public":
+            # Task-layer validation (a project-required field missing from
+            # the form, a stale status, ...) must never leak field names or
+            # project metadata to an anonymous submitter.
+            raise AppError(
+                "form_submission_invalid",
+                "The submission could not be processed. Contact the form owner.",
+                422,
+            ) from None
+        raise
     await _apply_default_tags(db, project, task, form.default_tag_ids or [])
     if uploads:
         if storage is None:  # pragma: no cover - the API always passes one
             raise AppError("storage_unavailable", "Attachment storage is not available.", 503)
-        await _store_attachments(db, task, resolved_actor, uploads, storage, max_attachment_bytes)
+        keys = await _store_attachments(
+            db, task, resolved_actor, uploads, storage, max_attachment_bytes
+        )
+        if stored_keys is not None:
+            stored_keys.extend(keys)
     row = FormSubmission(
         form_id=form.id,
         task_id=task.id,
@@ -1140,31 +1317,31 @@ async def submit_internal(
 ) -> FormSubmissionRead:
     """Submit a form as a signed-in member (project member+)."""
     project, form = await _scoped_form(db, user, project_id, form_id, "member")
-    locked_form = await db.scalar(
-        select(Form)
-        .where(Form.id == form.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if locked_form is None:  # pragma: no cover - the scoped read just found it
-        raise not_found("Form")
-    form = locked_form
+    form = await _lock_form(db, form.id)
     if not _is_open(form, project):
         raise _form_not_accepting()
     plan = await _plan_answers(db, form, project, payload.values)
-    row, task_activity, form_activity = await _create_submission(
-        db,
-        form=form,
-        project=project,
-        plan=plan,
-        source="internal",
-        submitted_by_id=user.id,
-        uploads=(),
-        storage=storage,
-        max_attachment_bytes=max_attachment_bytes,
-        actor=user,
-    )
-    await db.commit()
+    uploads = _decode_attachments(payload.attachments, max_attachment_bytes)
+    stored_keys: list[str] = []
+    try:
+        row, task_activity, form_activity = await _create_submission(
+            db,
+            form=form,
+            project=project,
+            plan=plan,
+            source="internal",
+            submitted_by_id=user.id,
+            uploads=uploads,
+            storage=storage,
+            max_attachment_bytes=max_attachment_bytes,
+            actor=user,
+            stored_keys=stored_keys,
+        )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        await _cleanup_stored(storage, stored_keys)
+        raise
     if task_activity is not None:
         await publish_activity_row(db, task_activity)
     if form_activity is not None:
@@ -1206,6 +1383,7 @@ async def get_public_form(db: AsyncSession, token: str) -> PublicFormRead:
                 is_required=field_row.is_required,
             )
         )
+    await _touch_public_token(db, form)
     return PublicFormRead(
         name=form.name,
         description=form.description,
@@ -1258,18 +1436,26 @@ async def submit_public(
         )
 
     plan = await _plan_answers(db, form, project, answers)
-    row, task_activity, form_activity = await _create_submission(
-        db,
-        form=form,
-        project=project,
-        plan=plan,
-        source="public",
-        submitted_by_id=None,
-        uploads=uploads,
-        storage=storage,
-        max_attachment_bytes=max_attachment_bytes,
-    )
-    await db.commit()
+    form.public_token_last_used_at = utcnow()
+    stored_keys: list[str] = []
+    try:
+        row, task_activity, form_activity = await _create_submission(
+            db,
+            form=form,
+            project=project,
+            plan=plan,
+            source="public",
+            submitted_by_id=None,
+            uploads=uploads,
+            storage=storage,
+            max_attachment_bytes=max_attachment_bytes,
+            stored_keys=stored_keys,
+        )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        await _cleanup_stored(storage, stored_keys)
+        raise
     if task_activity is not None:
         await publish_activity_row(db, task_activity)
     if form_activity is not None:

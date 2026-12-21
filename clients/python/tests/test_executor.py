@@ -692,6 +692,7 @@ def test_forms_resource_maps_paths_and_pagination() -> None:
         "has_public_token": True,
         "public_token_prefix": "abcd1234",
         "token_created_at": None,
+        "public_token_last_used_at": None,
         "expires_at": None,
         "submission_limit": None,
         "submission_count": 0,

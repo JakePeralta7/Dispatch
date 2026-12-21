@@ -8,10 +8,17 @@ question fields), never project ids/names, members, defaults or task data.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.common import Name150, Title500
 from app.schemas.custom_fields import CustomFieldOption
@@ -29,6 +36,10 @@ MAX_FORM_ANSWERS = 100
 MAX_FORM_DESCRIPTION = 10_000
 MAX_FORM_HELP_TEXT = 2_000
 MAX_FORM_CONFIRMATION = 2_000
+MAX_FORM_ATTACHMENTS = 5
+
+#: Aware timestamps only, normalized to UTC so PATCH and a later GET agree.
+ExpiresAt = Annotated[AwareDatetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 HelpText = Annotated[str, StringConstraints(max_length=MAX_FORM_HELP_TEXT)]
 FormDescription = Annotated[str, StringConstraints(max_length=MAX_FORM_DESCRIPTION)]
@@ -75,7 +86,7 @@ class FormCreate(FormDefaultsInput):
     description: str | None = Field(default=None, max_length=5_000)
     fields: list[FormFieldInput] = Field(min_length=1, max_length=MAX_FORM_FIELDS)
     is_active: bool = True
-    expires_at: datetime | None = None
+    expires_at: ExpiresAt | None = None
     submission_limit: Annotated[int, Field(gt=0, le=100_000)] | None = None
     confirmation_message: ConfirmationMessage = "Thanks! Your request was received."
     redirect_url: Annotated[str, StringConstraints(max_length=500)] | None = None
@@ -93,7 +104,7 @@ class FormPatch(BaseModel):
         default=None, min_length=1, max_length=MAX_FORM_FIELDS
     )
     is_active: bool | None = None
-    expires_at: datetime | None = None
+    expires_at: ExpiresAt | None = None
     submission_limit: Annotated[int, Field(gt=0, le=100_000)] | None = None
     confirmation_message: ConfirmationMessage | None = None
     redirect_url: Annotated[str, StringConstraints(max_length=500)] | None = None
@@ -127,6 +138,7 @@ class FormRead(BaseModel):
     has_public_token: bool
     public_token_prefix: str | None
     token_created_at: datetime | None
+    public_token_last_used_at: datetime | None
     expires_at: datetime | None
     submission_limit: int | None
     submission_count: int
@@ -167,10 +179,25 @@ class FormAnswerInput(BaseModel):
     value: Any = None
 
 
+class FormAttachmentInput(BaseModel):
+    """One inline attachment on an internal submission (base64 bytes).
+
+    The JSON route keeps the typed client/MCP contract; the service decodes,
+    enforces the instance size cap and stores the file with the task.
+    """
+
+    filename: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    content_type: Annotated[str, StringConstraints(max_length=100)] | None = None
+    data_base64: Annotated[str, StringConstraints(min_length=1)]
+
+
 class FormSubmit(BaseModel):
     """Internal submission body (authenticated project member)."""
 
     values: list[FormAnswerInput] = Field(default_factory=list, max_length=MAX_FORM_ANSWERS)
+    attachments: list[FormAttachmentInput] = Field(
+        default_factory=list, max_length=MAX_FORM_ATTACHMENTS
+    )
 
 
 class FormSubmissionRead(BaseModel):

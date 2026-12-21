@@ -9,7 +9,7 @@ renumbers it on rebase):
 * ``form_field`` -- ordered builder questions: title, description or one
   enabled project custom field, with label, help text and required flag.
 * ``form_submission`` -- immutable intake history: source, status
-  (accepted/spam), stored answers, hashed client address and the created task.
+  (accepted/spam), stored answers and the created task.
 
 Downgrade drops the three tables and nothing pre-existing.
 
@@ -62,6 +62,7 @@ def upgrade() -> None:
         sa.Column("public_token_hash", sa.String(length=64), nullable=True),
         sa.Column("public_token_prefix", sa.String(length=16), nullable=True),
         sa.Column("token_created_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("public_token_last_used_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("submission_limit", sa.Integer(), nullable=True),
         sa.Column("submission_count", sa.Integer(), server_default=sa.text("0"), nullable=False),

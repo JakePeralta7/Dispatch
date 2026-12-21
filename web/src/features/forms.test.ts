@@ -19,6 +19,7 @@ const FORM: FormRead = {
   has_public_token: true,
   public_token_prefix: 'abcd1234',
   token_created_at: '2026-01-01T00:00:00Z',
+  public_token_last_used_at: null,
   expires_at: '2026-02-01T10:30:00Z',
   submission_limit: null,
   submission_count: 1,

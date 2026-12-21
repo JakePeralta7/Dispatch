@@ -499,7 +499,7 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `delete_form` | `DELETE /projects/{project_id}/forms/{form_id} (destructive, confirm=true)` |
 | `regenerate_form_token` | `POST /projects/{project_id}/forms/{form_id}/token` (new token returned once) |
 | `revoke_form_token` | `DELETE /projects/{project_id}/forms/{form_id}/token` |
-| `submit_form` | `POST /projects/{project_id}/forms/{form_id}/submissions` (creates a task) |
+| `submit_form` | `POST /projects/{project_id}/forms/{form_id}/submissions` (creates a task; optional base64 `attachments`) |
 
 `import_project` takes the export document itself as the `export_document`
 JSON object (no local file path, so it works when the server runs in a

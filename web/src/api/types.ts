@@ -171,6 +171,7 @@ export type FormFieldInput = Schemas['FormFieldInput'];
 export type FormFieldKind = FormFieldInput['kind'];
 export type FormPriority = FormRead['default_priority'];
 export type FormAnswerInput = Schemas['FormAnswerInput'];
+export type FormAttachmentInput = Schemas['FormAttachmentInput'];
 export type FormSubmissionRead = Schemas['FormSubmissionRead'];
 export type PublicFormRead = Schemas['PublicFormRead'];
 export type PublicFormField = PublicFormRead['fields'][number];

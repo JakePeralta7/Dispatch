@@ -12,6 +12,7 @@ import {
 } from '../queryKeys';
 import type {
   FormAnswerInput,
+  FormAttachmentInput,
   FormCreated,
   FormCreatePayload,
   FormPatchPayload,
@@ -131,17 +132,19 @@ export function useFormSubmissions(projectId: number | null, formId: number | nu
 
 export interface SubmitFormVariables {
   values: FormAnswerInput[];
+  attachments?: FormAttachmentInput[];
 }
 
 /** Submit a form as the signed-in member, creating a task (member+). */
 export function useSubmitForm(projectId: number, formId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ values }: SubmitFormVariables) => {
+    mutationFn: async ({ values, attachments }: SubmitFormVariables) => {
       await primeCsrf();
-      return apiPost<FormSubmissionRead>(`/projects/${projectId}/forms/${formId}/submissions`, {
-        values,
-      });
+      return apiPost<FormSubmissionRead>(
+        `/projects/${projectId}/forms/${formId}/submissions`,
+        attachments && attachments.length > 0 ? { values, attachments } : { values },
+      );
     },
     onSuccess: () => {
       invalidateForms(queryClient, projectId);

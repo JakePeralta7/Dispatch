@@ -144,8 +144,17 @@ class TestWrites:
             ("DELETE", "/projects/3/forms/5/token"),
         ]
 
-    def test_submit_posts_answers(self):
+    def test_submit_posts_answers_and_optional_attachments(self):
         client = FakeClient([make_response(SUBMISSION, status=201)])
-        result = do_submit_form(client, 3, 5, [{"field_id": 1, "value": "Title"}])
+        result = do_submit_form(
+            client,
+            3,
+            5,
+            [{"field_id": 1, "value": "Title"}],
+            attachments=[{"filename": "notes.txt", "data_base64": "aGk="}],
+        )
         assert result == SUBMISSION
-        assert client.calls[0].json == {"values": [{"field_id": 1, "value": "Title"}]}
+        assert client.calls[0].json == {
+            "values": [{"field_id": 1, "value": "Title"}],
+            "attachments": [{"filename": "notes.txt", "data_base64": "aGk="}],
+        }

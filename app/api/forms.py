@@ -174,7 +174,17 @@ async def submit_form(
 # --- public capability routes ------------------------------------------------
 
 
-@router.get("/public/forms/{token}", response_model=PublicFormRead)
+@router.get(
+    "/public/forms/{token}",
+    response_model=PublicFormRead,
+    responses={
+        404: {
+            "description": (
+                "Unknown, revoked, expired, inactive or exhausted token (all indistinguishable)."
+            )
+        }
+    },
+)
 async def read_public_form(token: str, response: Response, db: DbSession) -> PublicFormRead:
     """Sanitized form for a valid public token; anything else is 404.
 
@@ -188,6 +198,23 @@ async def read_public_form(token: str, response: Response, db: DbSession) -> Pub
     "/public/forms/{token}/submissions",
     response_model=PublicFormSubmitRead,
     status_code=201,
+    responses={
+        404: {
+            "description": (
+                "Unknown, revoked, expired, inactive or exhausted token (all indistinguishable)."
+            )
+        },
+        413: {"description": "An attachment exceeds the instance upload size cap."},
+        422: {
+            "description": (
+                "Malformed answers, a required answer missing, or a question "
+                "the form cannot currently collect. Field names are never echoed."
+            )
+        },
+        429: {
+            "description": ("Too many attempts: 10 per 300 seconds per form and source address.")
+        },
+    },
 )
 async def submit_public_form(
     token: str,
