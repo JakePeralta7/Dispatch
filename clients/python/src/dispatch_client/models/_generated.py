@@ -396,11 +396,20 @@ class ProjectMemberRead(BaseModel):
     username: Annotated[str, Field(title="Username")]
 
 
+class DependencyEnforcement(StrEnum):
+    off = "off"
+    warn = "warn"
+    block = "block"
+
+
 class Name2(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
 
 
 class ProjectPatch(BaseModel):
+    dependency_enforcement: Annotated[
+        DependencyEnforcement | None, Field(title="Dependency Enforcement")
+    ] = None
     description: Annotated[str | None, Field(title="Description")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
     name: Annotated[Name2 | None, Field(title="Name")] = None
@@ -408,6 +417,9 @@ class ProjectPatch(BaseModel):
 
 class ProjectRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    dependency_enforcement: Annotated[
+        DependencyEnforcement | None, Field(title="Dependency Enforcement")
+    ] = DependencyEnforcement.warn
     description: Annotated[str | None, Field(title="Description")]
     id: Annotated[int, Field(title="Id")]
     is_archived: Annotated[bool, Field(title="Is Archived")]
@@ -773,6 +785,7 @@ class TaskCreate(BaseModel):
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
+    is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = None
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
     recurrence: RecurrenceInput | None = None
@@ -797,6 +810,7 @@ class TaskKeyRead(BaseModel):
 
 
 class TaskMove(BaseModel):
+    acknowledge_blockers: Annotated[bool | None, Field(title="Acknowledge Blockers")] = None
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
     status_id: Annotated[int, Field(title="Status Id")]
@@ -808,6 +822,7 @@ class Title(RootModel[str]):
 
 
 class TaskPatch(BaseModel):
+    acknowledge_blockers: Annotated[bool | None, Field(title="Acknowledge Blockers")] = None
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
@@ -818,6 +833,7 @@ class TaskPatch(BaseModel):
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
+    is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
     reminder_lead_minutes: Annotated[
         ReminderLeadMinutes | None, Field(title="Reminder Lead Minutes")
@@ -1299,6 +1315,8 @@ class TaskRead(BaseModel):
     assignee: UserRef | None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")]
     attachment_count: Annotated[int, Field(title="Attachment Count")]
+    blocked_by_count: Annotated[int | None, Field(title="Blocked By Count")] = 0
+    blocks_count: Annotated[int | None, Field(title="Blocks Count")] = 0
     board_id: Annotated[int | None, Field(title="Board Id")]
     completed_at: Annotated[AwareDatetime | None, Field(title="Completed At")]
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
@@ -1312,6 +1330,8 @@ class TaskRead(BaseModel):
     due_date: Annotated[date_aliased | None, Field(title="Due Date")]
     estimate: Annotated[int | None, Field(title="Estimate")]
     id: Annotated[int, Field(title="Id")]
+    is_blocked: Annotated[bool | None, Field(title="Is Blocked")] = False
+    is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = False
     key: Annotated[str, Field(title="Key")]
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")]
     position_key: Annotated[str, Field(title="Position Key")]
@@ -1456,6 +1476,8 @@ class TaskDetailRead(BaseModel):
     assignee: UserRef | None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")]
     attachment_count: Annotated[int, Field(title="Attachment Count")]
+    blocked_by_count: Annotated[int | None, Field(title="Blocked By Count")] = 0
+    blocks_count: Annotated[int | None, Field(title="Blocks Count")] = 0
     board_id: Annotated[int | None, Field(title="Board Id")]
     completed_at: Annotated[AwareDatetime | None, Field(title="Completed At")]
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
@@ -1469,6 +1491,8 @@ class TaskDetailRead(BaseModel):
     due_date: Annotated[date_aliased | None, Field(title="Due Date")]
     estimate: Annotated[int | None, Field(title="Estimate")]
     id: Annotated[int, Field(title="Id")]
+    is_blocked: Annotated[bool | None, Field(title="Is Blocked")] = False
+    is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = False
     key: Annotated[str, Field(title="Key")]
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")]
     position_key: Annotated[str, Field(title="Position Key")]

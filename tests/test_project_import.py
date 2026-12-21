@@ -574,6 +574,42 @@ async def test_failure_rolls_back_every_write(authed_client, db_session, monkeyp
         assert recovered.status_code == 200, recovered.text
 
 
+async def test_import_preserves_milestones_and_dependency_policy(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        seeded = await _seed_content(client, env)
+        parent = seeded["parent"]
+        patched = await client.patch(
+            f"/api/v1/tasks/{parent['id']}",
+            json={
+                "is_milestone": True,
+                "due_date": "2026-12-31",
+                "version": parent["version"],
+            },
+        )
+        assert patched.status_code == 200, patched.text
+        policy = await client.patch(
+            f"/api/v1/projects/{env['project'].id}",
+            json={"dependency_enforcement": "block"},
+        )
+        assert policy.status_code == 200, policy.text
+        archive = await _export(client, env["project"].id)
+        exported = next(task for task in archive["tasks"] if task["id"] == parent["id"])
+        assert exported["is_milestone"] is True
+        assert archive["project"]["dependency_enforcement"] == "block"
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        report = response.json()
+    assert report["project"]["dependency_enforcement"] == "block"
+    imported = await db_session.scalar(
+        select(Task).where(
+            Task.project_id == report["project"]["id"], Task.title == "Parent task"
+        )
+    )
+    assert imported is not None
+    assert imported.is_milestone is True
+
+
 async def test_import_preserves_timestamps_and_relation_dedupe(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Dialog, FormField } from '@ui';
+import { Alert, Button, Card, Dialog, FormField, SelectField } from '@ui';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -104,10 +104,14 @@ export function ProjectDetailsSection({
   const archiveProject = useArchiveProject();
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description ?? '');
+  const [dependencyPolicy, setDependencyPolicy] = useState(project.dependency_enforcement);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const dirty = name.trim() !== project.name || description !== (project.description ?? '');
+  const dirty =
+    name.trim() !== project.name ||
+    description !== (project.description ?? '') ||
+    dependencyPolicy !== project.dependency_enforcement;
   const canSubmit = canManage && name.trim() !== '' && dirty && !updateProject.isPending;
 
   const handleSubmit = async (event: FormEvent) => {
@@ -120,6 +124,11 @@ export function ProjectDetailsSection({
         payload: {
           name: name.trim(),
           description: description.trim() === '' ? null : description.trim(),
+          // Only send the policy when it changed: untouched saves keep the
+          // historical payload shape.
+          ...(dependencyPolicy === project.dependency_enforcement
+            ? {}
+            : { dependency_enforcement: dependencyPolicy }),
         },
       });
       // The payload is trimmed server-side; mirror it so the form is not
@@ -198,6 +207,29 @@ export function ProjectDetailsSection({
           }}
           disabled={!canManage}
         />
+        <div className="space-y-1.5">
+          <SelectField
+            id="project-dependency-enforcement"
+            label="Dependency enforcement"
+            value={dependencyPolicy}
+            onChange={(next) => {
+              if (next === 'off' || next === 'warn' || next === 'block') {
+                setDependencyPolicy(next);
+                setError(null);
+              }
+            }}
+            disabled={!canManage}
+            options={[
+              { value: 'off', label: 'Off - ignore blocked dependencies' },
+              { value: 'warn', label: 'Warn - confirm before starting a blocked task' },
+              { value: 'block', label: 'Block - refuse to start a blocked task' },
+            ]}
+          />
+          <p className="text-caption text-fg-muted">
+            Applies when a task with unfinished blocking dependencies moves into an in-progress
+            status.
+          </p>
+        </div>
         {canManage ? (
           <div className="flex flex-wrap justify-end gap-2">
             <Button

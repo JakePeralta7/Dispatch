@@ -82,6 +82,8 @@ class ExportTaskRead(BaseModel):
     position_key: str
     version: int
     custom_fields: dict[str, object] | None
+    #: Additive with a default so pre-EAB-94 archives still parse.
+    is_milestone: bool = False
     attachment_count: int
     tags: list[TagRead]
     watcher_ids: list[int]

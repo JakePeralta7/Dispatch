@@ -105,6 +105,7 @@ run says so and a real import answers `422 import_invalid` without writing.
 | Custom fields | `Custom Field: X` columns | Every unmapped column | `customFieldItems` | `Custom field (X)` columns |
 | Attachments | No | No | Metadata skipped (warning) | No |
 | Relations/dependencies | No | No | No | No |
+| Milestones | No | No | No | No |
 | Activity history | No | No | No | No |
 | Archived/closed items | Completed tasks keep Done | No | Closed cards -> Done | No |
 

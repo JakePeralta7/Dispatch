@@ -58,7 +58,11 @@ from app.schemas.tasks import (
     BulkTaskUpdateItem,
 )
 from app.services.authz import has_role, require_project_role
-from app.services.task_status import apply_status_transition
+from app.services.tasks.dependencies import (
+    _blocked_snapshot,
+    _notify_unblocked,
+    _transition_with_dependencies,
+)
 from app.services.tasks.activity import _record, publish_activity_row
 from app.services.tasks.core import (
     _eligible_user,
@@ -290,7 +294,18 @@ async def _apply_update_item(
             )
             undo.add_tag_ids = [*(undo.add_tag_ids or []), tag.id]
 
-    apply_status_transition(task, current_status, target_status, new_position=new_position)
+    rows.extend(
+        await _transition_with_dependencies(
+            db,
+            project,
+            task,
+            current_status,
+            target_status,
+            new_position=new_position,
+            acknowledge=item.acknowledge_blockers,
+            actor_id=user.id,
+        )
+    )
     if changes:
         task.version += 1
         rows.insert(
@@ -339,7 +354,16 @@ async def _apply_move_item(
     )
     if position_key is None:  # pragma: no cover - always=True computes a key
         raise RuntimeError("a move always computes a position key")
-    apply_status_transition(task, current_status, target_status, new_position=position_key)
+    unblocked_rows = await _transition_with_dependencies(
+        db,
+        project,
+        task,
+        current_status,
+        target_status,
+        new_position=position_key,
+        acknowledge=item.acknowledge_blockers,
+        actor_id=user.id,
+    )
     task.version += 1
     row = await _record(
         db,
@@ -350,7 +374,7 @@ async def _apply_move_item(
     )
     await db.flush()
     read = await _build_read(db, user, project, task)
-    pending_rows.append(row)
+    pending_rows.extend([row, *unblocked_rows])
     return BulkTaskItemResult(
         task_id=item.task_id,
         outcome="success",
@@ -378,11 +402,15 @@ async def _apply_delete_item(
     task = await _resolve_live(db, project, item.task_id)
     await _recheck_live(db, task)
     _check_expected_version(task, item.expected_version)
+    # Snapshot first so deleting an already-done blocker cannot emit a
+    # spurious unblock notice for a task that was already free.
+    unblocked_candidates = await _blocked_snapshot(db, task.id)
     task.deleted_at = utcnow()
     task.version += 1
     row = await _record(db, task, actor_id=user.id, verb="task.deleted", changes=None)
     await db.flush()
-    pending_rows.append(row)
+    unblocked_rows = await _notify_unblocked(db, unblocked_candidates, actor_id=user.id)
+    pending_rows.extend([row, *unblocked_rows])
     return BulkTaskItemResult(
         task_id=item.task_id,
         outcome="success",

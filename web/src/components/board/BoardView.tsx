@@ -54,7 +54,9 @@ import {
 import {
   AssigneeChip,
   AttachmentCount,
+  BlockedBadge,
   DueDateLabel,
+  MilestoneBadge,
   PriorityBadge,
   SubtaskRollup,
   WatchingEye,
@@ -197,6 +199,8 @@ function TaskCardBody({
           </span>
         </span>
         <div className="flex items-center gap-1">
+          <MilestoneBadge task={task} />
+          <BlockedBadge task={task} />
           <PriorityBadge priority={task.priority} />
           {showMenu ? (
             <TaskCardMenu

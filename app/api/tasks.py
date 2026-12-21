@@ -134,6 +134,7 @@ async def list_tasks(
     created_by: str | None = None,
     watcher: str | None = None,
     completed: bool | None = None,
+    is_milestone: bool | None = None,
     sort: str | None = None,
     field_query: Annotated[TaskFieldQuery, Query()] = TaskFieldQuery(),
     limit: int = Query(default=100, ge=1),
@@ -143,8 +144,8 @@ async def list_tasks(
 
     Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
     ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
-    ``me``), ``completed``, and ``sort=field:direction`` with a stable
-    task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
+    ``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with
+    a stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
     ``custom_field_value``, ``custom_field_empty`` matches missing values and
     ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
     is unchanged.
@@ -168,6 +169,7 @@ async def list_tasks(
         created_by=created_by,
         watcher=watcher,
         completed=completed,
+        is_milestone=is_milestone,
         sort=sort,
         field_query=field_query,
         limit=limit,
@@ -308,7 +310,10 @@ async def remove_watcher(task_id: int, user_id: int, db: DbSession, current: Cal
 async def create_relation(
     task_id: int, payload: RelationCreate, db: DbSession, current: Caller
 ) -> RelationRead:
-    """Link two tasks in one project (member+); cycles allowed in v1."""
+    """Link two tasks in one project (member+).
+
+    ``blocks`` is a finish-to-start dependency: it rejects a cycle (409
+    ``dependency_cycle``) and cross-project targets (uniform 422)."""
     return await task_service.create_relation(db, current.user, task_id=task_id, payload=payload)
 
 

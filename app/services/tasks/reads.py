@@ -49,6 +49,7 @@ from app.services.tasks.core import (
     not_orphan_condition,
     resolve_task,
 )
+from app.services.tasks.dependencies import _dependency_maps
 
 
 async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus]:
@@ -157,12 +158,14 @@ async def _build_reads(
     tag_ids = await _tag_ids_by_task(db, [task.id for task in tasks])
     watching = await _watching_ids(db, user.id, [task.id for task in tasks])
     field_values = await task_values_map(db, [task.id for task in tasks])
+    dependencies = await _dependency_maps(db, [task.id for task in tasks])
     reads: list[TaskRead] = []
     for task in tasks:
         status = statuses.get(task.status_id)
         if status is None:  # pragma: no cover - FK guarantees the status exists
             status = await _validate_status(db, project, task.status_id)
         total, done = counts.get(task.id, (0, 0))
+        blocked, blocked_by_count, blocks_count = dependencies.get(task.id, (False, 0, 0))
         reads.append(
             task_read(
                 task,
@@ -175,6 +178,9 @@ async def _build_reads(
                 tag_ids=tag_ids.get(task.id, []),
                 watching=task.id in watching,
                 custom_field_values=field_values.get(task.id, []),
+                is_blocked=blocked,
+                blocked_by_count=blocked_by_count,
+                blocks_count=blocks_count,
             )
         )
     return reads
@@ -249,6 +255,7 @@ async def list_tasks(
     created_by: str | None = None,
     watcher: str | None = None,
     completed: bool | None = None,
+    is_milestone: bool | None = None,
     sort: str | None = None,
     field_query: TaskFieldQuery | None = None,
     limit: int = 100,
@@ -291,6 +298,7 @@ async def list_tasks(
         created_by=created_by,
         watcher=watcher,
         completed=completed,
+        is_milestone=is_milestone,
     )
     query = field_query or TaskFieldQuery()
     stmt = await apply_task_field_query(db, project.id, stmt, query, default_sort=sort)

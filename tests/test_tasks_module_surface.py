@@ -36,12 +36,19 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "activity.py": 95,
     "bulk.py": 634,
     "core.py": 155,
+    # EAB94 adds the finish-to-start dependency engine as its own section
+    # module (summaries, cycle prevention, policy enforcement, unblock events).
+    "dependencies.py": 251,
     "idempotency.py": 304,
     "materialize.py": 302,
-    "mutations.py": 443,
+    # EAB94 grows mutations with milestone validation, blocked-transition
+    # dispatch and unblock notices, reads with the batched dependency summary
+    # and taxonomy with cycle prevention, relation locks and unblock-on-removal;
+    # the dependency engine owns the shared transition helper.
+    "mutations.py": 507,
     "positions.py": 194,
-    "reads.py": 449,
-    "taxonomy.py": 253,
+    "reads.py": 457,
+    "taxonomy.py": 278,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.
 LINE_BUDGET = sum(MODULE_LINE_BUDGETS.values())

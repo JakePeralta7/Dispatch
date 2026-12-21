@@ -37,6 +37,11 @@ from app.services.tasks.core import (
     _require_role,
     resolve_task,
 )
+from app.services.tasks.dependencies import (
+    _is_blocked,
+    _record_unblocked,
+    _would_create_cycle,
+)
 from app.services.tasks.reads import resolved_relation
 
 
@@ -183,6 +188,10 @@ async def create_relation(
             "Choose a different task.",
         )
     related = await db.get(Task, payload.related_task_id)
+    # Dependencies stay project-scoped (see dependencies module): the same
+    # uniform error for a missing, deleted or other-project target keeps the
+    # project-private model intact -- a cross-project id never confirms that
+    # the other project (or task) exists.
     if (
         related is None
         or related.project_id != project.id
@@ -194,6 +203,11 @@ async def create_relation(
             "That task does not belong to this project.",
             "related_task_id",
             "Use a live task from this project.",
+        )
+    if payload.relation == "blocks" and await _would_create_cycle(db, task.id, related.id):
+        raise conflict(
+            "dependency_cycle",
+            "That dependency would create a cycle: the target already blocks this task.",
         )
     duplicate = await db.scalar(
         select(TaskRelation.id).where(
@@ -240,6 +254,10 @@ async def delete_relation(db: AsyncSession, user: User, task_id: int, relation_i
         raise not_found("Relation")
     other_task_id = row.related_task_id if row.task_id == task.id else row.task_id
     relation_kind = row.relation
+    # Removing the last unfinished blocker is an unblock event for the task
+    # on the blocked side (row.related_task_id), whichever side asked.
+    blocked_id = row.related_task_id
+    was_blocked = relation_kind == "blocks" and await _is_blocked(db, blocked_id)
     await db.delete(row)
     activity_row = await _record(
         db,
@@ -248,6 +266,13 @@ async def delete_relation(db: AsyncSession, user: User, task_id: int, relation_i
         verb="task.relation_removed",
         changes={"related_task_id": other_task_id, "relation": relation_kind},
     )
+    unblocked_row = None
+    if was_blocked and not await _is_blocked(db, blocked_id):
+        blocked = await db.get(Task, blocked_id)
+        if blocked is not None and blocked.deleted_at is None:
+            unblocked_row = await _record_unblocked(db, blocked, actor_id=user.id)
     await db.commit()
     await publish_activity_row(db, activity_row)
+    if unblocked_row is not None:
+        await publish_activity_row(db, unblocked_row)
     return None

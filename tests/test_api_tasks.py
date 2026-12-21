@@ -1626,8 +1626,11 @@ async def test_tag_watcher_relation_mutations_record_and_publish_activity(
         ("task.relation_added", {"related_task_id": other["id"], "relation": "blocks"}),
         ("task.relation_removed", {"related_task_id": other["id"], "relation": "blocks"}),
     ]
-    assert [event.verb for event in published] == expected_verbs
-    assert all(event.task_id == task["id"] for event in published)
+    # Removing the blocks relation unblocks `other`: one extra activity row
+    # (on the blocked task) is recorded and published after the relation row.
+    assert [event.verb for event in published] == [*expected_verbs, "task.unblocked"]
+    assert all(event.task_id == task["id"] for event in published[:-1])
+    assert published[-1].task_id == other["id"]
     assert all(event.project_id == env["project"].id for event in published)
     assert all(isinstance(event.activity_id, int) and event.activity_id > 0 for event in published)
 

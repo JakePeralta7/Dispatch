@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from dispatch_mcp import idempotency, runtime, safety
 from dispatch_mcp.client import DispatchClient
@@ -32,6 +32,9 @@ from dispatch_mcp.schema import (
     UserId,
     WorkspaceId,
 )
+
+#: Mirrors app.vocabularies.DependencyPolicy.
+DependencyPolicy = Literal["off", "warn", "block"]
 
 
 @runtime.dispatch_errors
@@ -120,9 +123,16 @@ def do_update_project(
     name: str | None = None,
     description: str | None = None,
     is_archived: bool | None = None,
+    dependency_enforcement: DependencyPolicy | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
-    require_mutable("update_project", name=name, description=description, is_archived=is_archived)
+    require_mutable(
+        "update_project",
+        name=name,
+        description=description,
+        is_archived=is_archived,
+        dependency_enforcement=dependency_enforcement,
+    )
     if expected_updated_at is not None:
         check_updated_at(
             one(client, "GET", f"/projects/{project_id}"), expected_updated_at, "project"
@@ -134,6 +144,8 @@ def do_update_project(
         body["description"] = description
     if is_archived is not None:
         body["is_archived"] = is_archived
+    if dependency_enforcement is not None:
+        body["dependency_enforcement"] = dependency_enforcement
     return write(client, "PATCH", f"/projects/{project_id}", json=body)
 
 
@@ -288,6 +300,7 @@ def _register_update_project() -> None:
         name: str | None = None,
         description: str | None = None,
         is_archived: bool | None = None,
+        dependency_enforcement: DependencyPolicy | None = None,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
         """Update a project (>=1 field); omitted fields are unchanged."""
@@ -297,6 +310,7 @@ def _register_update_project() -> None:
             name,
             description,
             is_archived,
+            dependency_enforcement,
             expected_updated_at,
         )
 

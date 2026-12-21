@@ -1056,6 +1056,17 @@
           "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
           "title": "Idempotency Key"
         },
+        "is_milestone": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Milestone"
+        },
         "parent_task_id": {
           "anyOf": [
             {
@@ -5502,6 +5513,17 @@
           ],
           "title": "Due Before"
         },
+        "is_milestone": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Milestone"
+        },
         "limit": {
           "default": 50,
           "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
@@ -6311,6 +6333,11 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "acknowledge_blockers": {
+          "default": false,
+          "title": "Acknowledge Blockers",
+          "type": "boolean"
+        },
         "after_task_id": {
           "anyOf": [
             {
@@ -7451,6 +7478,22 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "dependency_enforcement": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "warn",
+                "block"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dependency Enforcement"
+        },
         "description": {
           "anyOf": [
             {
@@ -7974,6 +8017,11 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "acknowledge_blockers": {
+          "default": false,
+          "title": "Acknowledge Blockers",
+          "type": "boolean"
+        },
         "after_task_id": {
           "anyOf": [
             {
@@ -8088,6 +8136,17 @@
           ],
           "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
           "title": "Expected Updated At"
+        },
+        "is_milestone": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Milestone"
         },
         "priority": {
           "anyOf": [

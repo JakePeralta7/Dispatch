@@ -75,6 +75,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (private targets denied unless explicitly allowlisted), signed requests,
   project-admin API + web management UI, and MCP tools.
 - Webhook delivery retention in the existing sweep: finished deliveries age out after 30 days and are capped at 1000 per subscription (`retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription`; pending outbox rows are never pruned).
+- Dependencies and milestones (E14/E94, migration `0013`): finish-to-start
+  `blocks` dependencies on the existing task relations, derived
+  `is_blocked`/`blocked_by_count`/`blocks_count` on every task payload, cycle
+  prevention (409 `dependency_cycle`), a per-project blocked-transition policy
+  (`off`/`warn`/`block`, default `warn`) enforced server-side when a task
+  enters an in-progress status with an explicit `acknowledge_blockers`
+  override for `warn`, and `task.unblocked` activity (visible in the in-app
+  inbox) when the last unfinished blocker completes, is removed or is
+  deleted. Milestones are a task flag with a required due date, filterable
+  and shown on the board/list/detail. Cross-project dependency targets are
+  deliberately rejected with the same uniform validation error regardless of
+  visibility, preserving the project-private 404 model. API, OpenAPI,
+  TypeScript types, `dispatch-client` models, `dispatch-mcp` tools/golden
+  surface and the web UI (relation add/remove with a blocked-by direction,
+  blocked/milestone badges, milestone filter, policy setting and the
+  blocked-start confirmation) are updated together.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

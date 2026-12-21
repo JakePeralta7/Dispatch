@@ -1444,6 +1444,7 @@ async def _apply_import(
         key_prefix=plan.project_key_prefix,
         description=plan.project_description,
         is_archived=plan.project_is_archived,
+        dependency_enforcement=plan.payload.project.dependency_enforcement,
     )
     db.add(project)
     await db.flush()
@@ -1491,6 +1492,7 @@ async def _apply_import(
             position_key=task.position_key,
             version=max(1, task.source.version),
             custom_fields=task.source.custom_fields,
+            is_milestone=task.source.is_milestone,
             created_at=task.source.created_at,
             updated_at=task.source.updated_at,
         )

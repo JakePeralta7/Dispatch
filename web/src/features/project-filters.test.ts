@@ -54,6 +54,10 @@ function makeTask(overrides: Partial<TaskRead> = {}): TaskRead {
     position_key: 'p1',
     version: 1,
     custom_fields: null,
+    is_milestone: false,
+    is_blocked: false,
+    blocked_by_count: 0,
+    blocks_count: 0,
     subtask_total: 0,
     subtask_done: 0,
     attachment_count: 0,
@@ -221,6 +225,26 @@ describe('URL search-param encoding (Task 47)', () => {
   });
 });
 
+describe('milestone filter', () => {
+  it('round-trips through criteria, URL params and the server replay', () => {
+    const value = filters({ milestone: true });
+    expect(criteriaFromFilters(value)).toEqual({ is_milestone: true });
+    expect(filtersFromCriteria({ is_milestone: true })).toEqual(value);
+    expect(filtersFromSearchParams(new URLSearchParams('is_milestone=true'))).toEqual(value);
+    expect(filtersFromSearchParams(new URLSearchParams('is_milestone=nope')).milestone).toBeNull();
+    expect(buildTaskFilterQuery(value)).toBe('&is_milestone=true');
+    expect(isEmptyFilters(value)).toBe(false);
+  });
+
+  it('matches tasks client-side for both boolean values', () => {
+    const milestone = makeTask({ is_milestone: true });
+    expect(taskMatchesFilters(milestone, filters({ milestone: true }), null)).toBe(true);
+    expect(taskMatchesFilters(makeTask(), filters({ milestone: true }), null)).toBe(false);
+    expect(taskMatchesFilters(makeTask(), filters({ milestone: false }), null)).toBe(true);
+    expect(taskMatchesFilters(milestone, filters({ milestone: false }), null)).toBe(false);
+  });
+});
+
 describe('canonical filter codec', () => {
   it('exposes exactly the cross-language param names', () => {
     expect(FILTER_PARAM_NAMES).toEqual([
@@ -238,6 +262,7 @@ describe('canonical filter codec', () => {
       'created_by',
       'watcher',
       'completed',
+      'is_milestone',
       'custom_field_id',
       'custom_field_value',
       'custom_field_empty',

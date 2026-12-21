@@ -50,6 +50,14 @@ class TaskRead(BaseModel):
     version: int
     custom_fields: dict[str, object] | None
     custom_field_values: list[TaskCustomFieldValueRead] = Field(default_factory=list)
+    #: A milestone is a checkpoint, not a unit of work; it always has a due date.
+    is_milestone: bool = False
+    #: Derived finish-to-start state over visible ``blocks`` relations: at
+    #: least one live blocker sits in a non-done status.
+    is_blocked: bool = False
+    #: Counts of visible live blockers / tasks this task blocks.
+    blocked_by_count: int = 0
+    blocks_count: int = 0
     subtask_total: int
     subtask_done: int
     attachment_count: int
@@ -135,6 +143,7 @@ class TaskCreate(BaseModel):
     custom_fields: dict[str, object] | None = None
     custom_field_values: list[CustomFieldValueInput] | None = None
     recurrence: RecurrenceInput | None = None
+    is_milestone: bool | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
 
@@ -151,6 +160,10 @@ class TaskPatch(BaseModel):
     custom_fields: dict[str, object] | None = None
     custom_field_values: list[CustomFieldValueInput] | None = None
     status_id: int | None = None
+    is_milestone: bool | None = None
+    #: Dependency override: acknowledged blocked-transition warning (``warn``
+    #: policy only; a ``block`` policy ignores it). Not an activity field.
+    acknowledge_blockers: bool | None = None
     after_task_id: int | None = None
     before_task_id: int | None = None
     # Required by the service layer (services.tasks.mutations._check_version):
@@ -160,6 +173,8 @@ class TaskPatch(BaseModel):
 
 class TaskMove(BaseModel):
     status_id: int
+    #: See TaskPatch.acknowledge_blockers.
+    acknowledge_blockers: bool | None = None
     before_task_id: int | None = None
     after_task_id: int | None = None
     # Required by the service layer (see TaskPatch.version).
@@ -208,6 +223,8 @@ class BulkTaskItem(BaseModel):
 
 class BulkTaskUpdateItem(BulkTaskItem):
     fields: BulkTaskUpdateFields | None = None
+    #: Acknowledge a blocked-transition warning for this item (warn policy).
+    acknowledge_blockers: bool = False
 
 
 class BulkTaskUpdate(BaseModel):
@@ -218,6 +235,8 @@ class BulkTaskUpdate(BaseModel):
 
 class BulkTaskMoveItem(BulkTaskItem):
     status_id: int
+    #: Acknowledge a blocked-transition warning for this item (warn policy).
+    acknowledge_blockers: bool = False
     before_task_id: int | None = None
     after_task_id: int | None = None
 
@@ -294,6 +313,9 @@ def task_read(
     tag_ids: list[int] | None = None,
     watching: bool = False,
     custom_field_values: list[TaskCustomFieldValueRead] | None = None,
+    is_blocked: bool = False,
+    blocked_by_count: int = 0,
+    blocks_count: int = 0,
 ) -> TaskRead:
     return TaskRead(
         id=task.id,
@@ -321,6 +343,10 @@ def task_read(
         version=task.version,
         custom_fields=task.custom_fields,
         custom_field_values=custom_field_values or [],
+        is_milestone=task.is_milestone,
+        is_blocked=is_blocked,
+        blocked_by_count=blocked_by_count,
+        blocks_count=blocks_count,
         subtask_total=subtask_total,
         subtask_done=subtask_done,
         attachment_count=attachment_count,

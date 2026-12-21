@@ -125,6 +125,7 @@ def do_list_tasks(
     watcher_id: int | None = None,
     watcher_me: bool = False,
     completed: bool | None = None,
+    is_milestone: bool | None = None,
     sort: TaskSort | None = None,
     custom_field_id: list[int] | None = None,
     custom_field_value: list[str] | None = None,
@@ -180,6 +181,8 @@ def do_list_tasks(
         params["watcher"] = str(watcher_id)
     if completed is not None:
         params["completed"] = completed
+    if is_milestone is not None:
+        params["is_milestone"] = is_milestone
     if sort is not None:
         params["sort"] = sort
     if custom_field_id:
@@ -285,6 +288,7 @@ def list_tasks(
     watcher_id: UserId | None = None,
     watcher_me: bool = False,
     completed: bool | None = None,
+    is_milestone: bool | None = None,
     sort: TaskSort | None = None,
     custom_field_id: list[CustomFieldId] | None = None,
     custom_field_value: list[str] | None = None,
@@ -316,6 +320,7 @@ def list_tasks(
         watcher_id=watcher_id,
         watcher_me=watcher_me,
         completed=completed,
+        is_milestone=is_milestone,
         sort=sort,
         custom_field_id=custom_field_id,
         custom_field_value=custom_field_value,
@@ -408,6 +413,7 @@ def do_create_task(
     reminder_lead_minutes: int | None = None,
     custom_fields: dict[str, Any] | None = None,
     custom_field_values: dict[str, Any] | None = None,
+    is_milestone: bool | None = None,
     after_task_id: int | None = None,
     before_task_id: int | None = None,
     idempotency_key: str | None = None,
@@ -439,6 +445,8 @@ def do_create_task(
         body["custom_fields"] = custom_fields
     if custom_field_values is not None:
         body["custom_field_values"] = _custom_field_value_rows(custom_field_values)
+    if is_milestone is not None:
+        body["is_milestone"] = is_milestone
     if after_task_id is not None:
         body["after_task_id"] = after_task_id
     if before_task_id is not None:
@@ -522,6 +530,8 @@ def do_update_task(
     custom_fields: dict[str, Any] | None = None,
     custom_field_values: dict[str, Any] | None = None,
     status_id: int | None = None,
+    is_milestone: bool | None = None,
+    acknowledge_blockers: bool = False,
     after_task_id: int | None = None,
     before_task_id: int | None = None,
     version: int | None = None,
@@ -541,6 +551,7 @@ def do_update_task(
         custom_fields=custom_fields,
         custom_field_values=custom_field_values,
         status_id=status_id,
+        is_milestone=is_milestone,
         after_task_id=after_task_id,
         before_task_id=before_task_id,
     )
@@ -573,6 +584,10 @@ def do_update_task(
         body["custom_field_values"] = _custom_field_value_rows(custom_field_values)
     if status_id is not None:
         body["status_id"] = status_id
+    if is_milestone is not None:
+        body["is_milestone"] = is_milestone
+    if acknowledge_blockers:
+        body["acknowledge_blockers"] = True
     if after_task_id is not None:
         body["after_task_id"] = after_task_id
     if before_task_id is not None:
@@ -593,9 +608,12 @@ def do_move_task(
     status_id: int,
     before_task_id: int | None = None,
     after_task_id: int | None = None,
+    acknowledge_blockers: bool = False,
     version: int | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {"status_id": status_id}
+    if acknowledge_blockers:
+        body["acknowledge_blockers"] = True
     if before_task_id is not None:
         body["before_task_id"] = before_task_id
     if after_task_id is not None:
@@ -679,6 +697,7 @@ def do_bulk_update_tasks(
     add_tag_ids: list[int] | None = None,
     remove_tag_ids: list[int] | None = None,
     expected_version: int | None = None,
+    acknowledge_blockers: bool = False,
 ) -> dict[str, Any]:
     # One operation over many tasks; the API answers per item
     # (success/conflict/error), so callers must read the results list.
@@ -707,7 +726,14 @@ def do_bulk_update_tasks(
         fields["add_tag_ids"] = add_tag_ids
     if remove_tag_ids:
         fields["remove_tag_ids"] = remove_tag_ids
-    items = [{"task_id": task_id, "expected_version": expected_version} for task_id in task_ids]
+    items = [
+        {
+            "task_id": task_id,
+            "expected_version": expected_version,
+            "acknowledge_blockers": acknowledge_blockers,
+        }
+        for task_id in task_ids
+    ]
     body: dict[str, Any] = {"operation": "update", "items": items}
     if fields:
         body["fields"] = fields
@@ -1040,6 +1066,7 @@ def _register_create_task() -> None:
         reminder_lead_minutes: int | None = None,
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
+        is_milestone: bool | None = None,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         idempotency_key: IdempotencyKey = None,
@@ -1061,6 +1088,7 @@ def _register_create_task() -> None:
             reminder_lead_minutes=reminder_lead_minutes,
             custom_fields=custom_fields,
             custom_field_values=custom_field_values,
+            is_milestone=is_milestone,
             after_task_id=after_task_id,
             before_task_id=before_task_id,
             idempotency_key=idempotency_key,
@@ -1083,6 +1111,8 @@ def _register_update_task() -> None:
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
         status_id: StatusId | None = None,
+        is_milestone: bool | None = None,
+        acknowledge_blockers: bool = False,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         version: int | None = None,
@@ -1104,6 +1134,8 @@ def _register_update_task() -> None:
             custom_fields=custom_fields,
             custom_field_values=custom_field_values,
             status_id=status_id,
+            is_milestone=is_milestone,
+            acknowledge_blockers=acknowledge_blockers,
             after_task_id=after_task_id,
             before_task_id=before_task_id,
             version=version,
@@ -1118,6 +1150,7 @@ def _register_move_task() -> None:
         status_id: StatusId,
         before_task_id: TaskId | None = None,
         after_task_id: TaskId | None = None,
+        acknowledge_blockers: bool = False,
         version: int | None = None,
     ) -> dict[str, Any]:
         """Move a task; ``version`` defaults to current when omitted."""
@@ -1127,6 +1160,7 @@ def _register_move_task() -> None:
             status_id,
             before_task_id=before_task_id,
             after_task_id=after_task_id,
+            acknowledge_blockers=acknowledge_blockers,
             version=version,
         )
 
@@ -1170,6 +1204,7 @@ def _register_bulk_update_tasks() -> None:
         add_tag_ids: list[TagId] | None = None,
         remove_tag_ids: list[TagId] | None = None,
         expected_version: int | None = None,
+        acknowledge_blockers: bool = False,
     ) -> dict[str, Any]:
         """Update many tasks at once; returns per-item success/conflict/error results."""
         return do_bulk_update_tasks(
@@ -1184,6 +1219,7 @@ def _register_bulk_update_tasks() -> None:
             add_tag_ids=add_tag_ids,
             remove_tag_ids=remove_tag_ids,
             expected_version=expected_version,
+            acknowledge_blockers=acknowledge_blockers,
         )
 
 

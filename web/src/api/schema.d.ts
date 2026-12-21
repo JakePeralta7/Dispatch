@@ -959,8 +959,8 @@ export interface paths {
          *
          *     Repeatable ``priority`` (any-of), inclusive ``due_before/after`` and
          *     ``start_before/after`` date bounds, ``created_by``/``watcher`` (id or
-         *     ``me``), ``completed``, and ``sort=field:direction`` with a stable
-         *     task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
+         *     ``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with
+         *     a stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with
          *     ``custom_field_value``, ``custom_field_empty`` matches missing values and
          *     ``custom_sort=<field_id>:asc|desc`` orders by one field. The default order
          *     is unchanged.
@@ -1528,7 +1528,10 @@ export interface paths {
         put?: never;
         /**
          * Create Relation
-         * @description Link two tasks in one project (member+); cycles allowed in v1.
+         * @description Link two tasks in one project (member+).
+         *
+         *     ``blocks`` is a finish-to-start dependency: it rejects a cycle (409
+         *     ``dependency_cycle``) and cross-project targets (uniform 422).
          */
         post: operations["create_relation_api_v1_tasks__task_id__relations_post"];
         delete?: never;
@@ -3056,6 +3059,8 @@ export interface components {
         };
         /** ProjectPatch */
         ProjectPatch: {
+            /** Dependency Enforcement */
+            dependency_enforcement?: ("off" | "warn" | "block") | null;
             /** Description */
             description?: string | null;
             /** Is Archived */
@@ -3070,6 +3075,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Dependency Enforcement
+             * @default warn
+             * @enum {string}
+             */
+            dependency_enforcement: "off" | "warn" | "block";
             /** Description */
             description: string | null;
             /** Id */
@@ -3821,6 +3832,8 @@ export interface components {
             due_date?: string | null;
             /** Estimate */
             estimate?: number | null;
+            /** Is Milestone */
+            is_milestone?: boolean | null;
             /** Parent Task Id */
             parent_task_id?: number | null;
             /**
@@ -3853,6 +3866,16 @@ export interface components {
             assignee_id: number | null;
             /** Attachment Count */
             attachment_count: number;
+            /**
+             * Blocked By Count
+             * @default 0
+             */
+            blocked_by_count: number;
+            /**
+             * Blocks Count
+             * @default 0
+             */
+            blocks_count: number;
             /** Board Id */
             board_id: number | null;
             /** Completed At */
@@ -3882,6 +3905,16 @@ export interface components {
             estimate: number | null;
             /** Id */
             id: number;
+            /**
+             * Is Blocked
+             * @default false
+             */
+            is_blocked: boolean;
+            /**
+             * Is Milestone
+             * @default false
+             */
+            is_milestone: boolean;
             /** Key */
             key: string;
             /** Parent Task Id */
@@ -3950,6 +3983,8 @@ export interface components {
         };
         /** TaskMove */
         TaskMove: {
+            /** Acknowledge Blockers */
+            acknowledge_blockers?: boolean | null;
             /** After Task Id */
             after_task_id?: number | null;
             /** Before Task Id */
@@ -3961,6 +3996,8 @@ export interface components {
         };
         /** TaskPatch */
         TaskPatch: {
+            /** Acknowledge Blockers */
+            acknowledge_blockers?: boolean | null;
             /** After Task Id */
             after_task_id?: number | null;
             /** Assignee Id */
@@ -3981,6 +4018,8 @@ export interface components {
             due_date?: string | null;
             /** Estimate */
             estimate?: number | null;
+            /** Is Milestone */
+            is_milestone?: boolean | null;
             /** Priority */
             priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
             /** Reminder Lead Minutes */
@@ -4001,6 +4040,16 @@ export interface components {
             assignee_id: number | null;
             /** Attachment Count */
             attachment_count: number;
+            /**
+             * Blocked By Count
+             * @default 0
+             */
+            blocked_by_count: number;
+            /**
+             * Blocks Count
+             * @default 0
+             */
+            blocks_count: number;
             /** Board Id */
             board_id: number | null;
             /** Completed At */
@@ -4030,6 +4079,16 @@ export interface components {
             estimate: number | null;
             /** Id */
             id: number;
+            /**
+             * Is Blocked
+             * @default false
+             */
+            is_blocked: boolean;
+            /**
+             * Is Milestone
+             * @default false
+             */
+            is_milestone: boolean;
             /** Key */
             key: string;
             /** Parent Task Id */
@@ -7080,6 +7139,7 @@ export interface operations {
                 created_by?: string | null;
                 watcher?: string | null;
                 completed?: boolean | null;
+                is_milestone?: boolean | null;
                 sort?: string | null;
                 custom_field_id?: number[];
                 custom_field_value?: string[];

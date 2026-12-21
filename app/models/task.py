@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
@@ -73,6 +75,11 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
         Integer, nullable=False, default=1, server_default=text("1")
     )
     custom_fields: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    #: A milestone marks a checkpoint rather than a unit of work; it must
+    #: carry a due date (validated by the task service, not the database).
+    is_milestone: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     # Maintained by the BEFORE INSERT/UPDATE trigger from migration 0003
     # (title weight A, description_text weight B); ORM code never writes it.
     search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
@@ -98,6 +105,8 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
         Index("ix_task_project_priority", "project_id", "priority"),
         Index("ix_task_project_due_date", "project_id", "due_date"),
         Index("ix_task_project_creator", "project_id", "creator_id"),
+        # Milestone filters (EAB-94).
+        Index("ix_task_project_milestone", "project_id", "is_milestone"),
     )
 
 

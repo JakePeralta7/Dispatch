@@ -795,6 +795,7 @@ def test_webhook_tls_verification_honours_ca_env(monkeypatch) -> None:
 
 def test_recurrence_and_collaboration_verbs_have_event_mappings() -> None:
     assert event_type_for_verb("task.recurrence_changed") == "task.updated"
+    assert event_type_for_verb("task.unblocked") == "task.updated"
     assert event_type_for_verb("task.recurrence_removed") == "task.updated"
     assert event_type_for_verb("comment.mentioned") == "comment.mentioned"
     assert event_type_for_verb("comment.resolved") == "comment.resolved"

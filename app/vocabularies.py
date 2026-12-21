@@ -56,3 +56,9 @@ WebhookEventType = Literal[
 ]
 
 WEBHOOK_EVENT_TYPES: tuple[WebhookEventType, ...] = get_args(WebhookEventType)
+
+#: How a project treats a move into an in-progress status while the task has
+#: unfinished blocking dependencies: ``off`` ignores them, ``warn`` requires an
+#: explicit acknowledgement, ``block`` refuses the move.
+DependencyPolicy = Literal["off", "warn", "block"]
+DEPENDENCY_POLICIES: tuple[DependencyPolicy, ...] = get_args(DependencyPolicy)
