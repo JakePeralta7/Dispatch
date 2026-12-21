@@ -337,7 +337,8 @@ user's default without editing the owner's row). PATCH accepts an optional
 web client always sends it. Existing saved filters keep working unchanged:
 migration `0015` extends the table in place with defaults (layout list,
 sharing private, version 1, no pinned columns) and does not rewrite
-criteria; `0016` only widens the layout check to admit `timeline`.
+criteria; `0017` (after the `0016` notification migration) only widens the layout check to
+admit `timeline`.
 
 The timeline (`?view=timeline`) draws a Gantt-style chart from start/due
 dates: a bar spans both dates, a task with one date is a one-day bar

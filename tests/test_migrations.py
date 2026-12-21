@@ -809,10 +809,10 @@ async def test_saved_view_migration_preserves_existing_filters(
 async def test_timeline_layout_migration_widens_and_restores_the_check(
     empty_database: AsyncEngine, database_url: str
 ) -> None:
-    """0016 admits the timeline layout and downgrade demotes timeline rows."""
+    """0017 admits the timeline layout and downgrade demotes timeline rows."""
     engine = empty_database
     cfg = alembic_config(database_url)
-    await _run_alembic(engine, cfg, command.upgrade, "0015")
+    await _run_alembic(engine, cfg, command.upgrade, "0016")
     try:
         async with engine.begin() as conn:
             await conn.execute(
@@ -844,7 +844,7 @@ async def test_timeline_layout_migration_widens_and_restores_the_check(
         )
 
     try:
-        await _run_alembic(engine, cfg, command.downgrade, "0015")
+        await _run_alembic(engine, cfg, command.downgrade, "0016")
         async with engine.connect() as conn:
             rows = (
                 await conn.execute(text("SELECT id, layout FROM saved_filter ORDER BY id"))
