@@ -4678,7 +4678,9 @@
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
           "title": "Kind",
           "type": "string"
@@ -4910,7 +4912,9 @@
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
           "title": "Kind",
           "type": "string"
@@ -5598,6 +5602,485 @@
     },
     "title": "Create form"
   },
+  "create_goal": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create an objective or key result (workspace member+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional description (up to 2000 chars).",
+          "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "kind": {
+          "default": "objective",
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Goal/portfolio owner id (a workspace member); omit for self.",
+          "title": "Owner Id"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "description": "Goal id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Parent objective id (key_result goals only).",
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "default": 0,
+          "description": "Manual progress percentage (0-100).",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Progress",
+          "type": "integer"
+        },
+        "progress_mode": {
+          "default": "manual",
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "Progress Mode",
+          "type": "string"
+        },
+        "project_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Project id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visible project ids to link on create (max 50).",
+          "title": "Project Ids"
+        },
+        "status": {
+          "default": "not_started",
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "task_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Task id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visible task ids to link on create (max 200).",
+          "title": "Task Ids"
+        },
+        "title": {
+          "description": "Goal title (1-150 chars).",
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "title"
+      ],
+      "title": "create_goalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GoalLinkedTaskRead": {
+          "properties": {
+            "completed": {
+              "title": "Completed",
+              "type": "boolean"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "completed",
+            "due_date",
+            "id",
+            "key",
+            "project_id",
+            "project_name",
+            "status_name",
+            "title"
+          ],
+          "title": "GoalLinkedTaskRead",
+          "type": "object"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind4",
+          "title": "Kind"
+        },
+        "linked_project_count": {
+          "title": "Linked Project Count",
+          "type": "integer"
+        },
+        "linked_projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Projects"
+        },
+        "linked_task_count": {
+          "title": "Linked Task Count",
+          "type": "integer"
+        },
+        "linked_tasks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GoalLinkedTaskRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Tasks"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "title": "Progress",
+          "type": "integer"
+        },
+        "progress_completed": {
+          "title": "Progress Completed",
+          "type": "integer"
+        },
+        "progress_mode": {
+          "$ref": "#/$defs/ProgressMode",
+          "title": "Progress Mode"
+        },
+        "progress_total": {
+          "title": "Progress Total",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status3",
+          "title": "Status"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "created_at",
+        "description",
+        "id",
+        "kind",
+        "linked_project_count",
+        "linked_task_count",
+        "owner_display_name",
+        "owner_id",
+        "parent_goal_id",
+        "progress",
+        "progress_completed",
+        "progress_mode",
+        "progress_total",
+        "status",
+        "title",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "GoalRead",
+      "type": "object"
+    },
+    "title": "Create goal"
+  },
   "create_notification_mute": {
     "annotations": {
       "destructive_hint": false,
@@ -5719,6 +6202,307 @@
       "type": "object"
     },
     "title": "Create notification mute"
+  },
+  "create_portfolio": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create a portfolio of visible projects (workspace member+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional description (up to 2000 chars).",
+          "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "name": {
+          "description": "Portfolio name (1-100 chars).",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Goal/portfolio owner id (a workspace member); omit for self.",
+          "title": "Owner Id"
+        },
+        "project_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Project id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visible project ids to link on create (max 100).",
+          "title": "Project Ids"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name"
+      ],
+      "title": "create_portfolioArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "completed_tasks": {
+          "title": "Completed Tasks",
+          "type": "integer"
+        },
+        "completion_percent": {
+          "title": "Completion Percent",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "open_tasks": {
+          "title": "Open Tasks",
+          "type": "integer"
+        },
+        "overdue_tasks": {
+          "title": "Overdue Tasks",
+          "type": "integer"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "project_count": {
+          "title": "Project Count",
+          "type": "integer"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Projects"
+        },
+        "task_count": {
+          "title": "Task Count",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "completed_tasks",
+        "completion_percent",
+        "created_at",
+        "description",
+        "health",
+        "id",
+        "name",
+        "open_tasks",
+        "overdue_tasks",
+        "owner_display_name",
+        "owner_id",
+        "project_count",
+        "task_count",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "PortfolioDetailRead",
+      "type": "object"
+    },
+    "title": "Create portfolio"
   },
   "create_project": {
     "annotations": {
@@ -10520,6 +11304,130 @@
     },
     "title": "Delete form"
   },
+  "delete_goal": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a goal; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        }
+      },
+      "required": [
+        "goal_id"
+      ],
+      "title": "delete_goalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete goal"
+  },
   "delete_notification_mute": {
     "annotations": {
       "destructive_hint": true,
@@ -10643,6 +11551,130 @@
       "type": "object"
     },
     "title": "Delete notification mute"
+  },
+  "delete_portfolio": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a portfolio; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "portfolio_id": {
+          "description": "Portfolio id.",
+          "minimum": 1,
+          "title": "Portfolio Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "portfolio_id"
+      ],
+      "title": "delete_portfolioArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete portfolio"
   },
   "delete_project": {
     "annotations": {
@@ -15666,7 +16698,9 @@
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
           "title": "Kind",
           "type": "string"
@@ -15982,14 +17016,161 @@
           "title": "DashboardFilters",
           "type": "object"
         },
-        "Kind5": {
+        "GoalSummaryRead": {
+          "properties": {
+            "can_write": {
+              "title": "Can Write",
+              "type": "boolean"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind4",
+              "title": "Kind"
+            },
+            "linked_project_count": {
+              "title": "Linked Project Count",
+              "type": "integer"
+            },
+            "linked_task_count": {
+              "title": "Linked Task Count",
+              "type": "integer"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_id": {
+              "title": "Owner Id",
+              "type": "integer"
+            },
+            "parent_goal_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parent Goal Id"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "integer"
+            },
+            "progress_completed": {
+              "title": "Progress Completed",
+              "type": "integer"
+            },
+            "progress_mode": {
+              "$ref": "#/$defs/ProgressMode",
+              "title": "Progress Mode"
+            },
+            "progress_total": {
+              "title": "Progress Total",
+              "type": "integer"
+            },
+            "status": {
+              "$ref": "#/$defs/Status3",
+              "title": "Status"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "can_write",
+            "created_at",
+            "description",
+            "id",
+            "kind",
+            "linked_project_count",
+            "linked_task_count",
+            "owner_display_name",
+            "owner_id",
+            "parent_goal_id",
+            "progress",
+            "progress_completed",
+            "progress_mode",
+            "progress_total",
+            "status",
+            "title",
+            "updated_at",
+            "version",
+            "workspace_id"
+          ],
+          "title": "GoalSummaryRead",
+          "type": "object"
+        },
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "Kind9": {
           "enum": [
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
-          "title": "Kind5",
+          "title": "Kind9",
           "type": "string"
         },
         "Mode": {
@@ -16082,6 +17263,114 @@
           "title": "OverdueTask",
           "type": "object"
         },
+        "PortfolioRead": {
+          "properties": {
+            "can_write": {
+              "title": "Can Write",
+              "type": "boolean"
+            },
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "health": {
+              "$ref": "#/$defs/Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_id": {
+              "title": "Owner Id",
+              "type": "integer"
+            },
+            "project_count": {
+              "title": "Project Count",
+              "type": "integer"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "can_write",
+            "completed_tasks",
+            "completion_percent",
+            "created_at",
+            "description",
+            "health",
+            "id",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "owner_display_name",
+            "owner_id",
+            "project_count",
+            "task_count",
+            "updated_at",
+            "version",
+            "workspace_id"
+          ],
+          "title": "PortfolioRead",
+          "type": "object"
+        },
         "PriorityEnum": {
           "enum": [
             "none",
@@ -16091,6 +17380,27 @@
             "urgent"
           ],
           "title": "PriorityEnum",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
           "type": "string"
         },
         "WidgetDataRead": {
@@ -16123,14 +17433,34 @@
               ],
               "title": "Completion"
             },
+            "goal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GoalSummaryRead"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
-              "$ref": "#/$defs/Kind5",
+              "$ref": "#/$defs/Kind9",
               "title": "Kind"
             },
             "overdue": {
               "anyOf": [
                 {
                   "$ref": "#/$defs/OverdueData"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "portfolio": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PortfolioRead"
                 },
                 {
                   "type": "null"
@@ -16829,6 +18159,335 @@
     },
     "title": "Get form submission"
   },
+  "get_goal": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one goal with its visible linked projects and tasks.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id"
+      ],
+      "title": "get_goalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GoalLinkedTaskRead": {
+          "properties": {
+            "completed": {
+              "title": "Completed",
+              "type": "boolean"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "completed",
+            "due_date",
+            "id",
+            "key",
+            "project_id",
+            "project_name",
+            "status_name",
+            "title"
+          ],
+          "title": "GoalLinkedTaskRead",
+          "type": "object"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind4",
+          "title": "Kind"
+        },
+        "linked_project_count": {
+          "title": "Linked Project Count",
+          "type": "integer"
+        },
+        "linked_projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Projects"
+        },
+        "linked_task_count": {
+          "title": "Linked Task Count",
+          "type": "integer"
+        },
+        "linked_tasks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GoalLinkedTaskRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Tasks"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "title": "Progress",
+          "type": "integer"
+        },
+        "progress_completed": {
+          "title": "Progress Completed",
+          "type": "integer"
+        },
+        "progress_mode": {
+          "$ref": "#/$defs/ProgressMode",
+          "title": "Progress Mode"
+        },
+        "progress_total": {
+          "title": "Progress Total",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status3",
+          "title": "Status"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "GoalRead",
+      "type": "object"
+    },
+    "title": "Get goal"
+  },
   "get_inbox_unread_count": {
     "annotations": {
       "destructive_hint": false,
@@ -17024,6 +18683,231 @@
       "type": "object"
     },
     "title": "Get notification preferences"
+  },
+  "get_portfolio": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one portfolio with its visible project health rows.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "portfolio_id": {
+          "description": "Portfolio id.",
+          "minimum": 1,
+          "title": "Portfolio Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "portfolio_id"
+      ],
+      "title": "get_portfolioArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "completed_tasks": {
+          "title": "Completed Tasks",
+          "type": "integer"
+        },
+        "completion_percent": {
+          "title": "Completion Percent",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "open_tasks": {
+          "title": "Open Tasks",
+          "type": "integer"
+        },
+        "overdue_tasks": {
+          "title": "Overdue Tasks",
+          "type": "integer"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "project_count": {
+          "title": "Project Count",
+          "type": "integer"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Projects"
+        },
+        "task_count": {
+          "title": "Task Count",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "PortfolioDetailRead",
+      "type": "object"
+    },
+    "title": "Get portfolio"
   },
   "get_project": {
     "annotations": {
@@ -17343,14 +19227,161 @@
           "title": "DashboardFilters",
           "type": "object"
         },
-        "Kind5": {
+        "GoalSummaryRead": {
+          "properties": {
+            "can_write": {
+              "title": "Can Write",
+              "type": "boolean"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind4",
+              "title": "Kind"
+            },
+            "linked_project_count": {
+              "title": "Linked Project Count",
+              "type": "integer"
+            },
+            "linked_task_count": {
+              "title": "Linked Task Count",
+              "type": "integer"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_id": {
+              "title": "Owner Id",
+              "type": "integer"
+            },
+            "parent_goal_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parent Goal Id"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "integer"
+            },
+            "progress_completed": {
+              "title": "Progress Completed",
+              "type": "integer"
+            },
+            "progress_mode": {
+              "$ref": "#/$defs/ProgressMode",
+              "title": "Progress Mode"
+            },
+            "progress_total": {
+              "title": "Progress Total",
+              "type": "integer"
+            },
+            "status": {
+              "$ref": "#/$defs/Status3",
+              "title": "Status"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "can_write",
+            "created_at",
+            "description",
+            "id",
+            "kind",
+            "linked_project_count",
+            "linked_task_count",
+            "owner_display_name",
+            "owner_id",
+            "parent_goal_id",
+            "progress",
+            "progress_completed",
+            "progress_mode",
+            "progress_total",
+            "status",
+            "title",
+            "updated_at",
+            "version",
+            "workspace_id"
+          ],
+          "title": "GoalSummaryRead",
+          "type": "object"
+        },
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "Kind9": {
           "enum": [
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
-          "title": "Kind5",
+          "title": "Kind9",
           "type": "string"
         },
         "Mode": {
@@ -17443,6 +19474,114 @@
           "title": "OverdueTask",
           "type": "object"
         },
+        "PortfolioRead": {
+          "properties": {
+            "can_write": {
+              "title": "Can Write",
+              "type": "boolean"
+            },
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "health": {
+              "$ref": "#/$defs/Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_id": {
+              "title": "Owner Id",
+              "type": "integer"
+            },
+            "project_count": {
+              "title": "Project Count",
+              "type": "integer"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "can_write",
+            "completed_tasks",
+            "completion_percent",
+            "created_at",
+            "description",
+            "health",
+            "id",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "owner_display_name",
+            "owner_id",
+            "project_count",
+            "task_count",
+            "updated_at",
+            "version",
+            "workspace_id"
+          ],
+          "title": "PortfolioRead",
+          "type": "object"
+        },
         "PriorityEnum": {
           "enum": [
             "none",
@@ -17452,6 +19591,27 @@
             "urgent"
           ],
           "title": "PriorityEnum",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
           "type": "string"
         },
         "WidgetDataRead": {
@@ -17484,14 +19644,34 @@
               ],
               "title": "Completion"
             },
+            "goal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GoalSummaryRead"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
-              "$ref": "#/$defs/Kind5",
+              "$ref": "#/$defs/Kind9",
               "title": "Kind"
             },
             "overdue": {
               "anyOf": [
                 {
                   "$ref": "#/$defs/OverdueData"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "portfolio": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PortfolioRead"
                 },
                 {
                   "type": "null"
@@ -17699,7 +19879,7 @@
     },
     "output_schema": {
       "$defs": {
-        "Health": {
+        "Health2": {
           "enum": [
             "on_track",
             "at_risk",
@@ -17707,7 +19887,7 @@
             "on_hold",
             "complete"
           ],
-          "title": "Health",
+          "title": "Health2",
           "type": "string"
         },
         "KeyFact": {
@@ -17877,7 +20057,7 @@
         "health": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Health"
+              "$ref": "#/$defs/Health2"
             },
             {
               "type": "null"
@@ -19005,6 +21185,361 @@
       "type": "object"
     },
     "title": "Get saved filter"
+  },
+  "get_strategy_map": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Workspace strategy map: goal summaries plus portfolio health rollups.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "get_strategy_mapArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GoalSummaryRead": {
+          "properties": {
+            "can_write": {
+              "title": "Can Write",
+              "type": "boolean"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind4",
+              "title": "Kind"
+            },
+            "linked_project_count": {
+              "title": "Linked Project Count",
+              "type": "integer"
+            },
+            "linked_task_count": {
+              "title": "Linked Task Count",
+              "type": "integer"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_id": {
+              "title": "Owner Id",
+              "type": "integer"
+            },
+            "parent_goal_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parent Goal Id"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "integer"
+            },
+            "progress_completed": {
+              "title": "Progress Completed",
+              "type": "integer"
+            },
+            "progress_mode": {
+              "$ref": "#/$defs/ProgressMode",
+              "title": "Progress Mode"
+            },
+            "progress_total": {
+              "title": "Progress Total",
+              "type": "integer"
+            },
+            "status": {
+              "$ref": "#/$defs/Status3",
+              "title": "Status"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "can_write",
+            "created_at",
+            "description",
+            "id",
+            "kind",
+            "linked_project_count",
+            "linked_task_count",
+            "owner_display_name",
+            "owner_id",
+            "parent_goal_id",
+            "progress",
+            "progress_completed",
+            "progress_mode",
+            "progress_total",
+            "status",
+            "title",
+            "updated_at",
+            "version",
+            "workspace_id"
+          ],
+          "title": "GoalSummaryRead",
+          "type": "object"
+        },
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "PortfolioRead": {
+          "properties": {
+            "can_write": {
+              "title": "Can Write",
+              "type": "boolean"
+            },
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "health": {
+              "$ref": "#/$defs/Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_id": {
+              "title": "Owner Id",
+              "type": "integer"
+            },
+            "project_count": {
+              "title": "Project Count",
+              "type": "integer"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "can_write",
+            "completed_tasks",
+            "completion_percent",
+            "created_at",
+            "description",
+            "health",
+            "id",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "owner_display_name",
+            "owner_id",
+            "project_count",
+            "task_count",
+            "updated_at",
+            "version",
+            "workspace_id"
+          ],
+          "title": "PortfolioRead",
+          "type": "object"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "goals": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GoalSummaryRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Goals"
+        },
+        "portfolios": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PortfolioRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Portfolios"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "StrategyMapRead",
+      "type": "object"
+    },
+    "title": "Get strategy map"
   },
   "get_task": {
     "annotations": {
@@ -24765,6 +27300,941 @@
     },
     "title": "Instantiate task template"
   },
+  "link_goal_project": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Link a visible project to a goal (idempotent; bumps goal version on change).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "project_id"
+      ],
+      "title": "link_goal_projectArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GoalLinkedTaskRead": {
+          "properties": {
+            "completed": {
+              "title": "Completed",
+              "type": "boolean"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "completed",
+            "due_date",
+            "id",
+            "key",
+            "project_id",
+            "project_name",
+            "status_name",
+            "title"
+          ],
+          "title": "GoalLinkedTaskRead",
+          "type": "object"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind4",
+          "title": "Kind"
+        },
+        "linked_project_count": {
+          "title": "Linked Project Count",
+          "type": "integer"
+        },
+        "linked_projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Projects"
+        },
+        "linked_task_count": {
+          "title": "Linked Task Count",
+          "type": "integer"
+        },
+        "linked_tasks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GoalLinkedTaskRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Tasks"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "title": "Progress",
+          "type": "integer"
+        },
+        "progress_completed": {
+          "title": "Progress Completed",
+          "type": "integer"
+        },
+        "progress_mode": {
+          "$ref": "#/$defs/ProgressMode",
+          "title": "Progress Mode"
+        },
+        "progress_total": {
+          "title": "Progress Total",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status3",
+          "title": "Status"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "created_at",
+        "description",
+        "id",
+        "kind",
+        "linked_project_count",
+        "linked_task_count",
+        "owner_display_name",
+        "owner_id",
+        "parent_goal_id",
+        "progress",
+        "progress_completed",
+        "progress_mode",
+        "progress_total",
+        "status",
+        "title",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "GoalRead",
+      "type": "object"
+    },
+    "title": "Link goal project"
+  },
+  "link_goal_task": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Link a visible task to a goal (idempotent; bumps goal version on change).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "task_id"
+      ],
+      "title": "link_goal_taskArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GoalLinkedTaskRead": {
+          "properties": {
+            "completed": {
+              "title": "Completed",
+              "type": "boolean"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "completed",
+            "due_date",
+            "id",
+            "key",
+            "project_id",
+            "project_name",
+            "status_name",
+            "title"
+          ],
+          "title": "GoalLinkedTaskRead",
+          "type": "object"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind4",
+          "title": "Kind"
+        },
+        "linked_project_count": {
+          "title": "Linked Project Count",
+          "type": "integer"
+        },
+        "linked_projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Projects"
+        },
+        "linked_task_count": {
+          "title": "Linked Task Count",
+          "type": "integer"
+        },
+        "linked_tasks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GoalLinkedTaskRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Tasks"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "title": "Progress",
+          "type": "integer"
+        },
+        "progress_completed": {
+          "title": "Progress Completed",
+          "type": "integer"
+        },
+        "progress_mode": {
+          "$ref": "#/$defs/ProgressMode",
+          "title": "Progress Mode"
+        },
+        "progress_total": {
+          "title": "Progress Total",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status3",
+          "title": "Status"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "created_at",
+        "description",
+        "id",
+        "kind",
+        "linked_project_count",
+        "linked_task_count",
+        "owner_display_name",
+        "owner_id",
+        "parent_goal_id",
+        "progress",
+        "progress_completed",
+        "progress_mode",
+        "progress_total",
+        "status",
+        "title",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "GoalRead",
+      "type": "object"
+    },
+    "title": "Link goal task"
+  },
+  "link_portfolio_project": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Link a visible project to a portfolio (idempotent; bumps version on change).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "portfolio_id": {
+          "description": "Portfolio id.",
+          "minimum": 1,
+          "title": "Portfolio Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "portfolio_id",
+        "project_id"
+      ],
+      "title": "link_portfolio_projectArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "completed_tasks": {
+          "title": "Completed Tasks",
+          "type": "integer"
+        },
+        "completion_percent": {
+          "title": "Completion Percent",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "open_tasks": {
+          "title": "Open Tasks",
+          "type": "integer"
+        },
+        "overdue_tasks": {
+          "title": "Overdue Tasks",
+          "type": "integer"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "project_count": {
+          "title": "Project Count",
+          "type": "integer"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Projects"
+        },
+        "task_count": {
+          "title": "Task Count",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "completed_tasks",
+        "completion_percent",
+        "created_at",
+        "description",
+        "health",
+        "id",
+        "name",
+        "open_tasks",
+        "overdue_tasks",
+        "owner_display_name",
+        "owner_id",
+        "project_count",
+        "task_count",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "PortfolioDetailRead",
+      "type": "object"
+    },
+    "title": "Link portfolio project"
+  },
   "list_approvals": {
     "annotations": {
       "destructive_hint": false,
@@ -27224,6 +30694,313 @@
     },
     "title": "List forms"
   },
+  "list_goals": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List workspace goals/OKRs with optional kind/status/owner/parent filters.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "objective",
+                "key_result"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Filter by goal kind; omit for both.",
+          "title": "Kind"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Filter by owner user id; omit for every owner.",
+          "title": "Owner Id"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "description": "Goal id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Filter key results by parent objective id.",
+          "title": "Parent Goal Id"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_started",
+                "on_track",
+                "at_risk",
+                "off_track",
+                "completed",
+                "cancelled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Filter by goal status; omit for every status.",
+          "title": "Status"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_goalsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "can_write": {
+                "title": "Can Write",
+                "type": "boolean"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Description"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "kind": {
+                "$ref": "#/$defs/Kind4",
+                "title": "Kind"
+              },
+              "linked_project_count": {
+                "title": "Linked Project Count",
+                "type": "integer"
+              },
+              "linked_task_count": {
+                "title": "Linked Task Count",
+                "type": "integer"
+              },
+              "owner_display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Owner Display Name"
+              },
+              "owner_id": {
+                "title": "Owner Id",
+                "type": "integer"
+              },
+              "parent_goal_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Parent Goal Id"
+              },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "progress_completed": {
+                "title": "Progress Completed",
+                "type": "integer"
+              },
+              "progress_mode": {
+                "$ref": "#/$defs/ProgressMode",
+                "title": "Progress Mode"
+              },
+              "progress_total": {
+                "title": "Progress Total",
+                "type": "integer"
+              },
+              "status": {
+                "$ref": "#/$defs/Status3",
+                "title": "Status"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "GoalSummaryRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List goals"
+  },
   "list_inbox": {
     "annotations": {
       "destructive_hint": false,
@@ -27722,6 +31499,215 @@
       "type": "object"
     },
     "title": "List notification mutes"
+  },
+  "list_portfolios": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List workspace portfolios with health rollups.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_portfoliosArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "can_write": {
+                "title": "Can Write",
+                "type": "boolean"
+              },
+              "completed_tasks": {
+                "title": "Completed Tasks",
+                "type": "integer"
+              },
+              "completion_percent": {
+                "title": "Completion Percent",
+                "type": "integer"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Description"
+              },
+              "health": {
+                "$ref": "#/$defs/Health"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "open_tasks": {
+                "title": "Open Tasks",
+                "type": "integer"
+              },
+              "overdue_tasks": {
+                "title": "Overdue Tasks",
+                "type": "integer"
+              },
+              "owner_display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Owner Display Name"
+              },
+              "owner_id": {
+                "title": "Owner Id",
+                "type": "integer"
+              },
+              "project_count": {
+                "title": "Project Count",
+                "type": "integer"
+              },
+              "task_count": {
+                "title": "Task Count",
+                "type": "integer"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "PortfolioRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List portfolios"
   },
   "list_project_activity": {
     "annotations": {
@@ -38774,6 +42760,399 @@
     },
     "title": "Test webhook"
   },
+  "unlink_goal_project": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Unlink a project from a goal; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "project_id"
+      ],
+      "title": "unlink_goal_projectArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Unlink goal project"
+  },
+  "unlink_goal_task": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Unlink a task from a goal; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "task_id"
+      ],
+      "title": "unlink_goal_taskArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Unlink goal task"
+  },
+  "unlink_portfolio_project": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Unlink a project from a portfolio; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "portfolio_id": {
+          "description": "Portfolio id.",
+          "minimum": 1,
+          "title": "Portfolio Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "portfolio_id",
+        "project_id"
+      ],
+      "title": "unlink_portfolio_projectArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Unlink portfolio project"
+  },
   "unresolve_comment": {
     "annotations": {
       "destructive_hint": false,
@@ -40341,7 +44720,9 @@
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
           "title": "Kind",
           "type": "string"
@@ -40580,7 +44961,9 @@
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "goal",
+            "portfolio"
           ],
           "title": "Kind",
           "type": "string"
@@ -41289,6 +45672,502 @@
     },
     "title": "Update form"
   },
+  "update_goal": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a goal (>=1 field); a stale version fails with CONFLICT.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "clear_description": {
+          "default": false,
+          "description": "Explicitly clear this nullable field (send null in the PATCH).",
+          "title": "Clear Description",
+          "type": "boolean"
+        },
+        "clear_parent_goal_id": {
+          "default": false,
+          "description": "Explicitly clear this nullable field (send null in the PATCH).",
+          "title": "Clear Parent Goal Id",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional description (up to 2000 chars).",
+          "title": "Description"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "goal_id": {
+          "description": "Goal id.",
+          "minimum": 1,
+          "title": "Goal Id",
+          "type": "integer"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "objective",
+                "key_result"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kind"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Goal/portfolio owner id (a workspace member); omit for self.",
+          "title": "Owner Id"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "description": "Goal id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Parent objective id (key_result goals only).",
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Manual progress percentage (0-100).",
+          "title": "Progress"
+        },
+        "progress_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "projects",
+                "tasks"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Progress Mode"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_started",
+                "on_track",
+                "at_risk",
+                "off_track",
+                "completed",
+                "cancelled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "description": "Goal title (1-150 chars).",
+              "maxLength": 150,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "goal_id"
+      ],
+      "title": "update_goalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GoalLinkedTaskRead": {
+          "properties": {
+            "completed": {
+              "title": "Completed",
+              "type": "boolean"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "completed",
+            "due_date",
+            "id",
+            "key",
+            "project_id",
+            "project_name",
+            "status_name",
+            "title"
+          ],
+          "title": "GoalLinkedTaskRead",
+          "type": "object"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "Kind4": {
+          "enum": [
+            "objective",
+            "key_result"
+          ],
+          "title": "Kind4",
+          "type": "string"
+        },
+        "ProgressMode": {
+          "enum": [
+            "manual",
+            "projects",
+            "tasks"
+          ],
+          "title": "ProgressMode",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        },
+        "Status3": {
+          "enum": [
+            "not_started",
+            "on_track",
+            "at_risk",
+            "off_track",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status3",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind4",
+          "title": "Kind"
+        },
+        "linked_project_count": {
+          "title": "Linked Project Count",
+          "type": "integer"
+        },
+        "linked_projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Projects"
+        },
+        "linked_task_count": {
+          "title": "Linked Task Count",
+          "type": "integer"
+        },
+        "linked_tasks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GoalLinkedTaskRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linked Tasks"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "parent_goal_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Goal Id"
+        },
+        "progress": {
+          "title": "Progress",
+          "type": "integer"
+        },
+        "progress_completed": {
+          "title": "Progress Completed",
+          "type": "integer"
+        },
+        "progress_mode": {
+          "$ref": "#/$defs/ProgressMode",
+          "title": "Progress Mode"
+        },
+        "progress_total": {
+          "title": "Progress Total",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status3",
+          "title": "Status"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "created_at",
+        "description",
+        "id",
+        "kind",
+        "linked_project_count",
+        "linked_task_count",
+        "owner_display_name",
+        "owner_id",
+        "parent_goal_id",
+        "progress",
+        "progress_completed",
+        "progress_mode",
+        "progress_total",
+        "status",
+        "title",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "GoalRead",
+      "type": "object"
+    },
+    "title": "Update goal"
+  },
   "update_notification_preferences": {
     "annotations": {
       "destructive_hint": false,
@@ -41427,6 +46306,312 @@
       "type": "object"
     },
     "title": "Update notification preferences"
+  },
+  "update_portfolio": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a portfolio (>=1 field); a stale version fails with CONFLICT.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "clear_description": {
+          "default": false,
+          "description": "Explicitly clear this nullable field (send null in the PATCH).",
+          "title": "Clear Description",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional description (up to 2000 chars).",
+          "title": "Description"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "description": "Portfolio name (1-100 chars).",
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Goal/portfolio owner id (a workspace member); omit for self.",
+          "title": "Owner Id"
+        },
+        "portfolio_id": {
+          "description": "Portfolio id.",
+          "minimum": 1,
+          "title": "Portfolio Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "portfolio_id"
+      ],
+      "title": "update_portfolioArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks",
+            "no_projects"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "Health3": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "no_tasks"
+          ],
+          "title": "Health3",
+          "type": "string"
+        },
+        "ProjectRollupRead": {
+          "properties": {
+            "completed_tasks": {
+              "title": "Completed Tasks",
+              "type": "integer"
+            },
+            "completion_percent": {
+              "title": "Completion Percent",
+              "type": "integer"
+            },
+            "health": {
+              "$ref": "#/$defs/Health3",
+              "title": "Health"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_archived": {
+              "title": "Is Archived",
+              "type": "boolean"
+            },
+            "key_prefix": {
+              "title": "Key Prefix",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "task_count": {
+              "title": "Task Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed_tasks",
+            "completion_percent",
+            "health",
+            "id",
+            "is_archived",
+            "key_prefix",
+            "name",
+            "open_tasks",
+            "overdue_tasks",
+            "slug",
+            "task_count"
+          ],
+          "title": "ProjectRollupRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_write": {
+          "title": "Can Write",
+          "type": "boolean"
+        },
+        "completed_tasks": {
+          "title": "Completed Tasks",
+          "type": "integer"
+        },
+        "completion_percent": {
+          "title": "Completion Percent",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "open_tasks": {
+          "title": "Open Tasks",
+          "type": "integer"
+        },
+        "overdue_tasks": {
+          "title": "Overdue Tasks",
+          "type": "integer"
+        },
+        "owner_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner Display Name"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "integer"
+        },
+        "project_count": {
+          "title": "Project Count",
+          "type": "integer"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ProjectRollupRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Projects"
+        },
+        "task_count": {
+          "title": "Task Count",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_write",
+        "completed_tasks",
+        "completion_percent",
+        "created_at",
+        "description",
+        "health",
+        "id",
+        "name",
+        "open_tasks",
+        "overdue_tasks",
+        "owner_display_name",
+        "owner_id",
+        "project_count",
+        "task_count",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "PortfolioDetailRead",
+      "type": "object"
+    },
+    "title": "Update portfolio"
   },
   "update_project": {
     "annotations": {
@@ -42046,7 +47231,7 @@
     },
     "output_schema": {
       "$defs": {
-        "Health": {
+        "Health2": {
           "enum": [
             "on_track",
             "at_risk",
@@ -42054,7 +47239,7 @@
             "on_hold",
             "complete"
           ],
-          "title": "Health",
+          "title": "Health2",
           "type": "string"
         },
         "KeyFact": {
@@ -42224,7 +47409,7 @@
         "health": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Health"
+              "$ref": "#/$defs/Health2"
             },
             {
               "type": "null"

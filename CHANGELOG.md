@@ -84,7 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   truncation, prompt injection, full-surface selection) plus a deterministic
   no-network structural suite. No backend API, schema or client change;
   package version unchanged.
-- Goals/OKRs and portfolios (E22/EAB-102, migration `0019_goals_portfolios`):
+- Goals/OKRs and portfolios (E22/EAB-102, migration `0024`):
   workspace-scoped objectives and key results (kind, parent objective, owner,
   status, manual progress or rollups from linked projects/tasks, optimistic
   version) and portfolios of visible projects with per-project completion and

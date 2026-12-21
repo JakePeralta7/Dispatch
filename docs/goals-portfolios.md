@@ -1,6 +1,6 @@
 # Goals, OKRs and portfolios
 
-The strategy layer (E22 / EAB-102, migration `0019_goals_portfolios`) adds
+The strategy layer (E22 / EAB-102, migration `0024`) adds
 workspace-scoped objectives/key results and project portfolios on top of the
 existing projects, tasks and dashboards. Nothing is written to sibling
 projects: links are read-only references and every rollup is computed on read

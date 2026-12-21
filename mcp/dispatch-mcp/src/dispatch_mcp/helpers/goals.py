@@ -29,6 +29,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     GoalId,
     IdempotencyKey,
@@ -204,6 +205,8 @@ def list_goals(
     parent_goal_id: ParentFilter = None,
     page: Page = 1,
     limit: Limit = 50,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List workspace goals/OKRs with optional kind/status/owner/parent filters."""
     return do_list_goals(
@@ -219,25 +222,31 @@ def list_goals(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_goal(goal_id: GoalId) -> dict[str, Any]:
+def get_goal(goal_id: GoalId, *, detail: Detail = "detailed") -> dict[str, Any]:
     """Get one goal with its visible linked projects and tasks."""
     return do_get_goal(runtime.get_client(), goal_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_strategy_map(workspace_id: WorkspaceId) -> dict[str, Any]:
+def get_strategy_map(workspace_id: WorkspaceId, *, detail: Detail = "detailed") -> dict[str, Any]:
     """Workspace strategy map: goal summaries plus portfolio health rollups."""
     return do_get_strategy_map(runtime.get_client(), workspace_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_portfolios(workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50) -> ListResult:
+def list_portfolios(
+    workspace_id: WorkspaceId,
+    page: Page = 1,
+    limit: Limit = 50,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
     """List workspace portfolios with health rollups."""
     return do_list_portfolios(runtime.get_client(), workspace_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_portfolio(portfolio_id: PortfolioId) -> dict[str, Any]:
+def get_portfolio(portfolio_id: PortfolioId, *, detail: Detail = "detailed") -> dict[str, Any]:
     """Get one portfolio with its visible project health rows."""
     return do_get_portfolio(runtime.get_client(), portfolio_id)
 

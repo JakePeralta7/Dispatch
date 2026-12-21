@@ -45,7 +45,6 @@ def test_default_registry_is_valid() -> None:
     registry = default_registry()
     registry.validate()
     assert len(registry) == len(OPERATIONS) == 119
-    assert len(registry) == len(OPERATIONS) == 72
 
 
 def test_default_operation_ids() -> None:
@@ -415,7 +414,6 @@ def test_cli_check_prints_the_table_and_validates(capsys: pytest.CaptureFixture[
     out = capsys.readouterr()
     assert "tasks.create" in out.out
     assert "registry OK: 119 operations" in out.out
-    assert "registry OK: 72 operations" in out.out
     assert out.err == ""
 
 
