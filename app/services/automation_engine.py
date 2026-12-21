@@ -997,12 +997,28 @@ async def mark_run_dead_letter(db: AsyncSession, job: SchedulerJob) -> None:
     run = await db.scalar(select(AutomationRun).where(AutomationRun.id == run_id).with_for_update())
     if run is None or run.status not in ("pending", "running"):
         return
+    # A concurrent admin retry may already have queued a newer job; the
+    # dead-lettered job must not clobber that fresh attempt.
+    latest_job_id = await db.scalar(
+        select(SchedulerJob.id)
+        .where(
+            SchedulerJob.kind == "automation.run",
+            SchedulerJob.payload["run_id"].astext == str(run.id),
+        )
+        .order_by(SchedulerJob.id.desc())
+        .limit(1)
+    )
+    if latest_job_id is not None and int(latest_job_id) != job.id:
+        return
     finished = utcnow()
     run.status = "dead_letter"
     run.error = (job.last_error or "scheduler job dead-lettered")[:2000]
     run.finished_at = finished
     if run.started_at is not None:
         run.duration_ms = max(0, int((finished - run.started_at).total_seconds() * 1000))
+    rule = await db.get(AutomationRule, run.rule_id)
+    if rule is not None:
+        rule.last_run_at = finished
 
 
 async def handle_automation_run(

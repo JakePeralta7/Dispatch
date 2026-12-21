@@ -140,14 +140,8 @@ export function AutomationsPage() {
               <Plus size={14} aria-hidden="true" /> New rule
             </Button>
             <p className="text-caption text-fg-muted">
-              Workspace-wide rules are managed at{' '}
-              <Link
-                to={'/workspaces/' + String(project.data?.workspace_id ?? '') + '/settings'}
-                className="text-accent-600"
-              >
-                workspace settings
-              </Link>{' '}
-              or through the API.
+              Workspace-wide rules are managed through the API or MCP at workspace scope; they are
+              listed here read-only.
             </p>
           </div>
         ) : null}

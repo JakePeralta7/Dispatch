@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
 import httpx
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.errors import AppError
@@ -587,6 +589,80 @@ async def test_run_log_listing_and_retry(
         assert retried.json()["status"] == "pending"
 
 
+async def test_rule_name_uniqueness_is_per_scope_and_db_enforced(
+    team: Team,
+    db_session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    other_project, _board, _todo, _doing, _done = await create_seeded_project(
+        db_session, team.workspace, name="Second", key_prefix="SEC"
+    )
+
+    def rule(name: str, project_id: int | None) -> AutomationRule:
+        return AutomationRule(
+            workspace_id=team.workspace.id,
+            project_id=project_id,
+            name=name,
+            trigger="task.created",
+            trigger_config={},
+            conditions={"match": "all", "items": []},
+            actions=[{"type": "set_priority", "priority": "low"}],
+            is_enabled=True,
+            created_by_id=team.admin.id,
+            updated_by_id=team.admin.id,
+            version=1,
+            position=1,
+        )
+
+    async with session_factory() as db:
+        db.add(rule("Shared name", team.project.id))
+        await db.commit()
+        db.add(rule("Shared name", team.project.id))
+        with pytest.raises(IntegrityError):
+            await db.commit()
+        await db.rollback()
+        # Another project in the same workspace is a different scope.
+        db.add(rule("Shared name", other_project.id))
+        # A workspace-wide rule with the same name is yet another scope.
+        db.add(rule("Shared name", None))
+        await db.commit()
+
+
+async def test_scheduled_scan_pages_without_starvation(
+    team: Team,
+    db_session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    from app.services.automation_engine import _scan_scheduled
+
+    for index in range(5):
+        db_session.add(
+            AutomationRule(
+                workspace_id=team.workspace.id,
+                project_id=team.project.id,
+                name=f"Scheduled {index}",
+                trigger="scheduled",
+                trigger_config={"interval_minutes": 60},
+                conditions={"match": "all", "items": []},
+                actions=[{"type": "create_task", "title": "Tick"}],
+                is_enabled=True,
+                created_by_id=team.admin.id,
+                updated_by_id=team.admin.id,
+                version=1,
+                position=index,
+            )
+        )
+    await db_session.commit()
+    async with session_factory() as db:
+        first = await _scan_scheduled(db, now=utcnow(), page_size=2)
+        await db.commit()
+    async with session_factory() as db:
+        second = await _scan_scheduled(db, now=utcnow(), page_size=2)
+        await db.commit()
+    assert first == 5
+    assert second == 0
+
+
 async def test_automation_run_retention(
     team: Team, authed_client, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
@@ -684,7 +760,9 @@ async def _seed_rule(
     rule = AutomationRule(
         workspace_id=team.workspace.id,
         project_id=team.project.id,
-        name="Rule",
+        # The partial unique (project_id, lower(name)) index is real: seeds in
+        # one project must not share a name.
+        name=f"Rule {uuid.uuid4().hex[:8]}",
         trigger=trigger,
         trigger_config={},
         conditions=conditions or {"match": "all", "items": []},

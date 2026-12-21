@@ -757,8 +757,16 @@
               },
               {
                 "items": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {
@@ -942,6 +950,7 @@
                     }
                   ]
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {

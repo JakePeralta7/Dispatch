@@ -3098,7 +3098,7 @@ export interface components {
             /** User Ids */
             user_ids?: number[] | null;
             /** Value */
-            value?: string | number | boolean | string[] | null;
+            value?: string | number | boolean | (string | number)[] | null;
             /** Webhook Id */
             webhook_id?: number | null;
         };

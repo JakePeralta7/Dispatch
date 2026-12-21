@@ -288,13 +288,25 @@ export function AutomationRuleDialog({ projectId, rule, onClose }: AutomationRul
         );
       case 'set_status':
         return (
-          <SelectField
-            id={'action-status-' + index}
-            label="Status"
-            value={String(action.status_id ?? '')}
-            options={statusOptions}
-            onChange={(value) => updateAction(index, { status_id: Number(value) })}
-          />
+          <div className="space-y-2">
+            <SelectField
+              id={'action-status-' + index}
+              label="Status"
+              value={String(action.status_id ?? '')}
+              options={statusOptions}
+              onChange={(value) => updateAction(index, { status_id: Number(value) })}
+            />
+            <label className="flex items-center gap-2 text-small text-fg">
+              <input
+                type="checkbox"
+                checked={action.acknowledge_blockers === true}
+                onChange={(event) =>
+                  updateAction(index, { acknowledge_blockers: event.target.checked })
+                }
+              />
+              Acknowledge blocked dependencies (warn policy)
+            </label>
+          </div>
         );
       case 'set_priority':
         return (

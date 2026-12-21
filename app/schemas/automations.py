@@ -45,12 +45,19 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+#: One authored condition/action value. Lists are capped: JSONB rows and the
+#: per-id validation loops must not be bounded only by the HTTP body size.
+AutomationValue = (
+    str | int | float | bool | Annotated[list[str | int], Field(max_length=100)] | None
+)
+
+
 class AutomationCondition(_Strict):
     """One predicate. ``key`` names the custom field when field is custom_field."""
 
     field: AutomationConditionField
     op: AutomationOperator
-    value: str | int | float | bool | list[str | int] | None = None
+    value: AutomationValue = None
     key: str | None = None
 
 
@@ -81,7 +88,7 @@ class AutomationAction(_Strict):
     board_id: int | None = None
     #: set_custom_field: the enabled field's name and its new value.
     key: str | None = None
-    value: str | int | float | bool | list[str] | None = None
+    value: AutomationValue = None
 
 
 class AutomationTriggerConfig(_Strict):

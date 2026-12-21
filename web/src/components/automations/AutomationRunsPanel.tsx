@@ -141,7 +141,7 @@ export function AutomationRunsPanel({ ruleId, status, onStatusChange }: Automati
                         size="sm"
                         variant="ghost"
                         loading={retry.isPending}
-                        disabled={run.status === 'pending' || run.status === 'running'}
+                        disabled={run.status === 'running'}
                         onClick={() =>
                           retry.mutate(run.id, {
                             onSuccess: () => toast.success('Run requeued'),

@@ -1401,6 +1401,9 @@ async def retry_rule_run(
     run.status = "pending"
     run.error = None
     run.actions = []
+    # The next execution resolves its own actor; a stale id from a prior
+    # attempt must never label a skipped run.
+    run.actor_id = None
     run.started_at = None
     run.finished_at = None
     run.duration_ms = None
