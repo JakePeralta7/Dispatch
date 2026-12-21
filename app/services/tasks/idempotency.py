@@ -121,9 +121,17 @@ def _task_create_fingerprint(payload: TaskCreate) -> str:
     primary is already carried by ``assignee_id``. Omitting the field from this
     fingerprint would let a reused key with different assignees replay the
     wrong task instead of answering 422 idempotency_key_reused.
+
+    When ``assignees`` is absent (None) the key is omitted from the canonical
+    payload entirely. Pre-E17 rows were hashed without it, and adding
+    ``"assignees": null`` would change every existing fingerprint, turning a
+    legitimate retry into a 422 before the stored response can be replayed.
+    An explicitly provided list (even an empty one) is still hashed.
     """
     data = payload.model_dump(mode="json", include=set(_FINGERPRINT_FIELDS))
-    if data.get("assignees") is not None:
+    if data.get("assignees") is None:
+        data.pop("assignees", None)
+    else:
         data["assignees"] = sorted({int(user_id) for user_id in data["assignees"]})
     canonical = json.dumps(
         data,

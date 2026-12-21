@@ -39,7 +39,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "bulk.py": 685,
     "core.py": 155,
     "dependencies.py": 282,
-    "idempotency.py": 332,
+    "idempotency.py": 340,
     "materialize.py": 346,
     "mutations.py": 519,
     "positions.py": 194,

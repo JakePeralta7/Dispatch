@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -138,6 +139,18 @@ async def _activity_count(db_session, task_id: int) -> int:
 
 async def _idempotency_rows(db_session) -> list[TaskIdempotency]:
     return list((await db_session.scalars(select(TaskIdempotency))).all())
+
+
+def _pre_e17_fingerprint(payload: TaskCreate) -> str:
+    """The fingerprint a pre-E17 server computed: no ``assignees`` key at all."""
+    fields = set(task_idempotency._FINGERPRINT_FIELDS) - {"assignees"}
+    canonical = json.dumps(
+        payload.model_dump(mode="json", include=fields),
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def _seed_row(
@@ -550,8 +563,14 @@ async def test_replays_a_legacy_stored_response_without_assignees(
         legacy_body = dict(created.json())
         legacy_body.pop("assignees")
 
-    # Simulate a row written by the pre-E17 server (same key/fingerprint).
+    # Simulate a row written by the pre-E17 server: its fingerprint was
+    # computed without the assignees key, and its body has no assignees[].
     row = (await _idempotency_rows(db_session))[0]
+    legacy_fingerprint = _pre_e17_fingerprint(TaskCreate(**payload))
+    # The server must compute the same hash for a request without assignees,
+    # or this retry is a 422 before the stored body can be replayed.
+    assert legacy_fingerprint == _task_create_fingerprint(TaskCreate(**payload))
+    row.fingerprint = legacy_fingerprint
     row.response_body = legacy_body
     await db_session.commit()
 
@@ -597,6 +616,11 @@ def test_scope_and_fingerprint_are_deterministic_and_field_sensitive() -> None:
     assert _task_create_fingerprint(
         TaskCreate(title="Same", assignees=[1, 2])
     ) != _task_create_fingerprint(TaskCreate(title="Same", assignees=[1, 2], assignee_id=2))
+    # Absent assignees is omitted from the canonical payload so pre-E17
+    # fingerprints stay stable; an explicitly provided (even empty) list is a
+    # distinct input.
+    assert base == _pre_e17_fingerprint(TaskCreate(title="Same"))
+    assert _task_create_fingerprint(TaskCreate(title="Same", assignees=[])) != base
 
 
 async def test_retention_purges_only_expired_idempotency_rows(session_factory, db_session) -> None:
