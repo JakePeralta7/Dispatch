@@ -101,7 +101,7 @@ def _search_tools(query: str, toolset: str | None, limit: int) -> SearchToolsRes
     if toolset is not None:
         toolset = toolset.strip().lower()
         if toolset not in toolsets.KNOWN_TOOLSETS:
-            valid = ", ".join(sorted(toolsets.KNOWN_TOOLSETS))
+            valid = ", ".join(toolsets.TOOLSETS)
             raise runtime.DispatchMcpError(
                 "INVALID_INPUT", f"unknown toolset {toolset!r}; valid toolsets: {valid}"
             )

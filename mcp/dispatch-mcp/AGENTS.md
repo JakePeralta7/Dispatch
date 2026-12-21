@@ -65,19 +65,21 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   templates backed by Dispatch reads (`dispatch://workspaces/{id}`,
   `dispatch://projects/{id}`, `dispatch://projects/{id}/tasks`,
   `dispatch://projects/{id}/export`, `dispatch://tasks/{id}`,
-  `dispatch://saved-filters/{id}`; same 404/403 visibility, toolset-gated,
-  untrusted-fenced) and user prompts (`triage_inbox`, `project_review`,
-  `standup_summary`, `draft_task`). `RESOURCE_TEMPLATE_TOOLSETS` maps each
-  template to its gating toolset.
+  `dispatch://saved-filters/{id}`; same 404/403 visibility, gated per
+  backing tool, untrusted-fenced) and user prompts (`triage_inbox`,
+  `project_review`, `standup_summary`, `draft_task`).
+  `RESOURCE_TEMPLATE_TOOLS` maps each template to the exact tool that backs
+  and gates it.
 - `src/dispatch_mcp/helpers/meta.py` — `search_tools` and
   `get_tool_details` over the exposed tool catalog (`untrusted=False`:
   definitions are static server content, not user data).
 - `src/dispatch_mcp/trust.py` — untrusted-content delimiting
   (`<untrusted-dispatch-content>`): the `tool()` wrapper fences plain-text
   content fields (`title`/`task_title`/`other_title`, `description_text`,
-  `body_text`, `name`, `description`) and string leaves under
-  `changes`/`custom_fields`/`criteria`, and unfences tool arguments before a
-  write. Structured rich-text JSON fields are not rewritten.
+  `body_text`, `name`, `description`), string leaves under
+  `changes`/`custom_fields`/`criteria`, and the `text` leaves of rich-text
+  `description_json`/`body_json` documents (structure keys stay intact), and
+  unfences tool arguments before a write.
 - `src/dispatch_mcp/safety.py` — dry-run `Plan` objects and HMAC `plan_token`
   issue/verify for destructive tools (per-process secret, 10-minute TTL).
 - `src/dispatch_mcp/idempotency.py` — the bounded in-process replay cache
@@ -199,8 +201,12 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   report staged progress with `runtime.report_progress` (a no-op without a
   client progress token), and run the blocking client call with
   `anyio.to_thread.run_sync`. Multi-step loops check
-  `runtime.cancellation_requested` between steps. Progress is best-effort
-  and must never change the result shape or fail the call.
+  `runtime.cancellation_requested` between steps. Note that the SDK
+  interrupts the request on `notifications/cancelled` (the spec forbids a
+  response afterwards), so a cancelled call's partial result is not
+  delivered; document cancellation as "stops work", not "returns partial".
+  Progress is best-effort and must never change the result shape or fail
+  the call.
 - Metrics are recorded by the `tool()` wrapper (no arguments or result
   content); keep `runtime.metrics_snapshot()` bounded and reset it in tests.
 

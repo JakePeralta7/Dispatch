@@ -300,7 +300,7 @@ def metrics_snapshot() -> dict[str, dict[str, Any]]:
 
 
 def reset_metrics() -> None:
-    """Clear the per-tool metric registry (tests and fresh startup)."""
+    """Clear the per-tool metric registry (tests; a fresh process starts empty)."""
     with _METRICS_LOCK:
         _METRICS.clear()
 
@@ -314,6 +314,14 @@ def result_row_count(value: Any) -> int:
         items = value.get("items")
         if isinstance(items, list):
             return len(items)
+        tools_list = value.get("tools")
+        if isinstance(tools_list, list):
+            return len(tools_list)
+        plan = value.get("plan")
+        if isinstance(plan, dict):
+            affected = plan.get("affected_count")
+            if isinstance(affected, int) and not isinstance(affected, bool):
+                return affected
         projects = value.get("projects")
         if isinstance(projects, list):
             return sum(
@@ -487,6 +495,27 @@ def progress_message(text: str) -> str:
     return f"{text} (query_id={cid})" if cid else text
 
 
+def cancellation_probe() -> Callable[[], bool]:
+    """Return a thread-safe probe for the current request task's cancellation.
+
+    Must be called on the event loop (for example at the start of an async
+    tool). On asyncio, `Task.cancelling()` tells a worker thread that the
+    request was interrupted even when the SDK's cancel event is not visible
+    there; on other backends (or outside a task) the probe is always False
+    and callers fall back to the progress bridge.
+    """
+    try:
+        import asyncio
+
+        task = asyncio.current_task()
+    except RuntimeError:  # no running event loop
+        task = None
+    cancelling = getattr(task, "cancelling", None)
+    if cancelling is None:
+        return lambda: False
+    return lambda: bool(cancelling())
+
+
 def tool(
     *,
     annotations: ToolAnnotations,
@@ -515,11 +544,12 @@ def tool(
             async def wrapper(*args: Any, **kwargs: Any) -> Any:
                 clean_args = tuple(trust.unfence_payload(arg) for arg in args)
                 clean_kwargs = {key: trust.unfence_payload(value) for key, value in kwargs.items()}
-                with correlation_scope():
+                with correlation_scope() as cid:
                     started = time.perf_counter()
                     try:
                         result = await fn(*clean_args, **clean_kwargs)
                     except BaseException as exc:
+                        _attach_query_id(exc, cid)
                         cancelled = _is_cancellation(exc)
                         _record_call(
                             fn.__name__,
@@ -542,11 +572,12 @@ def tool(
                 # read value echoed into a create/update is not persisted.
                 clean_args = tuple(trust.unfence_payload(arg) for arg in args)
                 clean_kwargs = {key: trust.unfence_payload(value) for key, value in kwargs.items()}
-                with correlation_scope():
+                with correlation_scope() as cid:
                     started = time.perf_counter()
                     try:
                         result = fn(*clean_args, **clean_kwargs)
                     except BaseException as exc:
+                        _attach_query_id(exc, cid)
                         cancelled = _is_cancellation(exc)
                         _record_call(
                             fn.__name__,
@@ -627,21 +658,6 @@ def list_exposed_tools() -> list[Any]:
         (tool for tool in mcp._tool_manager.list_tools() if tool_is_exposed(tool.name)),
         key=lambda tool: tool.name,
     )
-
-
-def toolset_is_exposed(name: str) -> bool:
-    """Whether a domain toolset survives the configured allow-lists.
-
-    Used by dynamic MCP resources so a narrowed DISPATCH_TOOLSETS/DISPATCH_TOOLS
-    scope cannot be bypassed through a resource read.
-    """
-    if _TOOLSETS_FILTER is not None and name not in _TOOLSETS_FILTER:
-        return False
-    if _TOOLS_FILTER is not None:
-        return any(
-            tool in _TOOLS_FILTER for tool, owner in toolsets.TOOL_TOOLSET.items() if owner == name
-        )
-    return True
 
 
 correlation_id: ContextVar[str | None] = ContextVar("correlation_id", default=None)
@@ -1242,6 +1258,7 @@ __all__ = [
     "WRITE_SAFE",
     "WRITE_SAFE_IDEMPOTENT",
     "_CorrelationFilter",
+    "cancellation_probe",
     "cancellation_requested",
     "configure_tool_scope",
     "correlation_scope",
@@ -1276,5 +1293,4 @@ __all__ = [
     "tool",
     "tool_is_exposed",
     "tool_title",
-    "toolset_is_exposed",
 ]

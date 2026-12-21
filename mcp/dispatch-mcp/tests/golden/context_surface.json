@@ -51,7 +51,7 @@
   ],
   "resource_templates": [
     {
-      "description": "One project the token can see (key, status summary, your role).",
+      "description": "One project's identity, key prefix, archive state and your role (statuses/boards via the tools).",
       "mime_type": "application/json",
       "name": "dispatch_project",
       "title": "Dispatch project",
@@ -86,7 +86,7 @@
       "uri_template": "dispatch://tasks/{task_id}"
     },
     {
-      "description": "One workspace the token can see (members, settings, role).",
+      "description": "One workspace's identity, slug and your role (members via list_workspace_members).",
       "mime_type": "application/json",
       "name": "dispatch_workspace",
       "title": "Dispatch workspace",

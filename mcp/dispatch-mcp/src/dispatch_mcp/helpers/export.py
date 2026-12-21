@@ -44,12 +44,30 @@ async def _bridge_progress(ctx: Context, done: int, total: int, text: str) -> bo
     return not runtime.cancellation_requested(ctx)
 
 
-def _thread_progress(ctx: Context, done: int, total: int, text: str) -> bool:
+def _thread_progress(
+    ctx: Context,
+    done: int,
+    total: int,
+    text: str,
+    *,
+    cancelled: Callable[[], bool] | None = None,
+) -> bool:
     """Report progress from inside a worker thread (best-effort).
 
     Returns False when the client has cancelled so a multi-step export can
     stop between projects. Any progress failure keeps the export going.
     """
+    if cancelled is not None and cancelled():
+        return False
+    try:
+        # Raises the backend cancellation exception if the host task's cancel
+        # scope is already cancelled (the SDK interrupts the request on
+        # notifications/cancelled).
+        anyio.from_thread.check_cancelled()
+    except RuntimeError:
+        pass  # not an anyio worker thread (direct helper calls in tests)
+    except BaseException:  # noqa: BLE001 - cancelled: stop before the next project
+        return False
     if runtime.cancellation_requested(ctx):
         return False
     try:
@@ -118,8 +136,11 @@ def do_export_workspace(
         if on_progress is not None and not on_progress(
             index - 1, total_projects, f"export_workspace: project {index}/{total_projects}"
         ):
-            # The client cancelled: stop between projects and mark the output
-            # incomplete. The in-flight project export already finished.
+            # The client cancelled: stop between projects. The request itself
+            # is interrupted by the SDK (no response is sent after
+            # notifications/cancelled), so this partial result normally never
+            # reaches the client; truncated stays honest for a client that
+            # only sets the cancel event.
             truncated = True
             break
         project_id = row.get("id")
@@ -161,8 +182,10 @@ def do_export_workspace(
 async def export_workspace(workspace_id: WorkspaceId, ctx: Context) -> dict[str, Any]:
     """Export workspace projects as JSON archives. Not one project; use export_project."""
 
+    cancelled = runtime.cancellation_probe()
+
     def on_progress(done: int, total: int, text: str) -> bool:
-        return _thread_progress(ctx, done, total, text)
+        return _thread_progress(ctx, done, total, text, cancelled=cancelled)
 
     return await _run_in_worker(
         do_export_workspace,

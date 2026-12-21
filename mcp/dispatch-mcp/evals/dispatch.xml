@@ -71,7 +71,7 @@
     <answer>NOT_FOUND</answer>
   </qa_pair>
   <qa_pair>
-    <question>You read EVAL-1, update it once, then PATCH it again with the version from the first read. What is returned?</question>
+    <question>You create a throwaway task, read it, update it once, then PATCH it again with the version from the first read. What is returned?</question>
     <answer>CONFLICT with the current task state; re-read it and retry with the new version</answer>
   </qa_pair>
   <qa_pair>
