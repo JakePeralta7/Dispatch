@@ -32,22 +32,42 @@ import { OfflineQueueProvider } from '../lib/offline/queueClient';
 import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
 
-const baseItems: NavItem[] = [
-  { path: '/', label: 'My Projects', icon: LayoutDashboard },
-  { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
-  { path: '/approvals', label: 'Approvals', icon: BadgeCheck },
-  { path: '/inbox', label: 'Inbox', icon: Inbox },
-  { path: '/search', label: 'Search', icon: Search },
-  { path: '/settings/notifications', label: 'Notifications', icon: Bell },
-  { path: '/timesheets', label: 'Timesheets', icon: Clock },
-  { path: '/dashboards', label: 'Dashboards', icon: BarChart3 },
-  { path: '/goals', label: 'Goals', icon: Target },
-  { path: '/portfolios', label: 'Portfolios', icon: Briefcase },
-  { path: '/strategy', label: 'Strategy map', icon: MapIcon },
-  { path: '/workload', label: 'Workload', icon: Gauge },
-  { path: '/settings/security', label: 'Security', icon: ShieldCheck },
-  { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
+// Sidebar sections, in the order people reach for them: daily work first,
+// then planning views, personal account settings, and instance administration.
+// Every item carries its group; the shared Nav renders a label only when the
+// group changes, so reordering an item can never silently drop a section.
+const workItems: NavItem[] = [
+  { group: 'Work', path: '/', label: 'My Projects', icon: LayoutDashboard },
+  { group: 'Work', path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
+  { group: 'Work', path: '/approvals', label: 'Approvals', icon: BadgeCheck },
+  { group: 'Work', path: '/inbox', label: 'Inbox', icon: Inbox },
+  // The header palette is the quick path; this keeps the full search page reachable.
+  { group: 'Work', path: '/search', label: 'Search', icon: Search },
 ];
+
+const planningItems: NavItem[] = [
+  { group: 'Planning', path: '/dashboards', label: 'Dashboards', icon: BarChart3 },
+  { group: 'Planning', path: '/goals', label: 'Goals', icon: Target },
+  { group: 'Planning', path: '/portfolios', label: 'Portfolios', icon: Briefcase },
+  { group: 'Planning', path: '/strategy', label: 'Strategy map', icon: MapIcon },
+  { group: 'Planning', path: '/workload', label: 'Workload', icon: Gauge },
+  { group: 'Planning', path: '/timesheets', label: 'Timesheets', icon: Clock },
+];
+
+const accountItems: NavItem[] = [
+  { group: 'Account', path: '/settings/notifications', label: 'Notifications', icon: Bell },
+  { group: 'Account', path: '/settings/security', label: 'Security', icon: ShieldCheck },
+  { group: 'Account', path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
+];
+
+const adminItems: NavItem[] = [
+  { group: 'Administration', path: '/settings', label: 'Settings', icon: SettingsIcon },
+  { group: 'Administration', path: '/users', label: 'Users', icon: Users },
+  { group: 'Administration', path: '/scheduler', label: 'Scheduler', icon: Timer },
+  { group: 'Administration', path: '/security-audit', label: 'Security audit', icon: ScrollText },
+];
+
+const baseItems: NavItem[] = [...workItems, ...planningItems, ...accountItems];
 
 function ThemeToggle() {
   const { isDark, toggleTheme } = useTheme();
@@ -103,15 +123,7 @@ export function AppShell() {
       ? { ...item, label: `Inbox (${unreadCount > 99 ? '99+' : unreadCount})` }
       : item,
   );
-  const items: NavItem[] = user?.is_instance_admin
-    ? [
-        ...withBadge,
-        { path: '/settings', label: 'Settings', icon: SettingsIcon },
-        { path: '/users', label: 'Users', icon: Users },
-        { path: '/scheduler', label: 'Scheduler', icon: Timer },
-        { path: '/security-audit', label: 'Security audit', icon: ScrollText },
-      ]
-    : withBadge;
+  const items: NavItem[] = user?.is_instance_admin ? [...withBadge, ...adminItems] : withBadge;
 
   const handleLogout = () => {
     logout.mutate(undefined, {
