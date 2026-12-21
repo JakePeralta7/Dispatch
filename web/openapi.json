@@ -15395,7 +15395,7 @@
     },
     "/api/v1/workspaces/{workspace_id}/project-templates/{template_id}/instantiate": {
       "post": {
-        "description": "Create a project from a template (workspace member+).\n\nDates shift from ``start_date`` (today when omitted); ``skip_weekends``\ncounts business days; assignees follow ``assignee_policy``.",
+        "description": "Create a project from a template (workspace member+ and project member+).\n\nDates shift from ``start_date`` (today when omitted); ``skip_weekends``\ncounts business days; assignees follow ``assignee_policy``.",
         "operationId": "instantiate_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__instantiate_post",
         "parameters": [
           {

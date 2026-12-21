@@ -1870,7 +1870,7 @@ export interface paths {
         put?: never;
         /**
          * Instantiate Project Template
-         * @description Create a project from a template (workspace member+).
+         * @description Create a project from a template (workspace member+ and project member+).
          *
          *     Dates shift from ``start_date`` (today when omitted); ``skip_weekends``
          *     counts business days; assignees follow ``assignee_policy``.
