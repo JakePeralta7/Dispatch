@@ -84,12 +84,17 @@ async def _unfinished_blockers(db: AsyncSession, task_id: int) -> list[Task]:
     )
 
 
-async def _dependency_maps(db: AsyncSession, task_ids: list[int]) -> dict[int, DependencySummary]:
+async def _dependency_maps(
+    db: AsyncSession, task_ids: list[int], project_id: int
+) -> dict[int, DependencySummary]:
     """Batched derived dependency summary per task.
 
     One grouped query per direction; blocked_by counts every live blocker
     (done or not) while is_blocked only counts unfinished ones. The id lists
-    are ordered by task id so a payload is deterministic.
+    are ordered by task id so a payload is deterministic. Both sides are
+    pinned to the caller's project: relations are same-project today, and the
+    predicate keeps that privacy property local to the read instead of
+    trusting every writer/import path forever.
     """
     summary: dict[int, DependencySummary] = {
         task_id: DependencySummary(False, 0, 0, [], []) for task_id in task_ids
@@ -103,6 +108,7 @@ async def _dependency_maps(db: AsyncSession, task_ids: list[int]) -> dict[int, D
         .where(
             TaskRelation.related_task_id.in_(task_ids),
             TaskRelation.relation == BLOCKS,
+            Task.project_id == project_id,
             Task.deleted_at.is_(None),
             not_orphan_condition(),
         )
@@ -123,6 +129,7 @@ async def _dependency_maps(db: AsyncSession, task_ids: list[int]) -> dict[int, D
         .where(
             TaskRelation.task_id.in_(task_ids),
             TaskRelation.relation == BLOCKS,
+            Task.project_id == project_id,
             Task.deleted_at.is_(None),
             not_orphan_condition(),
         )

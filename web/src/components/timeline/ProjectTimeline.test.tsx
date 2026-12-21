@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { StatusSummary, TaskRead } from '../../api/types';
 import { localTodayISO } from '../../features/shared/dates';
@@ -75,6 +75,7 @@ function renderTimeline(overrides: Partial<Parameters<typeof ProjectTimeline>[0]
         due_date: '2026-01-12',
       }),
       task({ id: 3, key: 'DSP-3', title: 'Undated' }),
+      task({ id: 4, key: 'DSP-4', title: 'One day', due_date: '2026-01-06' }),
     ],
     loading: false,
     zoom: 'week',
@@ -218,9 +219,152 @@ describe('ProjectTimeline', () => {
 
   it('renders grouping headers from the saved-view key', () => {
     renderTimeline({
-      tasks: [task({ id: 1, status: status(10, 'Todo'), status_id: 10 })],
+      tasks: [task({ id: 1, status: status(10, 'Todo'), status_id: 10, due_date: '2026-01-05' })],
       groupBy: 'status',
     });
     expect(screen.getByTestId('timeline-group-10')).toHaveTextContent('Todo');
+  });
+
+  it('keeps one-day bars clickable and only shows resize handles when wide enough', async () => {
+    const week = renderTimeline({ zoom: 'week' });
+    // One day at 12 px/day is narrower than two handles plus a click target.
+    expect(screen.queryByTestId('timeline-resize-start-4')).toBeNull();
+    expect(screen.queryByTestId('timeline-resize-end-4')).toBeNull();
+    fireEvent.click(screen.getByTestId('timeline-task-4'));
+    expect(await screen.findByLabelText('Start date')).toBeInTheDocument();
+    week.unmount();
+
+    renderTimeline({ zoom: 'day' });
+    expect(screen.getByTestId('timeline-resize-start-4')).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-resize-end-4')).toBeInTheDocument();
+  });
+
+  it('marks bars touch-pan-y so a horizontal gesture is a drag, not a pan', () => {
+    renderTimeline();
+    expect(screen.getByTestId('timeline-bar-1').className).toContain('touch-pan-y');
+  });
+
+  it('cancels a drag on pointercancel without persisting', () => {
+    const { onReschedule } = renderTimeline();
+    const handle = screen.getByTestId('timeline-task-1');
+    const originalLeft = screen.getByTestId('timeline-bar-1').style.left;
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 148, pointerId: 1 });
+    expect(screen.getByTestId('timeline-bar-1').style.left).not.toBe(originalLeft);
+    fireEvent.pointerCancel(handle, { pointerId: 1 });
+    expect(screen.getByTestId('timeline-bar-1').style.left).toBe(originalLeft);
+    expect(onReschedule).not.toHaveBeenCalled();
+  });
+
+  it('drags a milestone with an earlier start by its due date', async () => {
+    const { onReschedule } = renderTimeline({
+      tasks: [
+        task({
+          id: 2,
+          key: 'DSP-2',
+          title: 'Checkpoint',
+          is_milestone: true,
+          start_date: '2026-01-01',
+          due_date: '2026-01-12',
+        }),
+      ],
+    });
+    const marker = screen.getByTestId('timeline-milestone-2');
+    fireEvent.pointerDown(marker, { button: 0, clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(marker, { clientX: 112, pointerId: 1 });
+    fireEvent.pointerUp(marker, { clientX: 112, pointerId: 1 });
+    await waitFor(() =>
+      expect(onReschedule).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), {
+        due_date: '2026-01-13',
+      }),
+    );
+  });
+
+  it('shows a rejected save inside the dialog instead of behind the modal', async () => {
+    const onReschedule = vi.fn(async () => {
+      throw new Error('Version conflict: current version is 4.');
+    });
+    renderTimeline({ onReschedule });
+    fireEvent.click(screen.getByTestId('timeline-task-1'));
+    fireEvent.change(await screen.findByLabelText(/Due date/), {
+      target: { value: '2026-01-14' },
+    });
+    fireEvent.click(screen.getByTestId('timeline-editor-save'));
+    expect(await screen.findByText('Version conflict: current version is 4.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Due date/)).toBeInTheDocument();
+  });
+
+  it('opens the task instead of the editor when read-only', () => {
+    const onOpenTask = vi.fn();
+    renderTimeline({ canEdit: false, onOpenTask });
+    fireEvent.click(screen.getByTestId('timeline-task-1'));
+    expect(onOpenTask).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    expect(screen.queryByLabelText('Start date')).not.toBeInTheDocument();
+  });
+
+  it('renders loading, error and empty states in the narrow fallback', () => {
+    const loading = renderTimeline({ loading: true });
+    expect(
+      within(screen.getByTestId('timeline-mobile')).getByTestId('timeline-loading'),
+    ).toBeInTheDocument();
+    loading.unmount();
+
+    const onRetry = vi.fn();
+    const failed = renderTimeline({ error: new Error('boom'), onRetry });
+    const mobile = screen.getByTestId('timeline-mobile');
+    expect(within(mobile).getByTestId('timeline-error')).toBeInTheDocument();
+    fireEvent.click(within(mobile).getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalled();
+    failed.unmount();
+
+    renderTimeline({ tasks: [] });
+    expect(
+      within(screen.getByTestId('timeline-mobile')).getByTestId('timeline-empty'),
+    ).toBeInTheDocument();
+  });
+
+  it('highlights the critical chain when enabled', () => {
+    renderTimeline({
+      tasks: [
+        task({ id: 1, start_date: '2026-01-05', due_date: '2026-01-06' }),
+        task({
+          id: 2,
+          start_date: '2026-01-08',
+          due_date: '2026-01-12',
+          blocked_by_task_ids: [1],
+        }),
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Critical path' }));
+    expect(screen.getByTestId('timeline-bar-1').className).toContain('ring-danger-600');
+    expect(screen.getByTestId('timeline-bar-2').className).toContain('ring-danger-600');
+  });
+
+  it('windows day-zoom ticks horizontally for a decade-wide range', () => {
+    renderTimeline({
+      zoom: 'day',
+      anchor: '2026-01-15',
+      tasks: [task({ id: 1, due_date: '2016-01-01' })],
+    });
+    // Without horizontal windowing this range is ~3,800 day ticks per layer.
+    expect(screen.getAllByTestId('timeline-tick').length).toBeLessThan(100);
+    expect(screen.getAllByTestId('timeline-gridline').length).toBeLessThan(100);
+  });
+
+  it('windows rows so a large project renders only visible lanes', () => {
+    const many = Array.from({ length: 200 }, (_, index) =>
+      task({
+        id: index + 1,
+        key: `DSP-${index + 1}`,
+        task_number: index + 1,
+        due_date: '2026-01-05',
+      }),
+    );
+    renderTimeline({ tasks: many });
+    expect(screen.getByTestId('timeline-row-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-row-200')).toBeNull();
+    fireEvent.scroll(screen.getByTestId('timeline-scroll'), { target: { scrollTop: 7000 } });
+    expect(screen.getByTestId('timeline-row-170')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-row-1')).toBeNull();
   });
 });

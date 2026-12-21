@@ -164,12 +164,14 @@ export function taskBar(
         ? 'start-only'
         : 'bar';
   if (kind === 'milestone') {
-    // Centre the marker in its day cell; x is the marker's anchor point.
+    // A milestone is a checkpoint on its due date (the span only feeds the
+    // duration/label), so an earlier start can never drag the marker off it.
+    const anchorDate = task.due_date ?? span.start;
     return {
       task,
       start: span.start,
       end: span.end,
-      left: daysBetween(rangeStart, span.start) * pxPerDay + pxPerDay / 2,
+      left: daysBetween(rangeStart, anchorDate) * pxPerDay + pxPerDay / 2,
       width: 0,
       durationDays,
       kind,
@@ -310,7 +312,15 @@ export function axisTicks(
 
 /** "Jan 5 - Feb 2, 2026" style label for the visible range. */
 export function timelinePeriodLabel(rangeStart: string, rangeEnd: string): string {
-  const start = formatUTC(rangeStart, { month: 'short', day: 'numeric' });
+  // Repeat the year on the start only when the range crosses a year boundary,
+  // so "Dec 20, 2025 - Jan 10, 2026" never reads as one year.
+  const sameYear = rangeStart.slice(0, 4) === rangeEnd.slice(0, 4);
+  const start = formatUTC(
+    rangeStart,
+    sameYear
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' },
+  );
   const end = formatUTC(rangeEnd, { month: 'short', day: 'numeric', year: 'numeric' });
   return `${start} - ${end}`;
 }

@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { errorMessage } from '../../api/errors';
 import type { ProjectCustomFieldRead, TaskRead } from '../../api/types';
 import { groupByOptions } from '../../features/saved-views';
 import { localTodayISO } from '../../features/shared/dates';
@@ -142,7 +143,12 @@ export function ProjectTimeline({
   onDismissRescheduleError,
 }: ProjectTimelineProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [scroll, setScroll] = useState({ top: 0, height: FALLBACK_VIEWPORT });
+  const [scroll, setScroll] = useState({
+    top: 0,
+    left: 0,
+    height: FALLBACK_VIEWPORT,
+    width: 800,
+  });
   const [previews, setPreviews] = useState<Record<number, PreviewEntry>>({});
   const [criticalEnabled, setCriticalEnabled] = useState(false);
   const [editTaskId, setEditTaskId] = useState<number | null>(null);
@@ -152,10 +158,19 @@ export function ProjectTimeline({
   const [saving, setSaving] = useState(false);
   const dragRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
+  const editVersionRef = useRef<number | null>(null);
 
   const pxPerDay = PX_PER_DAY[zoom];
   const range = useMemo(() => computeTimelineRange(tasks, zoom, anchor), [tasks, zoom, anchor]);
-  const rows = useMemo(() => timelineRows(tasks, groupBy, fields), [tasks, groupBy, fields]);
+  // Undated tasks get their own section instead of an empty chart lane.
+  const placeableTasks = useMemo(
+    () => tasks.filter((task) => task.start_date !== null || task.due_date !== null),
+    [tasks],
+  );
+  const rows = useMemo(
+    () => timelineRows(placeableTasks, groupBy, fields),
+    [placeableTasks, groupBy, fields],
+  );
   const laidOutRows = useMemo(() => {
     let top = 0;
     return rows.map((row) => {
@@ -229,6 +244,16 @@ export function ProjectTimeline({
     () => axisTicks(zoom, range.start, range.end, pxPerDay),
     [zoom, range.start, range.end, pxPerDay],
   );
+  // Horizontal windowing: a decade-wide range at day zoom would otherwise
+  // render thousands of tick labels and gridlines off screen.
+  const visibleTicks = useMemo(
+    () =>
+      ticks.filter(
+        (tick) =>
+          tick.x >= scroll.left - OVERSCAN && tick.x <= scroll.left + scroll.width + OVERSCAN,
+      ),
+    [ticks, scroll.left, scroll.width],
+  );
   const today = localTodayISO();
   const todayX = daysBetween(range.start, today) * pxPerDay;
   const todayVisible = today >= range.start && today <= range.end;
@@ -236,18 +261,29 @@ export function ProjectTimeline({
   // Keep the anchor in view on a zoom/anchor change without yanking the view
   // when data refetches (a drag must never move the chart under the pointer).
   const lastScrollTarget = useRef<string | null>(null);
+  // chartReady makes the effect rerun when the chart first mounts (the ref is
+  // null during loading); the key is only marked handled once scrolling ran.
+  const chartReady = !loading && error == null && tasks.length > 0;
   useEffect(() => {
     const key = `${zoom}:${anchor}`;
     if (lastScrollTarget.current === key) return;
-    lastScrollTarget.current = key;
     const element = scrollRef.current;
-    if (element === null) return;
+    // chartReady is read here so the effect reruns when the chart first
+    // mounts (the ref is null during loading) instead of marking the key
+    // handled without ever scrolling.
+    if (element === null || !chartReady) return;
+    lastScrollTarget.current = key;
     element.scrollLeft = Math.max(0, daysBetween(range.start, anchor) * pxPerDay - 80);
-  }, [anchor, zoom, range.start, pxPerDay]);
+  }, [anchor, zoom, range.start, pxPerDay, chartReady]);
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
-    setScroll({ top: element.scrollTop, height: element.clientHeight || FALLBACK_VIEWPORT });
+    setScroll({
+      top: element.scrollTop,
+      left: element.scrollLeft,
+      height: element.clientHeight || FALLBACK_VIEWPORT,
+      width: element.clientWidth || 800,
+    });
   };
 
   const windowTop = Math.max(0, scroll.top - AXIS_HEIGHT) - OVERSCAN;
@@ -260,7 +296,10 @@ export function ProjectTimeline({
   const editTask = editTaskId === null ? undefined : taskById.get(editTaskId);
 
   const commit = useCallback(
-    async (task: TaskRead, patch: TaskDatePatch): Promise<boolean> => {
+    async (
+      task: TaskRead,
+      patch: TaskDatePatch,
+    ): Promise<{ ok: true } | { ok: false; error: unknown }> => {
       setPreviews((previous) => ({
         ...previous,
         [task.id]: {
@@ -270,19 +309,35 @@ export function ProjectTimeline({
       }));
       try {
         await onReschedule(task, patch);
-        return true;
-      } catch {
+        return { ok: true };
+      } catch (error) {
         // Optimistic rollback: the server refused, so show its values again.
         setPreviews((previous) => {
           const next = { ...previous };
           delete next[task.id];
           return next;
         });
-        return false;
+        return { ok: false, error };
       }
     },
     [onReschedule],
   );
+
+  /** A cancelled gesture (browser pan/zoom steal) never persists its preview. */
+  const cancelDrag = useCallback(() => {
+    const session = dragRef.current;
+    if (session === null) return;
+    dragRef.current = null;
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+    setPreviews((previous) => {
+      const next = { ...previous };
+      delete next[session.taskId];
+      return next;
+    });
+  }, []);
 
   // A drag session lives in refs; window listeners take over after the
   // pointerdown so the gesture keeps working when the pointer leaves the bar
@@ -326,7 +381,13 @@ export function ProjectTimeline({
       const task = taskByIdRef.current.get(session.taskId);
       if (task === undefined) return;
       const delta = daysDelta(clientX - session.startX, session.zoom);
-      suppressClickRef.current = delta !== 0;
+      if (delta !== 0) {
+        // Suppress only the click that follows this gesture, not the next one.
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
       const patch = shiftTaskDates(task, delta, session.mode);
       if (patch === null) {
         setPreviews((previous) => {
@@ -344,23 +405,53 @@ export function ProjectTimeline({
   useEffect(() => {
     const move = (event: PointerEvent) => updateDrag(event.clientX);
     const up = (event: PointerEvent) => endDrag(event.clientX);
+    // pointercancel means the browser took the gesture (scroll, pinch, OS
+    // gesture): roll the preview back instead of committing the last delta.
+    const cancel = () => cancelDrag();
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointercancel', cancel);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', cancel);
     };
-  }, [updateDrag, endDrag]);
+  }, [updateDrag, endDrag, cancelDrag]);
 
   const openEditor = (task: TaskRead) => {
+    if (!canEdit) return;
     onDismissRescheduleError?.();
+    editVersionRef.current = task.version;
     setEditTaskId(task.id);
     setEditStart(task.start_date ?? '');
     setEditDue(task.due_date ?? '');
     setEditError(null);
   };
+
+  /** Pointer/keyboard activation: edit when allowed, otherwise open the task. */
+  const activateBar = (task: TaskRead) => {
+    if (suppressClickRef.current) return;
+    if (!canEdit) {
+      onOpenTask(task);
+      return;
+    }
+    openEditor(task);
+  };
+
+  // A realtime/409 refetch can replace the task under an open dialog. Resync
+  // the form to the new server values (and version) instead of submitting the
+  // stale inputs against the fresh version, which would silently revert the
+  // concurrent edit.
+  useEffect(() => {
+    if (editTask === undefined) {
+      editVersionRef.current = null;
+      return;
+    }
+    if (editVersionRef.current === editTask.version) return;
+    editVersionRef.current = editTask.version;
+    setEditStart(editTask.start_date ?? '');
+    setEditDue(editTask.due_date ?? '');
+  }, [editTask]);
 
   const closeEditor = () => {
     setEditTaskId(null);
@@ -390,9 +481,15 @@ export function ProjectTimeline({
       return;
     }
     setSaving(true);
-    const saved = await commit(editTask, patch);
+    const result = await commit(editTask, patch);
     setSaving(false);
-    if (saved) closeEditor();
+    if (result.ok) {
+      closeEditor();
+    } else {
+      // The page banner is behind the modal scrim, so the dialog owns the
+      // visible conflict message on this path.
+      setEditError(errorMessage(result.error, 'Could not save the dates.'));
+    }
   };
 
   const renderBar = (task: TaskRead) => {
@@ -400,8 +497,11 @@ export function ProjectTimeline({
     if (bar === undefined) return null;
     const label = taskBarLabel(task);
     const criticalTask = critical.taskIds.has(task.id);
+    const interactionHint = canEdit ? ' (drag to move, Enter to edit)' : '';
+    // touch-pan-y keeps vertical page/chart scrolling while horizontal gestures
+    // on a bar become drags instead of browser panning (which would cancel).
     const common =
-      'absolute top-1/2 z-base -translate-y-1/2 focus-ring ' +
+      'absolute top-1/2 z-base -translate-y-1/2 touch-pan-y focus-ring ' +
       (criticalTask ? 'ring-2 ring-danger-600 ' : '');
     if (bar.kind === 'milestone') {
       return (
@@ -410,15 +510,9 @@ export function ProjectTimeline({
           type="button"
           data-testid={`timeline-milestone-${task.id}`}
           aria-label={label}
-          title={`${label} (drag to move, Enter to edit)`}
+          title={`${label}${interactionHint}`}
           onPointerDown={(event) => beginDrag(event, task, 'move')}
-          onClick={() => {
-            if (suppressClickRef.current) {
-              suppressClickRef.current = false;
-              return;
-            }
-            openEditor(task);
-          }}
+          onClick={() => activateBar(task)}
           className={`${common} -translate-x-1/2 rounded-full`}
           style={{ left: bar.left }}
         >
@@ -429,6 +523,11 @@ export function ProjectTimeline({
       );
     }
     const width = Math.max(bar.width, 8);
+    // Handles paint above the body, so a bar narrower than both handles plus a
+    // click target would be entirely unclickable (one day is 12px at week and
+    // 4px at month zoom). Short bars keep the whole button as the dialog
+    // target; the dialog is also the keyboard resize path at every width.
+    const showResizeHandles = canEdit && width >= 32;
     const statusClass = STATUS_BAR_CLASS[task.status.category] ?? 'bg-accent-500';
     const overdue =
       task.due_date !== null && task.due_date < today && task.status.category !== 'done';
@@ -441,34 +540,32 @@ export function ProjectTimeline({
         }${task.is_blocked ? 'border border-dashed border-warning-600 ' : ''}`}
         style={{ left: bar.left, width }}
       >
-        <span
-          role="presentation"
-          data-testid={`timeline-resize-start-${task.id}`}
-          onPointerDown={(event) => beginDrag(event, task, 'start')}
-          className="absolute inset-y-0 left-0 w-2 cursor-ew-resize rounded-l bg-fg/10 hover:bg-fg/20"
-        />
+        {showResizeHandles ? (
+          <span
+            role="presentation"
+            data-testid={`timeline-resize-start-${task.id}`}
+            onPointerDown={(event) => beginDrag(event, task, 'start')}
+            className="absolute inset-y-0 left-0 w-2 cursor-ew-resize rounded-l bg-fg/10 hover:bg-fg/20"
+          />
+        ) : null}
         <button
           type="button"
           data-testid={`timeline-task-${task.id}`}
           aria-label={label}
-          title={`${label} (drag to move, Enter to edit)`}
+          title={`${label}${interactionHint}`}
           onPointerDown={(event) => beginDrag(event, task, 'move')}
-          onClick={() => {
-            if (suppressClickRef.current) {
-              suppressClickRef.current = false;
-              return;
-            }
-            openEditor(task);
-          }}
+          onClick={() => activateBar(task)}
           className="h-full min-w-0 flex-1 truncate px-2 text-start text-caption font-medium focus-ring"
         />
 
-        <span
-          role="presentation"
-          data-testid={`timeline-resize-end-${task.id}`}
-          onPointerDown={(event) => beginDrag(event, task, 'end')}
-          className="absolute inset-y-0 right-0 w-2 cursor-ew-resize rounded-r bg-fg/10 hover:bg-fg/20"
-        />
+        {showResizeHandles ? (
+          <span
+            role="presentation"
+            data-testid={`timeline-resize-end-${task.id}`}
+            onPointerDown={(event) => beginDrag(event, task, 'end')}
+            className="absolute inset-y-0 right-0 w-2 cursor-ew-resize rounded-r bg-fg/10 hover:bg-fg/20"
+          />
+        ) : null}
       </div>
     );
   };
@@ -521,20 +618,31 @@ export function ProjectTimeline({
     );
   };
 
-  const chartBody = loading ? (
-    <Skeleton lines={4} />
+  // Loading/error/empty are rendered outside the desktop-only wrapper so the
+  // narrow fallback never shows an empty list instead of a skeleton, a retry,
+  // or the empty-state copy.
+  const states = loading ? (
+    <div data-testid="timeline-loading">
+      <Skeleton lines={4} />
+    </div>
   ) : error != null ? (
-    <ErrorState
-      error={error}
-      title="Unable to load the timeline"
-      onRetry={onRetry === undefined ? undefined : () => onRetry()}
-    />
+    <div data-testid="timeline-error">
+      <ErrorState
+        error={error}
+        title="Unable to load the timeline"
+        onRetry={onRetry === undefined ? undefined : () => onRetry()}
+      />
+    </div>
   ) : tasks.length === 0 ? (
-    <EmptyState
-      title="No tasks to place on the timeline"
-      description="Tasks appear from their start and due dates; create a task or set its dates to see it here."
-    />
-  ) : (
+    <div data-testid="timeline-empty">
+      <EmptyState
+        title="No tasks to place on the timeline"
+        description="Tasks appear from their start and due dates; create a task or set its dates to see it here."
+      />
+    </div>
+  ) : null;
+
+  const chartBody = (
     <div
       ref={scrollRef}
       onScroll={handleScroll}
@@ -551,9 +659,10 @@ export function ProjectTimeline({
             Task
           </div>
           <div className="relative" style={{ width: range.width }}>
-            {ticks.map((tick) => (
+            {visibleTicks.map((tick) => (
               <div
                 key={tick.date}
+                data-testid="timeline-tick"
                 className={`absolute top-0 h-full border-l pl-1 text-caption ${
                   tick.major
                     ? 'border-border font-semibold text-fg'
@@ -572,9 +681,10 @@ export function ProjectTimeline({
             style={{ left: LABEL_WIDTH, width: range.width }}
             aria-hidden="true"
           >
-            {ticks.map((tick) => (
+            {visibleTicks.map((tick) => (
               <div
                 key={`line-${tick.date}`}
+                data-testid="timeline-gridline"
                 className={`absolute inset-y-0 border-l ${
                   tick.major ? 'border-border' : 'border-border/30'
                 }`}
@@ -761,8 +871,10 @@ export function ProjectTimeline({
         </p>
       ) : null}
 
-      <div className="hidden md:block">{chartBody}</div>
-      {listFallback}
+      <div className="hidden md:block">{states ?? chartBody}</div>
+      <div className="md:hidden" data-testid="timeline-mobile">
+        {states ?? listFallback}
+      </div>
 
       {undated.length > 0 ? (
         <section
@@ -805,7 +917,7 @@ export function ProjectTimeline({
       ) : null}
 
       <Dialog
-        open={editTask !== undefined}
+        open={canEdit && editTask !== undefined}
         onOpenChange={(open) => {
           if (!open) closeEditor();
         }}
@@ -821,7 +933,10 @@ export function ProjectTimeline({
               id="timeline-start"
               type="date"
               value={editStart}
-              onChange={(event) => setEditStart(event.target.value)}
+              onChange={(event) => {
+                setEditError(null);
+                setEditStart(event.target.value);
+              }}
             />
           </div>
           <div className="space-y-1.5">
@@ -832,7 +947,10 @@ export function ProjectTimeline({
               id="timeline-due"
               type="date"
               value={editDue}
-              onChange={(event) => setEditDue(event.target.value)}
+              onChange={(event) => {
+                setEditError(null);
+                setEditDue(event.target.value);
+              }}
               required={editTask?.is_milestone === true}
             />
           </div>

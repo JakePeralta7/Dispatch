@@ -154,6 +154,17 @@ describe('task bars', () => {
     expect(taskBar(task(), '2026-01-01', 'day')).toBeNull();
   });
 
+  it('anchors a milestone on its due date even when it also has a start', () => {
+    const milestone = taskBar(
+      task({ start_date: '2026-01-01', due_date: '2026-01-05', is_milestone: true }),
+      '2026-01-01',
+      'day',
+    );
+    expect(milestone?.left).toBe(4 * PX_PER_DAY.day + PX_PER_DAY.day / 2);
+    expect(milestone?.start).toBe('2026-01-01');
+    expect(milestone?.end).toBe('2026-01-05');
+  });
+
   it('rounds pointer deltas to whole days', () => {
     expect(daysDelta(PX_PER_DAY.day * 2.4, 'day')).toBe(2);
     expect(daysDelta(-PX_PER_DAY.week * 1.6, 'week')).toBe(-2);
@@ -230,8 +241,9 @@ describe('axis ticks', () => {
     expect(months.map((tick) => tick.label)).toEqual(['Feb 2026', 'Mar 2026']);
   });
 
-  it('renders a period label with the year once', () => {
+  it('renders a period label with the year once, repeating it across a year boundary', () => {
     expect(timelinePeriodLabel('2026-01-05', '2026-02-01')).toBe('Jan 5 - Feb 1, 2026');
+    expect(timelinePeriodLabel('2025-12-20', '2026-01-10')).toBe('Dec 20, 2025 - Jan 10, 2026');
   });
 });
 

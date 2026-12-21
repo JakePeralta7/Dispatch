@@ -351,8 +351,9 @@ back on `409 version_conflict` (the page refreshes the task versions and
 shows the conflict). Enter on a focused bar opens the keyboard-accessible
 date dialog, and each bar carries a screen-reader label with its dates,
 milestone and dependency state. `blocked_by` relations draw dependency
-arrows (the optional critical-path toggle highlights the longest chain),
-and grouping reuses the saved-view `group_by` keys. Below the `md`
+arrows (the optional critical-path toggle highlights the longest chain,
+a client-side heuristic over the loaded task page rather than a server
+scheduler), and grouping reuses the saved-view `group_by` keys. Below the `md`
 breakpoint the chart is replaced by a read-only list, and rows are windowed
 vertically so only the visible lanes of a large project are in the DOM.
 

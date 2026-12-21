@@ -338,6 +338,17 @@ test('timeline drag reschedules a task with its version', async ({ page }, testI
   await expect.poll(() => state.patchBody).toMatchObject({ due_date: '2026-01-07', version: 3 });
 });
 
+test('clicking a short one-day bar opens the date dialog', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes('mobile'), 'the timeline chart is desktop-only');
+  await page.goto('/projects/1?view=timeline&date=2026-01-15&zoom=week');
+  // DSP-1 has only a due date: one day is 12px at week zoom, narrower than
+  // two resize handles, so the whole bar must stay a dialog target.
+  const handle = page.getByTestId('timeline-task-11');
+  await handle.scrollIntoViewIfNeeded();
+  await handle.click();
+  await expect(page.getByLabel('Start date')).toBeVisible();
+});
+
 test('timeline falls back to the read-only list under 768px', async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.includes('mobile'), 'the fallback is the narrow layout');
   await page.goto('/projects/1?view=timeline');

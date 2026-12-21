@@ -161,7 +161,7 @@ async def _build_reads(
     tag_ids = await _tag_ids_by_task(db, [task.id for task in tasks])
     watching = await _watching_ids(db, user.id, [task.id for task in tasks])
     field_values = await task_values_map(db, [task.id for task in tasks])
-    dependencies = await _dependency_maps(db, [task.id for task in tasks])
+    dependencies = await _dependency_maps(db, [task.id for task in tasks], project.id)
     reads: list[TaskRead] = []
     for task in tasks:
         status = statuses.get(task.status_id)
