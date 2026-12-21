@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -15,9 +15,10 @@ from dispatch_mcp.helpers._shared import (
     one,
     paged_all,
     require_mutable,
+    success,
     write,
 )
-from dispatch_mcp.results import DeletedResult, ListResult
+from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
@@ -32,6 +33,36 @@ from dispatch_mcp.schema import (
 SavedFilterId = Annotated[
     int,
     Field(description="Saved filter id.", ge=1),
+]
+ViewLayout = Literal["list", "board", "calendar"]
+ViewSharing = Literal["private", "project"]
+ViewSort = Annotated[
+    str,
+    Field(
+        description='Sort: "<field>:<asc|desc>" or a custom field "field:<id>:<asc|desc>".',
+        max_length=120,
+    ),
+]
+ViewGroupBy = Annotated[
+    str,
+    Field(
+        description='Grouping: "status", "assignee", "priority", "due_date" or "field:<id>".',
+        max_length=120,
+    ),
+]
+ViewColumns = Annotated[
+    list[str],
+    Field(
+        description=(
+            "List columns to show (key, title, status, priority, assignee, due_date, "
+            "created_at, updated_at, estimate or field:<id>); empty means the default set."
+        ),
+        max_length=50,
+    ),
+]
+ViewVersion = Annotated[
+    int,
+    Field(description="Expected view version; a stale value fails with CONFLICT.", ge=1),
 ]
 
 
@@ -69,18 +100,43 @@ def do_create_saved_filter(
     name: str,
     criteria: dict[str, Any],
     project_id: int | None = None,
+    layout: ViewLayout = "list",
+    sort: str | None = None,
+    group_by: str | None = None,
+    visible_columns: list[str] | None = None,
+    sharing: ViewSharing = "private",
     idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     def call() -> dict[str, Any]:
-        body: dict[str, Any] = {"name": name, "criteria": criteria}
+        body: dict[str, Any] = {
+            "name": name,
+            "criteria": criteria,
+            "layout": layout,
+            "sharing": sharing,
+        }
         if project_id is not None:
             body["project_id"] = project_id
+        if sort is not None:
+            body["sort"] = sort
+        if group_by is not None:
+            body["group_by"] = group_by
+        if visible_columns is not None:
+            body["visible_columns"] = visible_columns
         return write(client, "POST", "/saved-filters", json=body)
 
     return idempotency.run(
         "create_saved_filter",
         idempotency_key,
-        {"name": name, "criteria": criteria, "project_id": project_id},
+        {
+            "name": name,
+            "criteria": criteria,
+            "project_id": project_id,
+            "layout": layout,
+            "sort": sort,
+            "group_by": group_by,
+            "visible_columns": visible_columns,
+            "sharing": sharing,
+        },
         call,
     )
 
@@ -92,9 +148,25 @@ def do_update_saved_filter(
     name: str | None = None,
     project_id: int | None = None,
     criteria: dict[str, Any] | None = None,
+    layout: ViewLayout | None = None,
+    sort: str | None = None,
+    group_by: str | None = None,
+    visible_columns: list[str] | None = None,
+    sharing: ViewSharing | None = None,
+    version: int | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
-    require_mutable("update_saved_filter", name=name, project_id=project_id, criteria=criteria)
+    require_mutable(
+        "update_saved_filter",
+        name=name,
+        project_id=project_id,
+        criteria=criteria,
+        layout=layout,
+        sort=sort,
+        group_by=group_by,
+        visible_columns=visible_columns,
+        sharing=sharing,
+    )
     if expected_updated_at is not None:
         check_updated_at(
             one(client, "GET", f"/saved-filters/{filter_id}"),
@@ -103,12 +175,19 @@ def do_update_saved_filter(
         )
     # None means omit, so an explicit-null rescope cannot be expressed here.
     body: dict[str, Any] = {}
-    if name is not None:
-        body["name"] = name
-    if project_id is not None:
-        body["project_id"] = project_id
-    if criteria is not None:
-        body["criteria"] = criteria
+    for key, value in (
+        ("name", name),
+        ("project_id", project_id),
+        ("criteria", criteria),
+        ("layout", layout),
+        ("sort", sort),
+        ("group_by", group_by),
+        ("visible_columns", visible_columns),
+        ("sharing", sharing),
+        ("version", version),
+    ):
+        if value is not None:
+            body[key] = value
     return write(client, "PATCH", f"/saved-filters/{filter_id}", json=body)
 
 
@@ -147,17 +226,55 @@ def do_delete_saved_filter(
     return deleted(client, "DELETE", f"/saved-filters/{filter_id}")
 
 
+@runtime.dispatch_errors
+def do_set_default_saved_filter(client: DispatchClient, filter_id: int) -> dict[str, Any]:
+    return write(client, "PUT", f"/saved-filters/{filter_id}/default")
+
+
+@runtime.dispatch_errors
+def do_clear_default_saved_filter(client: DispatchClient, filter_id: int) -> SuccessResult:
+    return success(client, "DELETE", f"/saved-filters/{filter_id}/default")
+
+
+def _register_set_default_saved_filter() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def set_default_saved_filter(filter_id: SavedFilterId) -> dict[str, Any]:
+        """Make a project-scoped view the caller's default for that project."""
+        return do_set_default_saved_filter(runtime.get_client(), filter_id)
+
+
+def _register_clear_default_saved_filter() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def clear_default_saved_filter(filter_id: SavedFilterId) -> SuccessResult:
+        """Clear the caller's default when it points at this view."""
+        return do_clear_default_saved_filter(runtime.get_client(), filter_id)
+
+
 def _register_create_saved_filter() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_saved_filter(
         name: str,
         criteria: dict[str, Any],
         project_id: ProjectId | None = None,
+        layout: ViewLayout = "list",
+        sort: ViewSort | None = None,
+        group_by: ViewGroupBy | None = None,
+        visible_columns: ViewColumns | None = None,
+        sharing: ViewSharing = "private",
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Save a filter for the caller (returns saved filter)."""
+        """Save a view (filters + layout/sort/grouping/columns/sharing) for the caller."""
         return do_create_saved_filter(
-            runtime.get_client(), name, criteria, project_id, idempotency_key
+            runtime.get_client(),
+            name,
+            criteria,
+            project_id,
+            layout=layout,
+            sort=sort,
+            group_by=group_by,
+            visible_columns=visible_columns,
+            sharing=sharing,
+            idempotency_key=idempotency_key,
         )
 
 
@@ -168,15 +285,27 @@ def _register_update_saved_filter() -> None:
         name: str | None = None,
         project_id: ProjectId | None = None,
         criteria: dict[str, Any] | None = None,
+        layout: ViewLayout | None = None,
+        sort: ViewSort | None = None,
+        group_by: ViewGroupBy | None = None,
+        visible_columns: ViewColumns | None = None,
+        sharing: ViewSharing | None = None,
+        version: ViewVersion | None = None,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Update a saved filter (>=1 field); omitted (None) fields unchanged."""
+        """Update a view (>=1 field); omitted (None) fields unchanged."""
         return do_update_saved_filter(
             runtime.get_client(),
             filter_id,
             name=name,
             project_id=project_id,
             criteria=criteria,
+            layout=layout,
+            sort=sort,
+            group_by=group_by,
+            visible_columns=visible_columns,
+            sharing=sharing,
+            version=version,
             expected_updated_at=expected_updated_at,
         )
 
@@ -197,6 +326,8 @@ _WRITE_REGISTRARS = (
     _register_create_saved_filter,
     _register_update_saved_filter,
     _register_delete_saved_filter,
+    _register_set_default_saved_filter,
+    _register_clear_default_saved_filter,
 )
 
 
@@ -211,7 +342,9 @@ __all__ = [
     "do_create_saved_filter",
     "do_delete_saved_filter",
     "do_get_saved_filter",
+    "do_clear_default_saved_filter",
     "do_list_saved_filters",
+    "do_set_default_saved_filter",
     "do_update_saved_filter",
     "get_saved_filter",
     "list_saved_filters",

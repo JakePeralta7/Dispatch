@@ -48,6 +48,7 @@ with DispatchClient("https://dispatch.example.com", SecretStr("dispatch-token"))
         TaskCreate(title="Investigate missing tracks"),
         idempotency_key="ampy3-job-42",
     )
+    views = client.saved_filters.list(project_id=1)  # typed ItemsSavedFilterRead
 ```
 
 Every operation is also reachable through `client.execute("<operation id>", ...)`

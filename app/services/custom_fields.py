@@ -579,6 +579,35 @@ async def plan_task_patch_fields(
     return plan, existing
 
 
+async def apply_task_group[Stmt](
+    db: AsyncSession, project_id: int, stmt: Select[Stmt], group_by: str
+) -> Select[Stmt]:
+    """Order a task select by one custom-field group key (``field:<id>``).
+
+    Reuses the validated sort projection for the field's type so grouping and
+    sorting agree on the column, and joins an alias (never the filter/sort
+    alias) so it composes with both.
+    """
+    field_part = group_by.partition(":")[2]
+    try:
+        field_id = int(field_part)
+    except ValueError:
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "group_by",
+            "Use field:<id> with an enabled field id.",
+        ) from None
+    _conditions, sort_spec = await resolve_task_field_query(db, project_id, sort=f"{field_id}:asc")
+    assert sort_spec is not None  # a sort argument always resolves a spec
+    group_alias = aliased(TaskCustomFieldValue)
+    stmt = stmt.outerjoin(
+        group_alias,
+        and_(group_alias.task_id == Task.id, group_alias.field_id == field_id),
+    )
+    return stmt.order_by(getattr(group_alias, sort_spec.column).asc().nulls_last())
+
+
 async def apply_task_field_query[Stmt](
     db: AsyncSession,
     project_id: int,

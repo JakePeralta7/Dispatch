@@ -43,6 +43,7 @@ from app.services.authz import (
 )
 from app.services.custom_fields import apply_task_field_query, task_values_map
 from app.services.pagination import MAX_PAGE_SIZE
+from app.services.task_grouping import apply_grouping
 from app.services.task_queries import apply_task_list_filters, apply_task_sort
 from app.services.tasks.assignees import _assignee_reads_by_task
 from app.services.tasks.core import (
@@ -260,6 +261,7 @@ async def list_tasks(
     completed: bool | None = None,
     is_milestone: bool | None = None,
     sort: str | None = None,
+    group_by: str | None = None,
     field_query: TaskFieldQuery | None = None,
     limit: int = 100,
     offset: int = 0,
@@ -271,6 +273,8 @@ async def list_tasks(
     tiebreak. Date-range bounds are inclusive; ``completed`` reads the
     ``completed_at`` stamp owned by the status transition service.
     ``field_query`` adds typed custom-field filters and an exclusive field sort.
+    ``group_by`` (status, assignee, priority, due_date or field:<id>) only
+    reorders rows so groups are contiguous; the response shape is unchanged.
     """
     project, _ = await require_project_role(db, user, project_id, "viewer")
     stmt = (
@@ -303,6 +307,7 @@ async def list_tasks(
         completed=completed,
         is_milestone=is_milestone,
     )
+    stmt = await apply_grouping(db, project.id, stmt, group_by)
     query = field_query or TaskFieldQuery()
     stmt = await apply_task_field_query(db, project.id, stmt, query, default_sort=sort)
     if query.custom_sort is None:

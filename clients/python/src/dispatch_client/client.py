@@ -31,6 +31,7 @@ from .resources import (
     AuthResource,
     ProjectsResource,
     Resources,
+    SavedFiltersResource,
     StatusesResource,
     TasksResource,
     TemplatesResource,
@@ -152,6 +153,10 @@ class DispatchClient:
     @property
     def projects(self) -> ProjectsResource:
         return self._resources.projects
+
+    @property
+    def saved_filters(self) -> SavedFiltersResource:
+        return self._resources.saved_filters
 
     @property
     def statuses(self) -> StatusesResource:

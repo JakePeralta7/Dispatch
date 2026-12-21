@@ -69,6 +69,7 @@ WRITE_TOOLS = {
     "create_board",
     "create_comment",
     "create_project",
+    "clear_default_saved_filter",
     "create_project_template",
     "create_saved_filter",
     "create_status",
@@ -121,6 +122,7 @@ WRITE_TOOLS = {
     "update_project",
     "update_project_custom_field",
     "update_project_member",
+    "set_default_saved_filter",
     "update_project_template",
     "update_saved_filter",
     "update_status",
@@ -194,8 +196,8 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     assert len(READ_TOOLS) == 35
-    # 56 on main + six webhook + eight template write tools + three assignee tools.
-    assert len(WRITE_TOOLS) == 73
+    # 73 on main + two saved-view default tools.
+    assert len(WRITE_TOOLS) == 75
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -232,7 +234,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 108
+    assert len(names) == 110
     assert helpers.writes_registered() is True
 
 

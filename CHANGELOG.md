@@ -41,6 +41,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   idempotency keys for creation, conflict resolution against the latest
   version, cancellation and Background Sync where supported. Web push is
   deferred until E06. See `docs/pwa.md`.
+- Saved views, table parity and calendar (E03/EAB-83, migration `0015`):
+  the saved-filter endpoints now store full views -- layout (list, board,
+  calendar), sort, grouping, visible columns and private/project sharing --
+  with per-user default views per project and an optimistic `version`
+  counter (stale PATCH is `409 version_conflict`). Project-shared views are
+  readable by project members and writable by their owner or a project
+  admin. The task list accepts `group_by` (status, assignee, priority, due
+  date or a custom field) as a stable ordering contract next to the
+  existing filters/sort. The web project page adds list/board/calendar
+  switching, a column picker, grouping, saved-view apply/save/default
+  controls and a month/week calendar with drag-to-reschedule (version
+  checked, conflict-aware) plus a keyboard reschedule dialog and a
+  responsive agenda. Existing saved filters are preserved in place:
+  `0015` only adds columns with defaults (layout list, sharing private,
+  version 1, empty columns), never rewrites criteria and promotes a valid
+  legacy `criteria.custom_sort` into the new sort column. OpenAPI,
+  TypeScript, `dispatch-client` (new `saved_filters` resource) and
+  `dispatch-mcp` (view arguments plus default-view tools) surfaces are
+  updated together.
 - Comment collaboration (E05, migration `0007`): one-level replies,
   resolve/unresolve with actor and timestamp plus a thread filter, emoji
   reactions, `@username` mentions resolved against project/workspace members

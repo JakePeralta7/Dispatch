@@ -1,13 +1,18 @@
-"""Saved filters service: per-user stored task-filter criteria.
+"""Saved views service: stored filters plus layout, sort, grouping, columns.
 
-A saved filter is a named, privately-owned criteria dict plus an optional
-project scope. There is deliberately no execution endpoint: clients replay
-criteria against the existing list endpoints. Criteria are validated
-server-side on every write (unknown keys or wrong types are a 422) and
-normalised (null-valued keys dropped) before storage. Other users'
-filters are indistinguishable from missing ones (404). This module owns
-the validation and persistence that used to live in the router; the
-router in app.api.saved_filters only translates HTTP.
+A saved view is a named criteria dict (the shape the list endpoints accept)
+plus presentation state and sharing. There is deliberately no execution
+endpoint: clients replay criteria against the existing list endpoints and
+apply ``layout``/``sort``/``group_by``/``visible_columns`` themselves.
+Criteria and view fields are validated server-side on every write (unknown
+keys or wrong types are a 422) and normalised before storage.
+
+Sharing: a private view is owned by one user and invisible to everyone else
+(404, like any project-private resource). A project-shared view is readable
+by every member of its project; only its owner or a project admin+ may edit
+or delete it (visible-but-insufficient is 403). Default views are a per-user
+overlay (``saved_view_default``), so a shared view can be one user's default
+without touching its owner's row.
 """
 
 from __future__ import annotations
@@ -16,11 +21,11 @@ import re
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import not_found, validation_error
-from app.models import TASK_CATEGORIES, SavedFilter, User
+from app.errors import conflict, forbidden, not_found, validation_error
+from app.models import TASK_CATEGORIES, SavedFilter, SavedViewDefault, User
 from app.schemas.common import Items
 from app.schemas.saved_filters import (
     SavedFilterCreate,
@@ -28,8 +33,13 @@ from app.schemas.saved_filters import (
     SavedFilterRead,
     saved_filter_read,
 )
-from app.services.authz import get_accessible_project
-from app.vocabularies import DUE_FILTERS, TASK_PRIORITIES
+from app.services.authz import (
+    get_accessible_project,
+    has_role,
+    visible_project_id_select,
+)
+from app.services.task_queries import normalize_sort
+from app.vocabularies import DUE_FILTERS, TASK_GROUP_FIELDS, TASK_PRIORITIES
 
 _CATEGORY_VALUES = TASK_CATEGORIES
 _CRITERIA_KEYS = frozenset(
@@ -62,6 +72,14 @@ _CRITERIA_KEYS = frozenset(
 _DATE_KEYS = frozenset({"due_before", "due_after", "start_before", "start_after"})
 _USER_FILTER_KEYS = frozenset({"assignee_id", "created_by", "watcher"})
 _CUSTOM_SORT = re.compile(r"^[1-9]\d*:(asc|desc)$")
+_GROUP_BY = re.compile(r"^field:[1-9]\d*$")
+_COLUMN = re.compile(
+    r"^(key|title|status|priority|assignee|due_date|created_at|updated_at|estimate|field:[1-9]\d*)$"
+)
+#: Most columns one view may pin.
+MAX_VISIBLE_COLUMNS = 50
+#: Longest stored sort/group expression (matches the column widths).
+MAX_EXPRESSION_LENGTH = 120
 
 
 def _invalid(detail: str) -> Exception:
@@ -71,6 +89,10 @@ def _invalid(detail: str) -> Exception:
         "criteria",
         detail,
     )
+
+
+def _invalid_field(field: str, detail: str) -> Exception:
+    return validation_error("validation_error", "Request validation failed.", field, detail)
 
 
 def _int_list(value: Any, field: str) -> list[int]:
@@ -154,6 +176,56 @@ def validate_criteria(raw: Any) -> dict[str, object]:
     return normalized
 
 
+def validate_sort(raw: str | None) -> str | None:
+    """Validate the view sort (``field:dir`` or ``field:<id>:dir``)."""
+    if raw is None:
+        return None
+    if len(raw) > MAX_EXPRESSION_LENGTH:
+        raise _invalid_field("sort", "Sort expression is too long.")
+    if raw.startswith("field:"):
+        rest = raw[len("field:") :]
+        if _CUSTOM_SORT.fullmatch(rest) is None:
+            raise _invalid_field("sort", 'Use "field:<id>:asc" or "field:<id>:desc".')
+        return f"field:{rest}"
+    return normalize_sort(raw)
+
+
+def validate_group_by(raw: str | None) -> str | None:
+    """Validate the grouping key (a built-in field or ``field:<id>``)."""
+    if raw is None:
+        return None
+    if len(raw) > MAX_EXPRESSION_LENGTH:
+        raise _invalid_field("group_by", "Grouping expression is too long.")
+    if raw in TASK_GROUP_FIELDS or _GROUP_BY.fullmatch(raw):
+        return raw
+    raise _invalid_field(
+        "group_by",
+        "Use one of " + ", ".join(TASK_GROUP_FIELDS) + " or field:<id>.",
+    )
+
+
+def validate_visible_columns(raw: list[str] | None) -> list[str]:
+    """Dedupe and validate the list column allowlist (empty = defaults)."""
+    if raw is None:
+        return []
+    if len(raw) > MAX_VISIBLE_COLUMNS:
+        raise _invalid_field("visible_columns", f"At most {MAX_VISIBLE_COLUMNS} columns.")
+    seen: set[str] = set()
+    columns: list[str] = []
+    for column in raw:
+        if _COLUMN.fullmatch(column) is None:
+            raise _invalid_field("visible_columns", f"Unknown column {column!r}.")
+        if column not in seen:
+            seen.add(column)
+            columns.append(column)
+    return columns
+
+
+def _check_sharing(sharing: str, project_id: int | None) -> None:
+    if sharing == "project" and project_id is None:
+        raise _invalid_field("sharing", "A project-shared view needs a project_id.")
+
+
 async def _validate_scope(db: AsyncSession, user: User, project_id: int | None) -> None:
     # Visibility first: an invisible project (including one under a deleted
     # project/workspace) is indistinguishable from a missing one, so scope
@@ -169,84 +241,240 @@ async def _validate_scope(db: AsyncSession, user: User, project_id: int | None) 
         )
 
 
-async def _own_filter(db: AsyncSession, user_id: int, filter_id: int) -> SavedFilter:
-    row = await db.scalar(
-        select(SavedFilter).where(SavedFilter.id == filter_id, SavedFilter.user_id == user_id)
-    )
+async def _visible_view(db: AsyncSession, user: User, view_id: int) -> SavedFilter:
+    """A view the caller may read: own, or project-shared in a visible project.
+
+    Everything else is the uniform 404, never an oracle for another user's
+    private view or an invisible project's shared one.
+    """
+    row = await db.get(SavedFilter, view_id)
     if row is None:
-        raise not_found("Saved filter")
-    return row
+        raise not_found("Saved view")
+    if row.user_id == user.id:
+        return row
+    if row.sharing == "project" and row.project_id is not None:
+        if await get_accessible_project(db, user, row.project_id) is not None:
+            return row
+    raise not_found("Saved view")
+
+
+async def _view_for_write(db: AsyncSession, user: User, view_id: int) -> SavedFilter:
+    """Lock a view for update; owner or project admin+ only.
+
+    Row lock first so concurrent PATCHes serialise on the version counter:
+    without it both could read version N and the second would silently win.
+    """
+    row = await db.scalar(select(SavedFilter).where(SavedFilter.id == view_id).with_for_update())
+    if row is None:
+        raise not_found("Saved view")
+    if row.user_id == user.id:
+        return row
+    if row.sharing == "project" and row.project_id is not None:
+        pair = await get_accessible_project(db, user, row.project_id)
+        if pair is None:
+            raise not_found("Saved view")
+        if not has_role(pair[1], "admin"):
+            raise forbidden()
+        return row
+    raise not_found("Saved view")
+
+
+async def _default_view_ids(db: AsyncSession, user_id: int) -> dict[int, int]:
+    """project_id -> view_id for the caller's defaults."""
+    rows = await db.execute(
+        select(SavedViewDefault.project_id, SavedViewDefault.view_id).where(
+            SavedViewDefault.user_id == user_id
+        )
+    )
+    return {int(project_id): int(view_id) for project_id, view_id in rows.all()}
+
+
+async def _is_default(db: AsyncSession, user_id: int, row: SavedFilter) -> bool:
+    if row.project_id is None:
+        return False
+    stored = await db.get(SavedViewDefault, (user_id, row.project_id))
+    return stored is not None and stored.view_id == row.id
+
+
+async def _owner_name(db: AsyncSession, user_id: int) -> str | None:
+    name = await db.scalar(select(User.display_name).where(User.id == user_id))
+    return None if name is None else str(name)
+
+
+async def _read(
+    db: AsyncSession, user: User, row: SavedFilter, *, owner_name: str | None = None
+) -> SavedFilterRead:
+    return saved_filter_read(
+        row,
+        owner_display_name=owner_name
+        if owner_name is not None
+        else await _owner_name(db, row.user_id),
+        is_default=await _is_default(db, user.id, row),
+    )
 
 
 async def list_saved_filters(
     db: AsyncSession, user: User, project_id: int | None = None
 ) -> Items[SavedFilterRead]:
-    """The caller's saved filters (optionally only those scoped to a project)."""
-    stmt = (
-        select(SavedFilter)
-        .where(SavedFilter.user_id == user.id)
-        .order_by(SavedFilter.name, SavedFilter.id)
+    """Views the caller can read: their own plus project-shared ones.
+
+    With ``project_id`` the result is scoped to that project (a caller's
+    global view has a null scope and is therefore not part of a project
+    listing, matching the pre-view behaviour).
+    """
+    shared = and_(
+        SavedFilter.sharing == "project",
+        SavedFilter.project_id.in_(visible_project_id_select(user)),
     )
+    stmt = select(SavedFilter).where(or_(SavedFilter.user_id == user.id, shared))
     if project_id is not None:
         stmt = stmt.where(SavedFilter.project_id == project_id)
-    rows = list((await db.scalars(stmt)).all())
-    return Items(items=[saved_filter_read(row) for row in rows])
+    rows = list((await db.scalars(stmt.order_by(SavedFilter.name, SavedFilter.id))).all())
+    owner_ids = {row.user_id for row in rows}
+    names: dict[int, str] = {}
+    if owner_ids:
+        pairs = await db.execute(select(User.id, User.display_name).where(User.id.in_(owner_ids)))
+        names = {int(user_id): str(name) for user_id, name in pairs.all()}
+    defaults = await _default_view_ids(db, user.id)
+    return Items(
+        items=[
+            saved_filter_read(
+                row,
+                owner_display_name=names.get(row.user_id),
+                is_default=row.project_id is not None and defaults.get(row.project_id) == row.id,
+            )
+            for row in rows
+        ]
+    )
 
 
 async def create_saved_filter(
     db: AsyncSession, user: User, payload: SavedFilterCreate
 ) -> SavedFilterRead:
-    """Store a new saved filter for the caller."""
+    """Store a new view for the caller."""
     criteria = validate_criteria(payload.criteria)
+    sort = validate_sort(payload.sort)
+    group_by = validate_group_by(payload.group_by)
+    columns = validate_visible_columns(payload.visible_columns)
+    _check_sharing(payload.sharing, payload.project_id)
     await _validate_scope(db, user, payload.project_id)
     row = SavedFilter(
         user_id=user.id,
         name=payload.name,
         project_id=payload.project_id,
         criteria=criteria,
+        layout=payload.layout,
+        sort=sort,
+        group_by=group_by,
+        visible_columns=columns,
+        sharing=payload.sharing,
     )
     db.add(row)
     await db.commit()
     await db.refresh(row)
-    return saved_filter_read(row)
+    return await _read(db, user, row, owner_name=user.display_name)
 
 
 async def get_saved_filter(db: AsyncSession, user: User, filter_id: int) -> SavedFilterRead:
-    """One of the caller's saved filters (others' filters are 404)."""
-    row = await _own_filter(db, user.id, filter_id)
-    return saved_filter_read(row)
+    """One readable view (others' private views are 404)."""
+    return await _read(db, user, await _visible_view(db, user, filter_id))
 
 
 async def update_saved_filter(
     db: AsyncSession, user: User, filter_id: int, payload: SavedFilterPatch
 ) -> SavedFilterRead:
-    """Rename, rescope, or replace criteria (explicit null clears the scope)."""
-    row = await _own_filter(db, user.id, filter_id)
+    """Patch a view; ``version`` (when sent) must match or it is a 409."""
+    row = await _view_for_write(db, user, filter_id)
     data = payload.model_dump(exclude_unset=True)
+    if data.get("version") is not None and data["version"] != row.version:
+        raise conflict(
+            "version_conflict",
+            "This view changed on the server; reload it and retry.",
+        )
+    data.pop("version", None)
+    changed = False
     if "name" in data:
         if data["name"] is None:
-            raise validation_error(
-                "validation_error",
-                "Request validation failed.",
-                "name",
-                "Input should be a string.",
-            )
-        row.name = data["name"]
+            raise _invalid_field("name", "Input should be a string.")
+        name = str(data["name"])
+        if name != row.name:
+            row.name = name
+            changed = True
+    project_id = row.project_id
     if "project_id" in data:
-        await _validate_scope(db, user, data["project_id"])
-        row.project_id = data["project_id"]
+        project_id = data["project_id"]
+        await _validate_scope(db, user, project_id)
+    sharing = row.sharing
+    if data.get("sharing") is not None:
+        sharing = str(data["sharing"])
+    _check_sharing(sharing, project_id)
+    if "project_id" in data and data["project_id"] != row.project_id:
+        row.project_id = project_id
+        changed = True
+    if data.get("sharing") is not None and data["sharing"] != row.sharing:
+        row.sharing = sharing
+        changed = True
     if "criteria" in data:
         if data["criteria"] is None:
             raise _invalid("Criteria must be an object.")
-        row.criteria = validate_criteria(data["criteria"])
+        criteria = validate_criteria(data["criteria"])
+        if criteria != row.criteria:
+            row.criteria = criteria
+            changed = True
+    if data.get("layout") is not None and data["layout"] != row.layout:
+        row.layout = str(data["layout"])
+        changed = True
+    if "sort" in data:
+        sort = validate_sort(data["sort"])
+        if sort != row.sort:
+            row.sort = sort
+            changed = True
+    if "group_by" in data:
+        group = validate_group_by(data["group_by"])
+        if group != row.group_by:
+            row.group_by = group
+            changed = True
+    if "visible_columns" in data:
+        columns = validate_visible_columns(data["visible_columns"])
+        if columns != list(row.visible_columns or []):
+            row.visible_columns = columns
+            changed = True
+    if changed:
+        row.version += 1
     await db.commit()
     await db.refresh(row)
-    return saved_filter_read(row)
+    return await _read(db, user, row)
 
 
 async def delete_saved_filter(db: AsyncSession, user: User, filter_id: int) -> None:
-    """Delete one of the caller's saved filters (others' filters are 404)."""
-    row = await _own_filter(db, user.id, filter_id)
+    """Delete a view (owner or project admin+); defaults cascade in the DB."""
+    row = await _view_for_write(db, user, filter_id)
     await db.delete(row)
     await db.commit()
+    return None
+
+
+async def set_default_view(db: AsyncSession, user: User, filter_id: int) -> SavedFilterRead:
+    """Make a project-scoped view the caller's default for that project."""
+    row = await _visible_view(db, user, filter_id)
+    if row.project_id is None:
+        raise _invalid_field("project_id", "Only a project-scoped view can be a default.")
+    stored = await db.get(SavedViewDefault, (user.id, row.project_id))
+    if stored is None:
+        db.add(SavedViewDefault(user_id=user.id, project_id=row.project_id, view_id=row.id))
+    else:
+        stored.view_id = row.id
+    await db.commit()
+    return await _read(db, user, row)
+
+
+async def clear_default_view(db: AsyncSession, user: User, filter_id: int) -> None:
+    """Clear the caller's default when it points at this view."""
+    row = await _visible_view(db, user, filter_id)
+    if row.project_id is None:
+        return
+    stored = await db.get(SavedViewDefault, (user.id, row.project_id))
+    if stored is not None and stored.view_id == row.id:
+        await db.delete(stored)
+        await db.commit()
     return None

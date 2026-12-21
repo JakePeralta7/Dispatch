@@ -2,7 +2,8 @@
 
 An MCP server (stdio) for the Dispatch REST API. Connect your AI assistant
 to a Dispatch instance to work with workspaces, projects, boards, statuses,
-tasks, comments, tags, search, the inbox and saved filters through natural
+tasks, comments, tags, search, the inbox and saved views (filters, layouts,
+sharing) through natural
 language.
 
 Single Python package, one HTTP client created at startup, configuration via
@@ -325,6 +326,8 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `create_saved_filter` | `POST /saved-filters` |
 | `update_saved_filter` | `PATCH /saved-filters/{filter_id}` |
 | `delete_saved_filter` | `DELETE /saved-filters/{filter_id} (destructive, confirm=true)` |
+| `set_default_saved_filter` | `PUT /saved-filters/{filter_id}/default` |
+| `clear_default_saved_filter` | `DELETE /saved-filters/{filter_id}/default` |
 | `list_project_templates` | `GET /workspaces/{workspace_id}/project-templates` (optional `include_archived`) |
 | `get_project_template` | `GET /workspaces/{workspace_id}/project-templates/{template_id}` (snapshot included) |
 | `create_project_template` | `POST /workspaces/{workspace_id}/project-templates` (snapshot a project) |

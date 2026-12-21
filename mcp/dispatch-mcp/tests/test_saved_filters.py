@@ -5,10 +5,12 @@ from __future__ import annotations
 import pytest
 
 from dispatch_mcp.helpers.saved_filters import (
+    do_clear_default_saved_filter,
     do_create_saved_filter,
     do_delete_saved_filter,
     do_get_saved_filter,
     do_list_saved_filters,
+    do_set_default_saved_filter,
     do_update_saved_filter,
 )
 from dispatch_mcp.runtime import DispatchMcpError
@@ -52,12 +54,47 @@ class TestCreateSavedFilter:
         do_create_saved_filter(client, "Mine", criteria)
         call = client.calls[0]
         assert (call.method, call.path) == ("POST", "/saved-filters")
-        assert call.json == {"name": "Mine", "criteria": criteria}
+        assert call.json == {
+            "name": "Mine",
+            "criteria": criteria,
+            "layout": "list",
+            "sharing": "private",
+        }
+
+    def test_sends_view_fields(self):
+        client = FakeClient([make_response({"id": 3})])
+        do_create_saved_filter(
+            client,
+            "Calendar",
+            {"q": "x"},
+            project_id=11,
+            layout="calendar",
+            sort="priority:desc",
+            group_by="status",
+            visible_columns=["key", "title"],
+            sharing="project",
+        )
+        assert client.calls[0].json == {
+            "name": "Calendar",
+            "criteria": {"q": "x"},
+            "project_id": 11,
+            "layout": "calendar",
+            "sort": "priority:desc",
+            "group_by": "status",
+            "visible_columns": ["key", "title"],
+            "sharing": "project",
+        }
 
     def test_includes_project_when_given(self):
         client = FakeClient([make_response({"id": 3})])
         do_create_saved_filter(client, "Mine", {}, project_id=11)
-        assert client.calls[0].json == {"name": "Mine", "criteria": {}, "project_id": 11}
+        assert client.calls[0].json == {
+            "name": "Mine",
+            "criteria": {},
+            "project_id": 11,
+            "layout": "list",
+            "sharing": "private",
+        }
 
 
 class TestUpdateSavedFilter:
@@ -67,6 +104,45 @@ class TestUpdateSavedFilter:
         call = client.calls[0]
         assert (call.method, call.path) == ("PATCH", "/saved-filters/3")
         assert call.json == {"name": "New"}
+
+    def test_forwards_view_fields_and_version(self):
+        client = FakeClient([make_response({"id": 3, "version": 4})])
+        do_update_saved_filter(
+            client,
+            3,
+            layout="calendar",
+            sort="field:7:asc",
+            group_by="field:7",
+            visible_columns=["key", "field:7"],
+            sharing="project",
+            version=3,
+        )
+        assert client.calls[0].json == {
+            "layout": "calendar",
+            "sort": "field:7:asc",
+            "group_by": "field:7",
+            "visible_columns": ["key", "field:7"],
+            "sharing": "project",
+            "version": 3,
+        }
+
+
+class TestDefaultSavedFilter:
+    def test_set_default_puts_the_subresource(self):
+        client = FakeClient([make_response({"id": 3, "is_default": True})])
+        assert do_set_default_saved_filter(client, 3)["is_default"] is True
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "PUT",
+            "/saved-filters/3/default",
+        )
+
+    def test_clear_default_deletes_the_subresource(self):
+        client = FakeClient([make_response(None, status=204)])
+        assert do_clear_default_saved_filter(client, 3) == {"success": True, "status": 204}
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "DELETE",
+            "/saved-filters/3/default",
+        )
 
 
 class TestDeleteSavedFilter:

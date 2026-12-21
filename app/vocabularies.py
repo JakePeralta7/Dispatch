@@ -19,10 +19,18 @@ RecurrenceFrequency = Literal["daily", "weekly", "monthly", "yearly"]
 SchedulerJobStatus = Literal["pending", "running", "succeeded", "failed", "dead_letter"]
 ReminderKind = Literal["due_soon", "overdue"]
 
+SavedViewLayout = Literal["list", "board", "calendar"]
+SavedViewSharing = Literal["private", "project"]
+
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
 DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)
 CUSTOM_FIELD_TYPES: tuple[CustomFieldType, ...] = get_args(CustomFieldType)
+SAVED_VIEW_LAYOUTS: tuple[SavedViewLayout, ...] = get_args(SavedViewLayout)
+SAVED_VIEW_SHARINGS: tuple[SavedViewSharing, ...] = get_args(SavedViewSharing)
+
+#: Task-list grouping keys; a custom field is addressed as ``field:<id>``.
+TASK_GROUP_FIELDS = ("status", "assignee", "priority", "due_date")
 
 #: Types whose values come from the definition's option list.
 SELECT_FIELD_TYPES: tuple[CustomFieldType, ...] = ("single_select", "multi_select")
