@@ -712,7 +712,9 @@ async def test_project_notifications_appear_in_the_inbox(authed_client, db_sessi
         # The nav badge counts it and marking read clears it.
         unread = await owner.get("/api/v1/inbox/unread-count")
         assert unread.json()["unread"] == 1
-        marked = await owner.post("/api/v1/inbox/read", json={"activity_ids": [entry["id"]]})
+        # Mark-all-read honours the project filter for project-scoped rows:
+        # they have no Task, so a Task.project_id filter used to skip them.
+        marked = await owner.post("/api/v1/inbox/read-all", params={"project_id": project.id})
         assert marked.json()["marked"] == 1
         assert (await owner.get("/api/v1/inbox/unread-count")).json()["unread"] == 0
         # Turning in-app notifications off empties the inbox (derived view).

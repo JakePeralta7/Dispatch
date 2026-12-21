@@ -15,7 +15,15 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import EmailOutbox, SchedulerJob, User
+from app.models import (
+    EmailOutbox,
+    Notification,
+    NotificationMute,
+    NotificationPreference,
+    ProjectMember,
+    SchedulerJob,
+    User,
+)
 from app.services.email import (
     EmailMessage,
     EmailSendError,
@@ -336,3 +344,120 @@ def test_every_notification_type_has_an_email_decision() -> None:
     # task_update is reserved with no producer; every other type must render
     # (a new type without a template would be silently dropped by the scan).
     assert set(NOTIFICATION_TYPES) - EMAIL_NOTIFICATION_TYPES == {"task_update"}
+
+
+# -- delivery-time suppression per template (EAB-98 residual R-M-1) ------------
+
+
+async def _notification_env(
+    db_session: AsyncSession, template_key: str
+) -> tuple[User, int, ProjectMember, EmailOutbox]:
+    """A user/project/notification/outbox row for one template key."""
+    from tests.api_helpers import (
+        add_project_member,
+        add_workspace_member,
+        create_seeded_project,
+        create_user,
+        create_workspace,
+    )
+
+    user = await create_user(db_session, f"mail-{template_key.replace('_', '-')}")
+    user.email = f"{template_key}@example.com"
+    workspace = await create_workspace(db_session, name=f"Mail {template_key}")
+    await add_workspace_member(db_session, workspace, user, "member")
+    project, *_rest = await create_seeded_project(
+        db_session, workspace, name=f"Mail {template_key}", key_prefix="MAIL"
+    )
+    member = await add_project_member(db_session, project, user, "member")
+    notification = Notification(
+        user_id=user.id,
+        type="project_update" if template_key.startswith("project_") else "mention",
+        project_id=project.id,
+        title="Notice",
+        url_path=f"/projects/{project.id}?view=overview",
+    )
+    db_session.add(notification)
+    await db_session.flush()
+    row = EmailOutbox(
+        user_id=user.id,
+        to_address=user.email,
+        subject="Notice",
+        body_text="body",
+        template_key=template_key,
+        template_version=1,
+        context={"notification_id": notification.id},
+        status="pending",
+    )
+    db_session.add(row)
+    await db_session.commit()
+    return user, project.id, member, row
+
+
+@pytest.mark.parametrize(
+    "template_key",
+    [
+        "mention",
+        "project_update",
+        "project_mention",
+        "project_comment",
+        "approval_requested",
+        "approval_decided",
+    ],
+)
+async def test_notification_templates_obey_delivery_suppression(
+    db_session: AsyncSession, template_key: str
+) -> None:
+    """Opt-out, mute and access removal cancel mail at send time, per template.
+
+    The scan's enqueue-time checks are a snapshot; retries/backoff widen the
+    window, so the outbox re-checks routing when it actually sends.
+    """
+    from app.services.email import _delivery_suppressed
+
+    user, project_id, member, row = await _notification_env(db_session, template_key)
+    assert await _delivery_suppressed(db_session, row) is None
+
+    preference = NotificationPreference(user_id=user.id, email_enabled=False)
+    db_session.add(preference)
+    await db_session.commit()
+    assert await _delivery_suppressed(db_session, row) == "email disabled by preference"
+
+    preference.email_enabled = True
+    preference.digest_cadence = "off"
+    await db_session.commit()
+    assert await _delivery_suppressed(db_session, row) == "email disabled by preference"
+
+    preference.digest_cadence = "daily"
+    mute = NotificationMute(user_id=user.id, project_id=project_id)
+    db_session.add(mute)
+    await db_session.commit()
+    assert await _delivery_suppressed(db_session, row) == "muted project or task"
+
+    await db_session.delete(mute)
+    await db_session.delete(member)
+    await db_session.commit()
+    assert await _delivery_suppressed(db_session, row) == "project access removed"
+
+
+async def test_transactional_templates_bypass_notification_suppression(
+    db_session: AsyncSession,
+) -> None:
+    """Password-reset mail ignores opt-out and mutes (account recovery wins)."""
+    from app.services.email import _delivery_suppressed
+
+    user, project_id, _member, row = await _notification_env(db_session, "password_reset")
+    db_session.add(
+        NotificationPreference(user_id=user.id, email_enabled=False, digest_cadence="off")
+    )
+    db_session.add(NotificationMute(user_id=user.id, project_id=project_id))
+    await db_session.commit()
+    assert await _delivery_suppressed(db_session, row) is None
+
+
+def test_notification_template_keys_route_every_user_facing_template() -> None:
+    """Drift guard: a new notification template cannot bypass suppression."""
+    from app.services.email import NOTIFICATION_TEMPLATE_KEYS
+    from app.services.email_templates import LATEST_VERSION
+
+    transactional = {"test_email", "password_reset", "invitation"}
+    assert set(LATEST_VERSION) - transactional == set(NOTIFICATION_TEMPLATE_KEYS)

@@ -40,7 +40,7 @@ async def get_project_overview(
 async def update_project_overview(
     project_id: int, payload: ProjectOverviewPatch, db: DbSession, current: Caller
 ) -> ProjectOverviewRead:
-    """Edit the brief and key facts (member+); optional version precondition."""
+    """Edit the brief and key facts (member+); the version precondition is required."""
     return await overview_service.update_overview(db, current.user, project_id, payload)
 
 

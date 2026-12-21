@@ -261,7 +261,6 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
             {(data?.key_facts ?? []).length > 0 ? (
               <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {(data?.key_facts ?? []).map((fact, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: display-only list; label+value may repeat, index disambiguates
                   <div
                     key={fact.label + ':' + fact.value + ':' + String(index)}
                     className="text-small"

@@ -294,8 +294,24 @@ async def _locked_outbox(db: AsyncSession, outbox_id: int) -> EmailOutbox | None
 #: (password reset, invitation, admin test email) is transactional and must
 #: bypass preferences and mutes -- an opt-out from notifications can never
 #: stop a password reset the user explicitly asked for.
+#: Keep in sync with email_templates.LATEST_VERSION minus the transactional
+#: keys above; tests/test_email_delivery.py fails on drift. Project and
+#: approval templates are notification mail too: they must obey opt-out,
+#: mutes and access removal at send time, not only at enqueue time.
 NOTIFICATION_TEMPLATE_KEYS = frozenset(
-    {"mention", "assignment", "comment", "due_soon", "overdue", "digest"}
+    {
+        "mention",
+        "assignment",
+        "comment",
+        "due_soon",
+        "overdue",
+        "digest",
+        "project_update",
+        "project_mention",
+        "project_comment",
+        "approval_requested",
+        "approval_decided",
+    }
 )
 
 

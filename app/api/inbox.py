@@ -328,7 +328,9 @@ async def mark_all_read(
     """
     matching = _derived_activity_ids(current.user.id, visible_project_id_select(current.user))
     if project_id is not None:
-        matching = matching.where(Task.project_id == project_id)
+        # Same scope as the list: project-scoped entries have no Task row,
+        # so filtering on Task.project_id would silently skip them.
+        matching = matching.where(ActivityEvent.project_id == project_id)
     if task_id is not None:
         matching = matching.where(Task.id == task_id)
     if type is not None:
