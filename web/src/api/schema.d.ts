@@ -527,6 +527,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/automation-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Automation Catalog
+         * @description Static trigger/field/operator/action vocabulary for builders and MCP.
+         */
+        get: operations["automation_catalog_api_v1_automation_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation-rules/{rule_id}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dry Run Rule
+         * @description Score conditions and validate the action plan without writing.
+         */
+        post: operations["dry_run_rule_api_v1_automation_rules__rule_id__dry_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation-rules/{rule_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Rule Now
+         * @description Queue a manual run, optionally against one task (admin on scope).
+         */
+        post: operations["run_rule_now_api_v1_automation_rules__rule_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation-rules/{rule_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rule Runs
+         * @description Newest-first run log for a rule (admin on its scope).
+         */
+        get: operations["list_rule_runs_api_v1_automation_rules__rule_id__runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation-rules/{rule_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rule Run
+         * @description One run with per-action results, duration and error.
+         */
+        get: operations["get_rule_run_api_v1_automation_rules__rule_id__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation-rules/{rule_id}/runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Rule Run
+         * @description Requeue a finished run as a new attempt (admin on its scope).
+         */
+        post: operations["retry_rule_run_api_v1_automation_rules__rule_id__runs__run_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/comments/{comment_id}": {
         parameters: {
             query?: never;
@@ -1158,6 +1278,78 @@ export interface paths {
          * @description Archive a project (effective admin+); unarchive via PATCH ``is_archived``.
          */
         post: operations["archive_project_api_v1_projects__project_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/automation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Rules
+         * @description Project rules plus workspace-wide rules that apply here (admin+).
+         */
+        get: operations["list_project_rules_api_v1_projects__project_id__automation_rules_get"];
+        put?: never;
+        /**
+         * Create Project Rule
+         * @description Create a project-scoped rule (project admin+).
+         */
+        post: operations["create_project_rule_api_v1_projects__project_id__automation_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/automation-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Rule
+         * @description One project rule (admin+; another scope's id is 404).
+         */
+        get: operations["get_project_rule_api_v1_projects__project_id__automation_rules__rule_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project Rule
+         * @description Delete a rule and its run log (admin+; optional version guard).
+         */
+        delete: operations["delete_project_rule_api_v1_projects__project_id__automation_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Project Rule
+         * @description Edit a rule; the body's version is the optimistic-concurrency token.
+         */
+        patch: operations["update_project_rule_api_v1_projects__project_id__automation_rules__rule_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/automation-rules/{rule_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Project Rule
+         * @description Copy a rule as a paused draft (admin+).
+         */
+        post: operations["duplicate_project_rule_api_v1_projects__project_id__automation_rules__rule_id__duplicate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2275,6 +2467,58 @@ export interface paths {
         patch: operations["update_workspace_api_v1_workspaces__workspace_id__patch"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/automation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workspace Rules
+         * @description Workspace-wide rules (workspace admin+).
+         */
+        get: operations["list_workspace_rules_api_v1_workspaces__workspace_id__automation_rules_get"];
+        put?: never;
+        /**
+         * Create Workspace Rule
+         * @description Create a rule that applies to every project in the workspace (admin+).
+         */
+        post: operations["create_workspace_rule_api_v1_workspaces__workspace_id__automation_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/automation-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Rule
+         * @description One workspace-wide rule (workspace admin+).
+         */
+        get: operations["get_workspace_rule_api_v1_workspaces__workspace_id__automation_rules__rule_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Workspace Rule
+         * @description Delete a workspace-wide rule and its run log (admin+).
+         */
+        delete: operations["delete_workspace_rule_api_v1_workspaces__workspace_id__automation_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Workspace Rule
+         * @description Edit a workspace-wide rule (workspace admin+; version required).
+         */
+        patch: operations["update_workspace_rule_api_v1_workspaces__workspace_id__automation_rules__rule_id__patch"];
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/custom-fields": {
         parameters: {
             query?: never;
@@ -2816,6 +3060,340 @@ export interface components {
             /** Uploaded By */
             uploaded_by: number;
             uploader: components["schemas"]["UserRef"];
+        };
+        /**
+         * AutomationAction
+         * @description One ordered action. Only the fields its type needs may be set.
+         */
+        AutomationAction: {
+            /** Acknowledge Blockers */
+            acknowledge_blockers?: boolean | null;
+            /** Board Id */
+            board_id?: number | null;
+            /** Comment Body */
+            comment_body?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Date Offset Days */
+            date_offset_days?: number | null;
+            /** Key */
+            key?: string | null;
+            /** Priority */
+            priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
+            /** Status Id */
+            status_id?: number | null;
+            /** Subtask */
+            subtask?: boolean | null;
+            /** Tag Ids */
+            tag_ids?: number[] | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "assign" | "add_assignee" | "set_status" | "set_priority" | "set_due_date" | "set_start_date" | "add_tags" | "remove_tags" | "add_watcher" | "add_comment" | "notify" | "create_task" | "call_webhook" | "set_board" | "set_custom_field";
+            /** User Id */
+            user_id?: number | null;
+            /** User Ids */
+            user_ids?: number[] | null;
+            /** Value */
+            value?: string | number | boolean | (string | number)[] | null;
+            /** Webhook Id */
+            webhook_id?: number | null;
+        };
+        /** AutomationActionPreview */
+        AutomationActionPreview: {
+            /** Detail */
+            detail?: string | null;
+            /** Index */
+            index: number;
+            /** Type */
+            type: string;
+            /** Valid */
+            valid: boolean;
+        };
+        /**
+         * AutomationCatalogRead
+         * @description Static vocabulary the builder UI and MCP tool descriptions share.
+         */
+        AutomationCatalogRead: {
+            /** Action Types */
+            action_types: string[];
+            /** Condition Fields */
+            condition_fields: string[];
+            /** Operators */
+            operators: string[];
+            /** Run Statuses */
+            run_statuses: string[];
+            /** Triggers */
+            triggers: string[];
+        };
+        /**
+         * AutomationCondition
+         * @description One predicate. ``key`` names the custom field when field is custom_field.
+         */
+        AutomationCondition: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "status" | "category" | "assignee" | "co_assignee" | "priority" | "tags" | "custom_field" | "due_date" | "start_date" | "title" | "description";
+            /** Key */
+            key?: string | null;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "eq" | "ne" | "in" | "not_in" | "contains" | "not_contains" | "is_empty" | "is_not_empty" | "before" | "after" | "within_days";
+            /** Value */
+            value?: string | number | boolean | (string | number)[] | null;
+        };
+        /** AutomationConditionResult */
+        AutomationConditionResult: {
+            /** Actual */
+            actual?: string | null;
+            /** Field */
+            field: string;
+            /** Index */
+            index: number;
+            /** Matched */
+            matched: boolean;
+            /** Op */
+            op: string;
+        };
+        /**
+         * AutomationConditions
+         * @description Condition tree: every item (match=all) or any item (match=any).
+         */
+        AutomationConditions: {
+            /** Items */
+            items?: components["schemas"]["AutomationCondition"][];
+            /**
+             * Match
+             * @default all
+             * @enum {string}
+             */
+            match: "all" | "any";
+        };
+        /**
+         * AutomationDryRunRead
+         * @description Simulation result: condition scoring plus a validated action plan.
+         */
+        AutomationDryRunRead: {
+            /** Actions */
+            actions: components["schemas"]["AutomationActionPreview"][];
+            /** Conditions */
+            conditions: components["schemas"]["AutomationConditionResult"][];
+            /** Matched */
+            matched: boolean;
+            /** Rule Id */
+            rule_id: number;
+            /** Score */
+            score: number;
+        };
+        /** AutomationDryRunRequest */
+        AutomationDryRunRequest: {
+            sample?: components["schemas"]["AutomationDryRunSample"] | null;
+            /** Task Id */
+            task_id?: number | null;
+        };
+        /**
+         * AutomationDryRunSample
+         * @description Synthetic task state when no task_id is given.
+         */
+        AutomationDryRunSample: {
+            /** Assignee Ids */
+            assignee_ids?: number[];
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Description */
+            description?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Priority */
+            priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Status Id */
+            status_id?: number | null;
+            /** Tag Ids */
+            tag_ids?: number[];
+            /** Title */
+            title?: string | null;
+        };
+        /** AutomationRuleCreate */
+        AutomationRuleCreate: {
+            /** Actions */
+            actions: components["schemas"]["AutomationAction"][];
+            conditions?: components["schemas"]["AutomationConditions"];
+            /** Description */
+            description?: string | null;
+            /**
+             * Is Enabled
+             * @default true
+             */
+            is_enabled: boolean;
+            /** Name */
+            name: string;
+            /** Position */
+            position?: number | null;
+            /** Run As User Id */
+            run_as_user_id?: number | null;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "task.created" | "task.updated" | "task.status_changed" | "task.due_soon" | "task.overdue" | "comment.added" | "form.submitted" | "scheduled";
+            trigger_config?: components["schemas"]["AutomationTriggerConfig"];
+        };
+        /**
+         * AutomationRulePatch
+         * @description PATCH body; ``version`` is the optimistic-concurrency token (required).
+         *
+         *     The service rejects an omitted version as a 409 exactly like a stale one:
+         *     a rule edit must be based on a read, never blind.
+         */
+        AutomationRulePatch: {
+            /** Actions */
+            actions?: components["schemas"]["AutomationAction"][] | null;
+            conditions?: components["schemas"]["AutomationConditions"] | null;
+            /** Description */
+            description?: string | null;
+            /** Is Enabled */
+            is_enabled?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Position */
+            position?: number | null;
+            /** Run As User Id */
+            run_as_user_id?: number | null;
+            /** Trigger */
+            trigger?: ("task.created" | "task.updated" | "task.status_changed" | "task.due_soon" | "task.overdue" | "comment.added" | "form.submitted" | "scheduled") | null;
+            trigger_config?: components["schemas"]["AutomationTriggerConfig"] | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** AutomationRuleRead */
+        AutomationRuleRead: {
+            /** Actions */
+            actions: components["schemas"]["AutomationAction"][];
+            conditions: components["schemas"]["AutomationConditions"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: number;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Triggered At */
+            last_triggered_at: string | null;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Project Id */
+            project_id: number | null;
+            /** Run As User Id */
+            run_as_user_id: number | null;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "task.created" | "task.updated" | "task.status_changed" | "task.due_soon" | "task.overdue" | "comment.added" | "form.submitted" | "scheduled";
+            /** Trigger Config */
+            trigger_config: {
+                [key: string]: unknown;
+            };
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Id */
+            updated_by_id: number | null;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** AutomationRunRead */
+        AutomationRunRead: {
+            /** Actions */
+            actions: {
+                [key: string]: unknown;
+            }[];
+            /** Activity Id */
+            activity_id: number | null;
+            /** Actor Id */
+            actor_id: number | null;
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Depth */
+            depth: number;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Error */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /** Rule Id */
+            rule_id: number;
+            /** Rule Version */
+            rule_version: number;
+            /** Scheduled For */
+            scheduled_for: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "activity" | "scheduler" | "manual";
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "succeeded" | "failed" | "skipped" | "dead_letter";
+            /** Task Id */
+            task_id: number | null;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "task.created" | "task.updated" | "task.status_changed" | "task.due_soon" | "task.overdue" | "comment.added" | "form.submitted" | "scheduled";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AutomationTriggerConfig
+         * @description Time-based trigger options (ignored by event triggers).
+         */
+        AutomationTriggerConfig: {
+            /** Due Within Days */
+            due_within_days?: number | null;
+            /** Interval Minutes */
+            interval_minutes?: number | null;
         };
         /** BoardColumnRead */
         BoardColumnRead: {
@@ -3822,6 +4400,16 @@ export interface components {
         Items_AttachmentRead_: {
             /** Items */
             items: components["schemas"]["AttachmentRead"][];
+        };
+        /** Items[AutomationRuleRead] */
+        Items_AutomationRuleRead_: {
+            /** Items */
+            items: components["schemas"]["AutomationRuleRead"][];
+        };
+        /** Items[AutomationRunRead] */
+        Items_AutomationRunRead_: {
+            /** Items */
+            items: components["schemas"]["AutomationRunRead"][];
         };
         /** Items[BoardRead] */
         Items_BoardRead_: {
@@ -5870,7 +6458,7 @@ export interface components {
         /** WebhookSubscriptionCreate */
         WebhookSubscriptionCreate: {
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /**
              * Is Active
              * @default true
@@ -5892,7 +6480,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -5914,7 +6502,7 @@ export interface components {
         /** WebhookSubscriptionPatch */
         WebhookSubscriptionPatch: {
             /** Event Types */
-            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[] | null;
+            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Url */
@@ -5930,7 +6518,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -7190,6 +7778,256 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    automation_catalog_api_v1_automation_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationCatalogRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    dry_run_rule_api_v1_automation_rules__rule_id__dry_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationDryRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationDryRunRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_rule_now_api_v1_automation_rules__rule_id__run_post: {
+        parameters: {
+            query?: {
+                task_id?: number | null;
+            };
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRunRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_rule_runs_api_v1_automation_rules__rule_id__runs_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_AutomationRunRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_rule_run_api_v1_automation_rules__rule_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRunRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_rule_run_api_v1_automation_rules__rule_id__runs__run_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRunRead"];
+                };
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {
@@ -8718,6 +9556,258 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_project_rules_api_v1_projects__project_id__automation_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_AutomationRuleRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_project_rule_api_v1_projects__project_id__automation_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationRuleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_project_rule_api_v1_projects__project_id__automation_rules__rule_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_project_rule_api_v1_projects__project_id__automation_rules__rule_id__delete: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_project_rule_api_v1_projects__project_id__automation_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationRulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    duplicate_project_rule_api_v1_projects__project_id__automation_rules__rule_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -11920,6 +13010,217 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_workspace_rules_api_v1_workspaces__workspace_id__automation_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_AutomationRuleRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_workspace_rule_api_v1_workspaces__workspace_id__automation_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationRuleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_workspace_rule_api_v1_workspaces__workspace_id__automation_rules__rule_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_workspace_rule_api_v1_workspaces__workspace_id__automation_rules__rule_id__delete: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_workspace_rule_api_v1_workspaces__workspace_id__automation_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationRulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

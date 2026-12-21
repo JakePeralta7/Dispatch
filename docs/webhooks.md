@@ -34,6 +34,7 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 | `project.imported` | archive import |
 | `status.created` / `status.updated` / `status.deleted` | status mutations |
 | `webhook.test` | the "Send test" action only |
+| `automation.rule_fired` / `automation.rule_failed` | automation rule activity (rule id/name and action types in `changes`) |
 
 The outbox is fed from the existing in-process event bus after the activity
 transaction commits: for each committed event the subscriber maps the verb to

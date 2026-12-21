@@ -41,6 +41,7 @@ from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
 from app.retention import start_retention_task
 from app.scheduler import SchedulerState, start_scheduler_task
+from app.services.automation_engine import AutomationEventCollector
 from app.services.settings import startup_load_settings
 from app.services.webhooks import WebhookOutbox
 from app.storage import build_storage_backend
@@ -264,7 +265,11 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         # status endpoint and shuts down gracefully on lifespan cancellation.
         scheduler_state = SchedulerState()
         scheduler_task = start_scheduler_task(
-            engine, app.state.session_factory, effective, scheduler_state
+            engine,
+            app.state.session_factory,
+            effective,
+            scheduler_state,
+            event_bus=app.state.event_bus,
         )
         app.state.scheduler_state = scheduler_state
         app.state.scheduler_task = scheduler_task
@@ -327,6 +332,12 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # manageable, and rows queue again after a restart with it enabled).
     if resolved.webhooks_enabled:
         event_bus.subscribe(WebhookOutbox(lambda: getattr(app.state, "session_factory", None)))
+    # Automation collector: the same committed activity events match rules and
+    # enqueue durable runs. It opens its own session per event (the publisher
+    # has already committed) and never raises into the publisher.
+    event_bus.subscribe(
+        AutomationEventCollector(lambda: getattr(app.state, "session_factory", None))
+    )
     app.state.ws_manager = ws_manager
     app.state.storage = build_storage_backend(resolved.storage_backend, resolved.attachment_dir)
     app.state.csrf_secret = new_csrf_secret()

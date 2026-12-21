@@ -116,6 +116,10 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     "status.created": "status.created",
     "status.updated": "status.updated",
     "status.deleted": "status.deleted",
+    # Automation rules (EAB-91) emit their own activity verbs; subscribers
+    # can receive firings and failures like any other project event.
+    "automation.rule_fired": "automation.rule_fired",
+    "automation.rule_failed": "automation.rule_failed",
 }
 
 _VALID_EVENT_TYPES = frozenset(WEBHOOK_EVENT_TYPES)

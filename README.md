@@ -72,6 +72,13 @@ Compose file on your own machine.
 - **Outbound webhooks** — project-scoped subscriptions to task, comment,
   project and status events, delivered as signed JSON with retries, a
   delivery log, replay and dead letters (see "Webhooks" below).
+- **Automation rules** - project- or workspace-scoped rules with event,
+  due-date and scheduled triggers, AND/OR conditions over task fields and
+  custom fields, and ordered actions (assign, status, priority, dates, tags,
+  watchers, comments, notifications, task creation, webhooks). Runs execute
+  as durable scheduler jobs with retry/dead-letter, per-action results and a
+  run log; rules are capped, validated against live rows and protected from
+  loops (see "Automations" below).
 - **Instance administration** — instance admins manage user accounts
   (create, disable, reset passwords) and runtime settings from the admin UI
   (`/users`, `/settings`). Runtime settings are stored in Postgres; secrets
@@ -536,6 +543,24 @@ with `DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS` or a scoped
 `DISPATCH_WEBHOOK_ALLOWED_HOSTS` allowlist. Full details, the event
 catalogue, payload shape, receiver verification snippet and configuration
 table are in [`docs/webhooks.md`](docs/webhooks.md).
+
+## Automations
+
+Automation rules live at the project (**Automations** on the project page) or
+workspace scope and react to task creation/updates, status changes, comments,
+due-soon/overdue scans or an interval schedule. Conditions can test status,
+category, assignees, priority, tags, dates, title/description and custom
+fields. Actions run in order as the configured user: assign, set status,
+priority, dates, tags, board or custom field, add a watcher or comment, notify
+users, create a task/subtask, or call a project webhook.
+
+Execution rides the existing infrastructure: the committed activity bus feeds
+an idempotent run queue, and the scheduler executes each run as a durable
+`automation.run` job (same retry, backoff and dead-letter handling as email
+and reminders). Chain depth, a per-rule minute cap and unique dedupe keys stop
+loops and storms; run logs keep per-action outcomes, duration and errors.
+Management requires project/workspace admin, and a rule never acts as a user
+who lost access. See [`docs/automations.md`](docs/automations.md).
 
 ## Backup and restore
 

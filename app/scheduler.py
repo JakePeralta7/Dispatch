@@ -34,8 +34,14 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.config import Settings
+from app.events import EventBus, bind_event_bus
 from app.metrics import refresh_scheduler_metrics
 from app.models import SchedulerJob, utcnow
+from app.services.automation_engine import (
+    handle_automation_run,
+    mark_run_dead_letter,
+    scan_automation_triggers,
+)
 from app.services.email import handle_email_job, scan_email_outbox
 from app.services.notification_delivery import (
     handle_digest_job,
@@ -72,6 +78,7 @@ class SchedulerState:
 @dataclass(frozen=True, slots=True)
 class SchedulerTickResult:
     reminders_enqueued: int = 0
+    automations_enqueued: int = 0
     emails_enqueued: int = 0
     digests_enqueued: int = 0
     jobs_claimed: int = 0
@@ -85,8 +92,19 @@ class SchedulerTickResult:
 #: and notification digests as ordinary durable jobs instead of a second loop.
 JOB_HANDLERS: dict[str, JobHandler] = {
     "task.reminder": handle_reminder_job,
+    # Automation runs are ordinary durable jobs: the event collector and the
+    # scans only enqueue rows; this handler executes one claimed run.
+    "automation.run": handle_automation_run,
     "email.send": handle_email_job,
     "notification.digest": handle_digest_job,
+}
+
+#: Kind -> terminal-failure reconciliation. A job that exhausts its attempts
+#: must not leave an owning row stuck in an in-progress state; the hook runs
+#: inside the dead-letter transaction.
+DeadLetterHook = Callable[[AsyncSession, SchedulerJob], Awaitable[None]]
+DEAD_LETTER_HOOKS: dict[str, DeadLetterHook] = {
+    "automation.run": mark_run_dead_letter,
 }
 
 _WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"[:100]
@@ -199,6 +217,7 @@ async def run_one_job(
     *,
     now: datetime,
     settings: Settings | None = None,
+    event_bus: EventBus | None = None,
 ) -> tuple[str, bool, bool] | None:
     """Claim and execute one job.
 
@@ -217,6 +236,12 @@ async def run_one_job(
         await db.commit()
 
     async with session_factory() as db:
+        # Scheduler sessions are plain factory sessions; bind the serving
+        # app's bus so post-commit activity (automation actions, reminders)
+        # reaches the WebSocket manager and the webhook outbox exactly like a
+        # request session does.
+        if event_bus is not None:
+            bind_event_bus(db.info, event_bus)
         job = await db.get(SchedulerJob, job_id, with_for_update=True)
         if job is None:  # pragma: no cover - claimed rows are not deleted
             return None
@@ -246,6 +271,12 @@ async def run_one_job(
             if job.attempts >= job.max_attempts:
                 job.status = "dead_letter"
                 job.finished_at = utcnow()
+                hook = DEAD_LETTER_HOOKS.get(job.kind)
+                if hook is not None:
+                    try:
+                        await hook(db, job)
+                    except Exception:  # noqa: BLE001 - reconciliation must not mask the dead letter
+                        logger.exception("dead-letter reconciliation failed for job %s", job.id)
                 outcome = ("dead_letter", False, True)
             else:
                 job.status = "failed"
@@ -275,15 +306,19 @@ async def run_scheduler_tick(
     *,
     now: datetime | None = None,
     state: SchedulerState | None = None,
+    event_bus: EventBus | None = None,
 ) -> SchedulerTickResult:
     """One bounded scheduler pass (safe to call from tests)."""
     moment = now if now is not None else utcnow()
-    reminders = emails = digests = 0
+    reminders = automations = emails = digests = 0
     reclaimed = 0
     claimed = succeeded = failed = dead = 0
     async with session_factory() as db:
         reclaimed = await reclaim_stale_jobs(db, now=moment)
         reminders = await scan_due_reminders(db, settings, now=moment)
+        # Automation time triggers (scheduled interval, due soon, overdue)
+        # ride the same tick and enqueue automation.run jobs idempotently.
+        automations = await scan_automation_triggers(db, settings, now=moment)
         # E06 producers ride the same tick: enqueue outbound email and due
         # digests as ordinary jobs so retries/dead letters stay in one place.
         emails = await scan_email_outbox(db, settings, now=moment)
@@ -291,7 +326,9 @@ async def run_scheduler_tick(
         immediate = await scan_immediate_notifications(db, settings, now=moment)
         emails += immediate
     for _ in range(settings.scheduler_batch_size):
-        outcome = await run_one_job(session_factory, now=moment, settings=settings)
+        outcome = await run_one_job(
+            session_factory, now=moment, settings=settings, event_bus=event_bus
+        )
         if outcome is None:
             break
         status, ok, is_dead = outcome
@@ -312,6 +349,7 @@ async def run_scheduler_tick(
     )
     return SchedulerTickResult(
         reminders_enqueued=reminders,
+        automations_enqueued=automations,
         emails_enqueued=emails,
         digests_enqueued=digests,
         jobs_claimed=claimed,
@@ -327,6 +365,8 @@ async def scheduler_loop(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
     state: SchedulerState,
+    *,
+    event_bus: EventBus | None = None,
 ) -> None:
     """Lead while the advisory lock can be held; tick until cancelled.
 
@@ -363,7 +403,9 @@ async def scheduler_loop(
                 settings = await _refresh_runtime_settings(session_factory, settings)
                 interval = settings.scheduler_interval_seconds
                 try:
-                    await run_scheduler_tick(session_factory, settings, state=state)
+                    await run_scheduler_tick(
+                        session_factory, settings, state=state, event_bus=event_bus
+                    )
                 except asyncio.CancelledError:
                     raise
                 except Exception:  # noqa: BLE001 - a tick failure must not kill the host
@@ -391,12 +433,14 @@ def start_scheduler_task(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
     state: SchedulerState,
+    *,
+    event_bus: EventBus | None = None,
 ) -> asyncio.Task[None] | None:
     """Start the scheduler loop unless disabled by runtime settings."""
     if not settings.scheduler_enabled:
         logger.info("scheduler disabled by settings; loop not started")
         return None
     return asyncio.create_task(
-        scheduler_loop(engine, session_factory, settings, state),
+        scheduler_loop(engine, session_factory, settings, state, event_bus=event_bus),
         name="scheduler",
     )

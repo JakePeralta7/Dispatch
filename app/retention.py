@@ -80,6 +80,7 @@ from sqlalchemy.orm import aliased
 from app.config import Settings
 from app.models import (
     ActivityEvent,
+    AutomationRun,
     EmailActionToken,
     EmailOutbox,
     InboxRead,
@@ -97,6 +98,7 @@ logger = logging.getLogger("dispatch.retention")
 
 __all__ = [
     "RetentionResult",
+    "purge_automation_runs",
     "purge_delivered_notifications",
     "purge_expired_email_tokens",
     "purge_expired_idempotency",
@@ -126,6 +128,7 @@ class RetentionResult:
     notifications_deleted: int = 0
     email_outbox_deleted: int = 0
     email_tokens_deleted: int = 0
+    automation_runs_deleted: int = 0
 
 
 def _check_bounds(batch_size: int, max_per_run: int) -> None:
@@ -460,6 +463,14 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        automation_runs_deleted = await purge_automation_runs(
+            db,
+            now=moment,
+            retention_days=retention_days,
+            max_per_rule=5000,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
     result = RetentionResult(
         activity_deleted=activity_deleted,
         inbox_read_deleted=receipts_deleted,
@@ -471,6 +482,7 @@ async def run_retention_sweep(
         notifications_deleted=notifications_deleted,
         email_outbox_deleted=email_outbox_deleted,
         email_tokens_deleted=email_tokens_deleted,
+        automation_runs_deleted=automation_runs_deleted,
     )
     if (
         activity_deleted
@@ -483,12 +495,13 @@ async def run_retention_sweep(
         or notifications_deleted
         or email_outbox_deleted
         or email_tokens_deleted
+        or automation_runs_deleted
     ):
         logger.info(
             "retention sweep deleted activity=%s inbox_read=%s sessions=%s "
             "idempotency=%s template_instantiations=%s scheduler_jobs=%s "
             "webhook_deliveries=%s notifications=%s email_outbox=%s "
-            "email_tokens=%s",
+            "email_tokens=%s automation_runs=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
@@ -499,6 +512,7 @@ async def run_retention_sweep(
             result.notifications_deleted,
             result.email_outbox_deleted,
             result.email_tokens_deleted,
+            result.automation_runs_deleted,
         )
     return result
 
@@ -683,6 +697,89 @@ async def purge_expired_email_tokens(
             )
             await db.commit()
             batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+            deleted_total += batch_deleted
+            if batch_deleted < take:
+                break
+    return deleted_total
+
+
+async def purge_automation_runs(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    max_per_rule: int,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete automation run-log rows past the age horizon or per-rule cap.
+
+    Pending/running rows are the execution queue and are never pruned. Age
+    follows the activity horizon (retention_days <= 0 keeps by age only);
+    the per-rule cap keeps the newest rows so the run-log viewer stays
+    useful no matter how chatty a rule is. Batched and bounded like every
+    sweep.
+    """
+    _check_bounds(batch_size, max_per_run)
+    deleted_total = 0
+    prunable = AutomationRun.status.not_in(("pending", "running"))
+    if retention_days > 0:
+        cutoff = now - timedelta(days=retention_days)
+        while deleted_total < max_per_run:
+            take = min(batch_size, max_per_run - deleted_total)
+            ids = list(
+                (
+                    await db.scalars(
+                        select(AutomationRun.id)
+                        .where(prunable, AutomationRun.created_at < cutoff)
+                        .order_by(AutomationRun.id)
+                        .limit(take)
+                    )
+                ).all()
+            )
+            if not ids:
+                break
+            result = await db.execute(
+                delete(AutomationRun).where(
+                    AutomationRun.id.in_(ids), AutomationRun.created_at < cutoff
+                )
+            )
+            await db.commit()
+            batch_deleted = int(getattr(result, "rowcount", 0) or 0)
+            deleted_total += batch_deleted
+            if batch_deleted < take:
+                break
+    if max_per_rule > 0 and deleted_total < max_per_run:
+        ranked = (
+            select(
+                AutomationRun.id.label("id"),
+                func.row_number()
+                .over(
+                    partition_by=AutomationRun.rule_id,
+                    order_by=AutomationRun.id.desc(),
+                )
+                .label("rank"),
+            )
+            .where(prunable)
+            .subquery()
+        )
+        while deleted_total < max_per_run:
+            take = min(batch_size, max_per_run - deleted_total)
+            ids = list(
+                (
+                    await db.scalars(
+                        select(ranked.c.id)
+                        .where(ranked.c.rank > max_per_rule)
+                        .order_by(ranked.c.id)
+                        .limit(take)
+                    )
+                ).all()
+            )
+            if not ids:
+                break
+            result = await db.execute(delete(AutomationRun).where(AutomationRun.id.in_(ids)))
+            await db.commit()
+            batch_deleted = int(getattr(result, "rowcount", 0) or 0)
             deleted_total += batch_deleted
             if batch_deleted < take:
                 break

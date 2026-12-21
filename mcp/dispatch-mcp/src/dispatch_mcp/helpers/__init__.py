@@ -11,6 +11,7 @@ guard here makes that registration happen at most once per process.
 from __future__ import annotations
 
 from dispatch_mcp.helpers import (
+    automations,
     boards,
     comments,
     custom_fields,
@@ -46,6 +47,7 @@ _MODULES = (
     export,
     dashboards,
     webhooks,
+    automations,
 )
 
 _writes_registered = False

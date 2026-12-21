@@ -41,6 +41,66 @@ DashboardCountGroup = Literal["status", "assignee", "priority", "custom_field"]
 #: Completion-over-time bucket width.
 DashboardInterval = Literal["day", "week", "month"]
 
+#: Automation rules (EAB-91): what fires a rule, what it may test and do,
+#: and the run-log lifecycle. Triggers are event names; the scheduler owns
+#: the time-based ones (due_soon/overdue/scheduled) and form.submitted is
+#: reserved until a forms feature emits it.
+AutomationTrigger = Literal[
+    "task.created",
+    "task.updated",
+    "task.status_changed",
+    "task.due_soon",
+    "task.overdue",
+    "comment.added",
+    "form.submitted",
+    "scheduled",
+]
+AutomationRunStatus = Literal["pending", "running", "succeeded", "failed", "skipped", "dead_letter"]
+AutomationRunSource = Literal["activity", "scheduler", "manual"]
+AutomationConditionField = Literal[
+    "status",
+    "category",
+    "assignee",
+    "co_assignee",
+    "priority",
+    "tags",
+    "custom_field",
+    "due_date",
+    "start_date",
+    "title",
+    "description",
+]
+AutomationOperator = Literal[
+    "eq",
+    "ne",
+    "in",
+    "not_in",
+    "contains",
+    "not_contains",
+    "is_empty",
+    "is_not_empty",
+    "before",
+    "after",
+    "within_days",
+]
+AutomationActionType = Literal[
+    "assign",
+    "add_assignee",
+    "set_status",
+    "set_priority",
+    "set_due_date",
+    "set_start_date",
+    "add_tags",
+    "remove_tags",
+    "add_watcher",
+    "add_comment",
+    "notify",
+    "create_task",
+    "call_webhook",
+    "set_board",
+    "set_custom_field",
+]
+
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
 DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)
@@ -51,6 +111,14 @@ DASHBOARD_SHARINGS: tuple[DashboardSharing, ...] = get_args(DashboardSharing)
 DASHBOARD_WIDGET_KINDS: tuple[DashboardWidgetKind, ...] = get_args(DashboardWidgetKind)
 DASHBOARD_COUNT_GROUPS: tuple[DashboardCountGroup, ...] = get_args(DashboardCountGroup)
 DASHBOARD_INTERVALS: tuple[DashboardInterval, ...] = get_args(DashboardInterval)
+AUTOMATION_TRIGGERS: tuple[AutomationTrigger, ...] = get_args(AutomationTrigger)
+AUTOMATION_RUN_STATUSES: tuple[AutomationRunStatus, ...] = get_args(AutomationRunStatus)
+AUTOMATION_RUN_SOURCES: tuple[AutomationRunSource, ...] = get_args(AutomationRunSource)
+AUTOMATION_CONDITION_FIELDS: tuple[AutomationConditionField, ...] = get_args(
+    AutomationConditionField
+)
+AUTOMATION_OPERATORS: tuple[AutomationOperator, ...] = get_args(AutomationOperator)
+AUTOMATION_ACTION_TYPES: tuple[AutomationActionType, ...] = get_args(AutomationActionType)
 
 #: Task-list grouping keys; a custom field is addressed as ``field:<id>``.
 TASK_GROUP_FIELDS = ("status", "assignee", "priority", "due_date")
@@ -84,6 +152,10 @@ WebhookEventType = Literal[
     "status.updated",
     "status.deleted",
     "webhook.test",
+    # Automation rules (EAB-91) record their own activity verbs, so
+    # subscribers can receive rule firings and failures like any other event.
+    "automation.rule_fired",
+    "automation.rule_failed",
 ]
 
 WEBHOOK_EVENT_TYPES: tuple[WebhookEventType, ...] = get_args(WebhookEventType)

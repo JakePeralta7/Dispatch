@@ -21,4 +21,6 @@ export const WEBHOOK_EVENT_TYPES = [
   'status.updated',
   'status.deleted',
   'webhook.test',
+  'automation.rule_fired',
+  'automation.rule_failed',
 ] as const;
