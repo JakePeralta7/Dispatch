@@ -35,19 +35,22 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 # (one parameter and one call into app.services.task_grouping), so reads grew
 # by those lines and its budget is the merged actual size. E06's assignment
 # fan-out adds the durable notification hook to task create/patch, so
-# mutations.py is raised to its merged actual size.
+# mutations.py is raised to its merged actual size. EAB-95's timeline view
+# reads dependency edges (blocked-by/blocks id lists plus project scoping) from
+# the dependency summary, so dependencies.py and its reads.py call site are
+# raised to their merged actual sizes.
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 111,
     "activity.py": 95,
     "assignees.py": 462,
     "bulk.py": 695,
     "core.py": 155,
-    "dependencies.py": 282,
+    "dependencies.py": 316,
     "idempotency.py": 340,
     "materialize.py": 346,
     "mutations.py": 540,
     "positions.py": 194,
-    "reads.py": 465,
+    "reads.py": 467,
     "taxonomy.py": 290,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.
