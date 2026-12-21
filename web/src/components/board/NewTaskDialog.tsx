@@ -118,7 +118,11 @@ export function NewTaskDialog({
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {templates.length > 0 ? (
-          <Field id="new-task-template" label="Start from template (optional)">
+          <Field
+            id="new-task-template"
+            label="Start from template (optional)"
+            hint="The template supplies defaults; the status picked below wins."
+          >
             <Select
               value={templateId}
               onChange={(event) => handleTemplateChange(event.target.value)}

@@ -18,10 +18,10 @@ project (workspace member and project member+). The snapshot contains:
 
 | Section | Captured |
 | --- | --- |
-| Statuses | Name, colour, category, WIP limit, default flag and order. |
-| Boards | Name, default flag and order. |
+| Statuses | Ref, name, colour, category, WIP limit, default flag and order. |
+| Boards | Ref, name, default flag and order. |
 | Custom fields | Definition (name, type, description, options), project required/default settings and display order. |
-| Tasks | Title, rich-text description, priority, status and board by name, estimate, parent (subtask) reference, tags by name, custom-field values by field name and per-status order. |
+| Tasks | Title, rich-text description, priority, status/board name and ref, estimate, parent (subtask) reference, tags by name (plus their colours), custom-field values by field name, opaque legacy custom-field keys and per-status position. |
 | Dates | `start_offset` / `due_offset`: whole days from the earliest source date (the anchor). |
 | Relations | Existing `blocks` (stored blocker -> blocked) and `related` links between snapshot tasks. |
 
@@ -110,15 +110,20 @@ created project/task commit in one transaction.
 
 | Action | Minimum role |
 | --- | --- |
-| List/read templates in a workspace | Workspace viewer |
+| List project templates | Workspace viewer; only templates from projects you can see |
+| Read one project template (snapshot) | Source project viewer+ |
 | Save a project as a template | Workspace member + project member |
+| Instantiate a project template | Workspace member + source project member |
 | Create a task template | Workspace member |
-| Instantiate a project template | Workspace member |
 | Instantiate a task template | Project member |
 | Update/archive/delete a template | Workspace admin |
 
-Invisible workspaces/projects/templates are 404; visible resources with an
-insufficient role are 403 (the usual project-private rule).
+A project template is derived project content, so it inherits the source
+project's visibility: a workspace viewer or member who cannot see the source
+project gets an empty listing and the same 404 as a missing template for
+detail/instantiate, and no snapshot metadata is returned. Invisible
+workspaces/projects/templates are 404; visible resources with an insufficient
+role are 403 (the usual project-private rule).
 
 ## Surfaces
 
@@ -144,4 +149,10 @@ insufficient role are 403 (the usual project-private rule).
   warning at instantiation.
 - A project template does not carry project membership beyond the recorded
   assignee roles; instantiation grants the owner and caller only.
-- Templates are not included in workspace/instance NDJSON export yet.
+- Task-template editing and project-template unarchive/delete are API/MCP
+  only in the web UI.
+- The NDJSON workspace/instance export includes the template libraries as an
+  additive `templates` record, but there is no workspace import to restore
+  them yet.
+- The expiry ledger behind `Idempotency-Key` replays is purged by the
+  retention sweep after its 7-day TTL.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from app.models import ProjectTemplate, TaskTemplate
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -159,6 +160,8 @@ async def test_instance_export_requires_instance_admin_and_streams_every_workspa
         "comments": 0,
         "attachments": 0,
         "activity": 0,
+        "project_templates": 0,
+        "task_templates": 0,
     }
     assert any(record["type"] == "workspace" for record in records)
     assert any(record["type"] == "project" for record in records)
@@ -196,3 +199,41 @@ async def test_workspace_export_visibility_matrix(authed_client, db_session) -> 
         assert invisible.status_code == 404, invisible.text
         missing = await outsider.get("/api/v1/workspaces/999999/export")
         assert missing.status_code == 404, missing.text
+
+
+async def test_workspace_export_includes_template_libraries(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    db_session.add(
+        ProjectTemplate(
+            workspace_id=env["workspace"].id,
+            source_project_id=env["project"].id,
+            name="Exported template",
+            description=None,
+            snapshot={
+                "format_version": "1.0.0",
+                "statuses": [],
+                "boards": [],
+                "tasks": [],
+                "relations": [],
+            },
+        )
+    )
+    db_session.add(
+        TaskTemplate(
+            workspace_id=env["workspace"].id,
+            name="Exported task template",
+            title="Do the thing",
+            priority="high",
+        )
+    )
+    await db_session.commit()
+    async with authed_client(env["admin"]) as client:
+        response = await client.get(f"/api/v1/workspaces/{env['workspace'].id}/export")
+        assert response.status_code == 200, response.text
+        records = _records(response.text)
+    templates = next(record for record in records if record["type"] == "templates")
+    assert [row["name"] for row in templates["project_templates"]] == ["Exported template"]
+    assert templates["project_templates"][0]["snapshot"]["format_version"] == "1.0.0"
+    assert [row["name"] for row in templates["task_templates"]] == ["Exported task template"]
+    assert records[-1]["counts"]["project_templates"] == 1
+    assert records[-1]["counts"]["task_templates"] == 1

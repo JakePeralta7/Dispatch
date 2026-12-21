@@ -30,7 +30,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import AppError, conflict, not_found, validation_error
+from app.errors import AppError, conflict, forbidden, not_found, validation_error
 from app.models import (
     Board,
     CustomField,
@@ -58,6 +58,7 @@ from app.schemas.export import ImportMessage
 from app.schemas.projects import project_read
 from app.schemas.tasks import TaskCreate
 from app.schemas.templates import (
+    TEMPLATE_FORMAT_MAJOR,
     AssigneePolicy,
     ProjectTemplateCreate,
     ProjectTemplateDetailRead,
@@ -83,8 +84,12 @@ from app.schemas.templates import (
 )
 from app.services.authz import (
     effective_project_role,
+    get_accessible_project,
+    get_project,
+    has_role,
     require_project_role,
     require_workspace_role,
+    visible_project_ids,
 )
 from app.services.custom_fields import enabled_fields, parse_value
 from app.services.project_import import _unique_key_prefix
@@ -156,49 +161,67 @@ def shift_date(base: date, offset: int, *, skip_weekends: bool = False) -> date:
 
 
 def _parse_snapshot(raw: dict[str, object]) -> ProjectTemplateSnapshot:
+    # Check the version before validating the rest: a newer-major snapshot may
+    # have a changed shape and must report "unsupported", not "corrupt".
+    raw_version = raw.get("format_version")
+    if isinstance(raw_version, str):
+        major = raw_version.split(".", 1)[0]
+        if major.isdigit() and int(major) > TEMPLATE_FORMAT_MAJOR:
+            raise AppError(
+                "template_unsupported",
+                f"Template format {raw_version} is newer than this Dispatch supports.",
+                409,
+            )
     try:
-        snapshot = ProjectTemplateSnapshot.model_validate(raw)
-    except ValidationError:  # pragma: no cover - snapshots are written by us
+        return ProjectTemplateSnapshot.model_validate(raw)
+    except ValidationError:
         raise AppError(
             "template_corrupt",
             "This template's snapshot is invalid; re-save it from a project.",
             409,
         ) from None
-    major = snapshot.format_version.split(".", 1)[0]
-    if major.isdigit() and int(major) > 1:
-        raise AppError(
-            "template_unsupported",
-            f"Template format {snapshot.format_version} is newer than this Dispatch supports.",
-            409,
-        )
-    return snapshot
 
 
-def _counts_from_snapshot(snapshot: ProjectTemplateSnapshot) -> dict[str, int]:
-    subtasks = sum(1 for task in snapshot.tasks if task.parent_ref is not None)
+def _counts_from_raw(raw: dict[str, object]) -> dict[str, int]:
+    """Cheap counts for list rows: read the stored lists without validating.
+
+    The list endpoint must not pay a full Pydantic validation of every
+    snapshot (up to 200 templates x 500 tasks); a corrupt row then shows zero
+    counts instead of failing the whole listing, and its detail endpoint
+    still reports template_corrupt.
+    """
+    tasks = raw.get("tasks")
+    task_rows = tasks if isinstance(tasks, list) else []
+    subtasks = sum(
+        1 for task in task_rows if isinstance(task, dict) and task.get("parent_ref") is not None
+    )
+
+    def size(key: str) -> int:
+        value = raw.get(key)
+        return len(value) if isinstance(value, list) else 0
+
     return {
-        "status_count": len(snapshot.statuses),
-        "board_count": len(snapshot.boards),
-        "field_count": len(snapshot.fields),
-        "task_count": len(snapshot.tasks) - subtasks,
+        "status_count": size("statuses"),
+        "board_count": size("boards"),
+        "field_count": size("fields"),
+        "task_count": len(task_rows) - subtasks,
         "subtask_count": subtasks,
-        "relation_count": len(snapshot.relations),
+        "relation_count": size("relations"),
     }
 
 
-def _project_template_read(
-    row: ProjectTemplate, snapshot: ProjectTemplateSnapshot
-) -> ProjectTemplateRead:
+def _project_template_read(row: ProjectTemplate) -> ProjectTemplateRead:
     return ProjectTemplateRead(
         id=row.id,
         workspace_id=row.workspace_id,
+        source_project_id=row.source_project_id,
         name=row.name,
         description=row.description,
         is_archived=row.is_archived,
         created_by_id=row.created_by_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
-        **_counts_from_snapshot(snapshot),
+        **_counts_from_raw(row.snapshot),
     )
 
 
@@ -275,6 +298,7 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
                     not_orphan_condition(),
                 )
                 .order_by(TaskStatus.position_key, Task.position_key, Task.id)
+                .limit(MAX_TEMPLATE_TASKS + 1)
             )
         ).all()
     )
@@ -303,21 +327,26 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
     task_ids = [task.id for task in tasks]
     refs = {task.id: f"t{index + 1}" for index, task in enumerate(tasks)}
     status_by_id = {status.id: status for status in statuses}
+    status_ref_by_id = {status.id: f"s{index + 1}" for index, status in enumerate(statuses)}
     board_by_id = {board.id: board for board in boards}
+    board_ref_by_id = {board.id: f"b{index + 1}" for index, board in enumerate(boards)}
     field_name_by_id = {entry.field.id: entry.field.name for entry in fields}
+    defined_field_names = set(field_name_by_id.values())
 
     tags_by_task: dict[int, list[str]] = {task_id: [] for task_id in task_ids}
+    tag_colors: dict[str, str | None] = {}
     values_by_task: dict[int, dict[str, Any]] = {task_id: {} for task_id in task_ids}
     if task_ids:
-        for task_id, tag_name in (
+        for task_id, tag_name, tag_color in (
             await db.execute(
-                select(TaskTag.task_id, Tag.name)
+                select(TaskTag.task_id, Tag.name, Tag.color)
                 .join(Tag, Tag.id == TaskTag.tag_id)
                 .where(TaskTag.task_id.in_(task_ids))
                 .order_by(TaskTag.task_id, Tag.name)
             )
         ).all():
             tags_by_task[int(task_id)].append(str(tag_name))
+            tag_colors.setdefault(str(tag_name), tag_color)
         from app.models import TaskCustomFieldValue
 
         for task_id, field_id, value in (
@@ -364,10 +393,14 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
                 description_json=task.description_json,
                 priority=cast(Any, task.priority),
                 status=status.name,
+                status_ref=status_ref_by_id.get(status.id),
                 board=(
                     board_by_id[task.board_id].name
                     if task.board_id is not None and task.board_id in board_by_id
                     else None
+                ),
+                board_ref=(
+                    board_ref_by_id.get(task.board_id) if task.board_id is not None else None
                 ),
                 parent_ref=(
                     refs.get(task.parent_task_id) if task.parent_task_id is not None else None
@@ -378,6 +411,11 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
                 assignee=assignee,
                 tags=tags_by_task[task.id],
                 custom_fields=values_by_task[task.id],
+                legacy_custom_fields={
+                    str(key): value
+                    for key, value in (task.custom_fields or {}).items()
+                    if key not in defined_field_names
+                },
                 position=position,
             )
         )
@@ -432,6 +470,7 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
         project_description=project.description,
         statuses=[
             TemplateStatus(
+                ref=f"s{index + 1}",
                 name=status.name,
                 color=status.color,
                 category=cast(StatusCategory, status.category),
@@ -441,7 +480,10 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
             )
             for index, status in enumerate(statuses)
         ],
-        boards=[TemplateBoard(name=board.name, is_default=board.is_default) for board in boards],
+        boards=[
+            TemplateBoard(ref=f"b{index + 1}", name=board.name, is_default=board.is_default)
+            for index, board in enumerate(boards)
+        ],
         fields=[
             TemplateField(
                 name=entry.field.name,
@@ -459,6 +501,7 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
         ],
         tasks=task_snapshots,
         relations=relations,
+        tag_colors=tag_colors,
     )
 
 
@@ -480,13 +523,38 @@ async def _task_template(db: AsyncSession, template_id: int) -> TaskTemplate:
 
 
 async def _workspace_template(
-    db: AsyncSession, user: User, workspace_id: int, template_id: int, minimum: str
-) -> tuple[ProjectTemplate, Workspace]:
-    workspace, _role = await require_workspace_role(db, user, workspace_id, minimum)
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+    template_id: int,
+    *,
+    workspace_minimum: str,
+    project_minimum: str,
+) -> tuple[ProjectTemplate, Workspace, str, Project, str]:
+    """Resolve a project template inside its workspace and source project.
+
+    A template is derived project content, so it inherits the source
+    project's visibility: an invisible workspace or project is the same 404
+    as a missing template, and a visible one with an insufficient project
+    role is 403. Returns (template, workspace, workspace role, project,
+    project role).
+    """
+    workspace, workspace_role = await require_workspace_role(
+        db, user, workspace_id, workspace_minimum
+    )
     row = await _project_template(db, template_id)
     if row.workspace_id != workspace.id:
         raise not_found("Project template")
-    return row, workspace
+    source = await get_project(db, row.source_project_id)
+    if source is None:
+        raise not_found("Project template")
+    pair = await get_accessible_project(db, user, source.id)
+    if pair is None:
+        raise not_found("Project template")
+    project, project_role = pair
+    if not has_role(project_role, project_minimum):
+        raise forbidden()
+    return row, workspace, workspace_role, project, project_role
 
 
 async def _workspace_task_template(
@@ -504,22 +572,6 @@ async def _template_workspace(
 ) -> Workspace:
     workspace, _role = await require_workspace_role(db, user, workspace_id, minimum)
     return workspace
-
-
-async def _global_project_template(
-    db: AsyncSession, user: User, template_id: int, minimum: str
-) -> tuple[ProjectTemplate, Workspace]:
-    row = await _project_template(db, template_id)
-    workspace = await _template_workspace(db, user, row.workspace_id, minimum)
-    return row, workspace
-
-
-async def _global_task_template(
-    db: AsyncSession, user: User, template_id: int, minimum: str
-) -> tuple[TaskTemplate, Workspace]:
-    row = await _task_template(db, template_id)
-    workspace = await _template_workspace(db, user, row.workspace_id, minimum)
-    return row, workspace
 
 
 async def _name_taken(
@@ -546,24 +598,41 @@ async def list_project_templates(
     *,
     include_archived: bool = False,
 ) -> Items[ProjectTemplateRead]:
-    """List the workspace project-template library (viewer+)."""
+    """List templates from projects the caller can see (workspace viewer+).
+
+    A template is derived project content: rows whose source project is
+    invisible (no project membership, soft-deleted, or in a deleted
+    workspace) are omitted entirely, so the listing never leaks names or
+    counts of private projects.
+    """
     workspace = await _template_workspace(db, user, workspace_id, "viewer")
-    stmt = select(ProjectTemplate).where(ProjectTemplate.workspace_id == workspace.id)
+    visible = await visible_project_ids(db, user, workspace.id)
+    if visible is None:  # pragma: no cover - require_workspace_role proved membership
+        return Items(items=[])
+    stmt = select(ProjectTemplate).where(
+        ProjectTemplate.workspace_id == workspace.id,
+        ProjectTemplate.source_project_id.in_(visible),
+    )
     if not include_archived:
         stmt = stmt.where(ProjectTemplate.is_archived.is_(False))
     rows = (await db.scalars(stmt.order_by(ProjectTemplate.name, ProjectTemplate.id))).all()
-    return Items(items=[_project_template_read(row, _parse_snapshot(row.snapshot)) for row in rows])
+    return Items(items=[_project_template_read(row) for row in rows])
 
 
 async def get_project_template(
     db: AsyncSession, user: User, workspace_id: int, template_id: int
 ) -> ProjectTemplateDetailRead:
     """Read one project template including its snapshot (viewer+)."""
-    row, _workspace = await _workspace_template(db, user, workspace_id, template_id, "viewer")
-    snapshot = _parse_snapshot(row.snapshot)
-    return ProjectTemplateDetailRead(
-        **_project_template_read(row, snapshot).model_dump(), snapshot=snapshot
+    row, _workspace, _workspace_role, _project, _project_role = await _workspace_template(
+        db,
+        user,
+        workspace_id,
+        template_id,
+        workspace_minimum="viewer",
+        project_minimum="viewer",
     )
+    snapshot = _parse_snapshot(row.snapshot)
+    return ProjectTemplateDetailRead(**_project_template_read(row).model_dump(), snapshot=snapshot)
 
 
 async def create_project_template(
@@ -589,6 +658,7 @@ async def create_project_template(
     snapshot = await build_project_snapshot(db, project)
     row = ProjectTemplate(
         workspace_id=workspace.id,
+        source_project_id=project.id,
         name=payload.name,
         description=payload.description,
         snapshot=snapshot.model_dump(mode="json"),
@@ -602,7 +672,7 @@ async def create_project_template(
         raise conflict(
             "template_name_taken", "A project template with that name already exists."
         ) from None
-    return _project_template_read(row, snapshot)
+    return _project_template_read(row)
 
 
 async def update_project_template(
@@ -613,7 +683,14 @@ async def update_project_template(
     payload: ProjectTemplatePatch,
 ) -> ProjectTemplateRead:
     """Rename/describe/archive a project template (workspace admin+)."""
-    row, _workspace = await _workspace_template(db, user, workspace_id, template_id, "admin")
+    row, _workspace, _workspace_role, _project, _project_role = await _workspace_template(
+        db,
+        user,
+        workspace_id,
+        template_id,
+        workspace_minimum="admin",
+        project_minimum="viewer",
+    )
     data = payload.model_dump(exclude_unset=True)
     if "name" in data and data["name"] is None:
         raise validation_error(
@@ -631,20 +708,45 @@ async def update_project_template(
         row.description = cast(str | None, data["description"])
     if "is_archived" in data and data["is_archived"] is not None:
         row.is_archived = bool(data["is_archived"])
-    await db.commit()
-    return _project_template_read(row, _parse_snapshot(row.snapshot))
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise conflict(
+            "template_name_taken", "A project template with that name already exists."
+        ) from None
+    return _project_template_read(row)
 
 
 async def delete_project_template(
     db: AsyncSession, user: User, workspace_id: int, template_id: int
 ) -> None:
     """Delete a project template (workspace admin+)."""
-    row, _workspace = await _workspace_template(db, user, workspace_id, template_id, "admin")
+    row, _workspace, _workspace_role, _project, _project_role = await _workspace_template(
+        db,
+        user,
+        workspace_id,
+        template_id,
+        workspace_minimum="admin",
+        project_minimum="viewer",
+    )
     await db.delete(row)
     await db.commit()
 
 
 # --- task-template library ---------------------------------------------------
+
+
+def _normalize_tag_names(tag_names: list[str] | None) -> list[str]:
+    """Trim and de-duplicate tag names (first occurrence wins)."""
+    seen: set[str] = set()
+    normalized: list[str] = []
+    for raw in tag_names or []:
+        name = raw.strip()
+        if name and name not in seen:
+            seen.add(name)
+            normalized.append(name)
+    return normalized
 
 
 def _validate_task_template_payload(
@@ -705,6 +807,16 @@ async def create_task_template(
     workspace = await _template_workspace(db, user, workspace_id, "member")
     if await _name_taken(db, TaskTemplate, workspace.id, payload.name):
         raise conflict("template_name_taken", "A task template with that name already exists.")
+    count = await db.scalar(
+        select(func.count())
+        .select_from(TaskTemplate)
+        .where(TaskTemplate.workspace_id == workspace.id)
+    )
+    if count is not None and int(count) >= MAX_TEMPLATES_PER_WORKSPACE:
+        raise conflict(
+            "template_limit",
+            f"This workspace already has {MAX_TEMPLATES_PER_WORKSPACE} task templates.",
+        )
     _validate_task_template_payload(tag_names=payload.tag_names, subtasks=payload.subtasks)
     row = TaskTemplate(
         workspace_id=workspace.id,
@@ -716,7 +828,7 @@ async def create_task_template(
         estimate=payload.estimate,
         status_name=payload.status_name,
         custom_fields=payload.custom_fields,
-        tag_names=list(payload.tag_names),
+        tag_names=_normalize_tag_names(payload.tag_names),
         subtasks=[subtask.model_dump(mode="json") for subtask in payload.subtasks],
         created_by_id=user.id,
     )
@@ -741,6 +853,10 @@ async def update_task_template(
     """Edit a task template (workspace admin+); explicit null clears."""
     row, _workspace = await _workspace_task_template(db, user, workspace_id, template_id, "admin")
     data = payload.model_dump(exclude_unset=True)
+    if "name" in data and data["name"] is None:
+        raise validation_error(
+            "validation_error", "Request validation failed.", "name", "Input should be a string"
+        )
     if "name" in data and data["name"] is not None:
         if await _name_taken(
             db, TaskTemplate, row.workspace_id, str(data["name"]), exclude_id=row.id
@@ -769,7 +885,7 @@ async def update_task_template(
     if "tag_names" in data:
         tag_names = cast(list[str] | None, data["tag_names"])
         _validate_task_template_payload(tag_names=tag_names, subtasks=None)
-        row.tag_names = list(tag_names or [])
+        row.tag_names = _normalize_tag_names(tag_names)
     if "subtasks" in data:
         raw_subtasks = data["subtasks"]
         subtasks = (
@@ -781,7 +897,13 @@ async def update_task_template(
         row.subtasks = [subtask.model_dump(mode="json") for subtask in subtasks]
     if "is_archived" in data and data["is_archived"] is not None:
         row.is_archived = bool(data["is_archived"])
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise conflict(
+            "template_name_taken", "A task template with that name already exists."
+        ) from None
     return _task_template_read(row)
 
 
@@ -934,6 +1056,7 @@ async def _create_project_from_snapshot(
     db: AsyncSession,
     user: User,
     workspace: Workspace,
+    workspace_role: str,
     template: ProjectTemplate,
     snapshot: ProjectTemplateSnapshot,
     payload: ProjectTemplateInstantiate,
@@ -1011,15 +1134,22 @@ async def _create_project_from_snapshot(
     if status_rows and sum(1 for row in status_rows if row.is_default) != 1:
         for row in status_rows:
             row.is_default = row is status_rows[0]
-    status_by_name = {
-        row.name: row
-        for row in (
-            await db.scalars(select(TaskStatus).where(TaskStatus.project_id == project.id))
-        ).all()
+    all_status_rows = (
+        await db.scalars(select(TaskStatus).where(TaskStatus.project_id == project.id))
+    ).all()
+    status_by_name = {row.name: row for row in all_status_rows}
+    # Refs distinguish duplicate status names; the name map is the fallback
+    # for snapshots written before refs existed.
+    status_by_ref = {
+        spec.ref: row
+        for spec, row in zip(snapshot.statuses, status_rows, strict=True)
+        if spec.ref is not None
     }
-    default_status = next((row for row in status_by_name.values() if row.is_default), None)
+    # Duplicate names make the name map ambiguous, so the default comes from
+    # the rows themselves, not from the collapsed map.
+    default_status = next((row for row in all_status_rows if row.is_default), None)
     if default_status is None:  # pragma: no cover - repaired above
-        default_status = next(iter(status_by_name.values()))
+        default_status = all_status_rows[0]
 
     board_rows: list[Board] = []
     for board_spec in snapshot.boards:
@@ -1036,6 +1166,11 @@ async def _create_project_from_snapshot(
         for board_entity in boards:
             board_entity.is_default = board_entity is boards[0]
     board_by_name = {board_entity.name: board_entity for board_entity in boards}
+    board_by_ref = {
+        spec.ref: row
+        for spec, row in zip(snapshot.boards, board_rows, strict=True)
+        if spec.ref is not None
+    }
     default_board = next(
         (board_entity for board_entity in boards if board_entity.is_default),
         boards[0] if boards else None,
@@ -1068,6 +1203,16 @@ async def _create_project_from_snapshot(
                 )
                 continue
         else:
+            # The workspace field library is normally admin-managed; a
+            # template can only recreate a definition that was deleted after
+            # the snapshot when the instantiating user may administer it.
+            if not has_role(workspace_role, "admin"):
+                plan.warn(
+                    "field_definition_missing",
+                    f"Custom field {field_spec.name!r} no longer exists in this "
+                    "workspace; ask a workspace admin to recreate it, then retry.",
+                )
+                continue
             field = CustomField(
                 workspace_id=workspace.id,
                 name=field_spec.name,
@@ -1114,7 +1259,18 @@ async def _create_project_from_snapshot(
 
     base_date = payload.start_date or date.today()
     task_rows: dict[str, Task] = {}
-    pending = list(snapshot.tasks)
+    # Creation order is the snapshot's board order: status order, then the
+    # recorded per-status position. Parents are still created before their
+    # subtasks by the two-pass loop below.
+    status_order = {spec.ref: index for index, spec in enumerate(snapshot.statuses) if spec.ref}
+    pending = sorted(
+        snapshot.tasks,
+        key=lambda task_spec: (
+            status_order.get(task_spec.status_ref or "", len(status_order)),
+            task_spec.position,
+            task_spec.ref,
+        ),
+    )
     activity_rows: list[Any] = []
     guard = 0
     while pending and guard <= len(snapshot.tasks):
@@ -1125,14 +1281,19 @@ async def _create_project_from_snapshot(
             if task_spec.parent_ref is not None and task_spec.parent_ref not in task_rows:
                 remaining.append(task_spec)
                 continue
-            status = status_by_name.get(task_spec.status) or default_status
-            if task_spec.status not in status_by_name:
+            status = status_by_ref.get(task_spec.status_ref or "")
+            if status is None:
+                status = status_by_name.get(task_spec.status)
+            if status is None:
+                status = default_status
                 plan.warn(
                     "status_missing",
                     f"Task {task_spec.ref}: status {task_spec.status!r} is not in the "
                     "template; the default status was used.",
                 )
-            board = board_by_name.get(task_spec.board) if task_spec.board else None
+            board = board_by_ref.get(task_spec.board_ref or "")
+            if board is None and task_spec.board:
+                board = board_by_name.get(task_spec.board)
             if task_spec.board and board is None:
                 plan.warn(
                     "board_missing",
@@ -1200,6 +1361,7 @@ async def _create_project_from_snapshot(
                     else None
                 ),
                 estimate=task_spec.estimate,
+                custom_fields=task_spec.legacy_custom_fields or None,
                 custom_field_values=cast(Any, field_values),
             )
             try:
@@ -1222,7 +1384,11 @@ async def _create_project_from_snapshot(
             for tag_name in task_spec.tags:
                 tag = tag_by_name.get(tag_name)
                 if tag is None:
-                    tag = Tag(workspace_id=workspace.id, name=tag_name)
+                    tag = Tag(
+                        workspace_id=workspace.id,
+                        name=tag_name,
+                        color=snapshot.tag_colors.get(tag_name),
+                    )
                     db.add(tag)
                     await db.flush()
                     tag_by_name[tag_name] = tag
@@ -1321,10 +1487,14 @@ async def instantiate_project_template(
     ``assignee_policy``: drop (default), owner, caller, or preserve (a source
     user kept only when they can access the new project).
     """
-    workspace, _role = await require_workspace_role(db, user, workspace_id, "member")
-    template = await _project_template(db, template_id)
-    if template.workspace_id != workspace.id:
-        raise not_found("Project template")
+    template, workspace, workspace_role, _source_project, _project_role = await _workspace_template(
+        db,
+        user,
+        workspace_id,
+        template_id,
+        workspace_minimum="member",
+        project_minimum="member",
+    )
     if template.is_archived:
         raise conflict("template_archived", "This template is archived; unarchive it first.")
     snapshot = _parse_snapshot(template.snapshot)
@@ -1343,7 +1513,7 @@ async def instantiate_project_template(
 
     plan = _InstantiationPlan()
     project, activity_rows = await _create_project_from_snapshot(
-        db, user, workspace, template, snapshot, payload, plan
+        db, user, workspace, workspace_role, template, snapshot, payload, plan
     )
     activity_row = None
     from app.activity import record_activity
@@ -1392,10 +1562,9 @@ async def _resolve_task_template_fields(
     project: Project,
     template: TaskTemplate,
     plan: _InstantiationPlan,
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+) -> list[dict[str, Any]]:
     fields = await enabled_fields(db, project.id)
     by_name = {entry.field.name: entry.field for entry in fields}
-    legacy: dict[str, Any] = {}
     values: list[dict[str, Any]] = []
     for name, raw in (template.custom_fields or {}).items():
         field = by_name.get(name)
@@ -1415,8 +1584,7 @@ async def _resolve_task_template_fields(
             continue
         if parsed is not None:
             values.append({"field_id": field.id, "value": parsed.value_json})
-            legacy[name] = parsed.value_json
-    return legacy, values
+    return values
 
 
 async def _attach_template_tags(
@@ -1432,7 +1600,11 @@ async def _attach_template_tags(
         tag.name: tag
         for tag in (await db.scalars(select(Tag).where(Tag.workspace_id == workspace_id))).all()
     }
+    seen: set[str] = set()
     for name in tag_names:
+        if name in seen:
+            continue
+        seen.add(name)
         tag = tags.get(name)
         if tag is None:
             tag = Tag(workspace_id=workspace_id, name=name)
@@ -1488,7 +1660,7 @@ async def instantiate_task_template(
                 f"Status {template.status_name!r} does not exist here; "
                 "the default status was used.",
             )
-    _legacy, values = await _resolve_task_template_fields(db, project, template, plan)
+    values = await _resolve_task_template_fields(db, project, template, plan)
     create_payload = TaskCreate(
         title=payload.title or template.title,
         description_json=template.description_json,

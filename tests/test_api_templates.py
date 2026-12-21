@@ -8,7 +8,9 @@ from app.services.templates import shift_date
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
+    create_board,
     create_seeded_project,
+    create_status,
     create_user,
     create_workspace,
 )
@@ -423,3 +425,180 @@ async def test_task_template_round_trip(authed_client, db_session) -> None:
             f"/api/v1/workspaces/{env['workspace'].id}/task-templates/{template['id']}"
         )
         assert deleted.status_code == 204
+
+
+async def test_project_template_inherits_project_visibility(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    lurker = await create_user(db_session, "tpl-lurker")  # workspace viewer, no project
+    ws_member = await create_user(db_session, "tpl-ws-member")  # workspace member, no project
+    await add_workspace_member(db_session, env["workspace"], lurker, "viewer")
+    await add_workspace_member(db_session, env["workspace"], ws_member, "member")
+    library = f"/api/v1/workspaces/{env['workspace'].id}/project-templates"
+    async with authed_client(env["owner"]) as client:
+        await _seed_source(client, env)
+        saved = await client.post(
+            library, json={"project_id": env["project"].id, "name": "Private snapshot"}
+        )
+        assert saved.status_code == 201, saved.text
+        template_id = saved.json()["id"]
+        assert saved.json()["source_project_id"] == env["project"].id
+
+    for user in (lurker, ws_member):
+        async with authed_client(user) as client:
+            listed = await client.get(library)
+            assert listed.status_code == 200, listed.text
+            assert listed.json()["items"] == []
+            detail = await client.get(f"{library}/{template_id}")
+            assert detail.status_code == 404, detail.text
+            assert "First" not in detail.text
+            assert "Severity" not in detail.text
+            instantiate = await client.post(
+                f"{library}/{template_id}/instantiate", json={"name": "Leak"}
+            )
+            assert instantiate.status_code in {403, 404}, instantiate.text
+            assert "First" not in instantiate.text
+
+    # A project viewer can read the snapshot but cannot instantiate a copy.
+    async with authed_client(env["viewer"]) as client:
+        detail = await client.get(f"{library}/{template_id}")
+        assert detail.status_code == 200, detail.text
+        instantiate = await client.post(
+            f"{library}/{template_id}/instantiate", json={"name": "Nope"}
+        )
+        assert instantiate.status_code == 403, instantiate.text
+
+
+async def test_duplicate_status_and_board_names_keep_their_rows(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    second_status = await create_status(db_session, env["project"], name="Todo", category="todo")
+    second_board = await create_board(db_session, env["project"], name="Board")
+    async with authed_client(env["owner"]) as client:
+        await _create_task(
+            client,
+            env["project"].id,
+            title="In first",
+            status_id=env["todo"].id,
+            board_id=env["board"].id,
+        )
+        await _create_task(
+            client,
+            env["project"].id,
+            title="In second",
+            status_id=second_status.id,
+            board_id=second_board.id,
+        )
+        template = (
+            await client.post(
+                f"/api/v1/workspaces/{env['workspace'].id}/project-templates",
+                json={"project_id": env["project"].id, "name": "Duplicates"},
+            )
+        ).json()
+        response = await client.post(
+            f"/api/v1/workspaces/{env['workspace'].id}/project-templates/"
+            f"{template['id']}/instantiate",
+            json={"name": "Duplicates Copy"},
+        )
+        assert response.status_code == 201, response.text
+        new_project_id = response.json()["project"]["id"]
+        statuses = (await client.get(f"/api/v1/projects/{new_project_id}/statuses")).json()["items"]
+        todo_rows = [status for status in statuses if status["name"] == "Todo"]
+        assert len(todo_rows) == 2
+        boards = (await client.get(f"/api/v1/projects/{new_project_id}/boards")).json()["items"]
+        assert len([board for board in boards if board["name"] == "Board"]) == 2
+        tasks = (await client.get(f"/api/v1/projects/{new_project_id}/tasks")).json()["items"]
+        by_title = {task["title"]: task for task in tasks}
+        assert by_title["In first"]["status_id"] != by_title["In second"]["status_id"]
+        assert {task["status_id"] for task in tasks} == {status["id"] for status in todo_rows}
+        assert by_title["In first"]["board_id"] != by_title["In second"]["board_id"]
+
+
+async def test_task_template_validation_and_duplicate_tags(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    library = f"/api/v1/workspaces/{env['workspace'].id}/task-templates"
+    async with authed_client(env["owner"]) as client:
+        created = await client.post(
+            library,
+            json={"name": "Tagged", "title": "Do it", "tag_names": ["dup", "dup", "bug"]},
+        )
+        assert created.status_code == 201, created.text
+        template = created.json()
+        assert template["tag_names"] == ["dup", "bug"]
+        instantiated = await client.post(
+            f"/api/v1/projects/{env['project'].id}/task-templates/{template['id']}/instantiate",
+            json={},
+        )
+        assert instantiated.status_code == 201, instantiated.text
+        detail = await client.get(f"/api/v1/tasks/{instantiated.json()['task']['id']}")
+        assert [tag["name"] for tag in detail.json()["tags"]] == ["bug", "dup"]
+
+        patched = await client.patch(f"{library}/{template['id']}", json={"tag_names": ["x", "x"]})
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["tag_names"] == ["x"]
+
+        too_long = await client.patch(
+            f"{library}/{template['id']}", json={"status_name": "x" * 101}
+        )
+        assert too_long.status_code == 422, too_long.text
+        negative_create = await client.post(
+            library, json={"name": "Negative", "title": "Do it", "estimate": -1}
+        )
+        assert negative_create.status_code == 422, negative_create.text
+        negative_patch = await client.patch(f"{library}/{template['id']}", json={"estimate": -1})
+        assert negative_patch.status_code == 422, negative_patch.text
+
+
+async def test_task_template_instantiate_idempotency(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        template = (
+            await client.post(
+                f"/api/v1/workspaces/{env['workspace'].id}/task-templates",
+                json={"name": "Idem task", "title": "Once"},
+            )
+        ).json()
+        path = f"/api/v1/projects/{env['project'].id}/task-templates/{template['id']}/instantiate"
+        first = await client.post(path, json={}, headers={"Idempotency-Key": "task-key-1"})
+        assert first.status_code == 201, first.text
+        second = await client.post(path, json={}, headers={"Idempotency-Key": "task-key-1"})
+        assert second.status_code == 201, second.text
+        assert second.headers.get("Idempotency-Replayed") == "true"
+        assert second.json()["task"]["id"] == first.json()["task"]["id"]
+
+
+async def test_project_template_instantiate_validation_and_archive(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    library = f"/api/v1/workspaces/{env['workspace'].id}/project-templates"
+    async with authed_client(env["owner"]) as client:
+        await _seed_source(client, env)
+        template = (
+            await client.post(library, json={"project_id": env["project"].id, "name": "Validated"})
+        ).json()
+        path = f"{library}/{template['id']}/instantiate"
+
+        invalid_owner = await client.post(path, json={"owner_id": env["outsider"].id})
+        assert invalid_owner.status_code == 422, invalid_owner.text
+        invalid_prefix = await client.post(path, json={"key_prefix": "!!"})
+        assert invalid_prefix.status_code == 422, invalid_prefix.text
+
+        preserved = await client.post(
+            path,
+            json={
+                "name": "Preserved",
+                "owner_id": env["member"].id,
+                "assignee_policy": "preserve",
+            },
+        )
+        assert preserved.status_code == 201, preserved.text
+        tasks = (
+            await client.get(f"/api/v1/projects/{preserved.json()['project']['id']}/tasks")
+        ).json()["items"]
+        first = next(task for task in tasks if task["title"] == "First")
+        assert first["assignee_id"] == env["member"].id
+
+        archived = await client.patch(f"{library}/{template['id']}", json={"is_archived": True})
+        assert archived.status_code == 200, archived.text
+        refused = await client.post(path, json={"name": "Archived"})
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "template_archived"

@@ -3131,6 +3131,8 @@ export interface components {
             /** Relation Count */
             relation_count: number;
             snapshot: components["schemas"]["ProjectTemplateSnapshot"];
+            /** Source Project Id */
+            source_project_id: number;
             /** Status Count */
             status_count: number;
             /** Subtask Count */
@@ -3221,6 +3223,8 @@ export interface components {
             name: string;
             /** Relation Count */
             relation_count: number;
+            /** Source Project Id */
+            source_project_id: number;
             /** Status Count */
             status_count: number;
             /** Subtask Count */
@@ -3259,6 +3263,10 @@ export interface components {
             source_project_key?: string | null;
             /** Statuses */
             statuses: components["schemas"]["TemplateStatus"][];
+            /** Tag Colors */
+            tag_colors?: {
+                [key: string]: string | null;
+            };
             /** Tasks */
             tasks?: components["schemas"]["TemplateTask"][];
         };
@@ -4238,6 +4246,8 @@ export interface components {
             is_default: boolean;
             /** Name */
             name: string;
+            /** Ref */
+            ref?: string | null;
         };
         /**
          * TemplateField
@@ -4355,6 +4365,8 @@ export interface components {
             name: string;
             /** Position */
             position: number;
+            /** Ref */
+            ref?: string | null;
             /** Wip Limit */
             wip_limit?: number | null;
         };
@@ -4366,6 +4378,8 @@ export interface components {
             assignee?: components["schemas"]["TemplateAssignee"] | null;
             /** Board */
             board?: string | null;
+            /** Board Ref */
+            board_ref?: string | null;
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -4378,6 +4392,10 @@ export interface components {
             due_offset?: number | null;
             /** Estimate */
             estimate?: number | null;
+            /** Legacy Custom Fields */
+            legacy_custom_fields?: {
+                [key: string]: unknown;
+            };
             /** Parent Ref */
             parent_ref?: string | null;
             /**
@@ -4397,6 +4415,8 @@ export interface components {
             start_offset?: number | null;
             /** Status */
             status: string;
+            /** Status Ref */
+            status_ref?: string | null;
             /** Tags */
             tags?: string[];
             /** Title */

@@ -55,6 +55,7 @@ def upgrade() -> None:
         "project_template",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("workspace_id", sa.Integer(), nullable=False),
+        sa.Column("source_project_id", sa.Integer(), nullable=False),
         sa.Column("name", sa.String(length=150), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("snapshot", JSONB, nullable=False),
@@ -62,12 +63,16 @@ def upgrade() -> None:
         sa.Column("created_by_id", sa.Integer(), nullable=True),
         *_timestamps(),
         sa.ForeignKeyConstraint(["workspace_id"], ["workspace.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["source_project_id"], ["project.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["created_by_id"], ["user.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("workspace_id", "name", name="uq_project_template_workspace_name"),
     )
     op.create_index(
-        "ix_project_template_workspace_id", "project_template", ["workspace_id"], unique=False
+        "ix_project_template_source_project_id",
+        "project_template",
+        ["source_project_id"],
+        unique=False,
     )
 
     op.create_table(
@@ -92,10 +97,6 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("workspace_id", "name", name="uq_task_template_workspace_name"),
     )
-    op.create_index(
-        "ix_task_template_workspace_id", "task_template", ["workspace_id"], unique=False
-    )
-
     op.create_table(
         "template_instantiation",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -127,7 +128,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_template_instantiation_expires_at", table_name="template_instantiation")
     op.drop_table("template_instantiation")
-    op.drop_index("ix_task_template_workspace_id", table_name="task_template")
     op.drop_table("task_template")
-    op.drop_index("ix_project_template_workspace_id", table_name="project_template")
+    op.drop_index("ix_project_template_source_project_id", table_name="project_template")
     op.drop_table("project_template")

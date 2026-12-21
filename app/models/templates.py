@@ -44,6 +44,11 @@ class ProjectTemplate(TimestampMixin, Base):
     workspace_id: Mapped[int] = mapped_column(
         ForeignKey("workspace.id", ondelete="CASCADE"), nullable=False
     )
+    #: The project this snapshot was taken from; template visibility follows
+    #: this project's membership (project-private 404 semantics).
+    source_project_id: Mapped[int] = mapped_column(
+        ForeignKey("project.id", ondelete="CASCADE"), nullable=False
+    )
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     #: The ProjectTemplateSnapshot document (app.schemas.templates).
@@ -55,7 +60,7 @@ class ProjectTemplate(TimestampMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "name", name="uq_project_template_workspace_name"),
-        Index("ix_project_template_workspace_id", "workspace_id"),
+        Index("ix_project_template_source_project_id", "source_project_id"),
     )
 
 
@@ -90,7 +95,6 @@ class TaskTemplate(TimestampMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "name", name="uq_task_template_workspace_name"),
-        Index("ix_task_template_workspace_id", "workspace_id"),
     )
 
 

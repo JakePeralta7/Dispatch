@@ -459,6 +459,7 @@ class ProjectTemplateRead(BaseModel):
     is_archived: Annotated[bool, Field(title="Is Archived")]
     name: Annotated[str, Field(title="Name")]
     relation_count: Annotated[int, Field(title="Relation Count")]
+    source_project_id: Annotated[int, Field(title="Source Project Id")]
     status_count: Annotated[int, Field(title="Status Count")]
     subtask_count: Annotated[int, Field(title="Subtask Count")]
     task_count: Annotated[int, Field(title="Task Count")]
@@ -847,7 +848,7 @@ class Name7(RootModel[str]):
 
 class TaskTemplateSubtask(BaseModel):
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
-    estimate: Annotated[int | None, Field(title="Estimate")] = None
+    estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
     title: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
 
@@ -860,6 +861,7 @@ class TemplateAssignee(BaseModel):
 class TemplateBoard(BaseModel):
     is_default: Annotated[bool, Field(title="Is Default")]
     name: Annotated[str, Field(title="Name")]
+    ref: Annotated[str | None, Field(title="Ref")] = None
 
 
 class TemplateFieldOption(BaseModel):
@@ -892,22 +894,28 @@ class TemplateStatus(BaseModel):
     is_default: Annotated[bool, Field(title="Is Default")]
     name: Annotated[str, Field(title="Name")]
     position: Annotated[int, Field(title="Position")]
+    ref: Annotated[str | None, Field(title="Ref")] = None
     wip_limit: Annotated[int | None, Field(title="Wip Limit")] = None
 
 
 class TemplateTask(BaseModel):
     assignee: TemplateAssignee | None = None
     board: Annotated[str | None, Field(title="Board")] = None
+    board_ref: Annotated[str | None, Field(title="Board Ref")] = None
     custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     due_offset: Annotated[int | None, Field(title="Due Offset")] = None
     estimate: Annotated[int | None, Field(title="Estimate")] = None
+    legacy_custom_fields: Annotated[dict[str, Any] | None, Field(title="Legacy Custom Fields")] = (
+        None
+    )
     parent_ref: Annotated[str | None, Field(title="Parent Ref")] = None
     position: Annotated[int | None, Field(title="Position")] = 0
     priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
     ref: Annotated[str, Field(title="Ref")]
     start_offset: Annotated[int | None, Field(title="Start Offset")] = None
     status: Annotated[str, Field(title="Status")]
+    status_ref: Annotated[str | None, Field(title="Status Ref")] = None
     tags: Annotated[list[str] | None, Field(title="Tags")] = None
     title: Annotated[str, Field(title="Title")]
 
@@ -1328,7 +1336,7 @@ class TaskTemplateCreate(BaseModel):
     custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
     description: Annotated[str | None, Field(title="Description")] = None
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
-    estimate: Annotated[int | None, Field(title="Estimate")] = None
+    estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
     priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
     status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
@@ -1348,11 +1356,11 @@ class TaskTemplatePatch(BaseModel):
     custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
     description: Annotated[str | None, Field(title="Description")] = None
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
-    estimate: Annotated[int | None, Field(title="Estimate")] = None
+    estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
     name: Annotated[Name7 | None, Field(title="Name")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
-    status_name: Annotated[str | None, Field(title="Status Name")] = None
+    status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
     subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
     tag_names: Annotated[list[str] | None, Field(title="Tag Names")] = None
     title: Annotated[Title | None, Field(title="Title")] = None
@@ -1435,6 +1443,7 @@ class ProjectTemplateSnapshot(BaseModel):
     source_project_id: Annotated[int | None, Field(title="Source Project Id")] = None
     source_project_key: Annotated[str | None, Field(title="Source Project Key")] = None
     statuses: Annotated[list[TemplateStatus], Field(title="Statuses")]
+    tag_colors: Annotated[dict[str, str | None] | None, Field(title="Tag Colors")] = None
     tasks: Annotated[list[TemplateTask] | None, Field(title="Tasks")] = None
 
 
@@ -1496,6 +1505,7 @@ class ProjectTemplateDetailRead(BaseModel):
     name: Annotated[str, Field(title="Name")]
     relation_count: Annotated[int, Field(title="Relation Count")]
     snapshot: ProjectTemplateSnapshot
+    source_project_id: Annotated[int, Field(title="Source Project Id")]
     status_count: Annotated[int, Field(title="Status Count")]
     subtask_count: Annotated[int, Field(title="Subtask Count")]
     task_count: Annotated[int, Field(title="Task Count")]

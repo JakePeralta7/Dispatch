@@ -200,12 +200,9 @@ def do_create_project_template(
     return idempotency.run(
         "create_project_template",
         idempotency_key,
-        {
-            "workspace_id": workspace_id,
-            "project_id": project_id,
-            "name": name,
-            "description": description,
-        },
+        # The fingerprint is the exact request (scope + body): any changed
+        # argument must be a 422 idempotency_key_reused, never a silent replay.
+        {"workspace_id": workspace_id, **body},
         lambda: write(client, "POST", f"/workspaces/{workspace_id}/project-templates", json=body),
     )
 
@@ -375,14 +372,7 @@ def do_create_task_template(
     return idempotency.run(
         "create_task_template",
         idempotency_key,
-        {
-            "workspace_id": workspace_id,
-            "name": name,
-            "title": title,
-            "priority": priority,
-            "tag_names": tag_names,
-            "subtasks": subtasks,
-        },
+        {"workspace_id": workspace_id, **body},
         lambda: write(client, "POST", f"/workspaces/{workspace_id}/task-templates", json=body),
     )
 

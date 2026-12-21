@@ -17,7 +17,14 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.models import ActivityEvent, InboxRead, Session, WebhookDelivery, WebhookSubscription
+from app.models import (
+    ActivityEvent,
+    InboxRead,
+    Session,
+    TemplateInstantiation,
+    WebhookDelivery,
+    WebhookSubscription,
+)
 from app.retention import (
     RetentionResult,
     purge_old_activity,
@@ -404,6 +411,7 @@ async def test_retention_loop_retries_after_failure(
     assert "retention sweep failed" in caplog.text
 
 
+<<<<<<< HEAD
 # --- webhook delivery retention (E10 follow-up) ---------------------------------
 
 
@@ -655,3 +663,39 @@ async def test_retention_never_prunes_an_original_with_a_pending_replay(
     )
     assert result.webhook_deliveries_deleted == 2
     assert await _delivery_statuses(session_factory) == []
+
+
+async def test_expired_template_instantiation_ledger_is_purged(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as db:
+        db.add_all(
+            [
+                TemplateInstantiation(
+                    scope_hash="a" * 64,
+                    key_hash="b" * 64,
+                    fingerprint="c" * 64,
+                    response_status=201,
+                    response_body={},
+                    expires_at=_NOW - timedelta(days=1),
+                    created_at=_NOW - timedelta(days=8),
+                ),
+                TemplateInstantiation(
+                    scope_hash="d" * 64,
+                    key_hash="e" * 64,
+                    fingerprint="f" * 64,
+                    response_status=201,
+                    response_body={},
+                    expires_at=_NOW + timedelta(days=1),
+                    created_at=_NOW,
+                ),
+            ]
+        )
+        await db.commit()
+
+    result = await run_retention_sweep(session_factory, retention_days=90, now=_NOW)
+    assert result.template_instantiations_deleted == 1
+
+    async with session_factory() as db:
+        remaining = (await db.scalars(select(TemplateInstantiation.key_hash))).all()
+    assert remaining == ["e" * 64]

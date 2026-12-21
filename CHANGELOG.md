@@ -25,7 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates store default fields, subtasks, custom-field values and tag
   names and are applied through the New task picker or their own instantiate
   endpoint. The API, OpenAPI/TypeScript types, Python client, `dispatch-mcp`
-  tools and the web template library/dialogs are updated together.
+  tools and the web template library/dialogs are updated together. Template
+  visibility follows the source project (project-private 404 semantics),
+  task-template inputs are validated (duplicate tags, bounded status name,
+  non-negative estimate), duplicate status/board names stay distinct, and
+  the instantiation ledger participates in the retention sweep.
 - Comment collaboration (E05, migration `0007`): one-level replies,
   resolve/unresolve with actor and timestamp plus a thread filter, emoji
   reactions, `@username` mentions resolved against project/workspace members

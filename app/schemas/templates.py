@@ -15,7 +15,7 @@ names and subtask definitions.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -52,6 +52,9 @@ class TemplateField(BaseModel):
 
 
 class TemplateStatus(BaseModel):
+    #: Stable per-snapshot ref; tasks point at it so duplicate names stay
+    #: distinct. Optional for snapshots written before the ref existed.
+    ref: str | None = None
     name: str
     color: str | None = None
     category: StatusCategory
@@ -61,6 +64,7 @@ class TemplateStatus(BaseModel):
 
 
 class TemplateBoard(BaseModel):
+    ref: str | None = None
     name: str
     is_default: bool
 
@@ -81,6 +85,9 @@ class TemplateTask(BaseModel):
     priority: TaskPriority = "none"
     status: str
     board: str | None = None
+    #: Exact source rows when present (duplicate status/board names are legal).
+    status_ref: str | None = None
+    board_ref: str | None = None
     parent_ref: str | None = None
     #: Whole days from the snapshot anchor; null when the source field was null.
     start_offset: int | None = None
@@ -90,6 +97,8 @@ class TemplateTask(BaseModel):
     tags: list[str] = Field(default_factory=list)
     #: {custom-field name: value}
     custom_fields: dict[str, Any] = Field(default_factory=dict)
+    #: Opaque Task.custom_fields keys with no field definition behind them.
+    legacy_custom_fields: dict[str, Any] = Field(default_factory=dict)
     position: int = 0
 
 
@@ -113,6 +122,8 @@ class ProjectTemplateSnapshot(BaseModel):
     fields: list[TemplateField] = Field(default_factory=list)
     tasks: list[TemplateTask] = Field(default_factory=list)
     relations: list[TemplateRelation] = Field(default_factory=list)
+    #: Tag name -> colour captured from the source project.
+    tag_colors: dict[str, str | None] = Field(default_factory=dict)
 
 
 # --- project templates -------------------------------------------------------
@@ -137,6 +148,7 @@ class ProjectTemplateRead(BaseModel):
 
     id: int
     workspace_id: int
+    source_project_id: int
     name: str
     description: str | None
     is_archived: bool
@@ -194,7 +206,7 @@ class TaskTemplateSubtask(BaseModel):
     title: Title500
     priority: TaskPriority = "none"
     description_json: dict[str, object] | None = None
-    estimate: int | None = None
+    estimate: Annotated[int, Field(ge=0)] | None = None
 
 
 class TaskTemplateCreate(BaseModel):
@@ -203,7 +215,7 @@ class TaskTemplateCreate(BaseModel):
     title: Title500
     description_json: dict[str, object] | None = None
     priority: TaskPriority = "none"
-    estimate: int | None = None
+    estimate: Annotated[int, Field(ge=0)] | None = None
     status_name: Name100 | None = None
     custom_fields: dict[str, Any] | None = None
     tag_names: list[str] = Field(default_factory=list)
@@ -216,8 +228,8 @@ class TaskTemplatePatch(BaseModel):
     title: Title500 | None = None
     description_json: dict[str, object] | None = None
     priority: TaskPriority | None = None
-    estimate: int | None = None
-    status_name: str | None = None
+    estimate: Annotated[int, Field(ge=0)] | None = None
+    status_name: Name100 | None = None
     custom_fields: dict[str, Any] | None = None
     tag_names: list[str] | None = None
     subtasks: list[TaskTemplateSubtask] | None = None

@@ -1,3 +1,4 @@
+import { expectNoSeriousAxeViolations } from '@jakeperalta7/ui-components/test/axe';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
@@ -13,6 +14,7 @@ function projectTemplate(overrides: Record<string, unknown> = {}) {
   return {
     id: 2,
     workspace_id: 1,
+    source_project_id: 1,
     name: 'Delivery',
     description: 'Ship the thing',
     is_archived: false,
@@ -173,6 +175,13 @@ describe('TemplatesPage', () => {
       skip_weekends: true,
       assignee_policy: 'drop',
     });
+  });
+
+  it('has no serious axe violations', async () => {
+    stubTemplates();
+    const { container } = renderPage();
+    await screen.findByText('Delivery');
+    await expectNoSeriousAxeViolations(container);
   });
 
   it('hides creation and disables instantiation for a workspace viewer', async () => {

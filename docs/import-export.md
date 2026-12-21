@@ -150,10 +150,12 @@ Record types, in order:
 {"type":"workspace","workspace":{"id":1,"name":"...","slug":"...","description":null,"created_at":"...","updated_at":"..."},
  "members":[{"user_id":1,"username":"...","email":"...","display_name":"...","is_disabled":false,"role":"owner"}],
  "tags":[{"id":1,"name":"...","color":null}]}
+{"type":"templates","project_templates":[{"id":1,"workspace_id":1,"source_project_id":2,"name":"...","snapshot":{...}}],
+ "task_templates":[{"id":1,"workspace_id":1,"name":"...","title":"...","tag_names":[],"subtasks":[]}]}
 {"type":"project","workspace_id":1,"archive":{ ...the full ProjectExportRead envelope... }}
 {"type":"activity","id":42,"workspace_id":1,"project_id":2,"task_id":null,"actor_id":1,
  "verb":"project.imported","changes":{...},"created_at":"..."}
-{"type":"footer","complete":true,"counts":{"workspaces":1,"projects":2,"tasks":10,"comments":3,"attachments":1,"activity":25}}
+{"type":"footer","complete":true,"counts":{"workspaces":1,"projects":2,"tasks":10,"comments":3,"attachments":1,"activity":25,"project_templates":1,"task_templates":1}}
 ```
 
 - A workspace export contains one `workspace` record and its activity after
@@ -162,6 +164,10 @@ Record types, in order:
   table has no workspace index, so per-workspace scans would be quadratic).
 - Each `project` record embeds exactly the archive `POST /projects/import`
   accepts, so a consumer can extract `archive` and re-import that project.
+- The `templates` record carries the workspace template libraries (project
+  snapshots and task definitions) once per workspace, after its `workspace`
+  record. It is additive: older readers ignore it, and there is no workspace
+  import that would restore it yet.
 - Attachment records inside the archive are metadata only
   (`download_available: false`); binaries are not part of any export.
 - Activity is bounded by a high-water mark: captured when an instance export

@@ -3038,6 +3038,10 @@
           "snapshot": {
             "$ref": "#/components/schemas/ProjectTemplateSnapshot"
           },
+          "source_project_id": {
+            "title": "Source Project Id",
+            "type": "integer"
+          },
           "status_count": {
             "title": "Status Count",
             "type": "integer"
@@ -3063,6 +3067,7 @@
         "required": [
           "id",
           "workspace_id",
+          "source_project_id",
           "name",
           "description",
           "is_archived",
@@ -3280,6 +3285,10 @@
             "title": "Relation Count",
             "type": "integer"
           },
+          "source_project_id": {
+            "title": "Source Project Id",
+            "type": "integer"
+          },
           "status_count": {
             "title": "Status Count",
             "type": "integer"
@@ -3305,6 +3314,7 @@
         "required": [
           "id",
           "workspace_id",
+          "source_project_id",
           "name",
           "description",
           "is_archived",
@@ -3389,6 +3399,20 @@
             },
             "title": "Statuses",
             "type": "array"
+          },
+          "tag_colors": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Tag Colors",
+            "type": "object"
           },
           "tasks": {
             "items": {
@@ -5851,6 +5875,7 @@
           "estimate": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -6077,6 +6102,7 @@
           "estimate": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -6130,6 +6156,8 @@
           "status_name": {
             "anyOf": [
               {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -6347,6 +6375,7 @@
           "estimate": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -6420,6 +6449,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
           }
         },
         "required": [
@@ -6631,6 +6671,17 @@
             "title": "Position",
             "type": "integer"
           },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
           "wip_limit": {
             "anyOf": [
               {
@@ -6676,6 +6727,17 @@
             ],
             "title": "Board"
           },
+          "board_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Ref"
+          },
           "custom_fields": {
             "additionalProperties": true,
             "title": "Custom Fields",
@@ -6714,6 +6776,11 @@
               }
             ],
             "title": "Estimate"
+          },
+          "legacy_custom_fields": {
+            "additionalProperties": true,
+            "title": "Legacy Custom Fields",
+            "type": "object"
           },
           "parent_ref": {
             "anyOf": [
@@ -6761,6 +6828,17 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "status_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Ref"
           },
           "tags": {
             "items": {

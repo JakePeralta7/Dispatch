@@ -28,6 +28,9 @@ bounded batches:
   discarded lazily by the next request that presents its key, so this
   sweep only keeps the table bounded. The activity retention horizon
   does not apply: the row's own expires_at is authoritative.
+* template_instantiation rows under the same 7-day replay contract
+  (app.services.templates), swept identically so keys that are never
+  retried do not accumulate forever.
 * webhook_delivery rows that are finished (succeeded/dead_letter) and
   older than the webhook delivery horizon (default 30 days), plus finished
   rows beyond the per-subscription size cap (default 1000). Pending rows
@@ -81,6 +84,7 @@ from app.models import (
     SchedulerJob,
     Session,
     TaskIdempotency,
+    TemplateInstantiation,
     WebhookDelivery,
     utcnow,
 )
@@ -90,6 +94,7 @@ logger = logging.getLogger("dispatch.retention")
 __all__ = [
     "RetentionResult",
     "purge_expired_idempotency",
+    "purge_expired_template_instantiations",
     "purge_finished_scheduler_jobs",
     "purge_expired_sessions",
     "purge_old_activity",
@@ -108,6 +113,7 @@ class RetentionResult:
     inbox_read_deleted: int = 0
     sessions_deleted: int = 0
     idempotency_deleted: int = 0
+    template_instantiations_deleted: int = 0
     scheduler_jobs_deleted: int = 0
     webhook_deliveries_deleted: int = 0
 
@@ -331,6 +337,46 @@ async def purge_webhook_deliveries(
     return deleted_total
 
 
+async def purge_expired_template_instantiations(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete template_instantiation rows whose 7-day expires_at has passed.
+
+    Same batching/bound as the task idempotency sweep: an expired row is
+    already treated as new by the instantiate endpoints, so this only bounds
+    growth from keys that are never retried. Returns the count.
+    """
+    _check_bounds(batch_size, max_per_run)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        result = await db.scalars(
+            select(TemplateInstantiation.id)
+            .where(TemplateInstantiation.expires_at <= now)
+            .order_by(TemplateInstantiation.id)
+            .limit(take)
+        )
+        ids = list(result.all())
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(TemplateInstantiation).where(
+                TemplateInstantiation.id.in_(ids),
+                TemplateInstantiation.expires_at <= now,
+            )
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total
+
+
 async def run_retention_sweep(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -363,6 +409,12 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        template_instantiations_deleted = await purge_expired_template_instantiations(
+            db,
+            now=moment,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
         scheduler_jobs_deleted = await purge_finished_scheduler_jobs(
             db,
             now=moment,
@@ -383,6 +435,7 @@ async def run_retention_sweep(
         inbox_read_deleted=receipts_deleted,
         sessions_deleted=sessions_deleted,
         idempotency_deleted=idempotency_deleted,
+        template_instantiations_deleted=template_instantiations_deleted,
         scheduler_jobs_deleted=scheduler_jobs_deleted,
         webhook_deliveries_deleted=webhook_deliveries_deleted,
     )
@@ -391,16 +444,19 @@ async def run_retention_sweep(
         or receipts_deleted
         or sessions_deleted
         or idempotency_deleted
+        or template_instantiations_deleted
         or scheduler_jobs_deleted
         or webhook_deliveries_deleted
     ):
         logger.info(
             "retention sweep deleted activity=%s inbox_read=%s sessions=%s "
-            "idempotency=%s scheduler_jobs=%s webhook_deliveries=%s",
+            "idempotency=%s template_instantiations=%s scheduler_jobs=%s "
+            "webhook_deliveries=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
             result.idempotency_deleted,
+            result.template_instantiations_deleted,
             result.scheduler_jobs_deleted,
             result.webhook_deliveries_deleted,
         )

@@ -61,6 +61,11 @@ export function ProjectSettingsPage() {
     (workspace) => workspace.id === data.workspace_id,
   )?.role;
   const canManage = data.role === 'admin' || data.role === 'owner';
+  // Saving snapshots into the workspace library needs workspace member+ as
+  // well as project member+ (a workspace viewer is 403 even as project member).
+  const canSaveTemplate =
+    data.role !== 'viewer' &&
+    (workspaceRole === 'member' || workspaceRole === 'admin' || workspaceRole === 'owner');
   const canDelete = data.role === 'owner' || workspaceRole === 'admin' || workspaceRole === 'owner';
 
   return (
@@ -87,7 +92,7 @@ export function ProjectSettingsPage() {
       }
       actions={
         <div className="flex flex-wrap gap-2">
-          {data.role !== 'viewer' ? (
+          {canSaveTemplate ? (
             <Button
               type="button"
               className="touch-target"

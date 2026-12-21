@@ -203,6 +203,7 @@ class TestTaskTemplateWrites:
             4,
             title="Incident 42",
             status_id=3,
+            board_id=7,
             assignee_id=5,
             idempotency_key="retry-2",
         )
@@ -212,5 +213,28 @@ class TestTaskTemplateWrites:
             "POST",
             "/projects/11/task-templates/4/instantiate",
         )
-        assert call.json == {"title": "Incident 42", "status_id": 3, "assignee_id": 5}
+        assert call.json == {
+            "title": "Incident 42",
+            "status_id": 3,
+            "board_id": 7,
+            "assignee_id": 5,
+        }
         assert call.idempotency_key == "retry-2"
+
+    def test_create_idempotency_rejects_changed_arguments(self):
+        client = FakeClient([make_response(TASK_TEMPLATE, status=201)])
+        first = do_create_task_template(
+            client, 7, "Incident", "Investigate", idempotency_key="template-fp-1"
+        )
+        replayed = do_create_task_template(
+            client, 7, "Incident", "Investigate", idempotency_key="template-fp-1"
+        )
+        assert replayed["idempotency_replayed"] is True
+        assert replayed["id"] == first["id"]
+        with pytest.raises(DispatchMcpError) as caught:
+            do_create_task_template(
+                client, 7, "Incident", "Changed title", idempotency_key="template-fp-1"
+            )
+        assert caught.value.code == "INVALID_INPUT"
+        assert "idempotency_key_reused" in str(caught.value)
+        assert len(client.calls) == 1
