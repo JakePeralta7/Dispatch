@@ -1,5 +1,6 @@
 /** MFA, session management and the security audit log (E24). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { purgeOfflineCaches } from '../../lib/offline/session';
 import { apiDelete, apiGet, apiPost } from '../client';
 import {
   adminUserSessionsQueryKey,
@@ -21,7 +22,6 @@ import type {
   SecurityEventPage,
   Session,
 } from '../types';
-import { purgeOfflineCaches } from '../../lib/offline/session';
 import { primeCsrf } from './common';
 
 /** Current MFA state of this session (200 for pending/setup-required too). */
@@ -116,12 +116,7 @@ export function useSessions() {
 export function useRevokeSession() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      sessionId,
-    }: {
-      sessionId: number;
-      isCurrent: boolean;
-    }) => {
+    mutationFn: async ({ sessionId }: { sessionId: number; isCurrent: boolean }) => {
       await primeCsrf();
       await apiDelete<void>(`/auth/sessions/${sessionId}`);
     },

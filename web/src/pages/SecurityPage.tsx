@@ -321,9 +321,7 @@ export function SecurityPage() {
                   type="submit"
                   variant="danger-outline"
                   className="touch-target"
-                  disabled={
-                    disableCode.trim() === '' || (hasPassword && password === '')
-                  }
+                  disabled={disableCode.trim() === '' || (hasPassword && password === '')}
                   loading={disable.isPending}
                 >
                   Disable MFA
