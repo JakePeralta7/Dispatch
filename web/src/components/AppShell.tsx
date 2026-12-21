@@ -16,6 +16,9 @@ import {
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useLogout, useMe } from '../api/hooks';
+import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
+import { OfflineQueueProvider } from '../lib/offline/queueClient';
+import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
 
 const baseItems: NavItem[] = [
@@ -61,6 +64,14 @@ export function AppShell() {
   }, []);
 
   const user = me.data ?? null;
+  // Cold offline reopen: the guard trusts the stored profile, so the queue
+  // must be that profile's (never the shared anonymous one) and writes are
+  // read-only until /auth/me verifies the session again.
+  const offlineProfile =
+    user === null && typeof navigator !== 'undefined' && navigator.onLine === false
+      ? readOfflineProfile()
+      : null;
+  const queueIdentity = resolveOfflineQueueIdentity(user, offlineProfile);
   const items: NavItem[] = user?.is_instance_admin
     ? [
         ...baseItems,
@@ -77,40 +88,43 @@ export function AppShell() {
   };
 
   return (
-    <AppLayout
-      items={items}
-      brand={
-        <span
-          aria-hidden="true"
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
-        >
-          <RadioTower size={18} />
-        </span>
-      }
-      title="Dispatch"
-      user={user?.display_name ?? null}
-      onLogout={handleLogout}
-      storageKey="dispatch:sidebar-collapsed"
-      header={
-        <div className="flex items-center justify-end gap-1 px-4 pt-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="touch-target"
-            aria-label="Search tasks"
-            title="Search tasks (Ctrl+K)"
-            onClick={() => setPaletteOpen(true)}
+    <OfflineQueueProvider userId={queueIdentity.userId} readOnly={queueIdentity.readOnly}>
+      <AppLayout
+        items={items}
+        brand={
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
           >
-            <Search size={16} aria-hidden="true" /> Search…
-          </Button>
-          <ThemeToggle />
-        </div>
-      }
-      toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
-    >
-      <Outlet />
-      <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </AppLayout>
+            <RadioTower size={18} />
+          </span>
+        }
+        title="Dispatch"
+        user={user?.display_name ?? null}
+        onLogout={handleLogout}
+        storageKey="dispatch:sidebar-collapsed"
+        header={
+          <div className="flex items-center justify-end gap-1 px-4 pt-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="touch-target"
+              aria-label="Search tasks"
+              title="Search tasks (Ctrl+K)"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search size={16} aria-hidden="true" /> Search…
+            </Button>
+            <ThemeToggle />
+          </div>
+        }
+        toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
+      >
+        <OfflineStatus />
+        <Outlet />
+        <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      </AppLayout>
+    </OfflineQueueProvider>
   );
 }

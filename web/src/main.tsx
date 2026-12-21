@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { createQueryClient } from './api/hooks';
+import { registerServiceWorker } from './lib/pwa/register';
 import './globals.css';
 
 const root = document.getElementById('root');
@@ -16,6 +17,9 @@ if (!root) {
 // Reload once on a stale-chunk preload error after a deploy (guarded
 // against reload loops by the shared handler, keyed per app).
 installVitePreloadErrorHandler({ storageKey: 'dispatch:vite-preload-error-reload-at' });
+
+// Installable/offline shell: no-op in dev and without service-worker support.
+registerServiceWorker();
 
 createRoot(root).render(
   <StrictMode>

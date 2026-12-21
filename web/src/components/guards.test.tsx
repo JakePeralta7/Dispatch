@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createQueryClient, type User } from '../api/hooks';
+import { saveOfflineProfile } from '../lib/offline/offlineProfile';
 import {
   errorBody,
   installFetchStub,
@@ -13,16 +14,25 @@ import {
   setCsrfCookie,
 } from '../test/fetchStub';
 
-function renderAppAt(path: string) {
+function renderAppAt(path: string, client = createQueryClient()) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <ReactRouterUiProvider>
-        <QueryClientProvider client={createQueryClient()}>
+        <QueryClientProvider client={client}>
           <App />
         </QueryClientProvider>
       </ReactRouterUiProvider>
     </MemoryRouter>,
   );
+}
+
+/** Client without query retries: failure paths resolve immediately in tests. */
+function noRetryClient() {
+  const client = createQueryClient();
+  client.setDefaultOptions({
+    queries: { ...client.getDefaultOptions().queries, retry: false },
+  });
+  return client;
 }
 
 function stubApp(opts: {
@@ -48,9 +58,20 @@ const unauthorized: StubHandler = () => ({
   body: errorBody('unauthorized', 'Not signed in.'),
 });
 
+function setOnline(online: boolean) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+}
+
 describe('route guards', () => {
-  beforeEach(() => setCsrfCookie(null));
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    setCsrfCookie(null);
+    window.localStorage.clear();
+    setOnline(true);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'onLine');
+  });
 
   it('redirects to /setup while setup is incomplete', async () => {
     stubApp({ completed: false, me: unauthorized });
@@ -90,5 +111,26 @@ describe('route guards', () => {
 
     expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'My Tasks' })).toBeInTheDocument();
+  });
+
+  it('renders the shell offline from the stored profile when the session check fails', async () => {
+    setOnline(false);
+    saveOfflineProfile(makeUser());
+    stubApp({
+      completed: true,
+      me: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    renderAppAt('/', noRetryClient());
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
+  });
+
+  it('never uses the offline profile for a 401 while online', async () => {
+    saveOfflineProfile(makeUser());
+    stubApp({ completed: true, me: unauthorized });
+    renderAppAt('/my-tasks');
+
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
   });
 });

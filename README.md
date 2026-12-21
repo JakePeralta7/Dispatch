@@ -48,6 +48,12 @@ Compose file on your own machine.
   dates) and instantiate it with a new name, start date and owner,
   weekend-aware date shifting and an assignee policy; task templates
   prefill repeated tasks and their subtasks. See `docs/templates.md`.
+- **Installable app and offline use** - an installable PWA with a manifest,
+  service worker and app-shell cache; recently viewed projects, tasks, My
+  Tasks and Inbox stay readable offline, and task creates, comments and
+  field updates made offline are queued with visible pending/synced/failed/
+  conflict states and replayed on reconnect (conflicts are resolved, never
+  overwritten silently). See `docs/pwa.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
 - **Outbound webhooks** — project-scoped subscriptions to task, comment,
