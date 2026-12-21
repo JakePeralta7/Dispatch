@@ -136,6 +136,7 @@ class Outcome(StrEnum):
 
 
 class BulkTaskMoveItem(BaseModel):
+    acknowledge_blockers: Annotated[bool | None, Field(title="Acknowledge Blockers")] = None
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
     expected_version: Annotated[int | None, Field(title="Expected Version")] = None
@@ -181,6 +182,7 @@ class BulkTaskUpdateFields(BaseModel):
 
 
 class BulkTaskUpdateItem(BaseModel):
+    acknowledge_blockers: Annotated[bool | None, Field(title="Acknowledge Blockers")] = None
     expected_version: Annotated[int | None, Field(title="Expected Version")] = None
     fields: BulkTaskUpdateFields | None = None
     task_id: Annotated[int, Field(title="Task Id")]
@@ -852,6 +854,7 @@ class TaskTemplateInstantiate(BaseModel):
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
     board_id: Annotated[int | None, Field(title="Board Id")] = None
     due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
+    is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = None
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None

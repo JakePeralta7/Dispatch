@@ -538,11 +538,19 @@ async def test_bulk_category_completion_materialises_one_successor(
             due_date=due.isoformat(),
             recurrence={"freq": "daily", "timezone": "UTC"},
         )
+        blocked = await _create_task(client, env["project"], title="Blocked by recurring")
+        link = await client.post(
+            f"/api/v1/tasks/{source['id']}/relations",
+            json={"related_task_id": blocked["id"], "relation": "blocks"},
+        )
+        assert link.status_code == 201, link.text
         changed = await client.patch(
             f"/api/v1/projects/{env['project'].id}/statuses/{env['doing'].id}",
             json={"category": "done"},
         )
         assert changed.status_code == 200, changed.text
+        activity = (await client.get(f"/api/v1/tasks/{blocked['id']}/activity")).json()["items"]
+        assert [entry["verb"] for entry in activity].count("task.unblocked") == 1
         # Toggling the same category again is a no-op, not a second successor.
         again = await client.patch(
             f"/api/v1/projects/{env['project'].id}/statuses/{env['doing'].id}",
@@ -551,8 +559,11 @@ async def test_bulk_category_completion_materialises_one_successor(
         assert again.status_code == 200
 
     tasks = await _tasks(db_session, env["project"])
-    assert len(tasks) == 2
-    successor = next(task for task in tasks if task.id != source["id"])
+    # source + blocked task + exactly one successor
+    assert len(tasks) == 3
+    successor = next(
+        task for task in tasks if task.id not in (source["id"], blocked["id"])
+    )
     assert successor.due_date == due + timedelta(days=1)
     rule = await db_session.scalar(
         select(TaskRecurrence)
@@ -568,6 +579,36 @@ async def test_bulk_category_completion_materialises_one_successor(
         ).all()
     )
     assert len(occurrences) == 1
+
+
+async def test_completion_unblocks_dependents_and_successor_keeps_milestone(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="DepSched")
+    due = utcnow().date() + timedelta(days=2)
+    async with authed_client(env["owner"]) as client:
+        blocker = await _create_task(
+            client,
+            env["project"],
+            title="Recurring blocker",
+            due_date=due.isoformat(),
+            is_milestone=True,
+            recurrence={"freq": "daily", "timezone": "UTC"},
+        )
+        blocked = await _create_task(client, env["project"], title="Blocked")
+        link = await client.post(
+            f"/api/v1/tasks/{blocker['id']}/relations",
+            json={"related_task_id": blocked["id"], "relation": "blocks"},
+        )
+        assert link.status_code == 201, link.text
+        await _patch(client, blocker, status_id=env["done"].id)
+        activity = (await client.get(f"/api/v1/tasks/{blocked['id']}/activity")).json()["items"]
+        assert [entry["verb"] for entry in activity].count("task.unblocked") == 1
+
+    tasks = await _tasks(db_session, env["project"])
+    successor = next(task for task in tasks if task.id not in (blocker["id"], blocked["id"]))
+    assert successor.due_date == due + timedelta(days=1)
+    assert successor.is_milestone is True
 
 
 async def test_clearing_reminder_lead_to_null(authed_client, db_session) -> None:

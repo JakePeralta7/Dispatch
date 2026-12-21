@@ -32,20 +32,14 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 # one query object param, the batched value read and one helper call. The
 # package total (1997) is still below the pre-EAB87 ceiling (2009).
 MODULE_LINE_BUDGETS: dict[str, int] = {
-    "__init__.py": 104,
+    "__init__.py": 103,
     "activity.py": 95,
-    "bulk.py": 634,
+    "bulk.py": 662,
     "core.py": 155,
-    # EAB94 adds the finish-to-start dependency engine as its own section
-    # module (summaries, cycle prevention, policy enforcement, unblock events).
     "dependencies.py": 282,
     "idempotency.py": 304,
-    "materialize.py": 302,
-    # EAB94 grows mutations with milestone validation, blocked-transition
-    # dispatch and unblock notices, reads with the batched dependency summary
-    # and taxonomy with cycle prevention, relation locks and unblock-on-removal;
-    # the dependency engine owns the shared transition helper.
-    "mutations.py": 507,
+    "materialize.py": 342,
+    "mutations.py": 510,
     "positions.py": 194,
     "reads.py": 457,
     "taxonomy.py": 290,

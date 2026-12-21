@@ -58,11 +58,6 @@ from app.schemas.tasks import (
     BulkTaskUpdateItem,
 )
 from app.services.authz import has_role, require_project_role
-from app.services.tasks.dependencies import (
-    _blocked_snapshot,
-    _notify_unblocked,
-    _transition_with_dependencies,
-)
 from app.services.tasks.activity import _record, publish_activity_row
 from app.services.tasks.core import (
     _eligible_user,
@@ -70,6 +65,11 @@ from app.services.tasks.core import (
     _parent_deleted,
     _recheck_live,
     _validate_status,
+)
+from app.services.tasks.dependencies import (
+    _blocked_snapshot,
+    _notify_unblocked,
+    _transition_with_dependencies,
 )
 from app.services.tasks.mutations import _resolve_status_position
 from app.services.tasks.positions import _column_locks
@@ -302,7 +302,7 @@ async def _apply_update_item(
             current_status,
             target_status,
             new_position=new_position,
-            acknowledge=item.acknowledge_blockers,
+            acknowledge=item.acknowledge_blockers is True,
             actor_id=user.id,
         )
     )
@@ -361,7 +361,7 @@ async def _apply_move_item(
         current_status,
         target_status,
         new_position=position_key,
-        acknowledge=item.acknowledge_blockers,
+        acknowledge=item.acknowledge_blockers is True,
         actor_id=user.id,
     )
     task.version += 1

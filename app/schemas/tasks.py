@@ -224,7 +224,7 @@ class BulkTaskItem(BaseModel):
 class BulkTaskUpdateItem(BulkTaskItem):
     fields: BulkTaskUpdateFields | None = None
     #: Acknowledge a blocked-transition warning for this item (warn policy).
-    acknowledge_blockers: bool = False
+    acknowledge_blockers: bool | None = None
 
 
 class BulkTaskUpdate(BaseModel):
@@ -236,7 +236,7 @@ class BulkTaskUpdate(BaseModel):
 class BulkTaskMoveItem(BulkTaskItem):
     status_id: int
     #: Acknowledge a blocked-transition warning for this item (warn policy).
-    acknowledge_blockers: bool = False
+    acknowledge_blockers: bool | None = None
     before_task_id: int | None = None
     after_task_id: int | None = None
 

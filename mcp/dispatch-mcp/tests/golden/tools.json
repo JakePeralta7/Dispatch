@@ -350,6 +350,11 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "acknowledge_blockers": {
+          "default": false,
+          "title": "Acknowledge Blockers",
+          "type": "boolean"
+        },
         "add_tag_ids": {
           "anyOf": [
             {

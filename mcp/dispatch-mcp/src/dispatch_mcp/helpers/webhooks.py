@@ -62,9 +62,7 @@ def do_list_webhooks(
 
 
 @runtime.dispatch_errors
-def do_get_webhook(
-    client: DispatchClient, project_id: int, webhook_id: int
-) -> dict[str, object]:
+def do_get_webhook(client: DispatchClient, project_id: int, webhook_id: int) -> dict[str, object]:
     return one(client, "GET", f"/projects/{project_id}/webhooks/{webhook_id}")
 
 
@@ -108,9 +106,7 @@ def do_update_webhook(
     is_active: bool | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
-    require_mutable(
-        "update_webhook", url=url, event_types=event_types, is_active=is_active
-    )
+    require_mutable("update_webhook", url=url, event_types=event_types, is_active=is_active)
     if expected_updated_at is not None:
         check_updated_at(
             one(client, "GET", f"/projects/{project_id}/webhooks/{webhook_id}"),
@@ -124,14 +120,10 @@ def do_update_webhook(
         body["event_types"] = event_types
     if is_active is not None:
         body["is_active"] = is_active
-    return write(
-        client, "PATCH", f"/projects/{project_id}/webhooks/{webhook_id}", json=body
-    )
+    return write(client, "PATCH", f"/projects/{project_id}/webhooks/{webhook_id}", json=body)
 
 
-def _delete_webhook_plan(
-    client: DispatchClient, project_id: int, webhook_id: int
-) -> safety.Plan:
+def _delete_webhook_plan(client: DispatchClient, project_id: int, webhook_id: int) -> safety.Plan:
     hook = one(client, "GET", f"/projects/{project_id}/webhooks/{webhook_id}")
     target = {
         key: hook[key]
@@ -207,15 +199,11 @@ def do_rotate_webhook_secret(
     )
     if gate is not None:
         return dict(gate)
-    return write(
-        client, "POST", f"/projects/{project_id}/webhooks/{webhook_id}/rotate-secret"
-    )
+    return write(client, "POST", f"/projects/{project_id}/webhooks/{webhook_id}/rotate-secret")
 
 
 @runtime.dispatch_errors
-def do_test_webhook(
-    client: DispatchClient, project_id: int, webhook_id: int
-) -> dict[str, Any]:
+def do_test_webhook(client: DispatchClient, project_id: int, webhook_id: int) -> dict[str, Any]:
     return write(client, "POST", f"/projects/{project_id}/webhooks/{webhook_id}/test")
 
 
@@ -380,9 +368,7 @@ def _register_replay_webhook_delivery() -> None:
         project_id: ProjectId, webhook_id: WebhookId, delivery_id: DeliveryId
     ) -> dict[str, Any]:
         """Queue a fresh copy of a past delivery's exact payload."""
-        return do_replay_webhook_delivery(
-            runtime.get_client(), project_id, webhook_id, delivery_id
-        )
+        return do_replay_webhook_delivery(runtime.get_client(), project_id, webhook_id, delivery_id)
 
 
 _WRITE_REGISTRARS = (

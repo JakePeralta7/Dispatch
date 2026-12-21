@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import hmac
 import re
@@ -800,6 +801,40 @@ def test_recurrence_and_collaboration_verbs_have_event_mappings() -> None:
     assert event_type_for_verb("comment.mentioned") == "comment.mentioned"
     assert event_type_for_verb("comment.resolved") == "comment.resolved"
     assert event_type_for_verb("comment.unresolved") == "comment.unresolved"
+
+
+def _literal_activity_verbs() -> set[str]:
+    """Every literal ``verb=`` value recorded by app code (AST, no imports)."""
+    verbs: set[str] = set()
+    root = Path(__file__).resolve().parents[1] / "app"
+    for path in root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            for keyword in node.keywords:
+                if (
+                    keyword.arg == "verb"
+                    and isinstance(keyword.value, ast.Constant)
+                    and isinstance(keyword.value.value, str)
+                ):
+                    verbs.add(keyword.value.value)
+    return verbs
+
+
+def test_every_recorded_activity_verb_is_mapped_or_deliberately_unmapped() -> None:
+    # Drift guard: a new activity verb must either get a webhook event mapping
+    # or be listed here with a reason. setup.admin_created happens before any
+    # subscription exists; project.deleted removes its subscriptions (see
+    # above); template instantiation relies on its tasks' task.created rows.
+    deliberately_unmapped = {
+        "project.created_from_template",
+        "project.deleted",
+        "setup.admin_created",
+    }
+    verbs = _literal_activity_verbs()
+    assert "task.unblocked" in verbs
+    assert {verb for verb in verbs if event_type_for_verb(verb) is None} == deliberately_unmapped
 
 
 def test_project_deleted_is_not_advertised_as_a_webhook_event() -> None:

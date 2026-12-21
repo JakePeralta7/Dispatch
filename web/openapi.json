@@ -974,6 +974,17 @@
       },
       "BulkTaskMoveItem": {
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "after_task_id": {
             "anyOf": [
               {
@@ -1265,6 +1276,17 @@
       },
       "BulkTaskUpdateItem": {
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "expected_version": {
             "anyOf": [
               {
@@ -6089,6 +6111,17 @@
               }
             ],
             "title": "Due Date"
+          },
+          "is_milestone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Milestone"
           },
           "parent_task_id": {
             "anyOf": [

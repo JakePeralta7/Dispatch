@@ -16,7 +16,7 @@
  */
 
 import { Alert, Badge, ErrorState, Skeleton, Slideover } from '@ui';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   type PatchTaskVariables,
@@ -181,7 +181,10 @@ export function TaskDetail({
 
             {errors.blockedDialog}
 
-            <TaskConflictPanel message={errors.conflictMessage} onReload={confirmations.requestReload} />
+            <TaskConflictPanel
+              message={errors.conflictMessage}
+              onReload={confirmations.requestReload}
+            />
 
             <TaskDetailHeader
               projectId={projectId}

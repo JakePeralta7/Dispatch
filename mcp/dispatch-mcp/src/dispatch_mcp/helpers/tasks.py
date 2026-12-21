@@ -743,14 +743,12 @@ def do_bulk_update_tasks(
         fields["add_tag_ids"] = add_tag_ids
     if remove_tag_ids:
         fields["remove_tag_ids"] = remove_tag_ids
-    items = [
-        {
-            "task_id": task_id,
-            "expected_version": expected_version,
-            "acknowledge_blockers": acknowledge_blockers,
-        }
-        for task_id in task_ids
-    ]
+    items: list[dict[str, Any]] = []
+    for task_id in task_ids:
+        item: dict[str, Any] = {"task_id": task_id, "expected_version": expected_version}
+        if acknowledge_blockers:
+            item["acknowledge_blockers"] = True
+        items.append(item)
     body: dict[str, Any] = {"operation": "update", "items": items}
     if fields:
         body["fields"] = fields

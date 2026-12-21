@@ -265,7 +265,7 @@ class TaskTemplateInstantiate(BaseModel):
     parent_task_id: int | None = None
     start_date: date | None = None
     due_date: date | None = None
-    is_milestone: bool = False
+    is_milestone: bool | None = None
 
 
 class TaskTemplateInstantiateRead(BaseModel):

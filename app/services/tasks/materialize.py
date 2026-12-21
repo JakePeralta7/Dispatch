@@ -32,8 +32,8 @@ from app.models import (
     Project,
     Task,
     TaskRecurrence,
-    TaskRelation,
     TaskRecurrenceOccurrence,
+    TaskRelation,
     TaskStatus,
     User,
     utcnow,
@@ -302,18 +302,27 @@ async def _materialize_status_recurrences(
         ).all()
     )
     rows: list[ActivityEventRow] = []
-    # One unblock notice per blocked task even when several completed recurring
-    # blockers sit in the recategorised column.
-    notified: set[int] = set()
     for task in tasks:
         row = await materialize_next_occurrence(db, user, task)
         if row is not None:
             rows.append(row)
+
+    # Every task in the recategorised column just completed, recurring or not:
+    # one unblock notice per blocked task even when several blockers completed.
+    notified: set[int] = set()
+    blocker_ids = (
+        await db.scalars(
+            select(Task.id)
+            .where(Task.status_id == status_id, Task.deleted_at.is_(None))
+            .order_by(Task.id)
+        )
+    ).all()
+    for blocker_id in blocker_ids:
         blocked_ids = (
             await db.scalars(
                 select(TaskRelation.related_task_id)
                 .where(
-                    TaskRelation.task_id == task.id,
+                    TaskRelation.task_id == int(blocker_id),
                     TaskRelation.relation == "blocks",
                 )
                 .order_by(TaskRelation.related_task_id)

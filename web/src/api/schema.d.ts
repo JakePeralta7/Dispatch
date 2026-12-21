@@ -2345,6 +2345,8 @@ export interface components {
         };
         /** BulkTaskMoveItem */
         BulkTaskMoveItem: {
+            /** Acknowledge Blockers */
+            acknowledge_blockers?: boolean | null;
             /** After Task Id */
             after_task_id?: number | null;
             /** Before Task Id */
@@ -2436,6 +2438,8 @@ export interface components {
         };
         /** BulkTaskUpdateItem */
         BulkTaskUpdateItem: {
+            /** Acknowledge Blockers */
+            acknowledge_blockers?: boolean | null;
             /** Expected Version */
             expected_version?: number | null;
             fields?: components["schemas"]["BulkTaskUpdateFields"] | null;
@@ -4173,6 +4177,8 @@ export interface components {
             board_id?: number | null;
             /** Due Date */
             due_date?: string | null;
+            /** Is Milestone */
+            is_milestone?: boolean | null;
             /** Parent Task Id */
             parent_task_id?: number | null;
             /** Start Date */
