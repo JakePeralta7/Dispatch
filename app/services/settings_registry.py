@@ -16,7 +16,8 @@ Restart-required metadata is audited against the actual consumption paths:
 
 * `enable_docs` -- FastAPI docs routes are wired from the startup snapshot.
 * `log_level` -- applied to the root logger in the startup lifespan.
-* `retention_*` -- the in-process retention loop starts with startup values.
+* `retention_*` and `security_retention_days` -- the in-process retention
+  loop starts with startup values.
 * `scheduler_*` / `reminder_*` -- the in-process scheduler loop captures
   its snapshot when it starts.
 * Request-scoped fields (`trusted_proxies`, `cookie_secure`,
@@ -584,6 +585,60 @@ _EMAIL_FIELDS = (
     ),
 )
 
+_SECURITY_FIELDS = (
+    EnumField(
+        key="mfa_enforcement",
+        section="security",
+        label="MFA enforcement",
+        description=(
+            "Who must use TOTP multi-factor authentication: off leaves enrollment "
+            "optional, admins requires it of instance administrators, all requires "
+            "it of every user. Users outside the policy can still enroll voluntarily."
+        ),
+        default="off",
+        options=("off", "admins", "all"),
+    ),
+    IntegerField(
+        key="mfa_grace_days",
+        section="security",
+        label="MFA grace period (days)",
+        description=(
+            "Days after a user's first login under an enforcement policy before an "
+            "unenrolled session is restricted to MFA setup; 0 restricts immediately."
+        ),
+        default=7,
+        min=0,
+        max=90,
+    ),
+    StringField(
+        key="mfa_issuer",
+        section="security",
+        label="Authenticator issuer",
+        description="Issuer name shown by authenticator apps for Dispatch accounts.",
+        default="Dispatch",
+    ),
+    IntegerField(
+        key="security_retention_days",
+        section="security",
+        label="Security audit retention (days)",
+        description=(
+            f"Age in days after which security audit events are swept; 0 keeps them forever. {_ETC}"
+        ),
+        default=365,
+        restart_required=True,
+        min=0,
+    ),
+    IntegerField(
+        key="security_export_max_rows",
+        section="security",
+        label="Audit export row cap",
+        description="Maximum rows one CSV/NDJSON security audit export may contain.",
+        default=50000,
+        min=1,
+        max=500000,
+    ),
+)
+
 SECTIONS: tuple[SettingSection, ...] = (
     SettingSection(
         id="general",
@@ -629,6 +684,14 @@ SECTIONS: tuple[SettingSection, ...] = (
         title="Scheduler and reminders",
         description=("Background job loop bounds and the due-soon/overdue reminder policy."),
         fields=_SCHEDULER_FIELDS,
+    ),
+    SettingSection(
+        id="security",
+        title="Security",
+        description=(
+            "Multi-factor authentication policy, the security audit log and session posture."
+        ),
+        fields=_SECURITY_FIELDS,
     ),
     SettingSection(
         id="email",

@@ -78,6 +78,32 @@ def _unauthorized() -> AppError:
     return AppError("unauthorized", "Authentication required.", 401)
 
 
+#: Paths a half-authenticated session may still call. Management itself is
+#: always reachable so a user can enroll, verify, regenerate or disable, and
+#: can sign out; /auth/me is deliberately NOT here while a challenge is
+#: pending, so the SPA's auth guard treats the session as signed out and
+#: returns to the challenge page instead of rendering the shell.
+_MFA_PENDING_ALLOWED_PATHS = frozenset(
+    {
+        "/api/v1/auth/logout",
+        "/api/v1/auth/csrf",
+    }
+)
+
+
+def _mfa_path_allowed(path: str, *, setup_required: bool) -> bool:
+    if path == "/api/v1/auth/mfa" or path.startswith("/api/v1/auth/mfa/"):
+        return True
+    if path in _MFA_PENDING_ALLOWED_PATHS:
+        return True
+    if not setup_required:
+        return False
+    # A setup-restricted session may see who it is, and review and revoke
+    # its own sessions (a stolen device is exactly what it should be able
+    # to cut), but nothing else.
+    return path == "/api/v1/auth/me" or path.startswith("/api/v1/auth/sessions")
+
+
 async def get_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_session)],
@@ -132,6 +158,24 @@ async def get_current_user(
     session, user = resolved
     if user.is_disabled:
         raise AppError("account_disabled", "This account is disabled.", 401)
+    if session.mfa_verified_at is None:
+        # Two restricted states share the NULL stamp: a login waiting for its
+        # second factor, and the post-grace setup-required session.
+        if session.mfa_setup_required:
+            if not _mfa_path_allowed(request.url.path, setup_required=True):
+                raise AppError(
+                    "mfa_setup_required",
+                    "Set up multi-factor authentication to continue.",
+                    403,
+                )
+        elif not _mfa_path_allowed(request.url.path, setup_required=False):
+            # 401, not 403: the session is not authenticated yet, and the
+            # SPA guard must send the browser back to the challenge page.
+            raise AppError(
+                "mfa_required",
+                "Enter your authentication code to continue.",
+                401,
+            )
     return CurrentUser(user=user, session=session, session_token_hash=session.token_hash)
 
 

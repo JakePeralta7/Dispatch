@@ -67,8 +67,9 @@ tools).
 
 Mint a token in the Dispatch UI (`POST /auth/tokens`); it is sent as
 `Authorization: Bearer <token>`. Bearer tokens are forbidden on Dispatch's
-admin, setup and token-management endpoints, so this server deliberately
-does not wrap those.
+admin, setup, token-management, MFA and session-management endpoints, so this
+server deliberately does not wrap those (no MFA, session or security-audit
+tools; the golden tool surface is unchanged by E24).
 
 ## Running
 

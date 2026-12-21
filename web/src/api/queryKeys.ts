@@ -100,6 +100,11 @@ export const emailStatusQueryKey = ['email-status'] as const;
 export const emailOutboxQueryKey = (filters = '') =>
   filters === '' ? (['email-outbox'] as const) : (['email-outbox', filters] as const);
 export const apiTokensQueryKey = ['api-tokens'] as const;
+export const mfaStatusQueryKey = ['mfa-status'] as const;
+export const sessionsQueryKey = ['sessions'] as const;
+export const securityEventsPrefixQueryKey = ['security-events'] as const;
+export const securityEventsQueryKey = (filters = '') =>
+  filters === '' ? securityEventsPrefixQueryKey : (['security-events', filters] as const);
 export const settingsQueryKey = ['settings'] as const;
 export const schedulerStatusQueryKey = ['scheduler-status'] as const;
 export const schedulerJobsQueryKey = (filters = '') =>

@@ -19,10 +19,22 @@ IDLE_EXPIRY = timedelta(hours=12)
 IDLE_REFRESH_INTERVAL = timedelta(hours=1)
 
 
-async def create_session(db: AsyncSession, user: User) -> tuple[Session, str]:
+async def create_session(
+    db: AsyncSession,
+    user: User,
+    *,
+    mfa_verified: bool = True,
+    mfa_setup_required: bool = False,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> tuple[Session, str]:
     """Create a session row for *user*; returns (row, raw id for the cookie).
 
-    The caller owns the transaction: flush here, commit by the caller.
+    ``mfa_verified=False`` leaves ``mfa_verified_at`` NULL, marking the
+    session as waiting for a second factor (only the challenge endpoints are
+    reachable). ``mfa_setup_required`` additionally restricts it to MFA
+    management after the enforcement grace window. The caller owns the
+    transaction: flush here, commit by the caller.
     """
     now = utcnow()
     raw_token = new_session_token()
@@ -31,10 +43,49 @@ async def create_session(db: AsyncSession, user: User) -> tuple[Session, str]:
         token_hash=hash_session_token(raw_token),
         last_seen_at=now,
         expires_at=now + ABSOLUTE_EXPIRY,
+        mfa_verified_at=now if mfa_verified else None,
+        mfa_setup_required=mfa_setup_required,
+        ip_address=ip_address,
+        user_agent=(user_agent or "")[:255] or None,
     )
     db.add(row)
     await db.flush()
     return row, raw_token
+
+
+async def mark_mfa_verified(db: AsyncSession, row: Session) -> None:
+    """Stamp the session as having passed its second factor."""
+    row.mfa_verified_at = utcnow()
+    row.mfa_setup_required = False
+    await db.flush()
+
+
+async def live_sessions(db: AsyncSession, user_id: int) -> list[Session]:
+    """The user's unrevoked, unexpired sessions, newest first."""
+    now = utcnow()
+    stmt = (
+        select(Session)
+        .where(
+            Session.user_id == user_id,
+            Session.revoked_at.is_(None),
+            Session.expires_at > now,
+        )
+        .order_by(Session.id.desc())
+    )
+    return list((await db.scalars(stmt)).all())
+
+
+async def revoke_session_by_id(
+    db: AsyncSession, *, user_id: int, session_id: int
+) -> Session | None:
+    """Revoke one session owned by *user_id*; None when it is not theirs."""
+    row = await db.scalar(
+        select(Session).where(Session.id == session_id, Session.user_id == user_id)
+    )
+    if row is None:
+        return None
+    await revoke_session(db, row)
+    return row
 
 
 async def find_session(db: AsyncSession, raw_token: str) -> Session | None:

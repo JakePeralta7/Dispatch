@@ -2,6 +2,7 @@ import {
   Badge,
   Button,
   type Column,
+  ConfirmDialog,
   DataTable,
   Dialog,
   ErrorSummary,
@@ -21,7 +22,9 @@ import {
   useCreateAdminUser,
   useMe,
   usePatchAdminUser,
+  useResetAdminUserMfa,
   useResetAdminUserPassword,
+  useSendAdminUserInvitation,
 } from '../api/hooks';
 
 function DialogActions({
@@ -339,10 +342,13 @@ export function AdminUsersPage() {
   const me = useMe();
   const isAdmin = me.data?.is_instance_admin === true;
   const users = useAdminUsers(isAdmin);
+  const resetMfa = useResetAdminUserMfa();
+  const sendInvitation = useSendAdminUserInvitation();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resettingUser, setResettingUser] = useState<User | null>(null);
+  const [resettingMfaUser, setResettingMfaUser] = useState<User | null>(null);
 
   if (me.isLoading) {
     return (
@@ -376,6 +382,34 @@ export function AdminUsersPage() {
         onClick={() => setResettingUser(user)}
       >
         Reset password
+      </Button>
+      {user.has_password ? null : (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="touch-target"
+          aria-label={`Send invitation to ${user.username}`}
+          loading={sendInvitation.isPending}
+          onClick={() =>
+            sendInvitation.mutate(user.id, {
+              onSuccess: () => toast.success('Invitation queued'),
+              onError: () => toast.error('Could not send the invitation.'),
+            })
+          }
+        >
+          Send invitation
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="danger-outline"
+        size="sm"
+        className="touch-target"
+        aria-label={`Reset MFA for ${user.username}`}
+        onClick={() => setResettingMfaUser(user)}
+      >
+        Reset MFA
       </Button>
     </div>
   );
@@ -466,6 +500,27 @@ export function AdminUsersPage() {
       {resettingUser ? (
         <ResetPasswordDialog user={resettingUser} onClose={() => setResettingUser(null)} />
       ) : null}
+      <ConfirmDialog
+        open={resettingMfaUser !== null}
+        title={resettingMfaUser ? `Reset MFA for ${resettingMfaUser.username}?` : 'Reset MFA'}
+        description="The user's authenticator and recovery codes stop working and every session is signed out. They can enroll again after signing in."
+        confirmLabel="Reset MFA"
+        loading={resetMfa.isPending}
+        onConfirm={() => {
+          if (resettingMfaUser === null) return;
+          resetMfa.mutate(resettingMfaUser.id, {
+            onSuccess: () => {
+              toast.success('MFA reset');
+              setResettingMfaUser(null);
+            },
+            onError: () => toast.error('Could not reset MFA.'),
+          });
+        }}
+        onCancel={() => setResettingMfaUser(null)}
+        onOpenChange={(next) => {
+          if (!next) setResettingMfaUser(null);
+        }}
+      />
     </PageLayout>
   );
 }

@@ -133,6 +133,11 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_timezone",
             "retention_webhook_delivery_days",
             "retention_webhook_delivery_max_per_subscription",
+            "mfa_enforcement",
+            "mfa_grace_days",
+            "mfa_issuer",
+            "security_retention_days",
+            "security_export_max_rows",
             "email_enabled",
             "smtp_host",
             "smtp_port",
@@ -183,6 +188,7 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_timezone",
             "retention_webhook_delivery_days",
             "retention_webhook_delivery_max_per_subscription",
+            "security_retention_days",
         ):
             assert fields[restart_key]["restart_required"] is True, restart_key
         for live_key in (
@@ -194,6 +200,10 @@ async def test_get_settings_metadata_values_and_admin_only(
             "trusted_proxies",
             "cookie_secure",
             "attachment_max_bytes",
+            "mfa_enforcement",
+            "mfa_grace_days",
+            "mfa_issuer",
+            "security_export_max_rows",
         ):
             assert fields[live_key]["restart_required"] is False, live_key
 

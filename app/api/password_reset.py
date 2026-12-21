@@ -36,6 +36,7 @@ from app.schemas.password_reset import (
     PasswordResetConfirm,
     PasswordResetRequest,
 )
+from app.services import security_audit
 from app.services.email import EmailSendError, enqueue_email
 from app.services.email_templates import render_email
 from app.services.notification_preferences import (
@@ -122,7 +123,15 @@ async def request_password_reset(
             # Malformed stored address: keep the generic answer instead of a
             # 500 that would both break the request and leak account state.
             logger.warning("password reset email not queued for user %s: invalid address", user.id)
-        await db.commit()
+    await security_audit.record_security_event(
+        db,
+        security_audit.AUTH_PASSWORD_RESET_REQUEST,
+        "info",
+        user_id=user.id if user is not None else None,
+        request=request,
+        detail={"matched": user is not None},
+    )
+    await db.commit()
     return ActionStatus(status="accepted")
 
 
@@ -139,6 +148,13 @@ async def confirm_password_reset(payload: PasswordResetConfirm, db: DbSession) -
     user.password_hash = hash_password(payload.new_password)
     await revoke_user_sessions(db, user.id)
     consume_action_token(token_row)
+    await security_audit.record_security_event(
+        db,
+        security_audit.AUTH_PASSWORD_RESET,
+        "success",
+        user_id=user.id,
+        detail={"sessions_revoked": True},
+    )
     await db.commit()
     return ActionStatus(status="password_updated")
 
@@ -160,6 +176,12 @@ async def accept_invitation(payload: InvitationAccept, db: DbSession) -> ActionS
     validate_password_policy(payload.password, username=user.username, email=user.email)
     user.password_hash = hash_password(payload.password)
     consume_action_token(token_row)
+    await security_audit.record_security_event(
+        db,
+        security_audit.AUTH_INVITATION_ACCEPT,
+        "success",
+        user_id=user.id,
+    )
     await db.commit()
     return ActionStatus(status="password_set")
 
@@ -220,5 +242,13 @@ async def send_invitation(
             "email",
             "The user's stored email address is not a valid recipient.",
         ) from None
+    await security_audit.record_security_event(
+        db,
+        security_audit.AUTH_INVITATION_SEND,
+        "success",
+        user_id=user.id,
+        actor_id=current.user.id,
+        request=request,
+    )
     await db.commit()
     return InvitationSendResult(sent=True, expires_at=expires_at)

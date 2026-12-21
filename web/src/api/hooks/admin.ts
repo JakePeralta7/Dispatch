@@ -11,6 +11,7 @@ import {
 import type {
   AdminUserCreatePayload,
   AdminUserPatchPayload,
+  InvitationSendResult,
   Items,
   SchedulerJobRead,
   SchedulerStatusRead,
@@ -137,6 +138,34 @@ export function useRetrySchedulerJob() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: schedulerJobsQueryKey() });
       void queryClient.invalidateQueries({ queryKey: schedulerStatusQueryKey });
+    },
+  });
+}
+
+/** Reset a user's MFA (break-glass; also revokes their sessions). */
+export function useResetAdminUserMfa() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await primeCsrf();
+      await apiPost<void>(`/admin/users/${id}/mfa/reset`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminUsersQueryKey });
+    },
+  });
+}
+
+/** Queue an invitation email for a passwordless user. */
+export function useSendAdminUserInvitation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await primeCsrf();
+      return apiPost<InvitationSendResult>(`/admin/users/${id}/invitation`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminUsersQueryKey });
     },
   });
 }

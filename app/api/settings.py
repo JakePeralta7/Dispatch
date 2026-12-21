@@ -25,6 +25,7 @@ from app.schemas.settings import (
     SettingsUpdate,
     SettingsUpdateOut,
 )
+from app.services import security_audit
 from app.services.settings import (
     SettingsSnapshot,
     get_settings_snapshot,
@@ -127,6 +128,16 @@ async def write_settings(
         actor_user_id=current.user.id,
         settings_key=base.settings_key,
     )
+    await security_audit.record_security_event(
+        db,
+        security_audit.SETTINGS_UPDATE,
+        "success",
+        user_id=current.user.id,
+        actor_id=current.user.id,
+        request=request,
+        detail={"revision": result.revision, "changed": result.changed_keys},
+    )
+    await db.commit()
     # Single-replica design: refresh the in-process effective snapshot so
     # request-scoped consumers (OIDC, cookies, proxies, upload cap) update
     # immediately; startup-only fields remain flagged restart_required.

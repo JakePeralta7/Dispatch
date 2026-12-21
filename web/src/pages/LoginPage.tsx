@@ -2,7 +2,14 @@ import { Button, ErrorSummary, type ErrorSummaryItem, FirstRunShell, FormField }
 import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { toErrorSummaryItems } from '../api/errors';
-import { useLogin, useMe, useOidcConfig, useSetupStatus } from '../api/hooks';
+import {
+  useLogin,
+  useMe,
+  useMfaChallenge,
+  useMfaStatus,
+  useOidcConfig,
+  useSetupStatus,
+} from '../api/hooks';
 import { validateNextPath } from '../lib/nextPath';
 
 const USERNAME_FIELD_ID = 'login-username';
@@ -21,11 +28,18 @@ export function LoginPage() {
   const status = useSetupStatus();
   const me = useMe();
   const login = useLogin();
+  const challenge = useMfaChallenge();
+  const mfaStatus = useMfaStatus();
   const oidcConfig = useOidcConfig();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [challengePending, setChallengePending] = useState(false);
   const [errors, setErrors] = useState<ErrorSummaryItem[]>([]);
+  // A reload during the second step recovers the pending state from the
+  // server (the half-authenticated session may still read /auth/mfa).
+  const mfaPending = challengePending || mfaStatus.data?.pending_challenge === true;
 
   if (status.data && !status.data.setup_completed) {
     return <Navigate to="/setup" replace />;
@@ -45,9 +59,31 @@ export function LoginPage() {
     const payload = { username: username.trim(), password };
     setPassword('');
     login.mutate(payload, {
-      onSuccess: () => navigate(next, { replace: true }),
+      onSuccess: (result) => {
+        if (result.mfa_required) {
+          setChallengePending(true);
+          return;
+        }
+        if (result.mfa_setup_required) {
+          navigate('/settings/security?setup=1', { replace: true });
+          return;
+        }
+        navigate(next, { replace: true });
+      },
       onError: (error) => setErrors(toErrorSummaryItems(error)),
     });
+  };
+
+  const handleChallenge = (event: FormEvent) => {
+    event.preventDefault();
+    setErrors([]);
+    challenge.mutate(
+      { code: code.trim() },
+      {
+        onSuccess: () => navigate(next, { replace: true }),
+        onError: (error) => setErrors(toErrorSummaryItems(error)),
+      },
+    );
   };
 
   return (
@@ -56,39 +92,65 @@ export function LoginPage() {
       title="Log in"
       errorRegion={<ErrorSummary errors={errors} documentTitle="Log in" />}
     >
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <FormField
-          id={USERNAME_FIELD_ID}
-          label="Username"
-          autoComplete="username"
-          value={username}
-          onChange={setUsername}
-          required
-        />
-        <FormField
-          id={PASSWORD_FIELD_ID}
-          label="Password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={setPassword}
-          required
-        />
-        <Button
-          type="submit"
-          className="touch-target w-full"
-          disabled={incomplete}
-          loading={login.isPending}
-        >
-          Log in
-        </Button>
-      </form>
-      <p className="mt-2 text-center text-small text-fg-muted">
-        <Link className="underline" to="/forgot-password">
-          Forgot password?
-        </Link>
-      </p>
-      {oidcConfig.data?.enabled ? (
+      {mfaPending ? (
+        <form onSubmit={handleChallenge} className="space-y-4" noValidate>
+          <p className="text-small text-fg-muted">
+            Enter the 6-digit code from your authenticator app, or one of your recovery codes.
+          </p>
+          <FormField
+            id="login-mfa-code"
+            label="Authentication code"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={setCode}
+            required
+          />
+          <Button
+            type="submit"
+            className="touch-target w-full"
+            disabled={code.trim() === ''}
+            loading={challenge.isPending}
+          >
+            Verify
+          </Button>
+        </form>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <FormField
+            id={USERNAME_FIELD_ID}
+            label="Username"
+            autoComplete="username"
+            value={username}
+            onChange={setUsername}
+            required
+          />
+          <FormField
+            id={PASSWORD_FIELD_ID}
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={setPassword}
+            required
+          />
+          <Button
+            type="submit"
+            className="touch-target w-full"
+            disabled={incomplete}
+            loading={login.isPending}
+          >
+            Log in
+          </Button>
+        </form>
+      )}
+      {mfaPending ? null : (
+        <p className="mt-2 text-center text-small text-fg-muted">
+          <Link className="underline" to="/forgot-password">
+            Forgot password?
+          </Link>
+        </p>
+      )}
+      {!mfaPending && oidcConfig.data?.enabled ? (
         <div className="mt-4 space-y-2">
           <p className="text-center text-small text-fg-muted">or</p>
           <Button asChild variant="secondary" className="touch-target w-full">

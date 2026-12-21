@@ -137,17 +137,19 @@ and a second one sees `used_at`.
   stores the Argon2id hash, revokes all sessions and consumes the token.
 - `POST /api/v1/admin/users/{user_id}/invitation` (instance admin; requires
   configured email) -> 7-day invitation link for a **passwordless** account.
-  Today only SSO provisioning (or E24's future signup) creates passwordless
-  accounts, and the web has no admin invitation button yet; it is an API
-  primitive by design. A malformed stored address answers 422, never 500.
+  Today only SSO provisioning creates passwordless accounts; the admin Users
+  page queues this for such a user (the endpoint remains the primitive).
+  A malformed stored address answers 422, never 500.
   An account that already has a password is 409: use reset instead, so a
   stale invitation can never take over an account.
 - `POST /api/v1/auth/invitation/accept` `{token,password}` -> sets the first
   password, consumes the token and leaves session creation to normal login.
 
-E24 (self-service signup / email verification / SSO account linking) can add
-new purposes to the same table and reuse the hashed-token, locked-redemption
-and templated-email helpers; no token handling needs to change.
+New purposes (self-service signup, email verification, SSO account linking)
+can be added to the same table and reuse the hashed-token, locked-redemption
+and templated-email helpers; no token handling needs to change. The E24
+security surface (MFA, session management, security audit) is documented in
+`docs/security.md`.
 
 ## Secrets and logging
 

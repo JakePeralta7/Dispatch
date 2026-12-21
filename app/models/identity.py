@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     false,
     func,
@@ -79,10 +81,94 @@ class Session(TimestampMixin, Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: When the second factor was satisfied (or NULL while a login waits for
+    #: it). Sessions of users without MFA are stamped at creation, so the
+    #: request path never needs an extra MFA lookup.
+    mfa_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: The post-grace restricted state: the session may only manage MFA.
+    mfa_setup_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    user_agent: Mapped[str | None] = mapped_column(String(255))
 
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_session_token_hash"),
         Index("ix_session_user_id", "user_id"),
+    )
+
+
+class UserMfa(TimestampMixin, Base):
+    """Per-user TOTP state; the secret is stored only as Fernet ciphertext.
+
+    ``enabled_at`` NULL means enrollment is pending (or the row only carries
+    the enforcement grace marker): ``secret_ciphertext`` is set once an
+    enrollment was started, and ``last_used_step`` is the highest accepted
+    TOTP time step, so a code can never be replayed inside its window.
+    ``grace_started_at`` starts the ``mfa_grace_days`` countdown the first
+    time a user signs in under an enforcement policy without MFA.
+    """
+
+    __tablename__ = "user_mfa"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    secret_ciphertext: Mapped[str | None] = mapped_column(Text)
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger)
+    grace_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MfaRecoveryCode(TimestampMixin, Base):
+    """A single-use recovery code, stored only as a keyed SHA-256 hash.
+
+    The HMAC key derives from the server-side settings key, so a database
+    dump alone cannot brute-force the 40-bit code space.
+    """
+
+    __tablename__ = "mfa_recovery_code"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "code_hash", name="uq_mfa_recovery_code_user_hash"),
+        Index("ix_mfa_recovery_code_user_id", "user_id"),
+    )
+
+
+class SecurityEvent(TimestampMixin, Base):
+    """Append-only security audit row, separate from the business activity log.
+
+    ``user_id`` is the subject (who the event is about), ``actor_id`` who
+    caused it (NULL for anonymous attempts such as a failed login).
+    ``detail`` is redacted before insert (no passwords, tokens, codes or
+    hashes) and exported only to instance admins.
+    """
+
+    __tablename__ = "security_event"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"))
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"))
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+    detail: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    request_id: Mapped[str | None] = mapped_column(String(64))
+
+    __table_args__ = (
+        CheckConstraint("outcome IN ('success', 'failure', 'denied', 'info')", name="outcome"),
+        Index("ix_security_event_created_at", "created_at"),
+        Index("ix_security_event_type_created", "event_type", "created_at"),
+        Index("ix_security_event_user_created", "user_id", "created_at"),
+        Index("ix_security_event_actor_created", "actor_id", "created_at"),
     )
 
 

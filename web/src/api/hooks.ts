@@ -22,6 +22,7 @@ export * from './hooks/notifications';
 export * from './hooks/overview';
 export * from './hooks/savedFilters';
 export * from './hooks/search';
+export * from './hooks/security';
 export * from './hooks/tasks';
 export * from './hooks/templates';
 export * from './hooks/tokens';
@@ -86,9 +87,18 @@ export type {
   HealthStatus,
   InboxEntryRead,
   InboxUnreadCount,
+  InvitationSendResult,
   Items,
   KeyFact,
   LoginPayload,
+  LoginResult,
+  MfaChallengeResult,
+  MfaCodeConfirm,
+  MfaDisableRequest,
+  MfaEnrollment,
+  MfaEnrollmentResult,
+  MfaPasswordConfirm,
+  MfaStatus,
   NotificationMuteCreatePayload,
   NotificationMuteRead,
   NotificationPreferenceRead,
@@ -118,12 +128,16 @@ export type {
   ProjectTemplateInstantiateRead,
   ProjectTemplatePatchPayload,
   ProjectTemplateRead,
+  RecoveryCodes,
   RelationCreatePayload,
   RelationDirection,
   RelationRead,
   Role,
   SavedFilterRead,
   SearchResultRead,
+  SecurityEvent,
+  SecurityEventPage,
+  Session,
   SettingsFieldRead,
   SettingsRead,
   SettingsSectionRead,

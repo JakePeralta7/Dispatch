@@ -31,11 +31,14 @@ from app.models.idempotency import TaskIdempotency
 from app.models.identity import (
     ApiToken,
     InboxRead,
+    MfaRecoveryCode,
     SavedFilter,
     SavedViewDefault,
+    SecurityEvent,
     Session,
     SetupState,
     User,
+    UserMfa,
 )
 from app.models.notifications import (
     EmailActionToken,
@@ -97,6 +100,7 @@ __all__ = [
     "DashboardDefault",
     "DashboardWidget",
     "InboxRead",
+    "MfaRecoveryCode",
     "Notification",
     "NotificationMute",
     "NotificationPreference",
@@ -112,6 +116,7 @@ __all__ = [
     "SavedFilter",
     "SavedViewDefault",
     "SchedulerJob",
+    "SecurityEvent",
     "Session",
     "SetupState",
     "SoftDeleteMixin",
@@ -133,6 +138,7 @@ __all__ = [
     "TemplateInstantiation",
     "TimestampMixin",
     "User",
+    "UserMfa",
     "WebhookDelivery",
     "WebhookSubscription",
     "Workspace",

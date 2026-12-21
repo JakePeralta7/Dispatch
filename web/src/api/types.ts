@@ -44,6 +44,7 @@ export interface HealthStatus {
 export type User = Schemas['UserRead'];
 export type SetupStatus = Schemas['SetupStatusRead'];
 export type LoginPayload = Schemas['LoginCreate'];
+export type LoginResult = Schemas['LoginRead'];
 export type OidcConfig = Schemas['OidcConfigRead'];
 export type BootstrapPayload = Schemas['BootstrapCreate'];
 export type AdminUserCreatePayload = Schemas['AdminUserCreate'];
@@ -193,6 +194,7 @@ export type InboxUnreadCount = Schemas['InboxUnreadCount'];
 export type UnsubscribeTokenRead = Schemas['UnsubscribeTokenRead'];
 export type UnsubscribeResult = Schemas['UnsubscribeResult'];
 export type ActionStatus = Schemas['ActionStatus'];
+export type InvitationSendResult = Schemas['InvitationSendResult'];
 export type ApiTokenRead = Schemas['ApiTokenRead'];
 export type ApiTokenCreatedRead = Schemas['ApiTokenCreatedRead'];
 export type ApiTokenCreatePayload = Schemas['ApiTokenCreate'];
@@ -216,6 +218,19 @@ export type OverdueTask = Schemas['OverdueTask'];
 export type WorkloadRow = Schemas['WorkloadRow'];
 export type DashboardSharing = DashboardRead['sharing'];
 export type DashboardWidgetKind = DashboardWidgetRead['kind'];
+// --- security: MFA, sessions and the security audit log (E24) ----------------
+
+export type MfaStatus = Schemas['MfaStatusRead'];
+export type MfaEnrollment = Schemas['MfaEnrollmentRead'];
+export type MfaEnrollmentResult = Schemas['MfaEnrollmentResult'];
+export type MfaChallengeResult = Schemas['MfaChallengeResult'];
+export type MfaCodeConfirm = Schemas['MfaCodeConfirm'];
+export type MfaDisableRequest = Schemas['MfaDisableRequest'];
+export type MfaPasswordConfirm = Schemas['MfaPasswordConfirm'];
+export type RecoveryCodes = Schemas['RecoveryCodesRead'];
+export type Session = Schemas['SessionRead'];
+export type SecurityEvent = Schemas['SecurityEventRead'];
+export type SecurityEventPage = Schemas['SecurityEventPage'];
 
 // --- outbound webhooks (E10) -------------------------------------------------
 

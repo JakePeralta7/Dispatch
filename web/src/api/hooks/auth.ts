@@ -14,6 +14,7 @@ import type {
   CsrfRead,
   HealthStatus,
   LoginPayload,
+  LoginResult,
   OidcConfig,
   SetupStatus,
   User,
@@ -81,21 +82,29 @@ export function useBootstrap() {
   });
 }
 
-/** Sign in (POST /auth/login); primes CSRF first. */
+/**
+ * Sign in (POST /auth/login); primes CSRF first.
+ *
+ * A challenge-pending answer carries no user: the session exists but only
+ * the MFA challenge endpoints are reachable, so nothing is cached as
+ * signed-in until the second factor completes.
+ */
 export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
       await primeCsrf();
-      return apiPost<User>('/auth/login', payload);
+      return apiPost<LoginResult>('/auth/login', payload);
     },
-    onSuccess: (user) => {
+    onSuccess: (result) => {
       // A new session must never inherit the previous account's cached data
       // (TanStack memory or the service worker's API cache).
       queryClient.clear();
-      queryClient.setQueryData(meQueryKey, user);
+      if (result.user) {
+        queryClient.setQueryData(meQueryKey, result.user);
+        void purgeOfflineCaches();
+      }
       void queryClient.invalidateQueries({ queryKey: setupStatusQueryKey });
-      void purgeOfflineCaches();
     },
   });
 }

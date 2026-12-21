@@ -88,6 +88,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   types, Python client, `dispatch-mcp` tools and golden snapshots are updated
   together; invisible projects stay 404 and viewers stay read-only.
 
+- Security hardening: TOTP MFA, self-service reset wiring and the security
+  audit log (E24/EAB-104, migration `0022`). Users enroll at
+  `/settings/security` with an authenticator app, confirm a code and receive
+  ten single-use recovery codes (hashed; regenerable). The TOTP secret is
+  Fernet-encrypted with `DISPATCH_SETTINGS_KEY`, the accepted time step is
+  persisted (replay protection) and a pending login may only reach the
+  challenge endpoints until the second factor succeeds. Admins set
+  `mfa_enforcement` (off/admins/all) and `mfa_grace_days`; after the grace
+  window an unenrolled session is restricted to MFA setup. OIDC logins get
+  the same handoff. `/settings/security` also lists/revokes sessions (one,
+  others, all; admins can act on any user) and offers an admin MFA reset.
+  A dedicated `security_event` audit log (separate from activity) records
+  auth/MFA/reset/session/token/settings/admin events with redacted details;
+  `/security-audit` filters and paginates it and exports bounded CSV/NDJSON,
+  retained by `security_retention_days`. MFA/session/audit routes are
+  session-only, so the token client and MCP expose none of them. SCIM and
+  per-project token scopes are documented as deferred. See
+  `docs/security.md`.
 - Project and task templates (E13/EAB-93, migration `0012`): a
   workspace-scoped project-template library that snapshots statuses, boards,
   custom-field definitions/enablement, tasks, subtasks, tags and
@@ -444,6 +462,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Password-reset and invitation tokens are hashed, expiring and single-use;
+  a completed reset revokes every session. MFA adds replay-proof TOTP,
+  hashed single-use recovery codes, encrypted secrets at rest, throttled
+  challenges, restricted half-authenticated sessions and a redacted,
+  admin-only security audit log (E24/EAB-104).
 - PWA/offline account isolation (EAB-105 review): the service-worker API
   cache is purged on logout, login and user switch (page-side deletion plus a
   worker message), the in-memory TanStack cache is cleared on auth change,

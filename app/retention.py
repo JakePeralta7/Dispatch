@@ -87,6 +87,7 @@ from app.models import (
     Notification,
     NotificationUnsubscribeToken,
     SchedulerJob,
+    SecurityEvent,
     Session,
     TaskIdempotency,
     TemplateInstantiation,
@@ -105,6 +106,7 @@ __all__ = [
     "purge_expired_template_instantiations",
     "purge_finished_email_outbox",
     "purge_finished_scheduler_jobs",
+    "purge_security_events",
     "purge_expired_sessions",
     "purge_old_activity",
     "purge_webhook_deliveries",
@@ -129,6 +131,7 @@ class RetentionResult:
     email_outbox_deleted: int = 0
     email_tokens_deleted: int = 0
     automation_runs_deleted: int = 0
+    security_events_deleted: int = 0
 
 
 def _check_bounds(batch_size: int, max_per_run: int) -> None:
@@ -390,6 +393,47 @@ async def purge_expired_template_instantiations(
     return deleted_total
 
 
+async def purge_security_events(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete security audit rows past the horizon (0 retains forever)."""
+    if retention_days <= 0:
+        return 0
+    _check_bounds(batch_size, max_per_run)
+    cutoff = now - timedelta(days=retention_days)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        ids = list(
+            (
+                await db.scalars(
+                    select(SecurityEvent.id)
+                    .where(SecurityEvent.created_at < cutoff)
+                    .order_by(SecurityEvent.id)
+                    .limit(take)
+                )
+            ).all()
+        )
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(SecurityEvent).where(
+                SecurityEvent.id.in_(ids), SecurityEvent.created_at < cutoff
+            )
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total
+
+
 async def run_retention_sweep(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -398,6 +442,7 @@ async def run_retention_sweep(
     max_per_run: int = 5000,
     webhook_delivery_days: int = 30,
     webhook_delivery_max_per_subscription: int = 1000,
+    security_retention_days: int = 365,
     now: datetime | None = None,
 ) -> RetentionResult:
     """Run one bounded sweep of every eligible table."""
@@ -471,6 +516,13 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        security_events_deleted = await purge_security_events(
+            db,
+            now=moment,
+            retention_days=security_retention_days,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
     result = RetentionResult(
         activity_deleted=activity_deleted,
         inbox_read_deleted=receipts_deleted,
@@ -483,6 +535,7 @@ async def run_retention_sweep(
         email_outbox_deleted=email_outbox_deleted,
         email_tokens_deleted=email_tokens_deleted,
         automation_runs_deleted=automation_runs_deleted,
+        security_events_deleted=security_events_deleted,
     )
     if (
         activity_deleted
@@ -496,12 +549,13 @@ async def run_retention_sweep(
         or email_outbox_deleted
         or email_tokens_deleted
         or automation_runs_deleted
+        or security_events_deleted
     ):
         logger.info(
             "retention sweep deleted activity=%s inbox_read=%s sessions=%s "
             "idempotency=%s template_instantiations=%s scheduler_jobs=%s "
             "webhook_deliveries=%s notifications=%s email_outbox=%s "
-            "email_tokens=%s automation_runs=%s",
+            "email_tokens=%s automation_runs=%s security_events=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
@@ -513,6 +567,7 @@ async def run_retention_sweep(
             result.email_outbox_deleted,
             result.email_tokens_deleted,
             result.automation_runs_deleted,
+            result.security_events_deleted,
         )
     return result
 
@@ -526,6 +581,7 @@ async def retention_loop(
     max_per_run: int,
     webhook_delivery_days: int = 30,
     webhook_delivery_max_per_subscription: int = 1000,
+    security_retention_days: int = 365,
 ) -> None:
     """Sweep immediately, then every interval_seconds, forever.
 
@@ -541,6 +597,7 @@ async def retention_loop(
                 max_per_run=max_per_run,
                 webhook_delivery_days=webhook_delivery_days,
                 webhook_delivery_max_per_subscription=webhook_delivery_max_per_subscription,
+                security_retention_days=security_retention_days,
             )
         except asyncio.CancelledError:
             raise
@@ -568,6 +625,7 @@ def start_retention_task(
             webhook_delivery_max_per_subscription=(
                 settings.retention_webhook_delivery_max_per_subscription
             ),
+            security_retention_days=settings.security_retention_days,
         ),
         name="retention-sweep",
     )

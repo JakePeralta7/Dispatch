@@ -26,6 +26,7 @@ from app.models import User
 from app.schemas.admin_users import AdminResetPasswordCreate, AdminUserCreate, AdminUserPatch
 from app.schemas.common import Items
 from app.schemas.users import UserRead, user_read
+from app.services import mfa as mfa_service
 from app.services import users as user_service
 
 
@@ -178,3 +179,15 @@ async def reset_password(
     await revoke_user_sessions(db, target.id, except_session_id=except_session_id)
     await db.commit()
     return user_read(target)
+
+
+async def reset_mfa(db: AsyncSession, user_id: int) -> None:
+    """Break-glass: remove a user's MFA and every session, then commit.
+
+    The instance admin is the recovery path for a lost authenticator and
+    recovery codes; revoking sessions forces a fresh login afterwards.
+    """
+    target = await _load_user_locked(db, user_id)
+    await mfa_service.disable(db, target.id)
+    await revoke_user_sessions(db, target.id)
+    await db.commit()

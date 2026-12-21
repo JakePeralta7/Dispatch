@@ -16,19 +16,21 @@ import hmac
 import logging
 import secrets
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Request, Response
 
 from app.api.deps import DbSession
 from app.auth import oidc
 from app.auth.csrf import csrf_secret, fresh_csrf_token_for_session, set_csrf_cookie
-from app.auth.net import cookie_secure_for
+from app.auth.net import client_ip, cookie_secure_for
 from app.auth.sessions import create_session, set_session_cookie
 from app.config import Settings
 from app.errors import AppError
 from app.models import utcnow
 from app.schemas.auth import OidcConfigRead
+from app.services import mfa as mfa_service
+from app.services import security_audit
 from app.services import users as users_service
 
 logger = logging.getLogger("dispatch.auth.oidc")
@@ -43,6 +45,21 @@ def _settings(request: Request) -> Settings:
 
 def _not_configured() -> AppError:
     return AppError("oidc_not_configured", "Single sign-on is not configured.", 404)
+
+
+def post_login_location(next_target: str, decision: mfa_service.LoginMfaDecision) -> str:
+    """Where the callback sends the browser after establishing a session.
+
+    A pending second factor returns to the challenge page (carrying the
+    validated next target); a post-grace setup requirement lands on the app,
+    whose shell pins the user to the security page. Otherwise the original
+    target is used unchanged.
+    """
+    if decision.challenge_required:
+        return f"/login?mfa=1&next={quote(next_target, safe='')}"
+    if decision.setup_required:
+        return "/?mfa_setup=1"
+    return next_target
 
 
 def _validated_next(raw: str | None) -> str:
@@ -218,16 +235,51 @@ async def oidc_callback(
         raise AppError("oidc_provisioning_failed", "Single sign-on failed.", 502) from exc
     if user.is_disabled:
         await db.rollback()
+        await security_audit.record_security_event(
+            db,
+            security_audit.AUTH_OIDC_LOGIN,
+            "denied",
+            user_id=user.id,
+            request=request,
+            detail={"reason": "account_disabled"},
+            commit=True,
+        )
         raise AppError("account_disabled", "This account is disabled.", 403)
 
-    user.last_login_at = utcnow()
-    _session_row, raw_token = await create_session(db, user)
+    now = utcnow()
+    decision = await mfa_service.login_decision(db, user, settings, now)
+    user.last_login_at = now
+    _session_row, raw_token = await create_session(
+        db,
+        user,
+        mfa_verified=not decision.challenge_required,
+        mfa_setup_required=decision.setup_required,
+        ip_address=client_ip(request, settings),
+        user_agent=request.headers.get("user-agent"),
+    )
+    await security_audit.record_security_event(
+        db,
+        security_audit.AUTH_OIDC_LOGIN,
+        "success",
+        user_id=user.id,
+        actor_id=user.id,
+        request=request,
+        detail={
+            "mfa": (
+                "challenge"
+                if decision.challenge_required
+                else ("setup_required" if decision.setup_required else "none")
+            )
+        },
+    )
     await db.commit()
 
-    response = Response(status_code=302)
-    response.headers["Location"] = _validated_next(
+    next_target = _validated_next(
         state_data.get("next") if isinstance(state_data.get("next"), str) else None
     )
+    location = post_login_location(next_target, decision)
+    response = Response(status_code=302)
+    response.headers["Location"] = location
     set_session_cookie(response, request, raw_token)
     set_csrf_cookie(response, request, fresh_csrf_token_for_session(request, raw_token))
     response.set_cookie(

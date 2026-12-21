@@ -42,7 +42,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   optimistic revision, write-only secrets with `<key>_configured` booleans,
   `restart_required` metadata): OIDC/SSO, `trusted_proxies`,
   `cookie_secure`, `log_level`, `enable_docs`, `attachment_max_bytes`,
-  and the retention controls. Runtime env vars are filtered out and never
+  the MFA policy/security-audit settings, and the retention controls. Runtime env vars are filtered out and never
   live config; startup performs a one-time process-env legacy import into
   absent DB keys (names-only warning, secrets encrypted with the settings
   key), then env is ignored. **Never** add product settings to env or return/
