@@ -22,6 +22,7 @@ from dispatch_mcp.helpers import (
     statuses,
     tasks,
     user,
+    webhooks,
     workspaces,
 )
 
@@ -38,6 +39,7 @@ _MODULES = (
     inbox,
     saved_filters,
     export,
+    webhooks,
 )
 
 _writes_registered = False

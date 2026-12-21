@@ -29,3 +29,30 @@ SELECT_FIELD_TYPES: tuple[CustomFieldType, ...] = ("single_select", "multi_selec
 RECURRENCE_FREQUENCIES: tuple[RecurrenceFrequency, ...] = get_args(RecurrenceFrequency)
 SCHEDULER_JOB_STATUSES: tuple[SchedulerJobStatus, ...] = get_args(SchedulerJobStatus)
 REMINDER_KINDS: tuple[ReminderKind, ...] = get_args(ReminderKind)
+
+#: Outbound webhook event types. Subscriptions choose a subset; the outbox
+#: maps committed activity verbs onto these names (app.services.webhooks).
+WebhookEventType = Literal[
+    "task.created",
+    "task.updated",
+    "task.moved",
+    "task.deleted",
+    "task.restored",
+    "comment.created",
+    "comment.updated",
+    "comment.deleted",
+    "comment.mentioned",
+    "comment.resolved",
+    "comment.unresolved",
+    "attachment.created",
+    "attachment.deleted",
+    "project.updated",
+    "project.archived",
+    "project.imported",
+    "status.created",
+    "status.updated",
+    "status.deleted",
+    "webhook.test",
+]
+
+WEBHOOK_EVENT_TYPES: tuple[WebhookEventType, ...] = get_args(WebhookEventType)

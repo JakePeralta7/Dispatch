@@ -131,6 +131,8 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_due_soon_minutes",
             "reminder_overdue_enabled",
             "reminder_timezone",
+            "retention_webhook_delivery_days",
+            "retention_webhook_delivery_max_per_subscription",
         }
         for field in fields.values():
             for key in (
@@ -169,6 +171,8 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_due_soon_minutes",
             "reminder_overdue_enabled",
             "reminder_timezone",
+            "retention_webhook_delivery_days",
+            "retention_webhook_delivery_max_per_subscription",
         ):
             assert fields[restart_key]["restart_required"] is True, restart_key
         for live_key in (

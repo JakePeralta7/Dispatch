@@ -25,6 +25,7 @@ from app.api import (
     statuses,
     tasks,
     tokens,
+    webhooks,
     workspaces,
 )
 
@@ -50,3 +51,4 @@ api_router.include_router(admin_users.router)
 api_router.include_router(settings.router)
 api_router.include_router(recurrence.router)
 api_router.include_router(scheduler.router)
+api_router.include_router(webhooks.router)

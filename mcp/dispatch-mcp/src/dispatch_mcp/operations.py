@@ -84,6 +84,16 @@ class Operations:
     PROJECTS_MEMBERS_REMOVE = "mcp.projects.members.remove"
     PROJECTS_MEMBERS_UPDATE = "mcp.projects.members.update"
     PROJECTS_UPDATE = "mcp.projects.update"
+    PROJECTS_WEBHOOKS_CREATE = "mcp.projects.webhooks.create"
+    PROJECTS_WEBHOOKS_DELETE = "mcp.projects.webhooks.delete"
+    PROJECTS_WEBHOOKS_DELIVERIES_GET = "mcp.projects.webhooks.deliveries.get"
+    PROJECTS_WEBHOOKS_DELIVERIES_LIST = "mcp.projects.webhooks.deliveries.list"
+    PROJECTS_WEBHOOKS_DELIVERIES_REPLAY = "mcp.projects.webhooks.deliveries.replay"
+    PROJECTS_WEBHOOKS_GET = "mcp.projects.webhooks.get"
+    PROJECTS_WEBHOOKS_LIST = "mcp.projects.webhooks.list"
+    PROJECTS_WEBHOOKS_ROTATE_SECRET = "mcp.projects.webhooks.rotate_secret"
+    PROJECTS_WEBHOOKS_TEST = "mcp.projects.webhooks.test"
+    PROJECTS_WEBHOOKS_UPDATE = "mcp.projects.webhooks.update"
     SAVED_FILTERS_CREATE = "mcp.saved_filters.create"
     SAVED_FILTERS_DELETE = "mcp.saved_filters.delete"
     SAVED_FILTERS_GET = "mcp.saved_filters.get"
@@ -378,6 +388,66 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
         "custom_fields",
     ),
     Route(Operations.PROJECTS_ARCHIVE, "POST", "/projects/{project_id}/archive", "projects"),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_LIST,
+        "GET",
+        "/projects/{project_id}/webhooks",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_CREATE,
+        "POST",
+        "/projects/{project_id}/webhooks",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_GET,
+        "GET",
+        "/projects/{project_id}/webhooks/{webhook_id}",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_UPDATE,
+        "PATCH",
+        "/projects/{project_id}/webhooks/{webhook_id}",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_DELETE,
+        "DELETE",
+        "/projects/{project_id}/webhooks/{webhook_id}",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_ROTATE_SECRET,
+        "POST",
+        "/projects/{project_id}/webhooks/{webhook_id}/rotate-secret",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_TEST,
+        "POST",
+        "/projects/{project_id}/webhooks/{webhook_id}/test",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_DELIVERIES_LIST,
+        "GET",
+        "/projects/{project_id}/webhooks/{webhook_id}/deliveries",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_DELIVERIES_GET,
+        "GET",
+        "/projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}",
+        "webhooks",
+    ),
+    Route(
+        Operations.PROJECTS_WEBHOOKS_DELIVERIES_REPLAY,
+        "POST",
+        "/projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/replay",
+        "webhooks",
+    ),
     Route(Operations.PROJECTS_ACTIVITY_LIST, "GET", "/projects/{project_id}/activity", "projects"),
     Route(Operations.EXPORT_PROJECT, "GET", "/projects/{project_id}/export", "export"),
     Route(Operations.PROJECTS_BOARDS_LIST, "GET", "/projects/{project_id}/boards", "boards"),

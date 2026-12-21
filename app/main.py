@@ -42,7 +42,9 @@ from app.realtime.tickets import TicketStore
 from app.retention import start_retention_task
 from app.scheduler import SchedulerState, start_scheduler_task
 from app.services.settings import startup_load_settings
+from app.services.webhooks import WebhookOutbox
 from app.storage import build_storage_backend
+from app.webhook_delivery import start_dispatcher
 
 logger = logging.getLogger("dispatch.api")
 
@@ -266,6 +268,10 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         )
         app.state.scheduler_state = scheduler_state
         app.state.scheduler_task = scheduler_task
+        # Outbound-webhook dispatcher: same in-process lifespan pattern,
+        # serialised across replicas by a Postgres advisory lock per tick.
+        webhook_task = start_dispatcher(app.state.session_factory, effective)
+        app.state.webhook_task = webhook_task
         try:
             yield
         finally:
@@ -277,10 +283,12 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
                     pass
                 except Exception:  # noqa: BLE001 - shutdown must still dispose the engine
                     logger.exception("scheduler task failed during shutdown")
-            if retention_task is not None:
-                retention_task.cancel()
+            for task in (retention_task, webhook_task):
+                if task is None:
+                    continue
+                task.cancel()
                 try:
-                    await retention_task
+                    await task
                 except asyncio.CancelledError:
                     pass
             await engine.dispose()
@@ -312,6 +320,13 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     app.state.ticket_store = TicketStore()
     ws_manager = WsManager(session_factory_resolver=lambda: resolve_session_factory(app))
     event_bus.subscribe(ws_manager.publish)
+    # Durable webhook outbox: the same committed activity events that drive
+    # the sockets are fanned out into `webhook_delivery` rows after commit.
+    # With outbound webhooks disabled, nothing is enqueued either -- the flag
+    # turns the feature off, not just its dispatcher (subscriptions stay
+    # manageable, and rows queue again after a restart with it enabled).
+    if resolved.webhooks_enabled:
+        event_bus.subscribe(WebhookOutbox(lambda: getattr(app.state, "session_factory", None)))
     app.state.ws_manager = ws_manager
     app.state.storage = build_storage_backend(resolved.storage_backend, resolved.attachment_dir)
     app.state.csrf_secret = new_csrf_secret()

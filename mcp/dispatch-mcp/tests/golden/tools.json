@@ -1140,6 +1140,71 @@
     },
     "title": "Create task relation"
   },
+  "create_webhook": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create a webhook; the HMAC signing secret is returned exactly once.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "event_types": {
+          "description": "Event types to subscribe, for example task.created, task.updated, comment.created, project.updated or status.updated. Unknown types are rejected by the API.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Event Types",
+          "type": "array"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "is_active": {
+          "default": true,
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "url",
+        "event_types"
+      ],
+      "title": "create_webhookArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_webhookDictOutput",
+      "type": "object"
+    },
+    "title": "Create webhook"
+  },
   "create_workspace": {
     "annotations": {
       "destructive_hint": false,
@@ -2078,6 +2143,93 @@
     },
     "title": "Delete task relation"
   },
+  "delete_webhook": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a webhook and its delivery log; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id"
+      ],
+      "title": "delete_webhookArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete webhook"
+  },
   "delete_workspace": {
     "annotations": {
       "destructive_hint": true,
@@ -2682,6 +2834,89 @@
       "type": "object"
     },
     "title": "Get task recurrence"
+  },
+  "get_webhook": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one webhook subscription (never includes its signing secret).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id"
+      ],
+      "title": "get_webhookArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_webhookDictOutput",
+      "type": "object"
+    },
+    "title": "Get webhook"
+  },
+  "get_webhook_delivery": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one delivery with its stored JSON payload and response metadata.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {
+          "description": "Webhook delivery id within the subscription.",
+          "minimum": 1,
+          "title": "Delivery Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id",
+        "delivery_id"
+      ],
+      "title": "get_webhook_deliveryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_webhook_deliveryDictOutput",
+      "type": "object"
+    },
+    "title": "Get webhook delivery"
   },
   "get_workspace": {
     "annotations": {
@@ -4552,6 +4787,207 @@
     },
     "title": "List tasks"
   },
+  "list_webhook_deliveries": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a subscription's delivery log, newest first (project admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id"
+      ],
+      "title": "list_webhook_deliveriesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List webhook deliveries"
+  },
+  "list_webhooks": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a project's outbound webhook subscriptions (project admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "list_webhooksArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List webhooks"
+  },
   "list_workspace_custom_fields": {
     "annotations": {
       "destructive_hint": false,
@@ -5378,6 +5814,51 @@
     },
     "title": "Remove workspace member"
   },
+  "replay_webhook_delivery": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Queue a fresh copy of a past delivery's exact payload.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {
+          "description": "Webhook delivery id within the subscription.",
+          "minimum": 1,
+          "title": "Delivery Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id",
+        "delivery_id"
+      ],
+      "title": "replay_webhook_deliveryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "replay_webhook_deliveryDictOutput",
+      "type": "object"
+    },
+    "title": "Replay webhook delivery"
+  },
   "resolve_comment": {
     "annotations": {
       "destructive_hint": false,
@@ -5439,6 +5920,70 @@
       "type": "object"
     },
     "title": "Restore task"
+  },
+  "rotate_webhook_secret": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Rotate the signing secret (returned once); dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id"
+      ],
+      "title": "rotate_webhook_secretArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "rotate_webhook_secretDictOutput",
+      "type": "object"
+    },
+    "title": "Rotate webhook secret"
   },
   "search": {
     "annotations": {
@@ -5738,6 +6283,44 @@
       "type": "object"
     },
     "title": "Set task recurrence"
+  },
+  "test_webhook": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Queue a test delivery so a receiver can verify its signature check.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id"
+      ],
+      "title": "test_webhookArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "test_webhookDictOutput",
+      "type": "object"
+    },
+    "title": "Test webhook"
   },
   "unresolve_comment": {
     "annotations": {
@@ -6540,6 +7123,94 @@
       "type": "object"
     },
     "title": "Update task"
+  },
+  "update_webhook": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a webhook (>=1 field); omitted (None) fields stay unchanged.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "event_types": {
+          "anyOf": [
+            {
+              "description": "Event types to subscribe, for example task.created, task.updated, comment.created, project.updated or status.updated. Unknown types are rejected by the API.",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Event Types"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "is_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Active"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        },
+        "webhook_id": {
+          "description": "Webhook subscription id within the project.",
+          "minimum": 1,
+          "title": "Webhook Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "webhook_id"
+      ],
+      "title": "update_webhookArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_webhookDictOutput",
+      "type": "object"
+    },
+    "title": "Update webhook"
   },
   "update_workspace": {
     "annotations": {

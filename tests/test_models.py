@@ -51,6 +51,8 @@ EXPECTED_TABLES = {
     "task_tag",
     "task_watcher",
     "user",
+    "webhook_delivery",
+    "webhook_subscription",
     "workspace",
     "workspace_member",
 }
@@ -70,6 +72,8 @@ _EXPECTED_JSONB_COLUMNS = {
     ("scheduler_job", "payload"),
     ("task_recurrence", "month_days"),
     ("task_recurrence", "weekdays"),
+    ("webhook_subscription", "event_types"),
+    ("webhook_delivery", "payload"),
 }
 
 

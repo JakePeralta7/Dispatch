@@ -20,6 +20,7 @@ export * from './hooks/savedFilters';
 export * from './hooks/search';
 export * from './hooks/tasks';
 export * from './hooks/tokens';
+export * from './hooks/webhooks';
 export * from './hooks/workspaces';
 // Query keys moved to the leaf ./queryKeys module; re-exported so every
 // existing `from './hooks'` import keeps working.
@@ -96,6 +97,12 @@ export type {
   TaskRead,
   User,
   UserRef,
+  WebhookDeliveryDetail,
+  WebhookDeliveryRead,
+  WebhookSubscriptionCreated,
+  WebhookSubscriptionCreatePayload,
+  WebhookSubscriptionPatchPayload,
+  WebhookSubscriptionRead,
   WorkspaceMemberCreatePayload,
   WorkspaceMemberPatchPayload,
   WorkspaceMemberRead,

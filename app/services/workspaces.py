@@ -8,12 +8,20 @@ or manage members. The last owner can never be removed or demoted.
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import conflict, not_found, validation_error
-from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember, utcnow
+from app.models import (
+    Project,
+    ProjectMember,
+    User,
+    WebhookSubscription,
+    Workspace,
+    WorkspaceMember,
+    utcnow,
+)
 from app.schemas.common import Items
 from app.schemas.workspaces import (
     WorkspaceCreate,
@@ -108,6 +116,17 @@ async def update_workspace(
 async def delete_workspace(db: AsyncSession, user: User, workspace_id: int) -> None:
     """Soft-delete a workspace (owner only); projects become invisible with it."""
     workspace, _ = await require_workspace_role(db, user, workspace_id, "owner")
+    # Project rows survive a workspace soft delete but nobody can see them
+    # any more, so their outbound webhook configuration would be orphaned
+    # (still active, still holding secrets). Remove it with the workspace;
+    # deliveries cascade.
+    await db.execute(
+        delete(WebhookSubscription).where(
+            WebhookSubscription.project_id.in_(
+                select(Project.id).where(Project.workspace_id == workspace.id)
+            )
+        )
+    )
     workspace.deleted_at = utcnow()
     await db.commit()
 

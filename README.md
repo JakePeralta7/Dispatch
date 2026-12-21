@@ -45,6 +45,9 @@ Compose file on your own machine.
   streaming workspace/instance NDJSON export; see `docs/import-export.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
+- **Outbound webhooks** — project-scoped subscriptions to task, comment,
+  project and status events, delivered as signed JSON with retries, a
+  delivery log, replay and dead letters (see "Webhooks" below).
 - **Instance administration** — instance admins manage user accounts
   (create, disable, reset passwords) and runtime settings from the admin UI
   (`/users`, `/settings`). Runtime settings are stored in Postgres; secrets
@@ -319,6 +322,10 @@ database and is edited in the UI/API.
 | `DATABASE_URL` | no | Full DSN for local (non-Compose) runs; Compose assembles it from the discrete `DATABASE_*` variables. |
 | `DISPATCH_SETTINGS_KEY` | optional | Bootstrap-only encryption key for UI-owned secrets stored in Postgres (for example the OIDC client secret). High-entropy string of at least 32 characters; the Fernet key is derived as `urlsafe_base64(sha256(key))`. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`, store only in the gitignored `.env`/deployment secret store, and back it up separately from the database. Empty/unset still allows non-secret settings; saving/replacing a secret returns `settings_key_missing` and stored secrets fail closed (see "Secrets and the settings key"). |
 | `DISPATCH_STORAGE_BACKEND` / `DISPATCH_EVENT_BUS` | no | Bootstrap-only implementation selectors; defaults `local` / `inprocess` (the only built-in implementations). |
+| `DISPATCH_WEBHOOKS_ENABLED` | no | Start the outbound dispatcher and the outbox subscriber (default `true`). When `false`, no deliveries are enqueued or sent; subscriptions stay manageable. |
+| `DISPATCH_WEBHOOK_DISPATCH_INTERVAL_SECONDS` / `DISPATCH_WEBHOOK_TIMEOUT_SECONDS` | no | Dispatcher tick interval (default `5`) and per-request HTTP timeout (default `10`). |
+| `DISPATCH_WEBHOOK_MAX_ATTEMPTS` / `DISPATCH_WEBHOOK_RETRY_BASE_SECONDS` / `DISPATCH_WEBHOOK_RETRY_MAX_SECONDS` | no | Retry budget: attempts before dead-letter (default `8`), first backoff (default `30`) and backoff cap (default `3600`). |
+| `DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS` / `DISPATCH_WEBHOOK_ALLOWED_HOSTS` | no | SSRF policy: private-network targets are denied by default; set the boolean to allow all, or scope an allowlist of comma-separated hostnames/CIDRs. See "Webhooks" below and `docs/webhooks.md`. |
 | `DISPATCH_DB_POOL_SIZE` / `DISPATCH_DB_MAX_OVERFLOW` | no | App connection pool: steady size / overflow burst (defaults `10` / `5`, so at most 15 connections per app process). See the connection budget below. |
 | `DISPATCH_DB_POOL_TIMEOUT_SECONDS` | no | Seconds a borrower waits for a free pooled connection before failing (default `30`). |
 | `DISPATCH_DB_POOL_RECYCLE_SECONDS` | no | Seconds a pooled connection may live before it is recycled (default `3600`). |
@@ -344,7 +351,7 @@ them with "Restart required" badges.
 | Network and cookies | `trusted_proxies` (list of addresses/CIDRs), `cookie_secure` (bool) | `[]`, `false` | Request-time app checks read the saved snapshot live (proxy trust for client IP/login throttle/cookie/OIDC decisions, Secure-cookie posture). See the listener nuance below. |
 | Attachments | `attachment_max_bytes` (int >= 1) | `26214400` (25 MiB) | Request-scoped live: saved change caps the next upload. |
 | Custom fields | `custom_fields_per_project_limit` (int 1-1000) | `100` | Request-scoped live: the next enablement check uses the saved cap. |
-| Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run` | `true`, `90`, `900`, `500`, `5000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). |
+| Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run`, `retention_webhook_delivery_days`, `retention_webhook_delivery_max_per_subscription` | `true`, `90`, `900`, `500`, `5000`, `30`, `1000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). Webhook delivery retention only prunes finished deliveries; pending rows are the outbox and a replay chain is pruned bottom-up. |
 | Scheduler and reminders | `scheduler_enabled`, `scheduler_interval_seconds`, `scheduler_batch_size`, `scheduler_max_attempts`, `reminder_due_soon_minutes`, `reminder_overdue_enabled`, `reminder_timezone` | `true`, `15`, `50`, `5`, `1440`, `true`, `UTC` | **restart_required**: persisted immediately, applied after the app process restarts (the scheduler loop starts with the startup snapshot). `reminder_timezone` must be an IANA name; a task can override or disable its due-soon lead. |
 
 **Secrets are write-only.** `GET /api/v1/settings` returns non-secret values
@@ -386,8 +393,8 @@ migrations, if the database settings document has never recorded a legacy
 import, Dispatch imports values found in the **app process environment only**
 (names: both `DISPATCH_*` and unprefixed spellings for `trusted_proxies`,
 `cookie_secure`, the five `oidc_*` fields, `log_level`, `enable_docs`,
-`attachment_max_bytes`, `custom_fields_per_project_limit`, the five
-`retention_*` fields, and the seven `scheduler_*`/`reminder_*` fields) into PostgreSQL
+`attachment_max_bytes`, `custom_fields_per_project_limit`, every
+`retention_*` field, and the seven `scheduler_*`/`reminder_*` fields) into PostgreSQL
 for keys not already stored, logs a names-only warning (never values),
 records the import marker even when no variables are present, and ignores
 the variables on every later startup. It never overrides stored values.
@@ -422,11 +429,35 @@ after a restart. Multi-replica deployments are not supported today.
 
 `mcp/dispatch-mcp/` is a standalone stdio MCP server that wraps this REST
 API (workspaces, projects, boards, statuses, tasks, comments, search,
-inbox, saved filters) for MCP clients such as coding assistants. It is a
+inbox, saved filters, webhooks) for MCP clients such as coding assistants. It is a
 separate subproject with its own packaging and verification tiers; see
 [`mcp/dispatch-mcp/README.md`](mcp/dispatch-mcp/README.md). Read tools are
 always available, write tools register only with `DISPATCH_READ_ONLY=false`,
 and destructive tools additionally require `confirm=true`.
+
+## Webhooks
+
+Projects can subscribe outbound HTTP endpoints to activity events. A project
+admin/owner manages subscriptions from the project page (**Webhooks**) or the
+API (`/api/v1/projects/{project_id}/webhooks`, plus `.../deliveries` for the
+log, `.../test`, `.../replay` and `.../rotate-secret`); everyone else gets
+the usual 403 (invisible projects stay 404).
+
+Each request is a JSON POST signed with HMAC-SHA256 over
+`<timestamp>.<body>` in `X-Dispatch-Signature: v1=<hex>`, with
+`X-Dispatch-Timestamp`, `X-Dispatch-Event` and `X-Dispatch-Delivery` headers.
+The durable outbox is fed from the committed activity event bus; a
+lifespan dispatcher (serialised by a Postgres advisory lock) retries with
+exponential backoff, dead-letters after the configured attempts and records
+every response in the delivery log. Secrets are encrypted with
+`DISPATCH_SETTINGS_KEY` and shown once at creation/rotation.
+
+Private-network targets are denied by default (SSRF guard, re-checked before
+every send, redirects never followed); an operator can explicitly allow them
+with `DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS` or a scoped
+`DISPATCH_WEBHOOK_ALLOWED_HOSTS` allowlist. Full details, the event
+catalogue, payload shape, receiver verification snippet and configuration
+table are in [`docs/webhooks.md`](docs/webhooks.md).
 
 ## Backup and restore
 
@@ -693,6 +724,7 @@ bounded and metered basis:
 | `activity_event` (and its `inbox_read` receipts) | 90 days from `created_at` | Receipts are deleted with their activity, in the same batch. The inbox is derived from activity rows, so entries older than the horizon age out of the inbox whether read or unread. |
 | `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
 | `scheduler_job` (succeeded only) | 90 days from `finished_at` | Failed and dead-letter jobs stay for admin inspection/requeue; the `task_reminder` ledger remains the duplicate-delivery guard after a job row is swept. |
+| `webhook_delivery` | 30 days from `created_at` for finished rows, plus a 1000-row cap per subscription | Pending rows are the outbox and are never pruned; a row with replay children is pruned only after them. Configure with `retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription` (`0` disables each bound). |
 
 Each tick deletes in batches of `retention_batch_size` rows
 per transaction (default 500), oldest first, up to `retention_max_per_run`
@@ -712,12 +744,15 @@ expired range is simply history that has aged out.
 Everything else is kept: tasks, comments, and attachments are
 product data (soft-deleted rows stay restorable), and orphaned
 attachment files remain the manual stop-the-app `storage-sweep` CLI
-described under Backup and restore.
+described under Backup and restore. Webhook delivery retention is
+separate from the activity horizon: deleting a subscription still
+cascades its whole delivery log immediately.
 
 To adjust or disable, edit the Retention fields in the instance-admin
 Settings UI (`/settings`): `retention_enabled=false` stops every sweep,
-and `retention_activity_days=0` retains activity forever (sessions still
-purge while retention is enabled). Retention settings are persisted
+`retention_activity_days=0` retains activity forever (sessions still
+purge while retention is enabled), and the two webhook delivery bounds can
+likewise be set to `0` to keep deliveries forever / disable the size cap. Retention settings are persisted
 immediately but are **restart_required**: the sweep loop starts with the
 startup snapshot, so changes take effect after the app process restarts
 (the UI shows a restart banner listing the saved fields). Legacy

@@ -17,7 +17,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.models import ActivityEvent, InboxRead, Session
+from app.models import ActivityEvent, InboxRead, Session, WebhookDelivery, WebhookSubscription
 from app.retention import (
     RetentionResult,
     purge_old_activity,
@@ -402,3 +402,256 @@ async def test_retention_loop_retries_after_failure(
             await task
     assert calls >= 3
     assert "retention sweep failed" in caplog.text
+
+
+# --- webhook delivery retention (E10 follow-up) ---------------------------------
+
+
+async def _seed_webhook_subscription(db: AsyncSession, project) -> WebhookSubscription:
+    row = WebhookSubscription(
+        project_id=project.id,
+        url="http://127.0.0.1:9/hook",
+        secret_ciphertext="not-decrypted-by-retention",
+        event_types=["task.created"],
+        is_active=True,
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def _seed_webhook_delivery(
+    db: AsyncSession,
+    subscription: WebhookSubscription,
+    *,
+    created_at: datetime,
+    status: str = "succeeded",
+    activity_id: int | None = None,
+    replay_of_id: int | None = None,
+) -> WebhookDelivery:
+    row = WebhookDelivery(
+        subscription_id=subscription.id,
+        activity_id=activity_id,
+        event_type="task.created",
+        payload={"event": "task.created"},
+        status=status,
+        attempt_count=1,
+        next_attempt_at=created_at,
+        response_status=200,
+        replay_of_id=replay_of_id,
+        created_at=created_at,
+        updated_at=created_at,
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def _delivery_statuses(factory: async_sessionmaker[AsyncSession]) -> list[str]:
+    async with factory() as db:
+        rows = await db.scalars(select(WebhookDelivery.status).order_by(WebhookDelivery.id))
+        return list(rows.all())
+
+
+async def test_webhook_delivery_retention_prunes_old_finished_rows_only(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="succeeded", activity_id=1
+    )
+    await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="dead_letter", activity_id=2
+    )
+    await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="pending", activity_id=3
+    )
+    await _seed_webhook_delivery(
+        db_session, subscription, created_at=_RECENT, status="succeeded", activity_id=4
+    )
+
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=90,
+        batch_size=2,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+
+    assert result.webhook_deliveries_deleted == 2
+    # The pending row is the outbox: never pruned. The recent row stays.
+    assert await _delivery_statuses(session_factory) == ["pending", "succeeded"]
+
+
+async def test_webhook_delivery_size_cap_keeps_newest_per_subscription(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    for index in range(5):
+        await _seed_webhook_delivery(
+            db_session,
+            subscription,
+            created_at=_RECENT,
+            status="succeeded",
+            activity_id=100 + index,
+        )
+    await _seed_webhook_delivery(
+        db_session, subscription, created_at=_RECENT, status="pending", activity_id=999
+    )
+
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=2,
+        max_per_run=100,
+        webhook_delivery_days=0,
+        webhook_delivery_max_per_subscription=3,
+        now=_NOW,
+    )
+
+    assert result.webhook_deliveries_deleted == 2
+    async with session_factory() as db:
+        remaining = list(
+            (
+                await db.scalars(select(WebhookDelivery.activity_id).order_by(WebhookDelivery.id))
+            ).all()
+        )
+    # Newest three finished rows plus the untouched pending outbox row.
+    assert remaining == [102, 103, 104, 999]
+
+
+async def test_webhook_delivery_retention_zero_disables_both_bounds(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    for index in range(3):
+        await _seed_webhook_delivery(
+            db_session,
+            subscription,
+            created_at=_OLD,
+            status="succeeded",
+            activity_id=200 + index,
+        )
+
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=10,
+        max_per_run=100,
+        webhook_delivery_days=0,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+
+    assert result.webhook_deliveries_deleted == 0
+    assert len(await _delivery_statuses(session_factory)) == 3
+
+
+async def test_webhook_delivery_retention_prunes_an_original_with_two_replays(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    """M3 regression: ON DELETE SET NULL + the dedupe index used to wedge this.
+
+    A replay copies its original's (subscription_id, activity_id); deleting the
+    original nulled every replay's replay_of_id and the second one collided on
+    the partial unique index. With ON DELETE CASCADE the whole replay group
+    goes atomically and the sweep completes.
+    """
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    original = await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="succeeded", activity_id=300
+    )
+    for _index in range(2):
+        await _seed_webhook_delivery(
+            db_session,
+            subscription,
+            created_at=_OLD,
+            status="succeeded",
+            activity_id=300,
+            replay_of_id=original.id,
+        )
+
+    # batch_size=1 forces a second sweep round after the cascading delete.
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=1,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+
+    # Bottom-up leaf pruning: two replays, then the original, in separate
+    # batches -- no cascade from a non-leaf row, so a pending replay could
+    # never be swept away by its original.
+    assert result.webhook_deliveries_deleted == 3
+    assert await _delivery_statuses(session_factory) == []
+
+
+async def test_retention_never_prunes_an_original_with_a_pending_replay(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+) -> None:
+    """M4 regression: CASCADE must not let pruning delete a pending replay."""
+    workspace = await create_workspace(db_session)
+    project, _board, _todo, _doing, _done = await create_seeded_project(db_session, workspace)
+    subscription = await _seed_webhook_subscription(db_session, project)
+    original = await _seed_webhook_delivery(
+        db_session, subscription, created_at=_OLD, status="succeeded", activity_id=400
+    )
+    pending_replay = await _seed_webhook_delivery(
+        db_session,
+        subscription,
+        created_at=_OLD,
+        status="pending",
+        activity_id=400,
+        replay_of_id=original.id,
+    )
+
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=10,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+
+    assert result.webhook_deliveries_deleted == 0
+    await db_session.refresh(original)
+    await db_session.refresh(pending_replay)
+    assert original.status == "succeeded"
+    assert pending_replay.status == "pending"
+
+    # Once the replay is terminal the group is prunable bottom-up.
+    pending_replay.status = "succeeded"
+    await db_session.commit()
+    # batch_size=1 lets the bottom-up loop prune the replay and then the
+    # now-childless original in the same sweep.
+    result = await run_retention_sweep(
+        session_factory,
+        retention_days=0,
+        batch_size=1,
+        max_per_run=100,
+        webhook_delivery_days=30,
+        webhook_delivery_max_per_subscription=0,
+        now=_NOW,
+    )
+    assert result.webhook_deliveries_deleted == 2
+    assert await _delivery_statuses(session_factory) == []

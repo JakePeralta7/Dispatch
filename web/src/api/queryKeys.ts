@@ -59,3 +59,10 @@ export const settingsQueryKey = ['settings'] as const;
 export const schedulerStatusQueryKey = ['scheduler-status'] as const;
 export const schedulerJobsQueryKey = (filters = '') =>
   filters === '' ? (['scheduler-jobs'] as const) : (['scheduler-jobs', filters] as const);
+export const webhooksQueryKey = (projectId: number) => ['webhooks', projectId] as const;
+export const webhookDeliveriesQueryKey = (projectId: number, webhookId: number, page = 0) =>
+  ['webhook-deliveries', projectId, webhookId, page] as const;
+export const webhookDeliveriesPrefixQueryKey = (projectId: number, webhookId: number) =>
+  ['webhook-deliveries', projectId, webhookId] as const;
+export const webhookDeliveryQueryKey = (projectId: number, webhookId: number, deliveryId: number) =>
+  ['webhook-delivery', projectId, webhookId, deliveryId] as const;

@@ -146,6 +146,15 @@ export type ApiTokenRead = Schemas['ApiTokenRead'];
 export type ApiTokenCreatedRead = Schemas['ApiTokenCreatedRead'];
 export type ApiTokenCreatePayload = Schemas['ApiTokenCreate'];
 
+// --- outbound webhooks (E10) -------------------------------------------------
+
+export type WebhookSubscriptionRead = Schemas['WebhookSubscriptionRead'];
+export type WebhookSubscriptionCreated = Schemas['WebhookSubscriptionCreated'];
+export type WebhookSubscriptionCreatePayload = Schemas['WebhookSubscriptionCreate'];
+export type WebhookSubscriptionPatchPayload = Schemas['WebhookSubscriptionPatch'];
+export type WebhookDeliveryRead = Schemas['WebhookDeliveryRead'];
+export type WebhookDeliveryDetail = Schemas['WebhookDeliveryDetail'];
+
 // --- admin runtime settings (Task 9) ----------------------------------------
 
 export type SettingsFieldRead = Schemas['SettingsFieldRead'];

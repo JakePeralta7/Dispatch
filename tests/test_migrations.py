@@ -41,6 +41,11 @@ _REQUIRED_INDEXES = {
     "ix_task_project_due_date",
     "ix_task_project_creator",
     "ix_task_watcher_user_task",
+    "ix_webhook_subscription_project_id",
+    "ix_webhook_delivery_subscription_id_id",
+    "ix_webhook_delivery_due",
+    "ix_webhook_delivery_finished_created_at",
+    "uq_webhook_delivery_subscription_activity",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -69,6 +74,7 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_setup_state_id_singleton",
     "ck_app_settings_id_singleton",
     "ck_app_setting_secret_ciphertext_nonempty",
+    "ck_webhook_delivery_status",
 }
 
 # Composite/natural primary keys are part of the naming contract.
@@ -98,6 +104,8 @@ _REQUIRED_JSONB_COLUMNS = {
     ("scheduler_job", "payload"),
     ("task_recurrence", "weekdays"),
     ("task_recurrence", "month_days"),
+    ("webhook_subscription", "event_types"),
+    ("webhook_delivery", "payload"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

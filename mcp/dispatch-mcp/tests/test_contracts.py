@@ -27,6 +27,8 @@ READ_TOOLS = {
     "get_task",
     "get_task_by_key",
     "get_task_recurrence",
+    "get_webhook",
+    "get_webhook_delivery",
     "get_workspace",
     "get_workspace_custom_field",
     "list_boards",
@@ -42,6 +44,8 @@ READ_TOOLS = {
     "list_task_attachments",
     "list_task_comments",
     "list_tasks",
+    "list_webhook_deliveries",
+    "list_webhooks",
     "list_workspace_custom_fields",
     "list_workspace_members",
     "list_workspaces",
@@ -64,6 +68,7 @@ WRITE_TOOLS = {
     "create_status",
     "create_task",
     "create_task_relation",
+    "create_webhook",
     "create_workspace",
     "create_workspace_custom_field",
     "delete_attachment",
@@ -75,6 +80,7 @@ WRITE_TOOLS = {
     "delete_task",
     "delete_task_recurrence",
     "delete_task_relation",
+    "delete_webhook",
     "delete_workspace",
     "delete_workspace_custom_field",
     "disable_project_custom_field",
@@ -90,9 +96,12 @@ WRITE_TOOLS = {
     "remove_task_watcher",
     "remove_workspace_member",
     "remove_comment_reaction",
+    "replay_webhook_delivery",
     "restore_task",
     "resolve_comment",
+    "rotate_webhook_secret",
     "set_task_recurrence",
+    "test_webhook",
     "unresolve_comment",
     "update_board",
     "update_comment",
@@ -102,6 +111,7 @@ WRITE_TOOLS = {
     "update_saved_filter",
     "update_status",
     "update_task",
+    "update_webhook",
     "update_workspace",
     "update_workspace_custom_field",
     "update_workspace_member",
@@ -121,6 +131,7 @@ DESTRUCTIVE_TOOLS = {
     "delete_task",
     "delete_task_recurrence",
     "delete_task_relation",
+    "delete_webhook",
     "delete_workspace",
     "delete_workspace_custom_field",
     "disable_project_custom_field",
@@ -128,6 +139,7 @@ DESTRUCTIVE_TOOLS = {
     "remove_task_tag",
     "remove_task_watcher",
     "remove_workspace_member",
+    "rotate_webhook_secret",
 }
 
 # Minimal valid arguments (sans confirm) for each destructive tool.
@@ -142,9 +154,11 @@ DESTRUCTIVE_ARGS = {
     "delete_task": {"task_id": 5},
     "delete_task_recurrence": {"task_id": 5},
     "delete_task_relation": {"task_id": 5, "relation_id": 1},
+    "delete_webhook": {"project_id": 11, "webhook_id": 4},
     "delete_workspace": {"workspace_id": 7},
     "delete_workspace_custom_field": {"workspace_id": 7, "field_id": 4},
     "disable_project_custom_field": {"project_id": 11, "field_id": 4},
+    "rotate_webhook_secret": {"project_id": 11, "webhook_id": 4},
     "remove_project_member": {"project_id": 11, "user_id": 3},
     "remove_task_tag": {"task_id": 5, "tag_id": 9},
     "remove_task_watcher": {"task_id": 5, "user_id": 3},
@@ -158,9 +172,9 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    assert len(READ_TOOLS) == 27
-    # 54 on main + the two EAB-84 bulk write tools.
-    assert len(WRITE_TOOLS) == 56
+    assert len(READ_TOOLS) == 31
+    # 56 on main + the six webhook write tools.
+    assert len(WRITE_TOOLS) == 62
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -197,7 +211,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 83
+    assert len(names) == 93
     assert helpers.writes_registered() is True
 
 

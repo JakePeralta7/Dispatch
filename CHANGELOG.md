@@ -43,7 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0009` backfills existing `Task.custom_fields` JSONB with a documented
   mapping while keeping the legacy column; web management/editors/list
   columns; MCP tools and OpenAPI/TypeScript types.
-=======
 - Scheduler, recurring tasks and reminders (E09, migration `0010`): an
   advisory-lock-led in-process scheduler with graceful shutdown, a durable
   `scheduler_job` queue with retry/backoff and dead-letter tracking,
@@ -52,7 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   materialises exactly one successor on completion, per-task reminder
   overrides, recurrence and scheduler APIs, the `/scheduler` admin page,
   MCP recurrence tools and OpenAPI/TypeScript types.
->>>>>>> 105a377 (E09: scheduler, recurring tasks and reminders (EAB-89))
+- Outbound webhooks (migration `0011`, `webhook_subscription` +
+  `webhook_delivery`): project-scoped subscriptions with encrypted HMAC
+  secrets, an event outbox fed from the committed activity bus, a
+  Postgres-advisory-lock dispatcher with exponential-backoff retries,
+  dead-lettering, a delivery log with replay/test actions, SSRF protection
+  (private targets denied unless explicitly allowlisted), signed requests,
+  project-admin API + web management UI, and MCP tools.
+- Webhook delivery retention in the existing sweep: finished deliveries age out after 30 days and are capped at 1000 per subscription (`retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription`; pending outbox rows are never pruned).
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that
@@ -184,6 +190,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+
+- Webhook retention now prunes replay chains bottom-up and never deletes a delivery that still has replay children, so a pending replay is never swept away with its original (the size cap is best-effort for such anchored groups; the age horizon bounds them).
+- Webhook retention wedge: replay deliveries now cascade with their original (`replay_of_id ON DELETE CASCADE`) instead of `SET NULL` colliding on the outbox dedupe index, so pruning an original with multiple replays succeeds; a supporting partial index covers the retention age predicate. Outbox inserts use `ON CONFLICT DO NOTHING` (no N+1 pre-check, no whole-batch rollback on a concurrent double publish). Project and workspace deletion remove orphaned webhook subscriptions, and `project.deleted` is no longer advertised as a webhook event (it cannot be delivered).
+- Webhook delivery hardening: transient DNS/resolution failures now retry with backoff instead of dead-lettering, HTTP 410 dead-letters the subscription's other pending rows, test/replay refuse a disabled subscription, malformed IPv6 URLs return 422 instead of 500, response bodies are streamed with a 2 KiB cap, sends no longer hold a database transaction or row locks, no-op project/status patches emit no events, deleting a project removes its webhook subscriptions, and the outbox dedupes per activity/subscription.
 
 - Docker frontend build stage now copies `pnpm-workspace.yaml` (rebuild D1).
 - OIDC code now lazy-imports `httpx`, so `--no-dev` images boot with OIDC
