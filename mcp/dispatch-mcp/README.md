@@ -327,6 +327,7 @@ mode and toolset scope):
 | `get_project` | `GET /projects/{id}` |
 | `get_project_overview` | `GET /projects/{project_id}/overview` (brief, key facts, resources, health chip) |
 | `list_project_status_updates` | `GET /projects/{project_id}/status-updates` (newest first; `page` maps to `offset`) |
+| `get_project_status_update` | `GET /projects/{project_id}/status-updates/{update_id}` |
 | `list_status_update_comments` | `GET /projects/{project_id}/status-updates/{update_id}/comments` (`page` maps to `offset`) |
 | `list_project_members` | `GET /projects/{id}/members` |
 | `list_project_custom_fields` | `GET /projects/{project_id}/custom-fields` (enabled fields in display order) |

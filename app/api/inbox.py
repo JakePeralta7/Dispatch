@@ -1,12 +1,15 @@
 """Derived inbox (Task 12): activity the caller should see, computed live.
 
-An entry exists when the activity's actor is not the caller (system rows
+A task entry exists when the activity's actor is not the caller (system rows
 with a NULL actor count as not-me), the caller is at read time the task's
 assignee, creator, or a watcher (or the activity is the `comment.mentioned`
 event naming the caller), the project is visible at read time, and neither
-the task nor its parent task is deleted. Read state is the
-``inbox_read`` row per (user, activity); nothing is copied into the inbox,
-so assignment/watch changes apply retroactively by construction.
+the task nor its parent task is deleted. Project-scoped entries (status
+updates and their discussion, EAB-98) exist when the caller holds the durable
+`notification` row for the activity -- the same fan-out that drives email --
+and the project is visible. Read state is the ``inbox_read`` row per
+(user, activity); nothing is copied into the inbox, so assignment/watch
+changes apply retroactively by construction.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from app.api.deps import Caller, DbSession
 from app.models import (
     ActivityEvent,
     InboxRead,
+    Notification,
     NotificationMute,
     Project,
     Task,
@@ -48,6 +52,14 @@ _MAX_LIMIT = 200
 
 
 def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
+    """Predicates shared by the list, the badge and mark-read.
+
+    Callers join Project (inner) and Task + Notification (outer). Task-scoped
+    rows keep the assignee/creator/watcher/mention rules; project-scoped rows
+    (status updates and their discussion) use the durable notification row as
+    the recipient record, so the same fan-out that feeds email also feeds the
+    in-app inbox.
+    """
     watched = exists(
         select(1).where(TaskWatcher.task_id == Task.id, TaskWatcher.user_id == user_id)
     )
@@ -87,9 +99,8 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
     muted_tasks = select(NotificationMute.task_id).where(
         NotificationMute.user_id == user_id, NotificationMute.task_id.is_not(None)
     )
-    return [
+    task_scoped = and_(
         ActivityEvent.task_id.is_not(None),
-        or_(ActivityEvent.actor_id.is_(None), ActivityEvent.actor_id != user_id),  # noqa: E712
         or_(
             Task.assignee_id == user_id,
             assigned,
@@ -98,13 +109,23 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
             mentioned,
             approving,
         ),
-        Task.project_id.in_(visible_ids),
-        Project.deleted_at.is_(None),
         Task.deleted_at.is_(None),
         ~parent_deleted,
-        # Muted projects/tasks are hidden from the inbox and its badge.
-        Task.project_id.not_in(muted_projects),
         Task.id.not_in(muted_tasks),
+    )
+    project_scoped = and_(
+        ActivityEvent.task_id.is_(None),
+        # Written by the notification fan-out for exactly the intended
+        # recipients (project members, mentioned users, the update author).
+        Notification.id.is_not(None),
+    )
+    return [
+        or_(ActivityEvent.actor_id.is_(None), ActivityEvent.actor_id != user_id),  # noqa: E712
+        or_(task_scoped, project_scoped),
+        ActivityEvent.project_id.in_(visible_ids),
+        Project.deleted_at.is_(None),
+        # Muted projects are hidden from the inbox and its badge.
+        ActivityEvent.project_id.not_in(muted_projects),
     ]
 
 
@@ -131,14 +152,20 @@ def _type_condition(filter_type: InboxFilterType) -> Any:
         return ActivityEvent.verb.in_(("task.due_soon", "task.overdue"))
     if filter_type == "approval":
         return ActivityEvent.verb.like("task.approval%")
+    if filter_type == "project":
+        return ActivityEvent.verb.like("project.%")
     return ActivityEvent.verb.like("task.%")
 
 
 def _derived_activity_ids(user_id: int, visible_ids: Select[int]) -> Select[int]:
     return (
         select(ActivityEvent.id)
-        .join(Task, Task.id == ActivityEvent.task_id)
-        .join(Project, Project.id == Task.project_id)
+        .join(Project, Project.id == ActivityEvent.project_id)
+        .outerjoin(Task, Task.id == ActivityEvent.task_id)
+        .outerjoin(
+            Notification,
+            and_(Notification.activity_id == ActivityEvent.id, Notification.user_id == user_id),
+        )
         .where(*_derived_conditions(user_id, visible_ids))
     )
 
@@ -157,9 +184,11 @@ async def list_inbox(
     """Derived inbox entries, newest first, ``before_id`` cursor pagination.
 
     Filters: ``unread_only``, ``project_id``, ``task_id`` and the ``type``
-    group (mention/comment/assignment/reminder/task). A user who turned
-    in-app notifications off gets an empty inbox; muted projects/tasks are
-    excluded by the shared derived conditions.
+    group (mention/comment/assignment/reminder/task/project). A user who
+    turned in-app notifications off gets an empty inbox; muted projects and
+    tasks are excluded by the shared derived conditions. Project-scoped
+    entries (status updates and their discussion) carry no task fields and
+    are present when the caller holds the durable notification row.
     """
     user_id = current.user.id
     preference = await get_preference_row(db, user_id)
@@ -174,15 +203,20 @@ async def list_inbox(
             TaskStatus,
             InboxRead.activity_id.is_not(None).label("is_read"),
             User,
+            Notification,
         )
-        .join(Task, Task.id == ActivityEvent.task_id)
-        .join(Project, Project.id == Task.project_id)
-        .join(TaskStatus, TaskStatus.id == Task.status_id)
+        .join(Project, Project.id == ActivityEvent.project_id)
+        .outerjoin(Task, Task.id == ActivityEvent.task_id)
+        .outerjoin(TaskStatus, TaskStatus.id == Task.status_id)
         .outerjoin(
             InboxRead,
             and_(InboxRead.user_id == user_id, InboxRead.activity_id == ActivityEvent.id),
         )
         .outerjoin(User, User.id == ActivityEvent.actor_id)
+        .outerjoin(
+            Notification,
+            and_(Notification.activity_id == ActivityEvent.id, Notification.user_id == user_id),
+        )
         .where(*_derived_conditions(user_id, visible_project_id_select(current.user)))
     )
     if before_id is not None:
@@ -190,7 +224,7 @@ async def list_inbox(
     if unread_only:
         stmt = stmt.where(ActivityEvent.id.not_in(read_ids))
     if project_id is not None:
-        stmt = stmt.where(Task.project_id == project_id)
+        stmt = stmt.where(ActivityEvent.project_id == project_id)
     if task_id is not None:
         stmt = stmt.where(Task.id == task_id)
     if type is not None:
@@ -198,7 +232,12 @@ async def list_inbox(
     stmt = stmt.order_by(ActivityEvent.id.desc()).limit(min(limit, _MAX_LIMIT))
     rows = (await db.execute(stmt)).all()
     items: list[InboxEntryRead] = []
-    for event, task, project, _status, is_read, actor in rows:
+    for event, task, project, _status, is_read, actor, notification in rows:
+        status_update_id: int | None = None
+        if isinstance(event.changes, dict):
+            raw_update_id = event.changes.get("status_update_id")
+            if isinstance(raw_update_id, int) and not isinstance(raw_update_id, bool):
+                status_update_id = raw_update_id
         items.append(
             InboxEntryRead(
                 id=event.id,
@@ -206,9 +245,16 @@ async def list_inbox(
                 project_id=project.id,
                 project_name=project.name,
                 project_key=project.key_prefix,
-                task_id=task.id,
-                task_key=f"{project.key_prefix}-{task.task_number}",
-                task_title=task.title,
+                task_id=task.id if task is not None else None,
+                task_key=(f"{project.key_prefix}-{task.task_number}" if task is not None else None),
+                task_title=task.title if task is not None else None,
+                status_update_id=status_update_id,
+                notification_title=notification.title if notification is not None else None,
+                url_path=(
+                    notification.url_path
+                    if task is None and notification is not None
+                    else (f"/projects/{project.id}?task={task.id}" if task is not None else None)
+                ),
                 actor_id=event.actor_id,
                 actor=user_ref(actor) if actor is not None else None,
                 verb=event.verb,

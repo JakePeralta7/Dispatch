@@ -36,6 +36,7 @@ EmailOutboxStatus = Literal["pending", "sent", "failed", "dead_letter", "cancell
 EmailActionPurpose = Literal["password_reset", "invitation"]
 #: In-app inbox filter groups (map to activity verbs / change keys).
 InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task", "approval"]
+InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task", "project"]
 
 SavedViewLayout = Literal["list", "board", "calendar", "timeline"]
 SavedViewSharing = Literal["private", "project"]

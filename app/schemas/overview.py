@@ -43,9 +43,10 @@ class ProjectOverviewPatch(BaseModel):
     """Partial overview edit; omitted fields are unchanged, null clears."""
 
     brief_json: dict[str, object] | None = None
-    key_facts: list[KeyFact] | None = None
-    #: When supplied, the stored version must match or the patch is a 409.
-    version: int | None = Field(default=None, ge=1)
+    key_facts: list[KeyFact] | None = Field(default=None, max_length=50)
+    #: Required optimistic-concurrency token: the stored version must match
+    #: or the patch is a 409 (same rule as task PATCH).
+    version: int = Field(ge=1)
 
 
 class ProjectResourceCreate(BaseModel):
@@ -85,8 +86,9 @@ class StatusUpdatePatch(BaseModel):
     state: ProjectStatusState | None = None
     title: StatusUpdateTitle | None = None
     body_json: dict[str, object] | None = None
-    #: When supplied, the stored version must match or the patch is a 409.
-    version: int | None = Field(default=None, ge=1)
+    #: Required optimistic-concurrency token: the stored version must match
+    #: or the patch is a 409 (same rule as task PATCH).
+    version: int = Field(ge=1)
 
 
 class StatusUpdateSummary(BaseModel):

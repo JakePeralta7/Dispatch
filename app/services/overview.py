@@ -20,10 +20,12 @@ exactly the committed change. Activity changes never carry editor content.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from urllib.parse import urlsplit
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
@@ -97,12 +99,17 @@ def validate_resource_url(raw: str) -> str:
     url = raw.strip()
     if len(url) > MAX_RESOURCE_URL_LENGTH:
         raise _invalid_url("Use an absolute http(s) URL of at most 2048 characters.")
-    if any(character.isspace() or ord(character) < 32 for character in url):
+    # Cc covers ASCII controls, DEL and the C1 block (U+0080-U+009F), which
+    # isspace() alone misses; a stored link must render as one clean anchor.
+    if any(character.isspace() or unicodedata.category(character) == "Cc" for character in url):
         raise _invalid_url("The URL must not contain whitespace or control characters.")
     try:
         parts = urlsplit(url)
+        # Accessing port (and hostname) validates the authority: a
+        # non-numeric or out-of-range port raises instead of being stored.
+        _port = parts.port
     except ValueError:
-        raise _invalid_url("Use an absolute http(s) URL.") from None
+        raise _invalid_url("Use an absolute http(s) URL with a valid port.") from None
     if parts.scheme.lower() not in _ALLOWED_URL_SCHEMES:
         raise _invalid_url("Only http:// and https:// links are allowed.")
     if not parts.hostname:
@@ -204,13 +211,20 @@ async def update_overview(
     project, _role = await require_project_role(db, user, project_id, "member")
     row = await _overview_row(db, project.id, lock=True)
     if row is None:
-        row = ProjectOverview(project_id=project.id)
-        db.add(row)
-        await db.flush()
-    data = payload.model_dump(exclude_unset=True)
-    requested_version = data.get("version")
-    if requested_version is not None and requested_version != row.version:
+        # First write: the absent row cannot be locked, so insert one
+        # conflict-tolerantly and re-read it under the lock. A concurrent
+        # first write blocks here until the winner commits, then reads the
+        # committed row and fails the version check below (409, never a 500).
+        await db.execute(
+            pg_insert(ProjectOverview)
+            .values(project_id=project.id, brief_text="", key_facts=[], version=1)
+            .on_conflict_do_nothing(index_elements=["project_id"])
+        )
+        row = await _overview_row(db, project.id, lock=True)
+        assert row is not None  # the upsert above guarantees the row exists
+    if payload.version != row.version:
         raise _version_conflict("project overview")
+    data = payload.model_dump(exclude_unset=True)
     changed: dict[str, object] = {}
     if "brief_json" in data:
         brief = data["brief_json"]
@@ -463,6 +477,24 @@ async def _owned_status_update(
     return row
 
 
+async def _locked_status_update(
+    db: AsyncSession, project_id: int, update_id: int
+) -> ProjectStatusUpdate:
+    """Lock one status update and re-read it (edits/deletes serialise on it)."""
+    row = await db.scalar(
+        select(ProjectStatusUpdate)
+        .where(
+            ProjectStatusUpdate.id == update_id,
+            ProjectStatusUpdate.project_id == project_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise not_found("Status update")
+    return row
+
+
 async def get_status_update(
     db: AsyncSession, user: User, project_id: int, update_id: int
 ) -> StatusUpdateRead:
@@ -560,13 +592,12 @@ async def update_status_update(
 ) -> StatusUpdateRead:
     """Edit a status update (author or project admin+), version-checked."""
     project, role = await require_project_role(db, user, project_id, "member")
-    row = await _owned_status_update(db, project.id, update_id)
+    row = await _locked_status_update(db, project.id, update_id)
     if not _may_edit_status_update(row, user, role):
         raise forbidden()
-    data = payload.model_dump(exclude_unset=True)
-    requested_version = data.get("version")
-    if requested_version is not None and requested_version != row.version:
+    if payload.version != row.version:
         raise _version_conflict("status update")
+    data = payload.model_dump(exclude_unset=True)
     changed: dict[str, object] = {}
     if data.get("state") is not None and data["state"] != row.state:
         row.state = data["state"]
@@ -607,7 +638,7 @@ async def delete_status_update(
 ) -> None:
     """Delete a status update and its discussion (author or project admin+)."""
     project, role = await require_project_role(db, user, project_id, "member")
-    row = await _owned_status_update(db, project.id, update_id)
+    row = await _locked_status_update(db, project.id, update_id)
     if not _may_edit_status_update(row, user, role):
         raise forbidden()
     activity = await record_activity(
@@ -716,6 +747,45 @@ async def _sync_mentions(
     return [mentioned for mentioned in users if mentioned.id not in existing_ids]
 
 
+def _mention_payload(
+    user: User, project: Project, update: ProjectStatusUpdate, excerpt: str
+) -> dict[str, object]:
+    return {
+        "project_name": project.name,
+        "status_update_id": update.id,
+        "status_update_title": update.title,
+        "actor_name": user.display_name,
+        "comment_excerpt": " ".join(excerpt.split())[:400],
+    }
+
+
+async def _notify_status_update_mentions(
+    db: AsyncSession,
+    *,
+    project: Project,
+    update: ProjectStatusUpdate,
+    actor: User,
+    mentioned: Sequence[User],
+    activity_id: int | None,
+    excerpt: str,
+) -> None:
+    if not mentioned:
+        return
+    await notify_users(
+        db,
+        mentioned,
+        type="mention",
+        title=f"{actor.display_name} mentioned you on {project.name}",
+        body=" ".join(excerpt.split())[:400],
+        project_id=project.id,
+        task_id=None,
+        activity_id=activity_id,
+        actor_id=actor.id,
+        url_path=_project_url(project),
+        payload=_mention_payload(actor, project, update, excerpt),
+    )
+
+
 async def add_status_update_comment(
     db: AsyncSession,
     user: User,
@@ -777,23 +847,14 @@ async def add_status_update_comment(
                 "mentioned_user_ids": [mentioned.id for mentioned in newly_mentioned],
             },
         )
-        await notify_users(
+        await _notify_status_update_mentions(
             db,
-            newly_mentioned,
-            type="mention",
-            title=f"{user.display_name} mentioned you on {project.name}",
-            body=" ".join(body_text.split())[:400],
-            project_id=project.id,
-            task_id=None,
+            project=project,
+            update=update,
+            actor=user,
+            mentioned=newly_mentioned,
             activity_id=mention_row.id,
-            actor_id=user.id,
-            url_path=_project_url(project),
-            payload={
-                "project_name": project.name,
-                "status_update_id": update.id,
-                "actor_name": user.display_name,
-                "comment_excerpt": " ".join(body_text.split())[:400],
-            },
+            excerpt=body_text,
         )
     mentioned_ids = {mentioned.id for mentioned in newly_mentioned}
     if update.author_id != user.id and update.author_id not in mentioned_ids:
@@ -813,7 +874,9 @@ async def add_status_update_comment(
                 payload={
                     "project_name": project.name,
                     "status_update_id": update.id,
+                    "status_update_title": update.title,
                     "actor_name": user.display_name,
+                    "comment_excerpt": " ".join(body_text.split())[:400],
                 },
             )
     await db.commit()
@@ -824,11 +887,17 @@ async def add_status_update_comment(
     return comment_read(comment, user)
 
 
-async def _owned_status_comment(
+async def _locked_status_comment(
     db: AsyncSession, project_id: int, update_id: int, comment_id: int
 ) -> tuple[Comment, ProjectStatusUpdate]:
+    """Lock a live status-update comment and re-read it (no stale ORM state)."""
     update = await _owned_status_update(db, project_id, update_id)
-    comment = await db.get(Comment, comment_id)
+    comment = await db.scalar(
+        select(Comment)
+        .where(Comment.id == comment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if comment is None or comment.deleted_at is not None or comment.status_update_id != update.id:
         raise not_found("Comment")
     return comment, update
@@ -844,7 +913,7 @@ async def update_status_update_comment(
 ) -> CommentRead:
     """Edit one's own status-update comment (author-only, member+)."""
     project, _role = await require_project_role(db, user, project_id, "member")
-    comment, update = await _owned_status_comment(db, project.id, update_id, comment_id)
+    comment, update = await _locked_status_comment(db, project.id, update_id, comment_id)
     if comment.author_id != user.id:
         raise forbidden()
     if "body_json" in payload.model_fields_set:
@@ -852,7 +921,7 @@ async def update_status_update_comment(
         comment.body_json = payload.body_json
         comment.body_text = body_text
         comment.edited_at = utcnow()
-        await _sync_mentions(db, comment, project, user, body_text)
+        newly_mentioned = await _sync_mentions(db, comment, project, user, body_text)
         activity = await record_activity(
             db,
             workspace_id=project.workspace_id,
@@ -862,8 +931,35 @@ async def update_status_update_comment(
             verb="comment.edited",
             changes={"comment_id": comment.id, "status_update_id": update.id},
         )
+        mention_row: ActivityEventRow | None = None
+        if newly_mentioned:
+            # A mention added by editing notifies exactly like a new one.
+            mention_row = await record_activity(
+                db,
+                workspace_id=project.workspace_id,
+                project_id=project.id,
+                task_id=None,
+                actor_id=user.id,
+                verb="comment.mentioned",
+                changes={
+                    "comment_id": comment.id,
+                    "status_update_id": update.id,
+                    "mentioned_user_ids": [mentioned.id for mentioned in newly_mentioned],
+                },
+            )
+            await _notify_status_update_mentions(
+                db,
+                project=project,
+                update=update,
+                actor=user,
+                mentioned=newly_mentioned,
+                activity_id=mention_row.id,
+                excerpt=body_text,
+            )
         await db.commit()
         await publish_activity_row(db, activity)
+        if mention_row is not None:
+            await publish_activity_row(db, mention_row)
         await db.refresh(comment)
     return comment_read(comment, user)
 
@@ -871,20 +967,37 @@ async def update_status_update_comment(
 async def delete_status_update_comment(
     db: AsyncSession, user: User, project_id: int, update_id: int, comment_id: int
 ) -> None:
-    """Soft-delete one's own status-update comment (author-only, member+)."""
+    """Soft-delete one's own status-update comment and its replies (author-only)."""
     project, _role = await require_project_role(db, user, project_id, "member")
-    comment, update = await _owned_status_comment(db, project.id, update_id, comment_id)
+    comment, update = await _locked_status_comment(db, project.id, update_id, comment_id)
     if comment.author_id != user.id:
         raise forbidden()
-    comment.deleted_at = utcnow()
-    activity = await record_activity(
-        db,
-        workspace_id=project.workspace_id,
-        project_id=project.id,
-        task_id=None,
-        actor_id=user.id,
-        verb="comment.deleted",
-        changes={"comment_id": comment.id, "status_update_id": update.id},
-    )
+    now = utcnow()
+    comment.deleted_at = now
+    doomed = [comment]
+    replies = (
+        await db.scalars(
+            select(Comment)
+            .where(Comment.parent_comment_id == comment.id, Comment.deleted_at.is_(None))
+            .with_for_update()
+        )
+    ).all()
+    for reply in replies:
+        reply.deleted_at = now
+        doomed.append(reply)
+    rows = []
+    for doomed_comment in doomed:
+        rows.append(
+            await record_activity(
+                db,
+                workspace_id=project.workspace_id,
+                project_id=project.id,
+                task_id=None,
+                actor_id=user.id,
+                verb="comment.deleted",
+                changes={"comment_id": doomed_comment.id, "status_update_id": update.id},
+            )
+        )
     await db.commit()
-    await publish_activity_row(db, activity)
+    for row in rows:
+        await publish_activity_row(db, row)

@@ -95,6 +95,27 @@ function makeResource(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function makeStatusComment(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 21,
+    task_id: null,
+    status_update_id: 7,
+    author_id: 1,
+    author: { id: 1, username: 'alice', display_name: 'Alice Admin' },
+    parent_comment_id: null,
+    body_json: doc('Looks risky'),
+    body_text: 'Looks risky',
+    edited_at: null,
+    resolved_at: null,
+    resolved_by_id: null,
+    resolved_by: null,
+    reactions: [],
+    created_at: ISO,
+    updated_at: ISO,
+    ...overrides,
+  };
+}
+
 function makeStatusUpdate(overrides: Record<string, unknown> = {}) {
   return {
     id: 7,
@@ -139,13 +160,15 @@ function makeOverview(overrides: Record<string, unknown> = {}) {
 interface StubState {
   overview: Record<string, unknown>;
   updates: Record<string, unknown>[];
+  comments: Record<string, unknown>[];
   calls: { method: string; url: string; body: unknown }[];
 }
 
-function stubOverviewApi(): StubState {
+function stubOverviewApi(options: { failUpdates?: boolean } = {}): StubState {
   const state: StubState = {
     overview: makeOverview(),
     updates: [makeStatusUpdate()],
+    comments: [makeStatusComment()],
     calls: [],
   };
   installFetchStub({
@@ -158,34 +181,47 @@ function stubOverviewApi(): StubState {
         ],
       },
     }),
+    '/projects/1/status-updates/7/comments/21': (init) => {
+      state.calls.push({ method: init.method ?? 'GET', url: 'comment21', body: init.body });
+      const body = parseBody(init);
+      state.comments = state.comments.map((comment) =>
+        comment.id === 21
+          ? { ...comment, body_text: 'Edited', body_json: body.body_json }
+          : comment,
+      );
+      return { body: state.comments[0] };
+    },
     '/projects/1/status-updates/7/comments': (init) => {
       state.calls.push({ method: init.method ?? 'GET', url: 'comments', body: init.body });
       if ((init.method ?? 'GET') === 'POST') {
-        return {
-          status: 201,
-          body: {
-            id: 21,
-            task_id: null,
-            status_update_id: 7,
-            author_id: 1,
-            author: { id: 1, username: 'alice', display_name: 'Alice Admin' },
-            parent_comment_id: null,
-            body_json: doc('Looks risky'),
-            body_text: 'Looks risky',
-            edited_at: null,
-            resolved_at: null,
-            resolved_by_id: null,
-            resolved_by: null,
-            reactions: [],
-            created_at: ISO,
-            updated_at: ISO,
-          },
-        };
+        const body = parseBody(init);
+        const created = makeStatusComment({
+          id: 22,
+          parent_comment_id: body.parent_comment_id ?? null,
+          body_json: body.body_json,
+          body_text: 'posted',
+        });
+        state.comments = [...state.comments, created];
+        return { status: 201, body: created };
       }
-      return { body: { items: [] } };
+      return { body: { items: state.comments } };
+    },
+    // More specific than /projects/1/status-updates (suffix matching), so it
+    // must be declared before the list route.
+    '/projects/1/status-updates/7': (init) => {
+      state.calls.push({ method: init.method ?? 'GET', url: 'update7', body: init.body });
+      if ((init.method ?? 'GET') === 'DELETE') return { status: 204, body: {} };
+      const body = parseBody(init);
+      state.updates = state.updates.map((update) =>
+        update.id === 7 ? { ...update, ...body, version: 2 } : update,
+      );
+      return { body: state.updates[0] };
     },
     '/projects/1/status-updates': (init) => {
       state.calls.push({ method: init.method ?? 'GET', url: 'updates', body: init.body });
+      if (options.failUpdates) {
+        return { status: 500, body: errorBody('internal_error', 'Internal server error.') };
+      }
       if ((init.method ?? 'GET') === 'POST') {
         const body = parseBody(init);
         const created = makeStatusUpdate({
@@ -219,7 +255,6 @@ function stubOverviewApi(): StubState {
   });
   return state;
 }
-
 function renderOverview(props: { role?: string; isArchived?: boolean } = {}) {
   return render(
     <QueryClientProvider client={createQueryClient()}>
@@ -259,6 +294,78 @@ describe('ProjectOverview', () => {
     expect(screen.queryByRole('button', { name: 'Post update' })).not.toBeInTheDocument();
   });
 
+  it('edits the brief with the current optimistic version', async () => {
+    const state = stubOverviewApi();
+    renderOverview();
+    await screen.findByText(/Ship the overview/);
+    fireEvent.click(screen.getByRole('button', { name: /Edit brief/ }));
+    fireEvent.change(screen.getByLabelText('Project brief editor'), {
+      target: { value: 'New brief' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save brief' }));
+    await waitFor(() => {
+      const patch = state.calls.find((call) => call.url === 'overview' && call.method === 'PATCH');
+      expect(patch).toBeDefined();
+      const body = JSON.parse(String(patch?.body));
+      expect(body.version).toBe(2);
+      expect(body.brief_json.root.children[0].children[0].text).toBe('New brief');
+    });
+  });
+
+  it('edits and deletes a status update with its version', async () => {
+    const state = stubOverviewApi();
+    renderOverview();
+    await screen.findByText('Dependency slip');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit status update' }));
+    fireEvent.change(screen.getByLabelText('Edit title'), { target: { value: 'Recovered' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      const patch = state.calls.find((call) => call.url === 'update7' && call.method === 'PATCH');
+      expect(patch).toBeDefined();
+      expect(JSON.parse(String(patch?.body))).toMatchObject({ title: 'Recovered', version: 1 });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete status update' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete update' }));
+    await waitFor(() =>
+      expect(state.calls.some((call) => call.url === 'update7' && call.method === 'DELETE')).toBe(
+        true,
+      ),
+    );
+  });
+
+  it('edits its own discussion comment', async () => {
+    const state = stubOverviewApi();
+    renderOverview();
+    await screen.findByText('Dependency slip');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit comment' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit comment' }), {
+      target: { value: 'Edited text' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      const patch = state.calls.find((call) => call.url === 'comment21' && call.method === 'PATCH');
+      expect(patch).toBeDefined();
+      expect(String(patch?.body)).toContain('Edited text');
+    });
+  });
+
+  it('stays read-only for an archived project', async () => {
+    stubOverviewApi();
+    renderOverview({ isArchived: true });
+    await screen.findByText(/Ship the overview/);
+    expect(screen.queryByRole('button', { name: /Edit brief/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Post update' })).not.toBeInTheDocument();
+  });
+
+  it('shows a retryable error when the status stream fails', async () => {
+    stubOverviewApi({ failUpdates: true });
+    renderOverview();
+    expect(
+      await screen.findByText('Unable to load status updates', {}, { timeout: 10000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument();
+  });
   it('adds a resource and surfaces the server URL validation', async () => {
     const state = stubOverviewApi();
     renderOverview();

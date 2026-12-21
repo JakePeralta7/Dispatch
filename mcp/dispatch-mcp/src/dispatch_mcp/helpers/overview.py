@@ -16,6 +16,7 @@ from pydantic import Field
 from dispatch_mcp import idempotency, runtime, safety
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import (
+    all_rows,
     check_updated_at,
     deleted,
     destructive_gate,
@@ -86,6 +87,19 @@ def list_project_status_updates(
 
 
 @runtime.dispatch_errors
+def do_get_project_status_update(
+    client: DispatchClient, project_id: int, update_id: int
+) -> dict[str, Any]:
+    return one(client, "GET", f"/projects/{project_id}/status-updates/{update_id}")
+
+
+@runtime.tool(annotations=runtime.READ_ONLY)
+def get_project_status_update(project_id: ProjectId, update_id: StatusUpdateId) -> dict[str, Any]:
+    """Get one project status update by id (status-update object)."""
+    return do_get_project_status_update(runtime.get_client(), project_id, update_id)
+
+
+@runtime.dispatch_errors
 def do_list_status_update_comments(
     client: DispatchClient, project_id: int, update_id: int, page: int = 1, limit: int = 50
 ) -> ListResult:
@@ -112,6 +126,7 @@ def do_update_project_overview(
     project_id: int,
     brief_json: dict[str, Any] | None = None,
     key_facts: list[dict[str, str]] | None = None,
+    clear_brief_json: bool = False,
     version: int | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
@@ -119,20 +134,26 @@ def do_update_project_overview(
         "update_project_overview",
         brief_json=brief_json,
         key_facts=key_facts,
+        clear_brief_json=clear_brief_json or None,
     )
-    if expected_updated_at is not None:
-        check_updated_at(
-            one(client, "GET", f"/projects/{project_id}/overview"),
-            expected_updated_at,
-            "project overview",
-        )
+    current = None
+    if expected_updated_at is not None or version is None:
+        current = one(client, "GET", f"/projects/{project_id}/overview")
+    if expected_updated_at is not None and current is not None:
+        check_updated_at(current, expected_updated_at, "project overview")
     body: dict[str, Any] = {}
-    if brief_json is not None:
+    if clear_brief_json:
+        body["brief_json"] = None
+    elif brief_json is not None:
         body["brief_json"] = brief_json
     if key_facts is not None:
         body["key_facts"] = key_facts
-    if version is not None:
-        body["version"] = version
+    # The API requires the optimistic token; omitting it here means "current".
+    resolved_version = version
+    if resolved_version is None:
+        assert current is not None  # fetched above when version is None
+        resolved_version = int(current["version"])
+    body["version"] = resolved_version
     return write(client, "PATCH", f"/projects/{project_id}/overview", json=body)
 
 
@@ -266,6 +287,7 @@ def do_update_project_status_update(
     state: str | None = None,
     title: str | None = None,
     body_json: dict[str, Any] | None = None,
+    clear_body_json: bool = False,
     version: int | None = None,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
@@ -274,19 +296,29 @@ def do_update_project_status_update(
         state=state,
         title=title,
         body_json=body_json,
+        clear_body_json=clear_body_json or None,
     )
     path = f"/projects/{project_id}/status-updates/{update_id}"
-    if expected_updated_at is not None:
-        check_updated_at(one(client, "GET", path), expected_updated_at, "status update")
+    current = None
+    if expected_updated_at is not None or version is None:
+        current = one(client, "GET", path)
+    if expected_updated_at is not None and current is not None:
+        check_updated_at(current, expected_updated_at, "status update")
     body: dict[str, Any] = {}
     if state is not None:
         body["state"] = state
     if title is not None:
         body["title"] = title
-    if body_json is not None:
+    if clear_body_json:
+        body["body_json"] = None
+    elif body_json is not None:
         body["body_json"] = body_json
-    if version is not None:
-        body["version"] = version
+    # The API requires the optimistic token; omitting it here means "current".
+    resolved_version = version
+    if resolved_version is None:
+        assert current is not None  # fetched above when version is None
+        resolved_version = int(current["version"])
+    body["version"] = resolved_version
     return write(client, "PATCH", path, json=body)
 
 
@@ -389,15 +421,34 @@ def do_delete_status_update_comment(
     path = f"/projects/{project_id}/status-updates/{update_id}/comments/{comment_id}"
 
     def plan() -> safety.Plan:
+        rows = all_rows(
+            client,
+            "GET",
+            f"/projects/{project_id}/status-updates/{update_id}/comments",
+        )
+        comment = next((row for row in rows if row.get("id") == comment_id), None)
+        if comment is None:
+            raise runtime.DispatchMcpError(
+                "NOT_FOUND",
+                f"comment {comment_id} is not on status update {update_id}",
+            )
         return safety.Plan(
             tool="delete_status_update_comment",
-            action="soft-delete status-update comment",
+            action="soft-delete status-update comment and its replies",
             arguments={
                 "project_id": project_id,
                 "update_id": update_id,
                 "comment_id": comment_id,
             },
-            target={"comment_id": comment_id, "status_update_id": update_id},
+            target={
+                key: comment[key]
+                for key in ("id", "author_id", "parent_comment_id", "created_at")
+                if comment.get(key) is not None
+            },
+            note=(
+                "Soft delete: the comment and its replies disappear from the "
+                "discussion; rows are kept."
+            ),
         )
 
     gate = destructive_gate(
@@ -418,15 +469,17 @@ def _register_update_project_overview() -> None:
         project_id: ProjectId,
         brief_json: dict[str, Any] | None = None,
         key_facts: KeyFacts | None = None,
+        clear_brief_json: bool = False,
         version: OverviewVersion | None = None,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Update a project overview brief/key facts (>=1 field); version optional."""
+        """Update a project overview (>=1 field); version defaults to current."""
         return do_update_project_overview(
             runtime.get_client(),
             project_id,
             brief_json,
             key_facts,
+            clear_brief_json,
             version,
             expected_updated_at,
         )
@@ -503,10 +556,11 @@ def _register_update_project_status_update() -> None:
         state: StatusState | None = None,
         title: str | None = None,
         body_json: dict[str, Any] | None = None,
+        clear_body_json: bool = False,
         version: StatusUpdateVersion | None = None,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Edit a status update (author or admin; >=1 field)."""
+        """Edit a status update (author or admin; >=1 field); version defaults to current."""
         return do_update_project_status_update(
             runtime.get_client(),
             project_id,
@@ -514,6 +568,7 @@ def _register_update_project_status_update() -> None:
             state,
             title,
             body_json,
+            clear_body_json,
             version,
             expected_updated_at,
         )

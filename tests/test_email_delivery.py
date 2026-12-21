@@ -248,3 +248,91 @@ def test_email_logs_never_carry_the_password() -> None:
     secret = "super-secret-password"
     assert secret not in redact_text(f"login failed password={secret}")
     assert secret not in redact_text(f"URL error smtp://user:{secret}@relay.test:587")
+
+
+# -- project-scoped notification email (EAB-98) --------------------------------
+
+
+def test_project_notifications_render_immediate_email() -> None:
+    from app.config import Settings
+    from app.models import Notification
+    from app.services.notification_delivery import render_notification_email
+
+    settings = Settings(public_base_url="https://dispatch.test")
+    update = Notification(
+        user_id=1,
+        type="project_update",
+        title="Alice posted a status update on Alpha",
+        body="All good this week",
+        url_path="/projects/1?view=overview",
+        payload={"project_name": "Alpha", "actor_name": "Alice"},
+    )
+    rendered = render_notification_email(update, settings, "token")
+    assert rendered is not None
+    assert rendered.template_key == "project_update"
+    assert "Alice posted a status update on Alpha" in rendered.subject
+    assert "https://dispatch.test/projects/1?view=overview" in rendered.text
+    assert "Unsubscribe" in rendered.text
+
+    mention = Notification(
+        user_id=1,
+        type="mention",
+        title="Bob mentioned you on Alpha",
+        url_path="/projects/1?view=overview",
+        payload={
+            "actor_name": "Bob",
+            "project_name": "Alpha",
+            "status_update_title": "Weekly",
+            "comment_excerpt": "Can you look?",
+        },
+    )
+    rendered = render_notification_email(mention, settings, "token")
+    assert rendered is not None
+    assert rendered.template_key == "project_mention"
+    assert "Bob mentioned you on Alpha" in rendered.subject
+    assert "Can you look?" in rendered.text
+
+    comment = Notification(
+        user_id=1,
+        type="comment",
+        title="Bob commented on your status update",
+        url_path="/projects/1?view=overview",
+        payload={
+            "actor_name": "Bob",
+            "project_name": "Alpha",
+            "status_update_title": "Weekly",
+            "comment_excerpt": "Any update?",
+        },
+    )
+    rendered = render_notification_email(comment, settings, "token")
+    assert rendered is not None
+    assert rendered.template_key == "project_comment"
+    assert "commented on your status update" in rendered.subject
+
+    # Task-scoped notifications keep the task templates (no regression).
+    task_mention = Notification(
+        user_id=1,
+        task_id=5,
+        type="mention",
+        title="Bob mentioned you in DSP-1",
+        url_path="/projects/1?task=5",
+        payload={
+            "actor_name": "Bob",
+            "task_key": "DSP-1",
+            "task_title": "Fix it",
+            "comment_excerpt": "ping",
+        },
+    )
+    rendered = render_notification_email(task_mention, settings, "token")
+    assert rendered is not None
+    assert rendered.template_key == "mention"
+    assert "Bob mentioned you in DSP-1" in rendered.subject
+
+
+def test_every_notification_type_has_an_email_decision() -> None:
+    from app.services.notification_delivery import EMAIL_NOTIFICATION_TYPES
+    from app.vocabularies import NOTIFICATION_TYPES
+
+    # task_update is reserved with no producer; every other type must render
+    # (a new type without a template would be silently dropped by the scan).
+    assert set(NOTIFICATION_TYPES) - EMAIL_NOTIFICATION_TYPES == {"task_update"}

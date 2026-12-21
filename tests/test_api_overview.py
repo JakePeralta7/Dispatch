@@ -9,6 +9,8 @@ project-private 404/403 matrix and the webhook outbox mapping.
 
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy import select
 
 from app.events import ActivityEvent
@@ -30,6 +32,7 @@ from tests.api_helpers import (
     create_seeded_project,
     create_user,
     create_workspace,
+    error_identity,
 )
 
 BRIEF = {
@@ -118,6 +121,7 @@ async def test_overview_defaults_brief_round_trip_and_clearing(authed_client, db
             json={
                 "brief_json": BRIEF,
                 "key_facts": [{"label": "Owner", "value": "Ada"}],
+                "version": 1,
             },
         )
         assert patched.status_code == 200, patched.text
@@ -129,22 +133,36 @@ async def test_overview_defaults_brief_round_trip_and_clearing(authed_client, db
         assert body["version"] == 2
         assert body["updated_by"]["id"] == env["member"].id
         assert body["updated_at"] is not None
-        cleared = await member.patch(base, json={"brief_json": None, "key_facts": []})
+        cleared = await member.patch(base, json={"brief_json": None, "key_facts": [], "version": 2})
         assert cleared.status_code == 200, cleared.text
         assert cleared.json()["brief_json"] is None
         assert cleared.json()["brief_text"] == ""
         assert cleared.json()["key_facts"] == []
         assert cleared.json()["version"] == 3
         # Malformed editor documents are a field 422, never a 500.
-        bad = await member.patch(base, json={"brief_json": {"not": "lexical"}})
+        bad = await member.patch(base, json={"brief_json": {"not": "lexical"}, "version": 3})
         assert bad.status_code == 422, bad.text
         assert bad.json()["code"] == "invalid_editor_json"
         assert bad.json()["errors"][0]["field"] == "brief_json"
         # Too-long key facts are rejected by the schema.
         long_fact = await member.patch(
-            base, json={"key_facts": [{"label": "x" * 101, "value": "y"}]}
+            base,
+            json={"key_facts": [{"label": "x" * 101, "value": "y"}], "version": 3},
         )
         assert long_fact.status_code == 422, long_fact.text
+        # The list itself is bounded (matching the MCP declaration).
+        too_many = await member.patch(
+            base,
+            json={
+                "key_facts": [{"label": str(i), "value": "v"} for i in range(51)],
+                "version": 3,
+            },
+        )
+        assert too_many.status_code == 422, too_many.text
+        # Omitting version is a schema error, never last-write-wins.
+        no_version = await member.patch(base, json={"brief_json": BRIEF})
+        assert no_version.status_code == 422, no_version.text
+        assert no_version.json()["errors"][0]["field"] == "version"
 
 
 async def test_overview_version_precondition(authed_client, db_session) -> None:
@@ -268,12 +286,14 @@ async def test_status_updates_history_health_and_edit_rules(authed_client, db_se
         bad_state = await member.post(base, json={"state": "blocked", "title": "x"})
         assert bad_state.status_code == 422, bad_state.text
     async with authed_client(env["other"]) as other:
-        denied = await other.patch(f"{base}/{update['id']}", json={"title": "Hijack"})
+        denied = await other.patch(f"{base}/{update['id']}", json={"title": "Hijack", "version": 1})
         assert denied.status_code == 403, denied.text
         assert (await other.delete(f"{base}/{update['id']}")).status_code == 403
     async with authed_client(env["admin"]) as admin:
         # Workspace/project admins may moderate any status update.
-        moderated = await admin.patch(f"{base}/{update['id']}", json={"title": "Admin edit"})
+        moderated = await admin.patch(
+            f"{base}/{update['id']}", json={"title": "Admin edit", "version": 2}
+        )
         assert moderated.status_code == 200, moderated.text
         assert moderated.json()["title"] == "Admin edit"
     async with authed_client(env["viewer"]) as viewer:
@@ -399,7 +419,7 @@ async def test_status_update_feeds_the_webhook_outbox(authed_client, db_session)
         assert created.status_code == 201, created.text
         edited = await member.patch(
             f"/api/v1/projects/{project.id}/status-updates/{created.json()['id']}",
-            json={"state": "at_risk"},
+            json={"state": "at_risk", "version": 1},
         )
         assert edited.status_code == 200, edited.text
     rows = list(
@@ -443,7 +463,9 @@ async def test_overview_writes_record_activity_without_content(authed_client, db
     project = env["project"]
     base = f"/api/v1/projects/{project.id}/overview"
     async with authed_client(env["member"]) as member:
-        assert (await member.patch(base, json={"brief_json": BRIEF})).status_code == 200
+        assert (
+            await member.patch(base, json={"brief_json": BRIEF, "version": 1})
+        ).status_code == 200
         first = (
             await member.post(
                 base + "/resources", json={"label": "Docs", "url": "https://example.com"}
@@ -501,3 +523,219 @@ async def test_status_update_delete_cascades_discussion(authed_client, db_sessio
         ).status_code == 204
     assert await db_session.get(ProjectStatusUpdate, update_id) is None
     assert await db_session.get(Comment, comment_id) is None
+
+
+async def test_overview_first_write_race_serialises(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    base = f"/api/v1/projects/{env['project'].id}/overview"
+    async with authed_client(env["member"]) as client:
+        first, second = await asyncio.gather(
+            client.patch(base, json={"brief_json": BRIEF, "version": 1}),
+            client.patch(base, json={"brief_json": _doc("Second"), "version": 1}),
+        )
+        # One request creates the row and wins; the other blocks on the row
+        # lock, then sees version 2 and is a clean 409 (never a PK 500).
+        assert sorted([first.status_code, second.status_code]) == [200, 409], (
+            first.text,
+            second.text,
+        )
+        stored = await client.get(base)
+        assert stored.json()["version"] == 2
+
+
+async def test_status_update_concurrent_edits_conflict(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    base = f"/api/v1/projects/{env['project'].id}/status-updates"
+    async with authed_client(env["member"]) as client:
+        created = await client.post(base, json={"state": "on_track", "title": "Race"})
+        update_id = created.json()["id"]
+        first, second = await asyncio.gather(
+            client.patch(f"{base}/{update_id}", json={"title": "A", "version": 1}),
+            client.patch(f"{base}/{update_id}", json={"title": "B", "version": 1}),
+        )
+        assert sorted([first.status_code, second.status_code]) == [200, 409], (
+            first.text,
+            second.text,
+        )
+        final = await client.get(f"{base}/{update_id}")
+        assert final.json()["version"] == 2
+
+
+async def test_task_comment_routes_hide_status_update_comments(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    project = env["project"]
+    async with authed_client(env["member"]) as member:
+        update = await member.post(
+            f"/api/v1/projects/{project.id}/status-updates",
+            json={"state": "on_track", "title": "Weekly"},
+        )
+        comment = await member.post(
+            f"/api/v1/projects/{project.id}/status-updates/{update.json()['id']}/comments",
+            json={"body_json": _doc("hello")},
+        )
+        comment_id = comment.json()["id"]
+        for response in (
+            await member.patch(f"/api/v1/comments/{comment_id}", json={"body_json": _doc("x")}),
+            await member.delete(f"/api/v1/comments/{comment_id}"),
+            await member.post(f"/api/v1/comments/{comment_id}/reactions", json={"emoji": "👍"}),
+            await member.post(f"/api/v1/comments/{comment_id}/resolve"),
+        ):
+            assert response.status_code == 404, response.text
+            assert response.json()["code"] == "not_found"
+    async with authed_client(env["outsider"]) as outsider:
+        # Uniform 404 either way: a status-update comment id is not an
+        # existence oracle across projects (it used to be a 500).
+        hidden = await outsider.patch(
+            f"/api/v1/comments/{comment_id}", json={"body_json": _doc("x")}
+        )
+        missing = await outsider.patch("/api/v1/comments/999999", json={"body_json": _doc("x")})
+        assert hidden.status_code == missing.status_code == 404
+        assert error_identity(hidden.json()) == error_identity(missing.json())
+
+
+async def test_edit_added_mention_notifies_like_a_new_comment(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    project = env["project"]
+    async with authed_client(env["owner"]) as owner:
+        update = await owner.post(
+            f"/api/v1/projects/{project.id}/status-updates",
+            json={"state": "on_track", "title": "Weekly"},
+        )
+    update_id = update.json()["id"]
+    comments = f"/api/v1/projects/{project.id}/status-updates/{update_id}/comments"
+    async with authed_client(env["member"]) as member:
+        comment = await member.post(comments, json={"body_json": _doc("no mention yet")})
+        comment_id = comment.json()["id"]
+    assert (
+        await db_session.scalar(
+            select(CommentMention).where(
+                CommentMention.comment_id == comment_id,
+                CommentMention.user_id == env["viewer"].id,
+            )
+        )
+        is None
+    )
+    async with authed_client(env["member"]) as member:
+        edited = await member.patch(
+            f"{comments}/{comment_id}",
+            json={"body_json": _doc("now @viewer-overview see this")},
+        )
+        assert edited.status_code == 200, edited.text
+    mention = await db_session.scalar(
+        select(CommentMention).where(
+            CommentMention.comment_id == comment_id,
+            CommentMention.user_id == env["viewer"].id,
+        )
+    )
+    assert mention is not None
+    notice = await db_session.scalar(
+        select(Notification).where(
+            Notification.user_id == env["viewer"].id,
+            Notification.type == "mention",
+        )
+    )
+    assert notice is not None
+    activity = await db_session.scalar(
+        select(ActivityEventRow).where(
+            ActivityEventRow.verb == "comment.mentioned",
+            ActivityEventRow.project_id == project.id,
+        )
+    )
+    assert activity is not None
+    assert activity.changes is not None
+    assert activity.changes["mentioned_user_ids"] == [env["viewer"].id]
+
+
+async def test_deleting_status_comment_soft_deletes_replies(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    project = env["project"]
+    async with authed_client(env["member"]) as member:
+        update = await member.post(
+            f"/api/v1/projects/{project.id}/status-updates",
+            json={"state": "on_track", "title": "Weekly"},
+        )
+        comments = f"/api/v1/projects/{project.id}/status-updates/{update.json()['id']}/comments"
+        parent = await member.post(comments, json={"body_json": _doc("parent")})
+        parent_id = parent.json()["id"]
+        reply = await member.post(
+            comments, json={"body_json": _doc("reply"), "parent_comment_id": parent_id}
+        )
+        assert reply.status_code == 201, reply.text
+        reply_id = reply.json()["id"]
+        assert (await member.delete(f"{comments}/{parent_id}")).status_code == 204
+        listed = await member.get(comments)
+        assert listed.json()["items"] == []
+    stored_reply = await db_session.get(Comment, reply_id)
+    assert stored_reply is not None and stored_reply.deleted_at is not None
+
+
+async def test_resource_url_rejects_invalid_ports_and_control_characters(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    base = f"/api/v1/projects/{env['project'].id}/overview/resources"
+    async with authed_client(env["member"]) as member:
+        for bad in (
+            "https://example.com:bad",
+            "https://example.com:99999",
+            "https://example.com/\x7f",
+            "https://example.com/a\u0085b",
+        ):
+            response = await member.post(base, json={"label": "Bad", "url": bad})
+            assert response.status_code == 422, (repr(bad), response.text)
+            assert response.json()["code"] == "invalid_resource_url"
+        # Valid ports stay accepted.
+        good = await member.post(base, json={"label": "Port", "url": "https://example.com:8443/x"})
+        assert good.status_code == 201, good.text
+
+
+async def test_project_notifications_appear_in_the_inbox(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    project = env["project"]
+    async with authed_client(env["member"]) as member:
+        update = await member.post(
+            f"/api/v1/projects/{project.id}/status-updates",
+            json={"state": "at_risk", "title": "Dependency slip"},
+        )
+        assert update.status_code == 201, update.text
+    async with authed_client(env["owner"]) as owner:
+        inbox = await owner.get("/api/v1/inbox")
+        assert inbox.status_code == 200, inbox.text
+        project_entries = [entry for entry in inbox.json()["items"] if entry["task_id"] is None]
+        assert len(project_entries) == 1
+        entry = project_entries[0]
+        assert entry["status_update_id"] == update.json()["id"]
+        assert entry["project_id"] == project.id
+        assert entry["task_key"] is None and entry["task_title"] is None
+        assert entry["notification_title"]
+        assert entry["url_path"] == f"/projects/{project.id}?view=overview"
+        # The nav badge counts it and marking read clears it.
+        unread = await owner.get("/api/v1/inbox/unread-count")
+        assert unread.json()["unread"] == 1
+        marked = await owner.post("/api/v1/inbox/read", json={"activity_ids": [entry["id"]]})
+        assert marked.json()["marked"] == 1
+        assert (await owner.get("/api/v1/inbox/unread-count")).json()["unread"] == 0
+        # Turning in-app notifications off empties the inbox (derived view).
+        preferences = await owner.get("/api/v1/notification-preferences")
+        version = preferences.json()["version"]
+        off = await owner.put(
+            "/api/v1/notification-preferences",
+            json={"expected_version": version, "in_app_enabled": False},
+        )
+        assert off.status_code == 200, off.text
+        assert (await owner.get("/api/v1/inbox")).json()["items"] == []
+        back_on = await owner.put(
+            "/api/v1/notification-preferences",
+            json={"expected_version": off.json()["version"], "in_app_enabled": True},
+        )
+        assert back_on.status_code == 200, back_on.text
+        assert (await owner.get("/api/v1/inbox")).json()["items"]
+        # A project mute hides the entry from the list and the badge.
+        mute = await owner.post("/api/v1/notification-mutes", json={"project_id": project.id})
+        assert mute.status_code == 201, mute.text
+        muted = await owner.get("/api/v1/inbox")
+        assert all(row["id"] != entry["id"] for row in muted.json()["items"])
+        assert (await owner.get("/api/v1/inbox/unread-count")).json()["unread"] == 0
+    async with authed_client(env["outsider"]) as outsider:
+        # Project-private: an invisible project's notifications never leak.
+        assert (await outsider.get("/api/v1/inbox")).json()["items"] == []

@@ -89,6 +89,43 @@ _TEMPLATES: dict[str, tuple[EmailTemplate, ...]] = {
             ),
         ),
     ),
+    # Project-scoped variants: a status update, a mention in its discussion
+    # and a comment on it carry no task, so they never require task_key or
+    # task_title. notification_title/body come from the durable row.
+    "project_update": (
+        EmailTemplate(
+            key="project_update",
+            version=1,
+            subject="{notification_title}",
+            text=("{notification_body}\n\nOpen the project: {project_url}\n"),
+        ),
+    ),
+    "project_mention": (
+        EmailTemplate(
+            key="project_mention",
+            version=1,
+            subject="{actor_name} mentioned you on {project_name}",
+            text=(
+                "{actor_name} mentioned you on {project_name}: "
+                "{status_update_title}\n\n"
+                "{comment_excerpt}\n\n"
+                "Open the project: {project_url}\n"
+            ),
+        ),
+    ),
+    "project_comment": (
+        EmailTemplate(
+            key="project_comment",
+            version=1,
+            subject="{actor_name} commented on your status update in {project_name}",
+            text=(
+                "{actor_name} commented on your status update "
+                "in {project_name}: {status_update_title}\n\n"
+                "{comment_excerpt}\n\n"
+                "Open the project: {project_url}\n"
+            ),
+        ),
+    ),
     "due_soon": (
         EmailTemplate(
             key="due_soon",

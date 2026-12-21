@@ -6,7 +6,16 @@ from collections.abc import Callable
 from typing import Any
 
 from ..executor import OperationResult
-from ..models import CommentCreate, ProjectOverviewPatch, StatusUpdateCreate, StatusUpdatePatch
+from ..models import (
+    CommentCreate,
+    CommentPatch,
+    ProjectOverviewPatch,
+    ProjectResourceCreate,
+    ProjectResourceOrder,
+    ProjectResourcePatch,
+    StatusUpdateCreate,
+    StatusUpdatePatch,
+)
 
 __all__ = ["ProjectsResource"]
 
@@ -19,11 +28,18 @@ class ProjectsResource:
         "projects.overview.get",
         "projects.overview.update",
         "projects.status_updates.list",
+        "projects.status_updates.get",
         "projects.status_updates.create",
         "projects.status_updates.update",
         "projects.status_updates.delete",
         "projects.status_updates.comments.list",
         "projects.status_updates.comments.create",
+        "projects.status_updates.comments.update",
+        "projects.status_updates.comments.delete",
+        "projects.overview.resources.add",
+        "projects.overview.resources.update",
+        "projects.overview.resources.delete",
+        "projects.overview.resources.reorder",
     )
 
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
@@ -41,6 +57,13 @@ class ProjectsResource:
         """Edit the overview brief/key facts (``projects.overview.update``)."""
         return self._execute(
             "projects.overview.update", path_params={"project_id": project_id}, body=body
+        )
+
+    def get_status_update(self, project_id: int, update_id: int) -> OperationResult:
+        """Get one status update (projects.status_updates.get)."""
+        return self._execute(
+            "projects.status_updates.get",
+            path_params={"project_id": project_id, "update_id": update_id},
         )
 
     def list_status_updates(self, project_id: int, **filters: Any) -> OperationResult:
@@ -93,5 +116,65 @@ class ProjectsResource:
         return self._execute(
             "projects.status_updates.comments.create",
             path_params={"project_id": project_id, "update_id": update_id},
+            body=body,
+        )
+
+    def update_status_update_comment(
+        self, project_id: int, update_id: int, comment_id: int, body: CommentPatch
+    ) -> OperationResult:
+        """Edit one's own comment (projects.status_updates.comments.update)."""
+        return self._execute(
+            "projects.status_updates.comments.update",
+            path_params={
+                "project_id": project_id,
+                "update_id": update_id,
+                "comment_id": comment_id,
+            },
+            body=body,
+        )
+
+    def delete_status_update_comment(
+        self, project_id: int, update_id: int, comment_id: int
+    ) -> OperationResult:
+        """Delete one's own comment (projects.status_updates.comments.delete)."""
+        return self._execute(
+            "projects.status_updates.comments.delete",
+            path_params={
+                "project_id": project_id,
+                "update_id": update_id,
+                "comment_id": comment_id,
+            },
+        )
+
+    def add_resource(self, project_id: int, body: ProjectResourceCreate) -> OperationResult:
+        """Add an overview resource link (projects.overview.resources.add)."""
+        return self._execute(
+            "projects.overview.resources.add",
+            path_params={"project_id": project_id},
+            body=body,
+        )
+
+    def update_resource(
+        self, project_id: int, resource_id: int, body: ProjectResourcePatch
+    ) -> OperationResult:
+        """Rename/re-target a resource link (projects.overview.resources.update)."""
+        return self._execute(
+            "projects.overview.resources.update",
+            path_params={"project_id": project_id, "resource_id": resource_id},
+            body=body,
+        )
+
+    def delete_resource(self, project_id: int, resource_id: int) -> OperationResult:
+        """Remove a resource link (projects.overview.resources.delete)."""
+        return self._execute(
+            "projects.overview.resources.delete",
+            path_params={"project_id": project_id, "resource_id": resource_id},
+        )
+
+    def reorder_resources(self, project_id: int, body: ProjectResourceOrder) -> OperationResult:
+        """Rewrite the resource order (projects.overview.resources.reorder)."""
+        return self._execute(
+            "projects.overview.resources.reorder",
+            path_params={"project_id": project_id},
             body=body,
         )

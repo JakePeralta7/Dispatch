@@ -144,6 +144,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The pre-0017 CHECK has no 'project_update' value, so rows produced by
+    # this revision must go before it is restored (Postgres validates
+    # existing rows). They are delivery records for a feature the downgraded
+    # schema no longer knows; email outbox rows reference them only inside a
+    # JSON context, never by FK.
+    op.execute("DELETE FROM notification WHERE type = 'project_update'")
     op.drop_constraint("type", "notification", type_="check")
     op.create_check_constraint("type", "notification", f"type IN ({_OLD_NOTIFICATION_TYPES})")
 

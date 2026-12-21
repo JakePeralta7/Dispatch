@@ -10,7 +10,9 @@ from dispatch_mcp.helpers.overview import (
     do_create_project_status_update,
     do_delete_project_resource,
     do_delete_project_status_update,
+    do_delete_status_update_comment,
     do_get_project_overview,
+    do_get_project_status_update,
     do_list_project_status_updates,
     do_list_status_update_comments,
     do_reorder_project_resources,
@@ -65,6 +67,21 @@ class TestOverviewWrites:
         assert caught.value.code == "INVALID_INPUT"
         assert client.calls == []
 
+    def test_update_overview_defaults_the_version_to_current(self):
+        client = FakeClient(
+            [make_response({"version": 3}), make_response({"project_id": 11, "version": 4})]
+        )
+        do_update_project_overview(client, 11, key_facts=[])
+        assert [call.method for call in client.calls] == ["GET", "PATCH"]
+        assert client.calls[1].json == {"key_facts": [], "version": 3}
+
+    def test_update_overview_can_clear_the_brief(self):
+        client = FakeClient(
+            [make_response({"version": 3}), make_response({"project_id": 11, "version": 4})]
+        )
+        do_update_project_overview(client, 11, clear_brief_json=True)
+        assert client.calls[1].json == {"brief_json": None, "version": 3}
+
     def test_add_project_resource(self):
         client = FakeClient([make_response({"id": 3, "label": "Docs"})])
         do_add_project_resource(client, 11, "Docs", "https://example.com/docs")
@@ -106,6 +123,25 @@ class TestOverviewWrites:
         assert (call.method, call.path) == ("PATCH", "/projects/11/status-updates/4")
         assert call.json == {"state": "at_risk", "version": 2}
 
+    def test_update_status_update_defaults_the_version_to_current(self):
+        client = FakeClient([make_response({"id": 4, "version": 2}), make_response({"id": 4})])
+        do_update_project_status_update(client, 11, 4, title="New")
+        assert [call.method for call in client.calls] == ["GET", "PATCH"]
+        assert client.calls[1].json == {"title": "New", "version": 2}
+
+    def test_update_status_update_can_clear_the_body(self):
+        client = FakeClient([make_response({"id": 4, "version": 2}), make_response({"id": 4})])
+        do_update_project_status_update(client, 11, 4, clear_body_json=True)
+        assert client.calls[1].json == {"body_json": None, "version": 2}
+
+    def test_get_project_status_update(self):
+        client = FakeClient([make_response({"id": 4, "title": "Weekly"})])
+        assert do_get_project_status_update(client, 11, 4) == {"id": 4, "title": "Weekly"}
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "GET",
+            "/projects/11/status-updates/4",
+        )
+
     def test_add_status_update_comment(self):
         client = FakeClient([make_response({"id": 9})])
         do_add_status_update_comment(client, 11, 4, BRIEF)
@@ -140,6 +176,27 @@ class TestDestructiveGates:
         assert preview["dry_run"] is True
         assert preview["plan"]["tool"] == "delete_project_resource"
         assert preview["plan"]["target"]["label"] == "Docs"
+        assert [call.method for call in client.calls] == ["GET"]
+
+    def test_delete_comment_dry_run_previews_the_comment(self):
+        client = FakeClient(
+            [
+                make_response(
+                    {
+                        "items": [
+                            {
+                                "id": 9,
+                                "author_id": 2,
+                                "parent_comment_id": None,
+                                "created_at": "2026-01-01T00:00:00Z",
+                            }
+                        ]
+                    }
+                )
+            ]
+        )
+        preview = do_delete_status_update_comment(client, 11, 4, 9, dry_run=True)
+        assert preview["plan"]["target"]["author_id"] == 2
         assert [call.method for call in client.calls] == ["GET"]
 
     def test_delete_resource_unknown_id_is_not_found(self):

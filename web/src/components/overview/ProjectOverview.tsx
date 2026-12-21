@@ -84,12 +84,13 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
   };
 
   const saveBrief = () => {
+    if (data === undefined) return;
     setBriefError(null);
     updateOverview.mutate(
       {
         brief_json: normalizeEditorJson(briefDraft),
         key_facts: factsDraft.filter((fact) => fact.label.trim() && fact.value.trim()),
-        version: data?.version,
+        version: data.version,
       },
       {
         onSuccess: () => {
@@ -123,8 +124,11 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
       { resourceId, payload: { label: editLabel.trim(), url: editUrl.trim() } },
       {
         onSuccess: () => setEditingResourceId(null),
-        onError: (error) =>
-          setResourceError(error instanceof Error ? error.message : 'Could not update the link'),
+        onError: (error) => {
+          const message = error instanceof Error ? error.message : 'Could not update the link';
+          setResourceError(message);
+          toast.error(message);
+        },
       },
     );
   };
@@ -134,7 +138,13 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
     if (target < 0 || target >= resources.length) return;
     const ids = resources.map((resource) => resource.id);
     [ids[index], ids[target]] = [ids[target], ids[index]];
-    reorderResources.mutate({ resource_ids: ids });
+    reorderResources.mutate(
+      { resource_ids: ids },
+      {
+        onError: (error) =>
+          toast.error(error instanceof Error ? error.message : 'Could not reorder the links'),
+      },
+    );
   };
 
   const groupedMembers = new Map<string, typeof memberItems>();
@@ -250,8 +260,12 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
             )}
             {(data?.key_facts ?? []).length > 0 ? (
               <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {(data?.key_facts ?? []).map((fact) => (
-                  <div key={fact.label + ':' + fact.value} className="text-small">
+                {(data?.key_facts ?? []).map((fact, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: display-only list; label+value may repeat, index disambiguates
+                  <div
+                    key={fact.label + ':' + fact.value + ':' + String(index)}
+                    className="text-small"
+                  >
                     <dt className="font-medium text-fg-muted">{fact.label}</dt>
                     <dd className="text-fg">{fact.value}</dd>
                   </div>
@@ -269,6 +283,11 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
         <h2 id="overview-resources-heading" className="text-h3 font-semibold text-fg">
           Resources
         </h2>
+        {resourceError !== null ? (
+          <p className="mt-2 text-sm text-danger-700" role="alert">
+            {resourceError}
+          </p>
+        ) : null}
         {resources.length === 0 ? (
           <p className="mt-2 text-small text-fg-muted">No links yet.</p>
         ) : (
@@ -397,11 +416,6 @@ export function ProjectOverview({ projectId, role, isArchived }: ProjectOverview
               Add link
             </Button>
           </div>
-        ) : null}
-        {resourceError !== null ? (
-          <p className="mt-2 text-sm text-danger-700" role="alert">
-            {resourceError}
-          </p>
         ) : null}
       </section>
 

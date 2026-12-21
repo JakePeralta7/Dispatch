@@ -6,7 +6,16 @@
  * comment, viewers read everything. The latest update drives the header
  * health chip (shown at the top of the stream for context).
  */
-import { Badge, Button, ConfirmDialog, EmptyState, FormField, SelectField, Skeleton } from '@ui';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  FormField,
+  SelectField,
+  Skeleton,
+} from '@ui';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -78,10 +87,22 @@ function StatusUpdateCard({
   const [commentError, setCommentError] = useState<string | null>(null);
   const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
   const [commentEditDraft, setCommentEditDraft] = useState<EditorJson | null>(null);
+  const [commentEditError, setCommentEditError] = useState<string | null>(null);
+  const [replyingToId, setReplyingToId] = useState<number | null>(null);
+  const [replyDraft, setReplyDraft] = useState<EditorJson | null>(null);
+  const [replyNonce, setReplyNonce] = useState(0);
   const [confirmCommentDelete, setConfirmCommentDelete] = useState<CommentRead | null>(null);
 
   const canModify = canWrite && (isAdmin || (meId !== null && update.author_id === meId));
   const commentItems = comments.data?.items ?? [];
+  const topLevelComments = commentItems.filter((comment) => comment.parent_comment_id === null);
+  const repliesByParent = new Map<number, CommentRead[]>();
+  for (const comment of commentItems) {
+    if (comment.parent_comment_id === null) continue;
+    const bucket = repliesByParent.get(comment.parent_comment_id) ?? [];
+    bucket.push(comment);
+    repliesByParent.set(comment.parent_comment_id, bucket);
+  }
 
   const startEdit = () => {
     setEditState(update.state);
@@ -129,6 +150,126 @@ function StatusUpdateCard({
       },
     );
   };
+
+  const postReply = (parentId: number) => {
+    const bodyJson = normalizeEditorJson(replyDraft);
+    if (bodyJson === null) return;
+    setCommentError(null);
+    createComment.mutate(
+      { body_json: bodyJson, parent_comment_id: parentId },
+      {
+        onSuccess: () => {
+          setReplyingToId(null);
+          setReplyDraft(null);
+          setReplyNonce((nonce) => nonce + 1);
+        },
+        onError: (error) =>
+          setCommentError(error instanceof Error ? error.message : 'Could not post the reply'),
+      },
+    );
+  };
+
+  const renderComment = (comment: CommentRead) => (
+    <div key={comment.id} className="space-y-1">
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg">
+          {initialsFor(comment.author.display_name)}
+        </span>
+        <span className="font-medium text-fg">{comment.author.display_name}</span>
+        <span className="text-caption text-fg-muted" title={comment.created_at}>
+          {formatRelativeTime(comment.created_at)}
+        </span>
+        {comment.edited_at !== null ? (
+          <span className="text-caption text-fg-muted">(edited)</span>
+        ) : null}
+        {canWrite && meId !== null && comment.author_id === meId ? (
+          <span className="ml-auto flex gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Edit comment"
+              onClick={() => {
+                setEditingCommentId(comment.id);
+                setCommentEditDraft(comment.body_json ?? null);
+                setCommentEditError(null);
+              }}
+            >
+              <Pencil size={12} aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Delete comment"
+              onClick={() => setConfirmCommentDelete(comment)}
+            >
+              <Trash2 size={12} aria-hidden="true" />
+            </Button>
+          </span>
+        ) : null}
+      </p>
+      {editingCommentId === comment.id ? (
+        <div className="space-y-2">
+          <RichTextEditor
+            key={'comment-edit-' + String(comment.id)}
+            initialJson={comment.body_json}
+            variant="compact"
+            ariaLabel="Edit comment"
+            mentionables={mentionables}
+            onChange={(json) => setCommentEditDraft(json)}
+          />
+          {commentEditError !== null ? (
+            <p className="text-sm text-danger-700" role="alert">
+              {commentEditError}
+            </p>
+          ) : null}
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              loading={updateComment.isPending}
+              onClick={() =>
+                updateComment.mutate(
+                  {
+                    commentId: comment.id,
+                    payload: { body_json: normalizeEditorJson(commentEditDraft) },
+                  },
+                  {
+                    onSuccess: () => setEditingCommentId(null),
+                    onError: (error) =>
+                      setCommentEditError(
+                        error instanceof Error ? error.message : 'Could not save the comment',
+                      ),
+                  },
+                )
+              }
+            >
+              Save
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setEditingCommentId(null)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : comment.body_json ? (
+        <RichTextEditor
+          key={'comment-view-' + String(comment.id) + '-' + (comment.edited_at ?? '')}
+          initialJson={comment.body_json}
+          editable={false}
+          variant="compact"
+          ariaLabel={'Comment by ' + comment.author.display_name}
+        />
+      ) : (
+        <p className="whitespace-pre-line text-fg">{comment.body_text}</p>
+      )}
+    </div>
+  );
 
   const meta = PROJECT_STATUS_META[update.state];
 
@@ -182,7 +323,7 @@ function StatusUpdateCard({
           />
           <FormField
             id={'status-update-title-' + String(update.id)}
-            label="Title"
+            label="Edit title"
             value={editTitle}
             onChange={setEditTitle}
           />
@@ -191,7 +332,6 @@ function StatusUpdateCard({
             initialJson={editBody}
             variant="compact"
             ariaLabel="Status update body editor"
-            mentionables={mentionables}
             onChange={(json) => setEditBody(json)}
           />
           {editError !== null ? (
@@ -235,99 +375,83 @@ function StatusUpdateCard({
           Discussion <span className="text-fg-muted">({update.comment_count})</span>
         </h4>
         {comments.isLoading ? <Skeleton lines={1} /> : null}
-        {commentItems.length > 0 ? (
+        {comments.isError ? (
+          <div
+            className="flex flex-wrap items-center gap-2 text-small text-danger-700"
+            role="alert"
+          >
+            <span>Could not load the discussion.</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => void comments.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
+        {topLevelComments.length > 0 ? (
           <ul className="space-y-2">
-            {commentItems.map((comment) => (
-              <li key={comment.id} className="space-y-1 text-small">
-                <p className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg">
-                    {initialsFor(comment.author.display_name)}
-                  </span>
-                  <span className="font-medium text-fg">{comment.author.display_name}</span>
-                  <span className="text-caption text-fg-muted" title={comment.created_at}>
-                    {formatRelativeTime(comment.created_at)}
-                  </span>
-                  {comment.edited_at !== null ? (
-                    <span className="text-caption text-fg-muted">(edited)</span>
-                  ) : null}
-                  {meId !== null && comment.author_id === meId ? (
-                    <span className="ml-auto flex gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Edit comment"
-                        onClick={() => {
-                          setEditingCommentId(comment.id);
-                          setCommentEditDraft(comment.body_json ?? null);
-                        }}
-                      >
-                        <Pencil size={12} aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete comment"
-                        onClick={() => setConfirmCommentDelete(comment)}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                      </Button>
-                    </span>
-                  ) : null}
-                </p>
-                {editingCommentId === comment.id ? (
-                  <div className="space-y-2">
-                    <RichTextEditor
-                      key={'comment-edit-' + String(comment.id)}
-                      initialJson={comment.body_json}
-                      variant="compact"
-                      ariaLabel="Edit comment"
-                      mentionables={mentionables}
-                      onChange={(json) => setCommentEditDraft(json)}
-                    />
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        loading={updateComment.isPending}
-                        onClick={() =>
-                          updateComment.mutate(
-                            {
-                              commentId: comment.id,
-                              payload: { body_json: normalizeEditorJson(commentEditDraft) },
-                            },
-                            { onSuccess: () => setEditingCommentId(null) },
-                          )
-                        }
-                      >
-                        Save
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => setEditingCommentId(null)}
-                      >
-                        Cancel
-                      </Button>
+            {topLevelComments.map((comment) => (
+              <li key={comment.id} className="space-y-2 text-small">
+                {renderComment(comment)}
+                {(repliesByParent.get(comment.id) ?? []).length > 0 ? (
+                  <ul className="ml-6 space-y-2 border-l border-border pl-3">
+                    {(repliesByParent.get(comment.id) ?? []).map((reply) => (
+                      <li key={reply.id}>{renderComment(reply)}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {canWrite ? (
+                  replyingToId === comment.id ? (
+                    <div className="ml-6 space-y-2">
+                      <RichTextEditor
+                        key={'reply-composer-' + String(comment.id) + '-' + String(replyNonce)}
+                        variant="compact"
+                        placeholder={'Reply to ' + comment.author.display_name + '…'}
+                        ariaLabel="Reply to comment"
+                        mentionables={mentionables}
+                        onChange={(json) => setReplyDraft(json)}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          loading={createComment.isPending}
+                          disabled={normalizeEditorJson(replyDraft) === null}
+                          onClick={() => postReply(comment.id)}
+                        >
+                          Reply
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setReplyingToId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ) : comment.body_json ? (
-                  <RichTextEditor
-                    key={'comment-view-' + String(comment.id) + '-' + (comment.edited_at ?? '')}
-                    initialJson={comment.body_json}
-                    editable={false}
-                    variant="compact"
-                    ariaLabel={'Comment by ' + comment.author.display_name}
-                  />
-                ) : (
-                  <p className="whitespace-pre-line text-fg">{comment.body_text}</p>
-                )}
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setReplyingToId(comment.id);
+                        setReplyDraft(null);
+                      }}
+                    >
+                      Reply
+                    </Button>
+                  )
+                ) : null}
               </li>
             ))}
           </ul>
-        ) : comments.isLoading ? null : (
+        ) : comments.isLoading || comments.isError ? null : (
           <p className="text-caption text-fg-muted">No comments yet.</p>
         )}
         {canWrite ? (
@@ -480,9 +604,8 @@ export function StatusUpdates({
           <RichTextEditor
             key={'status-composer-' + String(nonce)}
             variant="compact"
-            placeholder="Details, risks, next steps… (@mention teammates)"
+            placeholder="Details, risks, next steps…"
             ariaLabel="Status update body"
-            mentionables={mentionables}
             onChange={(json) => setBody(json)}
           />
           {error !== null ? (
@@ -503,6 +626,12 @@ export function StatusUpdates({
 
       {updates.isLoading ? (
         <Skeleton lines={3} />
+      ) : updates.isError ? (
+        <ErrorState
+          error={updates.error}
+          title="Unable to load status updates"
+          onRetry={() => void updates.refetch()}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title="No status updates yet"

@@ -111,24 +111,44 @@ def _with_unsubscribe_footer(
     )
 
 
-def render_notification_email(
-    notification: Notification, settings: Settings, unsubscribe_token: str
-) -> RenderedEmail | None:
-    """Render one notification to an email, or None for an unknown type."""
-    if notification.type not in {
+#: Notification types that have an immediate-email template. 'task_update'
+#: is reserved with no producer; anything else renders nothing (the scan then
+#: stamps the row as handled exactly like a suppressed delivery).
+EMAIL_NOTIFICATION_TYPES = frozenset(
+    {
         "mention",
         "assignment",
         "comment",
         "due_soon",
         "overdue",
+        "project_update",
         "approval_requested",
         "approval_decided",
-    }:
+    }
+)
+
+
+def render_notification_email(
+    notification: Notification, settings: Settings, unsubscribe_token: str
+) -> RenderedEmail | None:
+    """Render one notification to an email, or None for an unknown type.
+
+    Project-scoped mentions/comments (task_id null) use the project
+    templates, so a status-update discussion never requires task context.
+    """
+    if notification.type not in EMAIL_NOTIFICATION_TYPES:
         return None
     context: dict[str, object] = dict(notification.payload or {})
-    context["task_url"] = _absolute(settings, notification.url_path)
+    target_url = _absolute(settings, notification.url_path)
+    context["task_url"] = target_url
+    context["project_url"] = target_url
+    context["notification_title"] = notification.title
+    context["notification_body"] = notification.body or ""
     context["preferences_url"] = f"{_base_url(settings)}/settings/notifications"
-    rendered = render_email(notification.type, context)
+    template_key = notification.type
+    if notification.task_id is None and notification.type in {"mention", "comment"}:
+        template_key = f"project_{notification.type}"
+    rendered = render_email(template_key, context)
     return _with_unsubscribe_footer(rendered, settings, unsubscribe_token)
 
 

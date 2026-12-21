@@ -24,6 +24,7 @@ const TYPE_OPTIONS = [
   { value: 'reminder', label: 'Reminders' },
   { value: 'approval', label: 'Approvals' },
   { value: 'task', label: 'Task changes' },
+  { value: 'project', label: 'Project updates' },
 ] as const;
 
 /**
@@ -60,13 +61,13 @@ export function InboxPage() {
         onError: (error) => toast.error(errorMessage(error, 'Could not mark as read.')),
       });
     }
-    navigate(`/projects/${entry.project_id}?task=${entry.task_id}`);
+    navigate(entry.url_path ?? `/projects/${entry.project_id}?task=${entry.task_id}`);
   };
 
   return (
     <PageLayout
       title="Inbox"
-      subtitle="Activity on tasks assigned to you, created by you, or watched by you"
+      subtitle="Activity on tasks assigned to you, created by you, or watched by you, plus project status updates"
       actions={
         <Button
           type="button"
@@ -160,8 +161,12 @@ export function InboxPage() {
                       aria-label="Unread"
                     />
                   ) : null}
-                  <span className="text-caption font-medium text-fg-muted">{entry.task_key}</span>
-                  <span className="text-fg">{entry.task_title}</span>
+                  <span className="text-caption font-medium text-fg-muted">
+                    {entry.task_key ?? 'Project'}
+                  </span>
+                  <span className="text-fg">
+                    {entry.task_title ?? entry.notification_title ?? humanizeVerb(entry.verb)}
+                  </span>
                   <span className="text-small text-fg-muted">
                     {humanizeVerb(entry.verb)}
                     {entry.actor ? ` by ${entry.actor.display_name}` : ''}

@@ -15,9 +15,15 @@ class InboxEntryRead(BaseModel):
     project_id: int
     project_name: str
     project_key: str
-    task_id: int
-    task_key: str
-    task_title: str
+    #: Task fields are null for project-scoped entries (status updates).
+    task_id: int | None
+    task_key: str | None
+    task_title: str | None
+    #: Set for status-update entries; the durable notification supplies the
+    #: human title and the deep link.
+    status_update_id: int | None = None
+    notification_title: str | None = None
+    url_path: str | None = None
     actor_id: int | None
     actor: UserRef | None
     verb: str
