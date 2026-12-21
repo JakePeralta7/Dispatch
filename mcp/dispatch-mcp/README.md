@@ -359,8 +359,16 @@ mode and toolset scope):
 | `list_dashboards` | `GET /workspaces/{workspace_id}/dashboards` |
 | `get_dashboard` | `GET /dashboards/{dashboard_id}` (ordered widgets included) |
 | `get_dashboard_data` | `GET /dashboards/{dashboard_id}/data` (aggregates under project visibility) |
-| `get_project_dashboard` | `GET /projects/{project_id}/dashboard` (built-in six-widget project report) |
+| `get_project_dashboard` | `GET /projects/{project_id}/dashboard` (built-in seven-widget project report) |
 | `export_dashboard_csv` | `GET /dashboards/{dashboard_id}/export?format=csv` (CSV text; untrusted content) |
+| `list_time_entries` | `GET /time-entries` (filters: task_id, project_id, user_id, from_date, to_date, running, billable) |
+| `get_time_entry` | `GET /time-entries/{entry_id}` (own or project admin+) |
+| `get_task_time_summary` | `GET /tasks/{task_id}/time-summary` (tracked total vs estimate) |
+| `get_running_timer` | `GET /timer` (caller's active timer or null) |
+| `list_timesheets` | `GET /workspaces/{workspace_id}/timesheets` (admin+ all, members own) |
+| `get_timesheet` | `GET /workspaces/{workspace_id}/timesheets/{user_id}/{week_start}` |
+| `export_timesheet_csv` | `GET /workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/export?format=csv` |
+| `export_project_time_csv` | `GET /projects/{project_id}/time-entries/export?format=csv` |
 | `list_goals` | `GET /workspaces/{workspace_id}/goals` (kind/status/owner/parent filters) |
 | `get_goal` | `GET /goals/{goal_id}` (visible linked projects/tasks included) |
 | `get_strategy_map` | `GET /workspaces/{workspace_id}/strategy-map` (goal summaries + portfolio health) |
@@ -487,6 +495,16 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `delete_dashboard_widget` | `DELETE /dashboards/{dashboard_id}/widgets/{widget_id}` (destructive, confirm=true) |
 | `set_default_dashboard` | `PUT /dashboards/{dashboard_id}/default` |
 | `clear_default_dashboard` | `DELETE /dashboards/{dashboard_id}/default` |
+| `create_time_entry` | `POST /tasks/{task_id}/time-entries` (manual duration 1-86400s, billable) |
+| `start_timer` | `POST /tasks/{task_id}/timer/start` (one running timer per user) |
+| `stop_timer` | `POST /timer/stop` (duration computed server-side) |
+| `stop_time_entry` | `POST /time-entries/{entry_id}/stop` (owner or project admin+) |
+| `update_time_entry` | `PATCH /time-entries/{entry_id}` (version required; `clear_description` clears the note) |
+| `delete_time_entry` | `DELETE /time-entries/{entry_id}` (destructive, confirm=true) |
+| `submit_timesheet` | `POST /workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/submit` |
+| `withdraw_timesheet` | `POST /workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/withdraw` |
+| `approve_timesheet` | `POST /workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/approve` |
+| `reject_timesheet` | `POST /workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/reject` |
 | `create_goal` | `POST /workspaces/{workspace_id}/goals` (objective/key result, optional links) |
 | `update_goal` | `PATCH /goals/{goal_id}` (stale `version` is CONFLICT) |
 | `delete_goal` | `DELETE /goals/{goal_id}` (destructive, confirm=true) |

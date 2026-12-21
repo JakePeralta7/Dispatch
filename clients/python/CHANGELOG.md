@@ -9,6 +9,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ### Added
 
+- Time tracking operations (`time_entries.list/get/create/update/delete/
+  stop/list_task/task_summary`, `timers.start/current/stop` and
+  `timesheets.list/get/submit/withdraw/approve/reject`) with a typed
+  `time_tracking` resource, regenerated wire models and registry coverage
+  (136 operations).
 - Approval operations (`approvals.list`, `tasks.approval.get`,
   `tasks.approval.request`, `tasks.approval.decide`,
   `tasks.approval.cancel`) with typed `TasksResource` methods, generated

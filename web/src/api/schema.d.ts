@@ -1956,7 +1956,7 @@ export interface paths {
         };
         /**
          * Project Dashboard
-         * @description The project's default report (six widgets over that project).
+         * @description The project's default report (seven widgets over that project).
          */
         get: operations["project_dashboard_api_v1_projects__project_id__dashboard_get"];
         put?: never;
@@ -2515,6 +2515,26 @@ export interface paths {
          *     across projects. Subtasks are included.
          */
         get: operations["get_task_by_key_api_v1_projects__project_id__tasks_key__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/time-entries/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Project Time Entries
+         * @description Export readable project time entries as CSV (formula-neutralised).
+         */
+        get: operations["export_project_time_entries_api_v1_projects__project_id__time_entries_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3302,6 +3322,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/time-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Time Entries
+         * @description Readable time entries for one task (viewer+; own unless admin+).
+         */
+        get: operations["list_task_time_entries_api_v1_tasks__task_id__time_entries_get"];
+        put?: never;
+        /**
+         * Create Time Entry
+         * @description Log a manual time entry on a task (member+).
+         */
+        post: operations["create_time_entry_api_v1_tasks__task_id__time_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/time-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Task Time Summary
+         * @description Task tracked totals vs its estimate (viewer+ aggregate).
+         */
+        get: operations["task_time_summary_api_v1_tasks__task_id__time_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/timer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Timer
+         * @description Start the caller's timer on a task (member+; one running timer per user).
+         */
+        post: operations["start_timer_api_v1_tasks__task_id__timer_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/watchers/{user_id}": {
         parameters: {
             query?: never;
@@ -3321,6 +3405,114 @@ export interface paths {
          * @description Unwatch a task (self or project admin+); idempotent.
          */
         delete: operations["remove_watcher_api_v1_tasks__task_id__watchers__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Time Entries
+         * @description List readable time entries (own, or all in projects where admin+).
+         */
+        get: operations["list_time_entries_api_v1_time_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time-entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Time Entry
+         * @description One readable time entry (others' private entries are 404).
+         */
+        get: operations["get_time_entry_api_v1_time_entries__entry_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Time Entry
+         * @description Delete an entry (member+ owner or project admin+); locked weeks 409.
+         */
+        delete: operations["delete_time_entry_api_v1_time_entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Time Entry
+         * @description Edit an entry (member+ owner or project admin+); version is required.
+         */
+        patch: operations["update_time_entry_api_v1_time_entries__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/time-entries/{entry_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Time Entry
+         * @description Stop a specific running entry (owner member+ or project admin+).
+         */
+        post: operations["stop_time_entry_api_v1_time_entries__entry_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Running Timer
+         * @description Return the caller's current running timer, if any.
+         */
+        get: operations["get_running_timer_api_v1_timer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Timer
+         * @description Stop the caller's running timer (duration derived from server time).
+         */
+        post: operations["stop_timer_api_v1_timer_stop_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3825,6 +4017,146 @@ export interface paths {
          * @description Edit a task template (workspace admin+); explicit null clears.
          */
         patch: operations["update_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Timesheets
+         * @description List submitted/reviewed timesheets (workspace admin+ all, members own).
+         */
+        get: operations["list_timesheets_api_v1_workspaces__workspace_id__timesheets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets/{user_id}/{week_start}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timesheet
+         * @description One user's weekly timesheet with entries and permission flags.
+         */
+        get: operations["get_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Timesheet
+         * @description Approve a submitted timesheet (workspace admin+, never own).
+         */
+        post: operations["approve_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Timesheet
+         * @description Export one weekly timesheet as CSV (owner or workspace admin+).
+         */
+        get: operations["export_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Timesheet
+         * @description Reject a submitted timesheet (workspace admin+, never own).
+         */
+        post: operations["reject_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Timesheet
+         * @description Submit the caller's weekly timesheet (locks the week).
+         */
+        post: operations["submit_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/timesheets/{user_id}/{week_start}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Timesheet
+         * @description Withdraw the caller's submitted timesheet back to draft.
+         */
+        post: operations["withdraw_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/ws/tickets": {
@@ -5162,7 +5494,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio";
+            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio" | "time";
             /** Position */
             position?: number | null;
             /** Title */
@@ -5200,7 +5532,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio";
+            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio" | "time";
             /** Position Key */
             position_key: string;
             /** Title */
@@ -5935,6 +6267,11 @@ export interface components {
              */
             tasks: number;
             /**
+             * Time Entries
+             * @default 0
+             */
+            time_entries: number;
+            /**
              * Watchers
              * @default 0
              */
@@ -5975,6 +6312,10 @@ export interface components {
             };
             /** Tasks */
             tasks?: {
+                [key: string]: number;
+            };
+            /** Time Entries */
+            time_entries?: {
                 [key: string]: number;
             };
             /** Users */
@@ -6226,6 +6567,16 @@ export interface components {
         Items_TaskTemplateRead_: {
             /** Items */
             items: components["schemas"]["TaskTemplateRead"][];
+        };
+        /** Items[TimeEntryRead] */
+        Items_TimeEntryRead_: {
+            /** Items */
+            items: components["schemas"]["TimeEntryRead"][];
+        };
+        /** Items[TimesheetSummaryRead] */
+        Items_TimesheetSummaryRead_: {
+            /** Items */
+            items: components["schemas"]["TimesheetSummaryRead"][];
         };
         /** Items[UserRead] */
         Items_UserRead_: {
@@ -7319,6 +7670,13 @@ export interface components {
             /** Other Title */
             other_title: string;
         };
+        /**
+         * RunningTimerRead
+         * @description The caller's single active timer, or null when none is running.
+         */
+        RunningTimerRead: {
+            entry: components["schemas"]["TimeEntryRead"] | null;
+        };
         /** SavedFilterCreate */
         SavedFilterCreate: {
             /** Criteria */
@@ -8141,6 +8499,11 @@ export interface components {
             tags: components["schemas"]["TagRead"][];
             /** Task Number */
             task_number: number;
+            /**
+             * Time Tracked Seconds
+             * @default 0
+             */
+            time_tracked_seconds: number;
             /** Title */
             title: string;
             /**
@@ -8335,6 +8698,11 @@ export interface components {
             tag_ids: number[];
             /** Task Number */
             task_number: number;
+            /**
+             * Time Tracked Seconds
+             * @default 0
+             */
+            time_tracked_seconds: number;
             /** Title */
             title: string;
             /**
@@ -8508,6 +8876,32 @@ export interface components {
             priority: "none" | "low" | "medium" | "high" | "urgent";
             /** Title */
             title: string;
+        };
+        /**
+         * TaskTimeSummaryRead
+         * @description Task totals vs estimate: tracked seconds and the estimate in hours.
+         *
+         *     The existing integer `estimate` is interpreted as hours for the
+         *     `estimate_seconds` comparison (estimate * 3600). `total_seconds` is the
+         *     aggregate completed time on the task; `my_*` fields are the caller's.
+         */
+        TaskTimeSummaryRead: {
+            /** Entry Count */
+            entry_count: number;
+            /** Estimate */
+            estimate: number | null;
+            /** Estimate Seconds */
+            estimate_seconds: number | null;
+            /** My Entry Count */
+            my_entry_count: number;
+            /** My Total Seconds */
+            my_total_seconds: number;
+            /** Running */
+            running: boolean;
+            /** Task Id */
+            task_id: number;
+            /** Total Seconds */
+            total_seconds: number;
         };
         /**
          * TemplateAssignee
@@ -8709,6 +9103,262 @@ export interface components {
             expires_in: number;
             /** Ticket */
             ticket: string;
+        };
+        /**
+         * TimeEntryCreate
+         * @description Manual time entry: a duration on a local work date.
+         */
+        TimeEntryCreate: {
+            /**
+             * Billable
+             * @default true
+             */
+            billable: boolean;
+            /** Description */
+            description?: string | null;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /**
+         * TimeEntryPatch
+         * @description Edit a completed entry (or a running timer's description/work_date).
+         *
+         *     `version` is required (optimistic concurrency). Omitted fields are
+         *     unchanged; an explicit null clears the nullable `description`.
+         */
+        TimeEntryPatch: {
+            /** Billable */
+            billable?: boolean | null;
+            /** Description */
+            description?: string | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Version */
+            version: number;
+            /** Work Date */
+            work_date?: string | null;
+        };
+        /** TimeEntryRead */
+        TimeEntryRead: {
+            /** Billable */
+            billable: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Id */
+            id: number;
+            /** Is Running */
+            is_running: boolean;
+            /** Project Id */
+            project_id: number;
+            /** Started At */
+            started_at: string | null;
+            /** Task Id */
+            task_id: number;
+            /** Task Key */
+            task_key?: string | null;
+            /** Task Title */
+            task_title?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** User Display Name */
+            user_display_name?: string | null;
+            /** User Id */
+            user_id: number;
+            /** Version */
+            version: number;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * TimeRow
+         * @description Tracked time per group (user or project) over readable entries.
+         */
+        TimeRow: {
+            /** Entry Count */
+            entry_count: number;
+            /** Key */
+            key: string | null;
+            /** Label */
+            label: string;
+            /** Total Seconds */
+            total_seconds: number;
+        };
+        /**
+         * TimerStart
+         * @description Start the caller's timer; work_date defaults to today in their timezone.
+         */
+        TimerStart: {
+            /**
+             * Billable
+             * @default true
+             */
+            billable: boolean;
+            /** Description */
+            description?: string | null;
+            /** Work Date */
+            work_date?: string | null;
+        };
+        /**
+         * TimerStop
+         * @description Stop a running timer; an optional version guards against races.
+         */
+        TimerStop: {
+            /** Description */
+            description?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * TimesheetAction
+         * @description Submit/withdraw body; an existing row requires its version.
+         */
+        TimesheetAction: {
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * TimesheetRead
+         * @description One user's weekly timesheet with its entries and permission flags.
+         */
+        TimesheetRead: {
+            /** Can Review */
+            can_review: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            /** Created At */
+            created_at: string | null;
+            /** Entries */
+            entries: components["schemas"]["TimeEntryRead"][];
+            /** Entry Count */
+            entry_count: number;
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By Display Name */
+            reviewed_by_display_name: string | null;
+            /** Reviewed By Id */
+            reviewed_by_id: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "approved" | "rejected";
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Total Seconds */
+            total_seconds: number;
+            /** Updated At */
+            updated_at: string | null;
+            /** User Display Name */
+            user_display_name: string | null;
+            /** User Id */
+            user_id: number;
+            /** Version */
+            version: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * TimesheetReview
+         * @description Approve/reject body with optimistic version and optional note.
+         */
+        TimesheetReview: {
+            /** Note */
+            note?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** TimesheetSummaryRead */
+        TimesheetSummaryRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Entry Count */
+            entry_count: number;
+            /** Id */
+            id: number;
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By Display Name */
+            reviewed_by_display_name: string | null;
+            /** Reviewed By Id */
+            reviewed_by_id: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "approved" | "rejected";
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Total Seconds */
+            total_seconds: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** User Display Name */
+            user_display_name: string | null;
+            /** User Id */
+            user_id: number;
+            /** Version */
+            version: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Workspace Id */
+            workspace_id: number;
         };
         /**
          * UnsubscribeCreate
@@ -8946,8 +9596,9 @@ export interface components {
          *
          *     ``kind`` selects which section is populated: count -> ``buckets``,
          *     completion -> ``completion``, overdue -> ``overdue``, workload ->
-         *     ``workload``. ``total`` is the widget's headline number (for count by
-         *     assignee it is distinct tasks, not the bucket sum).
+         *     ``workload``, time -> ``time``. ``total`` is the widget's headline
+         *     number (for count by assignee it is distinct tasks, not the bucket sum;
+         *     for time it is tracked seconds).
          */
         WidgetDataRead: {
             /** Buckets */
@@ -8959,9 +9610,11 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio";
+            kind: "count" | "completion" | "overdue" | "workload" | "goal" | "portfolio" | "time";
             overdue?: components["schemas"]["OverdueData"] | null;
             portfolio?: components["schemas"]["PortfolioRead"] | null;
+            /** Time */
+            time?: components["schemas"]["TimeRow"][];
             /** Title */
             title: string;
             /** Total */
@@ -15589,6 +16242,51 @@ export interface operations {
             };
         };
     };
+    export_project_time_entries_api_v1_projects__project_id__time_entries_export_get: {
+        parameters: {
+            query?: {
+                format?: string;
+                from_date?: string | null;
+                to_date?: string | null;
+                user_id?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_webhooks_api_v1_projects__project_id__webhooks_get: {
         parameters: {
             query?: never;
@@ -17671,6 +18369,177 @@ export interface operations {
             };
         };
     };
+    list_task_time_entries_api_v1_tasks__task_id__time_entries_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_TimeEntryRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_time_entry_api_v1_tasks__task_id__time_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    task_time_summary_api_v1_tasks__task_id__time_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTimeSummaryRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_timer_api_v1_tasks__task_id__timer_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimerStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     add_watcher_api_v1_tasks__task_id__watchers__user_id__put: {
         parameters: {
             query?: never;
@@ -17728,6 +18597,302 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_time_entries_api_v1_time_entries_get: {
+        parameters: {
+            query?: {
+                task_id?: number | null;
+                project_id?: number | null;
+                user_id?: number | null;
+                from_date?: string | null;
+                to_date?: string | null;
+                running?: boolean | null;
+                billable?: boolean | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_TimeEntryRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_time_entry_api_v1_time_entries__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_time_entry_api_v1_time_entries__entry_id__delete: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_time_entry_api_v1_time_entries__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_time_entry_api_v1_time_entries__entry_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TimerStop"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_running_timer_api_v1_timer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunningTimerRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_timer_api_v1_timer_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TimerStop"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryRead"];
+                };
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {
@@ -19525,6 +20690,323 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskTemplateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_timesheets_api_v1_workspaces__workspace_id__timesheets_get: {
+        parameters: {
+            query?: {
+                user_id?: number | null;
+                status?: ("draft" | "submitted" | "approved" | "rejected") | null;
+                from_week?: string | null;
+                to_week?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_TimesheetSummaryRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimesheetReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__export_get: {
+        parameters: {
+            query?: {
+                format?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimesheetReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimesheetAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdraw_timesheet_api_v1_workspaces__workspace_id__timesheets__user_id___week_start__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimesheetAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

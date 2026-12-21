@@ -274,6 +274,22 @@ export type PortfolioPatchPayload = Schemas['PortfolioPatch'];
 export type PortfolioHealth = PortfolioRead['health'];
 export type StrategyMapRead = Schemas['StrategyMapRead'];
 
+// --- time tracking & timesheets (EAB-101) ------------------------------------
+
+export type TaskTimeSummaryRead = Schemas['TaskTimeSummaryRead'];
+export type TimeEntryRead = Schemas['TimeEntryRead'];
+export type TimeEntryCreatePayload = Schemas['TimeEntryCreate'];
+export type TimeEntryPatchPayload = Schemas['TimeEntryPatch'];
+export type TimerStartPayload = Schemas['TimerStart'];
+export type TimerStopPayload = Schemas['TimerStop'];
+export type RunningTimerRead = Schemas['RunningTimerRead'];
+export type TimesheetRead = Schemas['TimesheetRead'];
+export type TimesheetSummaryRead = Schemas['TimesheetSummaryRead'];
+export type TimesheetActionPayload = Schemas['TimesheetAction'];
+export type TimesheetReviewPayload = Schemas['TimesheetReview'];
+export type TimeRow = Schemas['TimeRow'];
+export type TimesheetStatus = TimesheetRead['status'];
+
 // --- outbound webhooks (E10) -------------------------------------------------
 
 export type WebhookSubscriptionRead = Schemas['WebhookSubscriptionRead'];

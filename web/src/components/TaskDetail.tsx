@@ -11,7 +11,7 @@
  * read-only except for watching/unwatching themselves.
  *
  * This module is the shell: data loading, the patch plumbing and the
- * discard confirmations. The six section boundaries, the header, the tag
+ * discard confirmations. The section boundaries, the header, the tag
  * block and the draft state live in ./task-detail/* so each has one owner.
  */
 

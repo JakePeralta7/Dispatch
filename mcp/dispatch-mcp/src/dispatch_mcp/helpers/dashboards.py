@@ -43,7 +43,7 @@ from dispatch_mcp.schema import (
 )
 
 DashboardSharing = Literal["private", "project", "workspace"]
-WidgetKind = Literal["count", "completion", "overdue", "workload"]
+WidgetKind = Literal["count", "completion", "overdue", "workload", "time"]
 
 FiltersArg = Annotated[
     dict[str, Any] | None,
@@ -64,7 +64,7 @@ WidgetConfigArg = Annotated[
             "Widget config per kind. count: group_by (status|assignee|priority|"
             "custom_field), field_id. completion: interval (day|week|month), "
             "window_days. overdue: mode (overdue|upcoming), horizon_days, limit. "
-            "workload: include_estimate."
+            "workload: include_estimate. time: group_by (user|project)."
         )
     ),
 ]
@@ -163,7 +163,7 @@ def get_project_dashboard(
     *,
     detail: Detail = "detailed",
 ) -> dict[str, Any]:
-    """Built-in project report (six widgets). Not saved dashboards; use list_dashboards."""
+    """Built-in project report (seven widgets). Not saved dashboards; use list_dashboards."""
     return do_get_project_dashboard(runtime.get_client(), project_id)
 
 
@@ -496,7 +496,7 @@ def _register_create_dashboard_widget() -> None:
         position: WidgetPosition = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Add a widget (count, completion, overdue or workload) to a dashboard."""
+        """Add a widget (count, completion, overdue, workload or time) to a dashboard."""
         return do_create_dashboard_widget(
             runtime.get_client(),
             dashboard_id,

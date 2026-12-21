@@ -8,7 +8,7 @@ import { WidgetChart } from '../components/dashboard/WidgetChart';
 import { downloadCsv } from '../features/dashboards';
 
 /**
- * The built-in project dashboard (EAB-96): six read-only widgets over one
+ * The built-in project dashboard (EAB-96): seven read-only widgets over one
  * project (status/assignee/priority counts, completion over time, overdue and
  * workload). Nothing is stored; saved dashboards live under /dashboards.
  */

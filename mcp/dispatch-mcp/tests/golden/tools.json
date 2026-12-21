@@ -778,6 +778,412 @@
     },
     "title": "Add workspace member"
   },
+  "approve_timesheet": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Approve a submitted timesheet (workspace admin+, never own).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional reviewer note (max 2000 chars).",
+          "title": "Note"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_start": {
+          "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "week_start",
+        "version"
+      ],
+      "title": "approve_timesheetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Status9": {
+          "enum": [
+            "draft",
+            "submitted",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status9",
+          "type": "string"
+        },
+        "TimeEntryRead": {
+          "properties": {
+            "billable": {
+              "title": "Billable",
+              "type": "boolean"
+            },
+            "can_edit": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Edit"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration Seconds"
+            },
+            "ended_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_running": {
+              "title": "Is Running",
+              "type": "boolean"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started At"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "task_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Key"
+            },
+            "task_title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Title"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "user_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Display Name"
+            },
+            "user_id": {
+              "title": "User Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "work_date": {
+              "format": "date",
+              "title": "Work Date",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "billable",
+            "created_at",
+            "description",
+            "duration_seconds",
+            "ended_at",
+            "id",
+            "is_running",
+            "project_id",
+            "started_at",
+            "task_id",
+            "updated_at",
+            "user_id",
+            "version",
+            "work_date",
+            "workspace_id"
+          ],
+          "title": "TimeEntryRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_review": {
+          "title": "Can Review",
+          "type": "boolean"
+        },
+        "can_submit": {
+          "title": "Can Submit",
+          "type": "boolean"
+        },
+        "can_withdraw": {
+          "title": "Can Withdraw",
+          "type": "boolean"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/TimeEntryRead"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "entry_count": {
+          "title": "Entry Count",
+          "type": "integer"
+        },
+        "review_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Note"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed At"
+        },
+        "reviewed_by_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Display Name"
+        },
+        "reviewed_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Id"
+        },
+        "status": {
+          "$ref": "#/$defs/Status9",
+          "title": "Status"
+        },
+        "submitted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted At"
+        },
+        "total_seconds": {
+          "title": "Total Seconds",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_end": {
+          "format": "date",
+          "title": "Week End",
+          "type": "string"
+        },
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_review",
+        "can_submit",
+        "can_withdraw",
+        "created_at",
+        "entries",
+        "entry_count",
+        "review_note",
+        "reviewed_at",
+        "reviewed_by_display_name",
+        "reviewed_by_id",
+        "status",
+        "submitted_at",
+        "total_seconds",
+        "updated_at",
+        "user_display_name",
+        "user_id",
+        "version",
+        "week_end",
+        "week_start",
+        "workspace_id"
+      ],
+      "title": "TimesheetRead",
+      "type": "object"
+    },
+    "title": "Approve timesheet"
+  },
   "archive_project": {
     "annotations": {
       "destructive_hint": false,
@@ -1726,6 +2132,18 @@
             "task_number": {
               "title": "Task Number",
               "type": "integer"
+            },
+            "time_tracked_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Time Tracked Seconds"
             },
             "title": {
               "title": "Title",
@@ -2746,6 +3164,18 @@
             "task_number": {
               "title": "Task Number",
               "type": "integer"
+            },
+            "time_tracked_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Time Tracked Seconds"
             },
             "title": {
               "title": "Title",
@@ -4680,7 +5110,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind",
           "type": "string"
@@ -4826,7 +5257,7 @@
       "open_world_hint": false,
       "read_only_hint": false
     },
-    "description": "Add a widget (count, completion, overdue or workload) to a dashboard.",
+    "description": "Add a widget (count, completion, overdue, workload or time) to a dashboard.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -4840,7 +5271,7 @@
               "type": "null"
             }
           ],
-          "description": "Widget config per kind. count: group_by (status|assignee|priority|custom_field), field_id. completion: interval (day|week|month), window_days. overdue: mode (overdue|upcoming), horizon_days, limit. workload: include_estimate.",
+          "description": "Widget config per kind. count: group_by (status|assignee|priority|custom_field), field_id. completion: interval (day|week|month), window_days. overdue: mode (overdue|upcoming), horizon_days, limit. workload: include_estimate. time: group_by (user|project).",
           "title": "Config"
         },
         "dashboard_id": {
@@ -4868,7 +5299,8 @@
             "count",
             "completion",
             "overdue",
-            "workload"
+            "workload",
+            "time"
           ],
           "title": "Kind",
           "type": "string"
@@ -4914,7 +5346,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind",
           "type": "string"
@@ -8205,6 +8638,18 @@
           "title": "Task Number",
           "type": "integer"
         },
+        "time_tracked_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Time Tracked Seconds"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -8769,6 +9214,240 @@
       "type": "object"
     },
     "title": "Create task template"
+  },
+  "create_time_entry": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Log a manual time entry on a task (member+; max 24h; billable flag).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "billable": {
+          "default": true,
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional free-text description (max 2000 chars).",
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "description": "Duration in seconds (1-86400, max 24 hours).",
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Duration Seconds",
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "work_date": {
+          "description": "Calendar date as YYYY-MM-DD.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Work Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "work_date",
+        "duration_seconds"
+      ],
+      "title": "create_time_entryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "billable": {
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "can_edit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Edit"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_running": {
+          "title": "Is Running",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "task_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Title"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "format": "date",
+          "title": "Work Date",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "billable",
+        "created_at",
+        "description",
+        "duration_seconds",
+        "ended_at",
+        "id",
+        "is_running",
+        "project_id",
+        "started_at",
+        "task_id",
+        "updated_at",
+        "user_id",
+        "version",
+        "work_date",
+        "workspace_id"
+      ],
+      "title": "TimeEntryRead",
+      "type": "object"
+    },
+    "title": "Create time entry"
   },
   "create_webhook": {
     "annotations": {
@@ -13107,6 +13786,143 @@
     },
     "title": "Delete task template"
   },
+  "delete_time_entry": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a time entry; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "entry_id": {
+          "description": "Time entry id.",
+          "minimum": 1,
+          "title": "Entry Id",
+          "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "entry_id"
+      ],
+      "title": "delete_time_entryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete time entry"
+  },
   "delete_webhook": {
     "annotations": {
       "destructive_hint": true,
@@ -15065,6 +15881,18 @@
           "title": "Task Number",
           "type": "integer"
         },
+        "time_tracked_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Time Tracked Seconds"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -15478,6 +16306,173 @@
       "type": "object"
     },
     "title": "Export project"
+  },
+  "export_project_time_csv": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Export readable project time entries as CSV text (verbatim, untrusted).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_date": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Date"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "to_date": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To Date"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Id"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "export_project_time_csvArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Raw CSV export of a timesheet or a project's time entries.",
+      "properties": {
+        "csv": {
+          "title": "Csv",
+          "type": "string"
+        },
+        "format": {
+          "title": "Format",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format",
+        "csv"
+      ],
+      "title": "TimeCsvResult",
+      "type": "object"
+    },
+    "title": "Export project time csv"
+  },
+  "export_timesheet_csv": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Export one weekly timesheet as CSV text (verbatim, untrusted content).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "week_start": {
+          "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "week_start"
+      ],
+      "title": "export_timesheet_csvArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Raw CSV export of a timesheet or a project's time entries.",
+      "properties": {
+        "csv": {
+          "title": "Csv",
+          "type": "string"
+        },
+        "format": {
+          "title": "Format",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format",
+        "csv"
+      ],
+      "title": "TimeCsvResult",
+      "type": "object"
+    },
+    "title": "Export timesheet csv"
   },
   "export_workspace": {
     "annotations": {
@@ -16700,7 +17695,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind",
           "type": "string"
@@ -17168,7 +18164,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind9",
           "type": "string"
@@ -17403,6 +18400,41 @@
           "title": "Status3",
           "type": "string"
         },
+        "TimeRow": {
+          "properties": {
+            "entry_count": {
+              "title": "Entry Count",
+              "type": "integer"
+            },
+            "key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Key"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "total_seconds": {
+              "title": "Total Seconds",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "entry_count",
+            "key",
+            "label",
+            "total_seconds"
+          ],
+          "title": "TimeRow",
+          "type": "object"
+        },
         "WidgetDataRead": {
           "properties": {
             "buckets": {
@@ -17466,6 +18498,20 @@
                   "type": "null"
                 }
               ]
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/TimeRow"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Time"
             },
             "title": {
               "title": "Title",
@@ -19039,7 +20085,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "Built-in project report (six widgets). Not saved dashboards; use list_dashboards.",
+    "description": "Built-in project report (seven widgets). Not saved dashboards; use list_dashboards.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -19379,7 +20425,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind9",
           "type": "string"
@@ -19614,6 +20661,41 @@
           "title": "Status3",
           "type": "string"
         },
+        "TimeRow": {
+          "properties": {
+            "entry_count": {
+              "title": "Entry Count",
+              "type": "integer"
+            },
+            "key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Key"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "total_seconds": {
+              "title": "Total Seconds",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "entry_count",
+            "key",
+            "label",
+            "total_seconds"
+          ],
+          "title": "TimeRow",
+          "type": "object"
+        },
         "WidgetDataRead": {
           "properties": {
             "buckets": {
@@ -19677,6 +20759,20 @@
                   "type": "null"
                 }
               ]
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/TimeRow"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Time"
             },
             "title": {
               "title": "Title",
@@ -21030,6 +22126,212 @@
       "type": "object"
     },
     "title": "Get project template"
+  },
+  "get_running_timer": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get the caller's running timer, or entry=null when none is running.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "title": "get_running_timerArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "TimeEntryRead": {
+          "properties": {
+            "billable": {
+              "title": "Billable",
+              "type": "boolean"
+            },
+            "can_edit": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Edit"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration Seconds"
+            },
+            "ended_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_running": {
+              "title": "Is Running",
+              "type": "boolean"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started At"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "task_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Key"
+            },
+            "task_title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Title"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "user_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Display Name"
+            },
+            "user_id": {
+              "title": "User Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "work_date": {
+              "format": "date",
+              "title": "Work Date",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "billable",
+            "created_at",
+            "description",
+            "duration_seconds",
+            "ended_at",
+            "id",
+            "is_running",
+            "project_id",
+            "started_at",
+            "task_id",
+            "updated_at",
+            "user_id",
+            "version",
+            "work_date",
+            "workspace_id"
+          ],
+          "title": "TimeEntryRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeEntryRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "RunningTimerRead",
+      "type": "object"
+    },
+    "title": "Get running timer"
   },
   "get_saved_filter": {
     "annotations": {
@@ -22479,6 +23781,18 @@
               "title": "Task Number",
               "type": "integer"
             },
+            "time_tracked_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Time Tracked Seconds"
+            },
             "title": {
               "title": "Title",
               "type": "string"
@@ -22919,6 +24233,18 @@
         "task_number": {
           "title": "Task Number",
           "type": "integer"
+        },
+        "time_tracked_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Time Tracked Seconds"
         },
         "title": {
           "title": "Title",
@@ -23781,6 +25107,648 @@
       "type": "object"
     },
     "title": "Get task template"
+  },
+  "get_task_time_summary": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Tracked time total vs estimate for one task (estimate in hours).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "title": "get_task_time_summaryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "entry_count": {
+          "title": "Entry Count",
+          "type": "integer"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate"
+        },
+        "estimate_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate Seconds"
+        },
+        "my_entry_count": {
+          "title": "My Entry Count",
+          "type": "integer"
+        },
+        "my_total_seconds": {
+          "title": "My Total Seconds",
+          "type": "integer"
+        },
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "total_seconds": {
+          "title": "Total Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "TaskTimeSummaryRead",
+      "type": "object"
+    },
+    "title": "Get task time summary"
+  },
+  "get_time_entry": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one readable time entry (others' private entries are NOT_FOUND).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "entry_id": {
+          "description": "Time entry id.",
+          "minimum": 1,
+          "title": "Entry Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entry_id"
+      ],
+      "title": "get_time_entryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "billable": {
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "can_edit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Edit"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_running": {
+          "title": "Is Running",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "task_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Title"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "format": "date",
+          "title": "Work Date",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "TimeEntryRead",
+      "type": "object"
+    },
+    "title": "Get time entry"
+  },
+  "get_timesheet": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one user's weekly timesheet with entries and permission flags.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "week_start": {
+          "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "week_start"
+      ],
+      "title": "get_timesheetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Status9": {
+          "enum": [
+            "draft",
+            "submitted",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status9",
+          "type": "string"
+        },
+        "TimeEntryRead": {
+          "properties": {
+            "billable": {
+              "title": "Billable",
+              "type": "boolean"
+            },
+            "can_edit": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Edit"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration Seconds"
+            },
+            "ended_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_running": {
+              "title": "Is Running",
+              "type": "boolean"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started At"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "task_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Key"
+            },
+            "task_title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Title"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "user_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Display Name"
+            },
+            "user_id": {
+              "title": "User Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "work_date": {
+              "format": "date",
+              "title": "Work Date",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "billable",
+            "created_at",
+            "description",
+            "duration_seconds",
+            "ended_at",
+            "id",
+            "is_running",
+            "project_id",
+            "started_at",
+            "task_id",
+            "updated_at",
+            "user_id",
+            "version",
+            "work_date",
+            "workspace_id"
+          ],
+          "title": "TimeEntryRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_review": {
+          "title": "Can Review",
+          "type": "boolean"
+        },
+        "can_submit": {
+          "title": "Can Submit",
+          "type": "boolean"
+        },
+        "can_withdraw": {
+          "title": "Can Withdraw",
+          "type": "boolean"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/TimeEntryRead"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "entry_count": {
+          "title": "Entry Count",
+          "type": "integer"
+        },
+        "review_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Note"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed At"
+        },
+        "reviewed_by_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Display Name"
+        },
+        "reviewed_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Id"
+        },
+        "status": {
+          "$ref": "#/$defs/Status9",
+          "title": "Status"
+        },
+        "submitted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted At"
+        },
+        "total_seconds": {
+          "title": "Total Seconds",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_end": {
+          "format": "date",
+          "title": "Week End",
+          "type": "string"
+        },
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "TimesheetRead",
+      "type": "object"
+    },
+    "title": "Get timesheet"
   },
   "get_tool_details": {
     "annotations": {
@@ -25195,6 +27163,18 @@
               "default": 0,
               "title": "Tasks"
             },
+            "time_entries": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Time Entries"
+            },
             "watchers": {
               "anyOf": [
                 {
@@ -25310,6 +27290,20 @@
                 }
               ],
               "title": "Tasks"
+            },
+            "time_entries": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Time Entries"
             },
             "users": {
               "anyOf": [
@@ -25773,6 +27767,18 @@
               "default": 0,
               "title": "Tasks"
             },
+            "time_entries": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Time Entries"
+            },
             "watchers": {
               "anyOf": [
                 {
@@ -25888,6 +27894,20 @@
                 }
               ],
               "title": "Tasks"
+            },
+            "time_entries": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Time Entries"
             },
             "users": {
               "anyOf": [
@@ -27163,6 +29183,18 @@
             "task_number": {
               "title": "Task Number",
               "type": "integer"
+            },
+            "time_tracked_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0,
+              "title": "Time Tracked Seconds"
             },
             "title": {
               "title": "Title",
@@ -35691,6 +37723,18 @@
                 "title": "Task Number",
                 "type": "integer"
               },
+              "time_tracked_seconds": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": 0,
+                "title": "Time Tracked Seconds"
+              },
               "title": {
                 "title": "Title",
                 "type": "string"
@@ -35762,6 +37806,632 @@
       "type": "object"
     },
     "title": "List tasks"
+  },
+  "list_time_entries": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List readable time entries (own, or admin-visible project entries).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "billable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Billable"
+        },
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "from_date": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Date"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "description": "Project id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "running": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Running"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "description": "Task id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "to_date": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To Date"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Id"
+        }
+      },
+      "title": "list_time_entriesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "billable": {
+                "title": "Billable",
+                "type": "boolean"
+              },
+              "can_edit": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": false,
+                "title": "Can Edit"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Description"
+              },
+              "duration_seconds": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Duration Seconds"
+              },
+              "ended_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Ended At"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_running": {
+                "title": "Is Running",
+                "type": "boolean"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Started At"
+              },
+              "task_id": {
+                "title": "Task Id",
+                "type": "integer"
+              },
+              "task_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Key"
+              },
+              "task_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Title"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "user_display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Display Name"
+              },
+              "user_id": {
+                "title": "User Id",
+                "type": "integer"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "work_date": {
+                "format": "date",
+                "title": "Work Date",
+                "type": "string"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "TimeEntryRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List time entries"
+  },
+  "list_timesheets": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List persisted weekly timesheets (workspace admin+ all, members own).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "from_week": {
+          "anyOf": [
+            {
+              "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Week"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        },
+        "to_week": {
+          "anyOf": [
+            {
+              "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To Week"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Id"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_timesheetsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Status9": {
+          "enum": [
+            "draft",
+            "submitted",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status9",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "entry_count": {
+                "title": "Entry Count",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "review_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Review Note"
+              },
+              "reviewed_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reviewed At"
+              },
+              "reviewed_by_display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reviewed By Display Name"
+              },
+              "reviewed_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reviewed By Id"
+              },
+              "status": {
+                "$ref": "#/$defs/Status9",
+                "title": "Status"
+              },
+              "submitted_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Submitted At"
+              },
+              "total_seconds": {
+                "title": "Total Seconds",
+                "type": "integer"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "user_display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Display Name"
+              },
+              "user_id": {
+                "title": "User Id",
+                "type": "integer"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "week_end": {
+                "format": "date",
+                "title": "Week End",
+                "type": "string"
+              },
+              "week_start": {
+                "format": "date",
+                "title": "Week Start",
+                "type": "string"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "TimesheetSummaryRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List timesheets"
   },
   "list_webhook_deliveries": {
     "annotations": {
@@ -38009,6 +40679,18 @@
           "title": "Task Number",
           "type": "integer"
         },
+        "time_tracked_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Time Tracked Seconds"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -38131,6 +40813,412 @@
       "type": "object"
     },
     "title": "Regenerate form token"
+  },
+  "reject_timesheet": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Reject a submitted timesheet (workspace admin+, never own).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional reviewer note (max 2000 chars).",
+          "title": "Note"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_start": {
+          "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "week_start",
+        "version"
+      ],
+      "title": "reject_timesheetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Status9": {
+          "enum": [
+            "draft",
+            "submitted",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status9",
+          "type": "string"
+        },
+        "TimeEntryRead": {
+          "properties": {
+            "billable": {
+              "title": "Billable",
+              "type": "boolean"
+            },
+            "can_edit": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Edit"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration Seconds"
+            },
+            "ended_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_running": {
+              "title": "Is Running",
+              "type": "boolean"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started At"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "task_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Key"
+            },
+            "task_title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Title"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "user_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Display Name"
+            },
+            "user_id": {
+              "title": "User Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "work_date": {
+              "format": "date",
+              "title": "Work Date",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "billable",
+            "created_at",
+            "description",
+            "duration_seconds",
+            "ended_at",
+            "id",
+            "is_running",
+            "project_id",
+            "started_at",
+            "task_id",
+            "updated_at",
+            "user_id",
+            "version",
+            "work_date",
+            "workspace_id"
+          ],
+          "title": "TimeEntryRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_review": {
+          "title": "Can Review",
+          "type": "boolean"
+        },
+        "can_submit": {
+          "title": "Can Submit",
+          "type": "boolean"
+        },
+        "can_withdraw": {
+          "title": "Can Withdraw",
+          "type": "boolean"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/TimeEntryRead"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "entry_count": {
+          "title": "Entry Count",
+          "type": "integer"
+        },
+        "review_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Note"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed At"
+        },
+        "reviewed_by_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Display Name"
+        },
+        "reviewed_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Id"
+        },
+        "status": {
+          "$ref": "#/$defs/Status9",
+          "title": "Status"
+        },
+        "submitted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted At"
+        },
+        "total_seconds": {
+          "title": "Total Seconds",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_end": {
+          "format": "date",
+          "title": "Week End",
+          "type": "string"
+        },
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_review",
+        "can_submit",
+        "can_withdraw",
+        "created_at",
+        "entries",
+        "entry_count",
+        "review_note",
+        "reviewed_at",
+        "reviewed_by_display_name",
+        "reviewed_by_id",
+        "status",
+        "submitted_at",
+        "total_seconds",
+        "updated_at",
+        "user_display_name",
+        "user_id",
+        "version",
+        "week_end",
+        "week_start",
+        "workspace_id"
+      ],
+      "title": "TimesheetRead",
+      "type": "object"
+    },
+    "title": "Reject timesheet"
   },
   "remove_comment_reaction": {
     "annotations": {
@@ -40376,6 +43464,18 @@
           "title": "Task Number",
           "type": "integer"
         },
+        "time_tracked_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Time Tracked Seconds"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -42390,6 +45490,655 @@
     },
     "title": "Set task recurrence"
   },
+  "start_timer": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Start the caller's timer on a task (one running timer per user).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "billable": {
+          "default": true,
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional free-text description (max 2000 chars).",
+          "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "work_date": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Work Date"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "title": "start_timerArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "billable": {
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "can_edit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Edit"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_running": {
+          "title": "Is Running",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "task_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Title"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "format": "date",
+          "title": "Work Date",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "billable",
+        "created_at",
+        "description",
+        "duration_seconds",
+        "ended_at",
+        "id",
+        "is_running",
+        "project_id",
+        "started_at",
+        "task_id",
+        "updated_at",
+        "user_id",
+        "version",
+        "work_date",
+        "workspace_id"
+      ],
+      "title": "TimeEntryRead",
+      "type": "object"
+    },
+    "title": "Start timer"
+  },
+  "stop_time_entry": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Stop a specific running entry (owner member+ or project admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional free-text description (max 2000 chars).",
+          "title": "Description"
+        },
+        "entry_id": {
+          "description": "Time entry id.",
+          "minimum": 1,
+          "title": "Entry Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "entry_id"
+      ],
+      "title": "stop_time_entryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "billable": {
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "can_edit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Edit"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_running": {
+          "title": "Is Running",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "task_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Title"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "format": "date",
+          "title": "Work Date",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "billable",
+        "created_at",
+        "description",
+        "duration_seconds",
+        "ended_at",
+        "id",
+        "is_running",
+        "project_id",
+        "started_at",
+        "task_id",
+        "updated_at",
+        "user_id",
+        "version",
+        "work_date",
+        "workspace_id"
+      ],
+      "title": "TimeEntryRead",
+      "type": "object"
+    },
+    "title": "Stop time entry"
+  },
+  "stop_timer": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Stop the caller's running timer and compute its duration.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional free-text description (max 2000 chars).",
+          "title": "Description"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "title": "stop_timerArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "billable": {
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "can_edit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Edit"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_running": {
+          "title": "Is Running",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "task_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Title"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "format": "date",
+          "title": "Work Date",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "billable",
+        "created_at",
+        "description",
+        "duration_seconds",
+        "ended_at",
+        "id",
+        "is_running",
+        "project_id",
+        "started_at",
+        "task_id",
+        "updated_at",
+        "user_id",
+        "version",
+        "work_date",
+        "workspace_id"
+      ],
+      "title": "TimeEntryRead",
+      "type": "object"
+    },
+    "title": "Stop timer"
+  },
   "submit_form": {
     "annotations": {
       "destructive_hint": false,
@@ -42589,6 +46338,405 @@
       "type": "object"
     },
     "title": "Submit form"
+  },
+  "submit_timesheet": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Submit the caller's weekly timesheet (locks the week).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        },
+        "week_start": {
+          "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "week_start"
+      ],
+      "title": "submit_timesheetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Status9": {
+          "enum": [
+            "draft",
+            "submitted",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status9",
+          "type": "string"
+        },
+        "TimeEntryRead": {
+          "properties": {
+            "billable": {
+              "title": "Billable",
+              "type": "boolean"
+            },
+            "can_edit": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Edit"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration Seconds"
+            },
+            "ended_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_running": {
+              "title": "Is Running",
+              "type": "boolean"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started At"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "task_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Key"
+            },
+            "task_title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Title"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "user_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Display Name"
+            },
+            "user_id": {
+              "title": "User Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "work_date": {
+              "format": "date",
+              "title": "Work Date",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "billable",
+            "created_at",
+            "description",
+            "duration_seconds",
+            "ended_at",
+            "id",
+            "is_running",
+            "project_id",
+            "started_at",
+            "task_id",
+            "updated_at",
+            "user_id",
+            "version",
+            "work_date",
+            "workspace_id"
+          ],
+          "title": "TimeEntryRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_review": {
+          "title": "Can Review",
+          "type": "boolean"
+        },
+        "can_submit": {
+          "title": "Can Submit",
+          "type": "boolean"
+        },
+        "can_withdraw": {
+          "title": "Can Withdraw",
+          "type": "boolean"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/TimeEntryRead"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "entry_count": {
+          "title": "Entry Count",
+          "type": "integer"
+        },
+        "review_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Note"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed At"
+        },
+        "reviewed_by_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Display Name"
+        },
+        "reviewed_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Id"
+        },
+        "status": {
+          "$ref": "#/$defs/Status9",
+          "title": "Status"
+        },
+        "submitted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted At"
+        },
+        "total_seconds": {
+          "title": "Total Seconds",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_end": {
+          "format": "date",
+          "title": "Week End",
+          "type": "string"
+        },
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_review",
+        "can_submit",
+        "can_withdraw",
+        "created_at",
+        "entries",
+        "entry_count",
+        "review_note",
+        "reviewed_at",
+        "reviewed_by_display_name",
+        "reviewed_by_id",
+        "status",
+        "submitted_at",
+        "total_seconds",
+        "updated_at",
+        "user_display_name",
+        "user_id",
+        "version",
+        "week_end",
+        "week_start",
+        "workspace_id"
+      ],
+      "title": "TimesheetRead",
+      "type": "object"
+    },
+    "title": "Submit timesheet"
   },
   "test_webhook": {
     "annotations": {
@@ -44722,7 +48870,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind",
           "type": "string"
@@ -44882,7 +49031,7 @@
               "type": "null"
             }
           ],
-          "description": "Widget config per kind. count: group_by (status|assignee|priority|custom_field), field_id. completion: interval (day|week|month), window_days. overdue: mode (overdue|upcoming), horizon_days, limit. workload: include_estimate.",
+          "description": "Widget config per kind. count: group_by (status|assignee|priority|custom_field), field_id. completion: interval (day|week|month), window_days. overdue: mode (overdue|upcoming), horizon_days, limit. workload: include_estimate. time: group_by (user|project).",
           "title": "Config"
         },
         "dashboard_id": {
@@ -44963,7 +49112,8 @@
             "overdue",
             "workload",
             "goal",
-            "portfolio"
+            "portfolio",
+            "time"
           ],
           "title": "Kind",
           "type": "string"
@@ -49533,6 +53683,18 @@
           "title": "Task Number",
           "type": "integer"
         },
+        "time_tracked_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Time Tracked Seconds"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -50037,6 +54199,268 @@
       "type": "object"
     },
     "title": "Update task template"
+  },
+  "update_time_entry": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a time entry (>=1 field); version required; clear_description clears it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "billable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Billable"
+        },
+        "clear_description": {
+          "default": false,
+          "title": "Clear Description",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional free-text description (max 2000 chars).",
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "description": "Duration in seconds (1-86400, max 24 hours).",
+              "maximum": 86400,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "entry_id": {
+          "description": "Time entry id.",
+          "minimum": 1,
+          "title": "Entry Id",
+          "type": "integer"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "version": {
+          "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Work Date"
+        }
+      },
+      "required": [
+        "entry_id",
+        "version"
+      ],
+      "title": "update_time_entryArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "billable": {
+          "title": "Billable",
+          "type": "boolean"
+        },
+        "can_edit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "Can Edit"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_running": {
+          "title": "Is Running",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "task_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Title"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "work_date": {
+          "format": "date",
+          "title": "Work Date",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "billable",
+        "created_at",
+        "description",
+        "duration_seconds",
+        "ended_at",
+        "id",
+        "is_running",
+        "project_id",
+        "started_at",
+        "task_id",
+        "updated_at",
+        "user_id",
+        "version",
+        "work_date",
+        "workspace_id"
+      ],
+      "title": "TimeEntryRead",
+      "type": "object"
+    },
+    "title": "Update time entry"
   },
   "update_webhook": {
     "annotations": {
@@ -51407,5 +55831,398 @@
       "type": "object"
     },
     "title": "Update workspace member"
+  },
+  "withdraw_timesheet": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Withdraw a submitted timesheet back to draft.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "description": "Expected time entry or timesheet version; stale fails CONFLICT.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_start": {
+          "description": "Timesheet week start date (a Monday, YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "week_start",
+        "version"
+      ],
+      "title": "withdraw_timesheetArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Status9": {
+          "enum": [
+            "draft",
+            "submitted",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status9",
+          "type": "string"
+        },
+        "TimeEntryRead": {
+          "properties": {
+            "billable": {
+              "title": "Billable",
+              "type": "boolean"
+            },
+            "can_edit": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Can Edit"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration Seconds"
+            },
+            "ended_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_running": {
+              "title": "Is Running",
+              "type": "boolean"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started At"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "integer"
+            },
+            "task_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Key"
+            },
+            "task_title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Title"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "user_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Display Name"
+            },
+            "user_id": {
+              "title": "User Id",
+              "type": "integer"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            },
+            "work_date": {
+              "format": "date",
+              "title": "Work Date",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "billable",
+            "created_at",
+            "description",
+            "duration_seconds",
+            "ended_at",
+            "id",
+            "is_running",
+            "project_id",
+            "started_at",
+            "task_id",
+            "updated_at",
+            "user_id",
+            "version",
+            "work_date",
+            "workspace_id"
+          ],
+          "title": "TimeEntryRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_review": {
+          "title": "Can Review",
+          "type": "boolean"
+        },
+        "can_submit": {
+          "title": "Can Submit",
+          "type": "boolean"
+        },
+        "can_withdraw": {
+          "title": "Can Withdraw",
+          "type": "boolean"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/TimeEntryRead"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "entry_count": {
+          "title": "Entry Count",
+          "type": "integer"
+        },
+        "review_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Note"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed At"
+        },
+        "reviewed_by_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Display Name"
+        },
+        "reviewed_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed By Id"
+        },
+        "status": {
+          "$ref": "#/$defs/Status9",
+          "title": "Status"
+        },
+        "submitted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted At"
+        },
+        "total_seconds": {
+          "title": "Total Seconds",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "user_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User Display Name"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "week_end": {
+          "format": "date",
+          "title": "Week End",
+          "type": "string"
+        },
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "can_review",
+        "can_submit",
+        "can_withdraw",
+        "created_at",
+        "entries",
+        "entry_count",
+        "review_note",
+        "reviewed_at",
+        "reviewed_by_display_name",
+        "reviewed_by_id",
+        "status",
+        "submitted_at",
+        "total_seconds",
+        "updated_at",
+        "user_display_name",
+        "user_id",
+        "version",
+        "week_end",
+        "week_start",
+        "workspace_id"
+      ],
+      "title": "TimesheetRead",
+      "type": "object"
+    },
+    "title": "Withdraw timesheet"
   }
 }

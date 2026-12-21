@@ -94,6 +94,7 @@ const DETAIL: TaskDetailRead = {
   subtask_done: 0,
   subtasks: [],
   attachment_count: 0,
+  time_tracked_seconds: 0,
   is_milestone: false,
   is_blocked: false,
   blocked_by_count: 0,

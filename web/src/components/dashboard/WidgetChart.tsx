@@ -15,6 +15,7 @@ import {
   HEALTH_LABELS,
   healthTone,
 } from '../../features/goals';
+import { formatHours } from '../../features/timeTracking';
 
 interface WidgetChartProps {
   widget: WidgetDataRead;
@@ -280,6 +281,61 @@ function PortfolioPanel({ widget }: { widget: WidgetDataRead }) {
   );
 }
 
+function TimeTable({ widget }: { widget: WidgetDataRead }) {
+  const rows = widget.time ?? [];
+  if (rows.length === 0) {
+    return (
+      <p role="status" className="text-small text-fg-muted">
+        No tracked time in scope.
+      </p>
+    );
+  }
+  const max = Math.max(1, ...rows.map((row) => row.total_seconds));
+  return (
+    <table className="w-full text-small">
+      <caption className="sr-only">Tracked time by group</caption>
+      <thead>
+        <tr className="text-left text-caption uppercase text-fg-muted">
+          <th scope="col" className="py-1 pe-2 font-medium">
+            Group
+          </th>
+          <th scope="col" className="py-1 pe-2 font-medium">
+            Time
+          </th>
+          <th scope="col" className="py-1 font-medium">
+            Entries
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key ?? row.label} className="border-t border-border">
+            <th scope="row" className="max-w-64 truncate py-1 pe-2 text-left font-normal text-fg">
+              {row.label}
+            </th>
+            <td className="py-1 pe-2">
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="h-2 rounded-full bg-accent-500"
+                  style={{
+                    width: Math.max(4, (row.total_seconds / max) * 100) + '%',
+                    maxWidth: '8rem',
+                  }}
+                />
+                <span className="tabular-nums text-fg" title={formatHours(row.total_seconds)}>
+                  {formatHours(row.total_seconds)}
+                </span>
+              </span>
+            </td>
+            <td className="py-1 tabular-nums">{row.entry_count}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Render one widget result; the kind picks the section. */
 export function WidgetChart({ widget, actions }: WidgetChartProps) {
   return (
@@ -290,7 +346,11 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
           <p className="text-caption text-fg-muted">
             <Badge variant="neutral">{WIDGET_KIND_LABELS[widget.kind]}</Badge>
             {widget.total !== null ? (
-              <span className="ms-2 tabular-nums">{widget.total} total</span>
+              <span className="ms-2 tabular-nums">
+                {widget.kind === 'time'
+                  ? formatHours(widget.total) + ' total'
+                  : String(widget.total) + ' total'}
+              </span>
             ) : null}
           </p>
         </div>
@@ -319,6 +379,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
         ) : null}
         {widget.kind === 'overdue' ? <OverduePanel widget={widget} /> : null}
         {widget.kind === 'workload' ? <WorkloadTable widget={widget} /> : null}
+        {widget.kind === 'time' ? <TimeTable widget={widget} /> : null}
         {widget.kind === 'goal' ? <GoalPanel widget={widget} /> : null}
         {widget.kind === 'portfolio' ? <PortfolioPanel widget={widget} /> : null}
       </div>

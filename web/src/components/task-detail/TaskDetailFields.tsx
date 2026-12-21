@@ -6,6 +6,7 @@ import { Section } from './Section';
 import { TaskApprovalPanel } from './TaskApprovalPanel';
 import { TaskDetailCustomFields } from './TaskDetailCustomFields';
 import { TaskDetailRecurrence } from './TaskDetailRecurrence';
+import { TaskTimeTracking } from './TaskTimeTracking';
 import type { TaskDrafts } from './useTaskDrafts';
 
 export interface TaskDetailFieldsProps {
@@ -137,6 +138,7 @@ export function TaskDetailFields({
         members={members}
         readOnly={readOnly}
       />
+      <TaskTimeTracking detail={detail} readOnly={readOnly} />
     </>
   );
 }

@@ -37,7 +37,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import cast
 
 from pydantic import ValidationError
@@ -49,6 +49,8 @@ from app.activity import record_activity
 from app.editor_text import derive_text
 from app.errors import AppError, conflict
 from app.models import (
+    MAX_ENTRY_SECONDS,
+    MAX_WEEK_ENTRIES,
     Attachment,
     Board,
     Comment,
@@ -66,9 +68,11 @@ from app.models import (
     TaskStatus,
     TaskTag,
     TaskWatcher,
+    TimeEntry,
     User,
     Workspace,
     WorkspaceMember,
+    monday_of,
 )
 from app.models.workspace import KEY_PREFIX_PATTERN
 from app.ordering import ALPHABET, KEY_WIDTH, initial_key, key_between
@@ -80,6 +84,7 @@ from app.schemas.export import (
     ExportTaskApprovalApproverRead,
     ExportTaskApprovalRead,
     ExportTaskRead,
+    ExportTimeEntryRead,
     ExportUserRead,
     ImportCounts,
     ImportIdMap,
@@ -114,6 +119,7 @@ MAX_COMMENTS = 50_000
 MAX_REACTIONS_PER_COMMENT = 100
 MAX_MENTIONS_PER_COMMENT = 100
 MAX_ATTACHMENTS = 50_000
+MAX_TIME_ENTRIES = 50_000
 MAX_TAGS = 5_000
 MAX_USERS = 10_000
 
@@ -220,6 +226,14 @@ class RelationPlan:
 
 
 @dataclass
+class TimeEntryPlan:
+    source: ExportTimeEntryRead
+    task: TaskPlan
+    user_id: int
+    row: TimeEntry | None = None
+
+
+@dataclass
 class ImportPlan:
     payload: ProjectImportFile
     project_name: str = ""
@@ -234,6 +248,7 @@ class ImportPlan:
     comments: list[CommentPlan] = field(default_factory=list)
     attachments: list[AttachmentPlan] = field(default_factory=list)
     relations: list[RelationPlan] = field(default_factory=list)
+    time_entries: list[TimeEntryPlan] = field(default_factory=list)
     new_tags: list[Tag] = field(default_factory=list)
     reused_tag_ids: set[int] = field(default_factory=set)
     tag_by_source_id: dict[int, Tag] = field(default_factory=dict)
@@ -243,6 +258,7 @@ class ImportPlan:
     board_by_source_id: dict[int, BoardPlan] = field(default_factory=dict)
     comment_by_source_id: dict[int, CommentPlan] = field(default_factory=dict)
     attachment_by_source_id: dict[int, AttachmentPlan] = field(default_factory=dict)
+    time_entry_by_source_id: dict[int, TimeEntryPlan] = field(default_factory=dict)
     user_by_source_id: dict[int, int] = field(default_factory=dict)
     watcher_count: int = 0
     warnings: list[ImportMessage] = field(default_factory=list)
@@ -291,6 +307,7 @@ class ImportPlan:
             tags_reused=len(self.reused_tag_ids),
             comments=len(self.comments),
             attachments=len(self.attachments),
+            time_entries=len(self.time_entries),
             relations=len(self.relations),
             watchers=self.watcher_count,
         )
@@ -319,6 +336,10 @@ class ImportPlan:
             attachments={
                 str(source_id): row_id(plan.row.id if plan.row is not None else None)
                 for source_id, plan in self.attachment_by_source_id.items()
+            },
+            time_entries={
+                str(source_id): row_id(plan.row.id if plan.row is not None else None)
+                for source_id, plan in self.time_entry_by_source_id.items()
             },
             tags={
                 str(source_id): row_id(tag.id) for source_id, tag in self.tag_by_source_id.items()
@@ -654,6 +675,7 @@ def _check_item_caps(plan: ImportPlan) -> bool:
         ("boards", len(payload.boards), MAX_BOARDS),
         ("tasks", len(payload.tasks), MAX_TASKS),
         ("comments", len(payload.comments), MAX_COMMENTS),
+        ("time_entries", len(payload.time_entries), MAX_TIME_ENTRIES),
         ("users", len(payload.users), MAX_USERS),
         (
             "attachments",
@@ -1462,6 +1484,81 @@ def _plan_relations(plan: ImportPlan) -> None:
                 plan.relations.append(RelationPlan(task=task, other=other, relation="related"))
 
 
+def _plan_time_entries(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> None:
+    """Plan completed archive time entries (privacy-safe preservation).
+
+    Running timers are ephemeral and skipped. Missing tasks are skipped with
+    a warning; unresolved users fall back to the importing caller (like other
+    required references) with a warning. Each user's workspace week is capped
+    at the same limit the live API enforces.
+    """
+    max_date = date.max - timedelta(days=7)
+    warned_users: set[int] = set()
+    week_counts: dict[tuple[int, date], int] = {}
+    for entry in plan.payload.time_entries:
+        task = plan.task_by_source_id.get(entry.task_id)
+        if task is None:
+            plan.warn(
+                "time_entry_task_missing",
+                f"Time entry {entry.id} references task {entry.task_id} not in the "
+                "archive; skipped.",
+            )
+            continue
+        if entry.work_date > max_date:
+            plan.warn(
+                "time_entry_invalid",
+                f"Time entry {entry.id} has an out-of-range work_date; skipped.",
+            )
+            continue
+        if not 1 <= entry.duration_seconds <= MAX_ENTRY_SECONDS:
+            plan.warn(
+                "time_entry_invalid",
+                f"Time entry {entry.id} has an invalid duration; skipped.",
+            )
+            continue
+        if entry.started_at is None and entry.ended_at is not None:
+            plan.warn(
+                "time_entry_invalid",
+                f"Time entry {entry.id} has an end time without a start; skipped.",
+            )
+            continue
+        if entry.started_at is not None:
+            if entry.ended_at is None:
+                plan.warn(
+                    "time_entry_running_skipped",
+                    f"Time entry {entry.id} is a running timer; running timers are not archived.",
+                )
+                continue
+            if entry.ended_at <= entry.started_at:
+                plan.warn(
+                    "time_entry_invalid",
+                    f"Time entry {entry.id} ends before it starts; skipped.",
+                )
+                continue
+        resolved = resolver.resolve(entry.user_id)
+        if resolved is None:
+            if entry.user_id not in warned_users:
+                warned_users.add(entry.user_id)
+                plan.warn(
+                    "time_entry_user_fallback",
+                    f"Time entry user {resolver.label(entry.user_id)} was not found in "
+                    "the target workspace; entries fall back to the importing caller.",
+                )
+            resolved = caller_id
+        week_key = (resolved, monday_of(entry.work_date))
+        if week_counts.get(week_key, 0) >= MAX_WEEK_ENTRIES:
+            plan.warn(
+                "time_entry_week_limit",
+                f"Time entries for user {resolved} in week {week_key[1].isoformat()} "
+                f"exceed {MAX_WEEK_ENTRIES}; extra entries were skipped.",
+            )
+            continue
+        week_counts[week_key] = week_counts.get(week_key, 0) + 1
+        te_plan = TimeEntryPlan(source=entry, task=task, user_id=resolved)
+        plan.time_entries.append(te_plan)
+        plan.time_entry_by_source_id[entry.id] = te_plan
+
+
 async def _plan_import(
     db: AsyncSession,
     workspace: Workspace,
@@ -1490,6 +1587,7 @@ async def _plan_import(
     _plan_comments(plan, resolver, caller.id)
     _plan_attachments(plan, resolver, caller.id)
     _plan_relations(plan)
+    _plan_time_entries(plan, resolver, caller.id)
     if any(user_id != caller.id for user_id in plan.user_by_source_id.values()):
         plan.warn(
             "project_access_not_granted",
@@ -1688,6 +1786,27 @@ async def _apply_import(
             db.add(CommentReaction(comment_id=comment.row.id, user_id=user_id, emoji=emoji))
         for user_id in comment.mentioned_user_ids:
             db.add(CommentMention(comment_id=comment.row.id, user_id=user_id))
+
+    for time_entry in plan.time_entries:
+        assert time_entry.task.row is not None
+        entry_row = TimeEntry(
+            workspace_id=workspace.id,
+            project_id=project.id,
+            task_id=time_entry.task.row.id,
+            user_id=time_entry.user_id,
+            work_date=time_entry.source.work_date,
+            description=time_entry.source.description,
+            billable=time_entry.source.billable,
+            started_at=time_entry.source.started_at,
+            ended_at=time_entry.source.ended_at,
+            duration_seconds=time_entry.source.duration_seconds,
+            version=max(1, time_entry.source.version),
+            created_at=time_entry.source.created_at,
+            updated_at=time_entry.source.updated_at,
+        )
+        db.add(entry_row)
+        time_entry.row = entry_row
+    await db.flush()
 
     for attachment in plan.attachments:
         assert attachment.task.row is not None

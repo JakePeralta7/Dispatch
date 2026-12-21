@@ -138,6 +138,16 @@ class DashboardCsvResult(TypedDict):
     csv: str
 
 
+class TimeCsvResult(TypedDict):
+    """Raw CSV export of a timesheet or a project's time entries."""
+
+    format: str
+    csv: str
+    workspace_id: NotRequired[int]
+    user_id: NotRequired[int]
+    project_id: NotRequired[int]
+
+
 class ToolSummary(TypedDict):
     """One tool summary returned by `search_tools`."""
 

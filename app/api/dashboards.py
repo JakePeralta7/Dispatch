@@ -52,7 +52,7 @@ def _require_csv(format: str) -> None:
 
 @router.get("/projects/{project_id}/dashboard", response_model=DashboardDataRead)
 async def project_dashboard(project_id: int, db: DbSession, current: Caller) -> DashboardDataRead:
-    """The project's default report (six widgets over that project)."""
+    """The project's default report (seven widgets over that project)."""
     return await dashboard_service.project_dashboard(db, current.user, project_id)
 
 

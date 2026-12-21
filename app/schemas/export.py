@@ -33,7 +33,7 @@ from app.vocabularies import ApprovalDecision, ApprovalPolicy, ApprovalRowState
 
 #: Current archive format. Additive fields keep the major version; a
 #: breaking shape change bumps it and import starts rejecting it.
-FORMAT_VERSION = "1.0.0"
+FORMAT_VERSION = "1.1.0"
 FORMAT_MAJOR = 1
 
 
@@ -153,6 +153,29 @@ class ExportCommentRead(BaseModel):
     updated_at: datetime
 
 
+class ExportTimeEntryRead(BaseModel):
+    """One completed time entry in a project archive (1.1.0, additive).
+
+    Only entries visible to the exporting caller are included (own entries
+    for a plain member; every entry for an admin+); running timers are
+    ephemeral and are not archived. `billable` defaults to true so 1.0
+    archives (which never carried entries) remain compatible.
+    """
+
+    id: int
+    task_id: int
+    user_id: int
+    work_date: date
+    description: str | None = None
+    billable: bool = True
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    duration_seconds: int
+    version: int = 1
+    created_at: datetime
+    updated_at: datetime
+
+
 class ProjectArchivePayload(BaseModel):
     """The project snapshot itself, shared by export and import readers."""
 
@@ -161,6 +184,8 @@ class ProjectArchivePayload(BaseModel):
     boards: list[BoardRead]
     tasks: list[ExportTaskRead]
     comments: list[ExportCommentRead]
+    #: Additive in format 1.1.0; archives before EAB-101 parse with [].
+    time_entries: list[ExportTimeEntryRead] = Field(default_factory=list)
 
 
 class ProjectExportRead(ProjectArchivePayload):
@@ -201,6 +226,7 @@ class ImportCounts(BaseModel):
     tags_reused: int = 0
     comments: int = 0
     attachments: int = 0
+    time_entries: int = 0
     relations: int = 0
     watchers: int = 0
 
@@ -231,6 +257,7 @@ class ImportIdMap(BaseModel):
     tasks: dict[str, int] = Field(default_factory=dict)
     comments: dict[str, int] = Field(default_factory=dict)
     attachments: dict[str, int] = Field(default_factory=dict)
+    time_entries: dict[str, int] = Field(default_factory=dict)
     tags: dict[str, int] = Field(default_factory=dict)
     users: dict[str, int] = Field(default_factory=dict)
     task_keys: dict[str, str] = Field(default_factory=dict)

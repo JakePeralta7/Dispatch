@@ -19,7 +19,13 @@ from dispatch_mcp.helpers.tasks import do_list_tasks
 from dispatch_mcp.runtime import DispatchMcpError, error_details
 from tests.fakes import FakeClient, call_tool, make_response
 
-EXPORT_TOOLS = {"export_project", "export_workspace", "export_dashboard_csv"}
+EXPORT_TOOLS = {
+    "export_project",
+    "export_workspace",
+    "export_dashboard_csv",
+    "export_timesheet_csv",
+    "export_project_time_csv",
+}
 META_TOOLS = {"search_tools", "get_tool_details"}
 
 
@@ -121,7 +127,7 @@ class TestConciseDetail:
                 detailed.append(name)
             else:
                 assert "detail" not in props, name
-        assert len(detailed) == 63
+        assert len(detailed) == 69
         schema = tools["list_tasks"].input_schema
         assert schema["properties"]["detail"]["enum"] == ["concise", "detailed"]
         assert "default" not in schema["properties"]["detail"] or (
@@ -273,7 +279,7 @@ class TestConciseDetail:
 class TestTypedOutputSchemas:
     def test_every_tool_has_a_typed_output_schema(self):
         tools = _all_tools()
-        assert len(tools) == 195
+        assert len(tools) == 213
         for name, tool in tools.items():
             schema = tool.output_schema
             assert schema, name
@@ -341,6 +347,7 @@ class TestTypedOutputSchemas:
                 "remove_comment_reaction",
                 "clear_default_dashboard",
                 "clear_default_saved_filter",
+                "delete_time_entry",
                 "add_task_tag",
                 "add_task_watcher",
                 "add_task_assignee",
@@ -453,7 +460,7 @@ class TestToolSelectionAndCatalog:
             "decide_task_approval",
             "cancel_task_approval",
         }
-        assert len(toolsets.KNOWN_TOOLSETS) == 21
+        assert len(toolsets.KNOWN_TOOLSETS) == 22
         assert "approvals" in toolsets.KNOWN_TOOLSETS
         for name in approval_names:
             assert "DictOutput" not in str(tools[name].output_schema.get("title", "")), name

@@ -264,6 +264,33 @@ def visible_project_id_select(user: User) -> Select[int]:
     )
 
 
+def admin_project_id_select(user: User) -> Select[int]:
+    """Select of every live project where *user* has effective admin+ role.
+
+    Counterpart of :func:`visible_project_id_select` for resources that are
+    private to their owner unless a project admin+ may inspect them (time
+    entries, timesheets). Instance admins see every project; workspace
+    owners/admins are admins of every project in their workspaces; everyone
+    else needs a project membership with role owner/admin.
+    """
+    stmt = (
+        select(Project.id)
+        .join(Workspace, Workspace.id == Project.workspace_id)
+        .where(Project.deleted_at.is_(None), Workspace.deleted_at.is_(None))
+    )
+    if user.is_instance_admin:
+        return stmt
+    ws_admin = select(WorkspaceMember.workspace_id).where(
+        WorkspaceMember.user_id == user.id,
+        WorkspaceMember.role.in_(_WORKSPACE_ADMIN_ROLES),
+    )
+    pm_admin = select(ProjectMember.project_id).where(
+        ProjectMember.user_id == user.id,
+        ProjectMember.role.in_(("owner", "admin")),
+    )
+    return stmt.where(or_(Project.workspace_id.in_(ws_admin), Project.id.in_(pm_admin)))
+
+
 async def may_delete_project(db: AsyncSession, user: User, project: Project) -> bool:
     """Project deletion is project owner or workspace admin+ (not project admin)."""
     if user.is_instance_admin:
