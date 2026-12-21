@@ -1,8 +1,10 @@
 """Project-scoped authorization: the single source of the 404/403 distinction.
 
-Rules (frozen for every later task):
+Rules (frozen for every later task, extended by E19 guests):
 
-* role ranking is ``viewer < member < admin < owner``;
+* role ranking is ``guest < viewer < commenter < member < admin < owner``;
+  guests are workspace members whose only data access is the projects they
+  were explicitly granted, and their project role is capped at commenter;
 * an instance admin is effectively ``owner`` everywhere;
 * a workspace owner/admin is effectively ``admin`` on every project in that
   workspace (never ``owner``: project ownership is the membership row);
@@ -22,10 +24,26 @@ from app.errors import conflict, forbidden, not_found
 from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember
 
 #: Low to high; index is the rank (owner can do everything an admin can).
-ROLE_RANK: dict[str, int] = {"viewer": 0, "member": 1, "admin": 2, "owner": 3}
+#: ``guest`` ranks below viewer: workspace-wide reads and management need
+#: viewer+, so a guest reaches only explicitly granted project routes.
+#: ``commenter`` is project-only (read plus comment, no task writes).
+ROLE_RANK: dict[str, int] = {
+    "guest": -1,
+    "viewer": 0,
+    "commenter": 1,
+    "member": 2,
+    "admin": 3,
+    "owner": 4,
+}
 
 #: Roles that receive the workspace-admin project bypass.
 _WORKSPACE_ADMIN_ROLES = ("owner", "admin")
+
+#: The workspace role of an external collaborator (E19).
+GUEST_ROLE = "guest"
+
+#: Highest project role a guest can ever hold, whatever a stale row says.
+GUEST_MAX_PROJECT_ROLE = "commenter"
 
 
 def role_rank(role: str) -> int:
@@ -38,6 +56,20 @@ def has_role(role: str | None, minimum: str) -> bool:
     return role is not None and role_rank(role) >= role_rank(minimum)
 
 
+def cap_guest_project_role(workspace_role: str | None, project_role: str | None) -> str | None:
+    """Cap a guest's project role at commenter (pure, applied everywhere).
+
+    A workspace guest is an external collaborator: even a stale or
+    mistakenly granted project row (member/admin/owner) must never become
+    write or administration. Non-guests are returned unchanged.
+    """
+    if workspace_role != GUEST_ROLE or project_role is None:
+        return project_role
+    if role_rank(project_role) > role_rank(GUEST_MAX_PROJECT_ROLE):
+        return GUEST_MAX_PROJECT_ROLE
+    return project_role
+
+
 def project_role_from(
     workspace_role: str | None,
     project_role: str | None,
@@ -47,14 +79,14 @@ def project_role_from(
     """Effective project role from prefetched membership rows.
 
     The bypass table in one pure function: instance admin → owner; workspace
-    owner/admin → admin; otherwise the project membership role (``None`` when
-    the project is invisible to the caller).
+    owner/admin → admin; otherwise the project membership role capped for
+    guests (``None`` when the project is invisible to the caller).
     """
     if is_instance_admin:
         return "owner"
     if workspace_role in _WORKSPACE_ADMIN_ROLES:
         return "admin"
-    return project_role
+    return cap_guest_project_role(workspace_role, project_role)
 
 
 def effective_workspace_role(user: User, membership_role: str | None) -> str | None:
@@ -135,6 +167,57 @@ async def get_accessible_workspace(
     return workspace
 
 
+async def _audit_guest_denial(
+    db: AsyncSession,
+    user: User,
+    workspace_id: int,
+    *,
+    scope: str,
+    minimum: str,
+    project_id: int | None = None,
+    known_role: str | None = None,
+) -> None:
+    """Record a denied guest probe in the security log (guests only).
+
+    Anonymous-ish noise is avoided by recording only when the caller really is
+    a workspace guest. The event is committed immediately because the request
+    itself ends in 403 and its session would otherwise roll the row back; the
+    check runs before any mutation in every authorization path, so the commit
+    cannot publish partial writes. Audit failures never change the denial.
+    """
+    try:
+        role = known_role
+        if role is None:
+            role = await db.scalar(
+                select(WorkspaceMember.role).where(
+                    WorkspaceMember.workspace_id == workspace_id,
+                    WorkspaceMember.user_id == user.id,
+                )
+            )
+        if role != GUEST_ROLE:
+            return
+        from app.services import security_audit
+
+        await security_audit.record_security_event(
+            db,
+            security_audit.GUEST_ACCESS_DENIED,
+            "denied",
+            user_id=user.id,
+            actor_id=user.id,
+            detail={
+                "scope": scope,
+                "workspace_id": workspace_id,
+                "project_id": project_id,
+                "minimum": minimum,
+            },
+            commit=True,
+        )
+    except Exception:  # noqa: BLE001 - auditing must never break the denial
+        import logging
+
+        logging.getLogger("dispatch.authz").exception("guest denial audit failed")
+
+
 async def require_workspace_role(
     db: AsyncSession, user: User, workspace_id: int, minimum: str
 ) -> tuple[Workspace, str]:
@@ -147,6 +230,14 @@ async def require_workspace_role(
         # Non-members must not learn that the workspace exists.
         raise not_found("Workspace")
     if not has_role(role, minimum):
+        await _audit_guest_denial(
+            db,
+            user,
+            workspace_id,
+            scope="workspace",
+            minimum=minimum,
+            known_role=role,
+        )
         raise forbidden()
     return workspace, role
 
@@ -178,7 +269,7 @@ async def effective_project_role(db: AsyncSession, user: User, project: Project)
     workspace_role = await workspace_role_for(db, user, project.workspace_id)
     if workspace_role in _WORKSPACE_ADMIN_ROLES:
         return "admin"
-    return await _project_member_role(db, user, project.id)
+    return cap_guest_project_role(workspace_role, await _project_member_role(db, user, project.id))
 
 
 async def get_accessible_project(
@@ -203,6 +294,14 @@ async def require_project_role(
         raise not_found("Project")
     project, role = pair
     if not has_role(role, minimum):
+        await _audit_guest_denial(
+            db,
+            user,
+            project.workspace_id,
+            scope="project",
+            minimum=minimum,
+            project_id=project.id,
+        )
         raise forbidden()
     return project, role
 

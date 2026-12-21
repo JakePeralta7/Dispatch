@@ -34,12 +34,29 @@ from app.schemas.workspaces import (
     workspace_read,
 )
 from app.services.authz import (
+    GUEST_ROLE,
     authorize_membership_change,
+    cap_guest_project_role,
     effective_workspace_role,
     require_workspace_role,
 )
 from app.services.pagination import paginate
 from app.services.slugs import slugify, unique_workspace_slug, workspace_slug_taken
+
+
+def _validate_workspace_role(role: str) -> None:
+    """Reject the project-only role in workspace membership.
+
+    Workspace roles are owner/admin/member/viewer plus the E19 guest;
+    "commenter" exists only on project grants.
+    """
+    if role == "commenter":
+        raise validation_error(
+            "invalid_role",
+            "commenter is a project role, not a workspace role.",
+            "role",
+            "Use owner, admin, member, viewer or guest.",
+        )
 
 
 async def create_workspace(db: AsyncSession, user: User, payload: WorkspaceCreate) -> WorkspaceRead:
@@ -90,8 +107,13 @@ async def list_workspaces(
 
 
 async def get_workspace(db: AsyncSession, user: User, workspace_id: int) -> WorkspaceRead:
-    """Read a workspace (any member, including viewers)."""
-    workspace, role = await require_workspace_role(db, user, workspace_id, "viewer")
+    """Read a workspace (any member, including viewers and guests).
+
+    Guests may read the workspace's identity (name/slug) so their scoped
+    project view can render context; every workspace-wide collection and
+    management route still requires viewer+ and refuses them.
+    """
+    workspace, role = await require_workspace_role(db, user, workspace_id, "guest")
     return workspace_read(workspace, role)
 
 
@@ -161,6 +183,7 @@ async def add_workspace_member(
 ) -> WorkspaceMemberRead:
     """Add an existing user to the workspace (admin+; roles below own rank)."""
     workspace, actor_role = await require_workspace_role(db, user, workspace_id, "admin")
+    _validate_workspace_role(payload.role)
     authorize_membership_change(actor_role, None, payload.role, owner_count=0, scope="workspace")
     member_user = await db.get(User, payload.user_id)
     if member_user is None:
@@ -187,6 +210,7 @@ async def update_workspace_member(
 ) -> WorkspaceMemberRead:
     """Change a member's role (admin+; rank and last-owner rules apply)."""
     workspace, _ = await require_workspace_role(db, user, workspace_id, "admin")
+    _validate_workspace_role(payload.role)
     if user_id == user.id:
         raise conflict("cannot_change_own_role", "You cannot change your own membership role.")
     members = (
@@ -209,6 +233,24 @@ async def update_workspace_member(
         scope="workspace",
     )
     member.role = payload.role
+    if payload.role == GUEST_ROLE:
+        # Demotion to guest is a hard cap: any existing project row above
+        # commenter becomes commenter, so write/admin grants cannot survive.
+        rows = (
+            await db.scalars(
+                select(ProjectMember)
+                .where(
+                    ProjectMember.user_id == user_id,
+                    ProjectMember.project_id.in_(
+                        select(Project.id).where(Project.workspace_id == workspace.id)
+                    ),
+                )
+                .with_for_update()
+            )
+        ).all()
+        for row in rows:
+            capped = cap_guest_project_role(GUEST_ROLE, row.role)
+            row.role = capped if capped in ("viewer", "commenter") else "viewer"
     await db.commit()
     member_user = await db.get(User, user_id)
     assert member_user is not None  # membership FK guarantees the user exists

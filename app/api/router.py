@@ -18,6 +18,7 @@ from app.api import (
     export,
     forms,
     goals,
+    guests,
     inbox,
     mfa,
     notifications,
@@ -34,6 +35,7 @@ from app.api import (
     sessions,
     settings,
     setup,
+    sharing,
     statuses,
     tasks,
     templates,
@@ -54,6 +56,8 @@ api_router.include_router(tasks.router)
 api_router.include_router(approvals.router)
 api_router.include_router(templates.router)
 api_router.include_router(forms.router)
+api_router.include_router(sharing.router)
+api_router.include_router(guests.router)
 api_router.include_router(comments.router)
 api_router.include_router(attachments.router)
 api_router.include_router(search.router)

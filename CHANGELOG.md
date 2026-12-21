@@ -37,6 +37,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (18 tools; 213 total, including destructive `delete_time_entry` with
   dry-run/plan token) are updated together. See `docs/time-tracking.md`.
   Rate cards, hourly rates, currency, budgets and invoicing are deferred.
+- External sharing (E19, migration `0027`): workspace **guests** (a
+  `workspace_member` row with role `guest`, ranked below viewer) whose only
+  data access is explicit `project_member` grants of `viewer` (read-only) or
+  `commenter` (read plus comments). Guests cannot see unrelated projects,
+  workspace members/settings/dashboards/templates/automations or the security
+  audit log, cannot manage members or share links, and a conversion to guest
+  caps existing project roles at commenter. Guest invite/list/update/grant/
+  revoke APIs integrate with the existing invitation email and membership
+  flows. **Public read-only share links** for a project, board or task store
+  only the SHA-256 of a 256-bit capability token (shown once), support expiry,
+  revocation and an optional Argon2id-hashed password (HMAC unlock token in a
+  header), compare digests in constant time, answer one uniform 404 for every
+  invalid/expired/revoked/archived target, and are rate-limited and audited
+  (create/view/password failure/revoke/expiry attempts) without leaking token
+  material. Public payloads are sanitized (no comments, attachments, custom
+  fields, emails or usernames). Adds the `/share/{token}` portal-lite page,
+  project share-link and workspace guest admin sections, `dispatch-client`
+  `share_links.*`/`guests.*` operations and nine `dispatch-mcp` `sharing`
+  tools. See `docs/external-sharing.md`.
 - Forms / intake (E12/EAB-92, migration `0023`): project-scoped forms built
   from ordered questions (title, description or any enabled project custom
   field) with task defaults (title/description fallbacks, priority, assignee,

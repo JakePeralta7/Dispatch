@@ -47,12 +47,14 @@ HEALTH_PATH = f"{API_PREFIX}/healthz"
 READY_PATH = f"{API_PREFIX}/readyz"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
-# The public form submission is the one non-Bearer CSRF exemption: it is a
-# capability-token endpoint that never reads a session or cookie (the token
-# in the path is the only authorization), exactly like the WS ticket
-# exception is scoped to its own route. The pattern mirrors the service's
-# token alphabet/length so no other path can ever match it.
+# The public form submission and the public share unlock are the non-Bearer
+# CSRF exemptions: both are capability-token endpoints that never read a
+# session or cookie (the token in the path is the only authorization),
+# exactly like the WS ticket exception is scoped to its own route. The
+# patterns mirror each service's token alphabet/length so no other path can
+# ever match them.
 PUBLIC_FORM_SUBMIT_PATTERN = re.compile(r"^/api/v1/public/forms/[A-Za-z0-9_-]{20,200}/submissions$")
+PUBLIC_SHARE_UNLOCK_PATTERN = re.compile(r"^/api/v1/public/shares/[A-Za-z0-9_-]{20,200}/unlock$")
 
 # (method, path) pairs reachable while setup is incomplete. Everything
 # else under /api/v1 is 403 setup_incomplete until setup completes.
@@ -275,7 +277,11 @@ def register_guards(app: FastAPI) -> None:
                 return _error_response(request, "setup_incomplete", "Setup is not complete.", 403)
 
         csrf_exempt = (
-            method == "POST" and PUBLIC_FORM_SUBMIT_PATTERN.fullmatch(path) is not None
+            method == "POST"
+            and (
+                PUBLIC_FORM_SUBMIT_PATTERN.fullmatch(path) is not None
+                or PUBLIC_SHARE_UNLOCK_PATTERN.fullmatch(path) is not None
+            )
         ) or (token_valid and not is_csrf_never_exempt_path(path))
         if method not in SAFE_METHODS and not csrf_exempt and not csrf_valid(request):
             response = _error_response(

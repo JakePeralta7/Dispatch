@@ -6350,6 +6350,163 @@
         "title": "GoalSummaryRead",
         "type": "object"
       },
+      "GuestCreate": {
+        "description": "Invite an existing user as a workspace guest with explicit grants.",
+        "properties": {
+          "project_grants": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GuestProjectGrant"
+            },
+            "title": "Project Grants",
+            "type": "array"
+          },
+          "send_invitation": {
+            "default": false,
+            "title": "Send Invitation",
+            "type": "boolean"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "GuestCreate",
+        "type": "object"
+      },
+      "GuestPatch": {
+        "description": "Replace a guest's project grants (the full desired set).",
+        "properties": {
+          "project_grants": {
+            "items": {
+              "$ref": "#/components/schemas/GuestProjectGrant"
+            },
+            "title": "Project Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_grants"
+        ],
+        "title": "GuestPatch",
+        "type": "object"
+      },
+      "GuestProjectGrant": {
+        "description": "One explicit project grant for a guest: read-only or comment access.",
+        "properties": {
+          "access": {
+            "default": "read",
+            "enum": [
+              "read",
+              "comment"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "GuestProjectGrant",
+        "type": "object"
+      },
+      "GuestProjectGrantRead": {
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "comment"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_key": {
+            "title": "Project Key",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "commenter"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "project_key",
+          "access",
+          "role"
+        ],
+        "title": "GuestProjectGrantRead",
+        "type": "object"
+      },
+      "GuestRead": {
+        "description": "A workspace guest with their grants (admin-only view).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "project_grants": {
+            "items": {
+              "$ref": "#/components/schemas/GuestProjectGrantRead"
+            },
+            "title": "Project Grants",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "user_id",
+          "username",
+          "display_name",
+          "project_grants",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "GuestRead",
+        "type": "object"
+      },
       "ImportCounts": {
         "description": "How many entities an import created (or would create, on a dry run).",
         "properties": {
@@ -6982,6 +7139,22 @@
         "title": "Items[GoalSummaryRead]",
         "type": "object"
       },
+      "Items_GuestRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GuestRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[GuestRead]",
+        "type": "object"
+      },
       "Items_InboxEntryRead_": {
         "properties": {
           "items": {
@@ -7156,6 +7329,22 @@
           "items"
         ],
         "title": "Items[SessionRead]",
+        "type": "object"
+      },
+      "Items_ShareLinkRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShareLinkRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[ShareLinkRead]",
         "type": "object"
       },
       "Items_StatusRead_": {
@@ -8565,7 +8754,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -8589,7 +8780,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -8617,7 +8810,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -8895,7 +9090,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -9602,6 +9799,19 @@
         "title": "ProjectTemplateSnapshot",
         "type": "object"
       },
+      "PublicBoardInfo": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PublicBoardInfo",
+        "type": "object"
+      },
       "PublicFormField": {
         "description": "A question as an anonymous submitter sees it (no workspace ids).",
         "properties": {
@@ -9742,6 +9952,284 @@
           "confirmation_message"
         ],
         "title": "PublicFormSubmitRead",
+        "type": "object"
+      },
+      "PublicProjectInfo": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "key",
+          "description"
+        ],
+        "title": "PublicProjectInfo",
+        "type": "object"
+      },
+      "PublicShareRead": {
+        "description": "Everything one public link may reveal, and nothing else.\n\n``scope`` selects which section is populated: ``project`` fills\n``boards`` + ``tasks``, ``board`` fills ``board`` + ``statuses`` +\n``tasks``, ``task`` fills ``task``.",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicBoardInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project": {
+            "$ref": "#/components/schemas/PublicProjectInfo"
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "board",
+              "task"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "statuses": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublicStatusInfo"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicTaskDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tasks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublicTaskSummary"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scope",
+          "project"
+        ],
+        "title": "PublicShareRead",
+        "type": "object"
+      },
+      "PublicStatusInfo": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "category"
+        ],
+        "title": "PublicStatusInfo",
+        "type": "object"
+      },
+      "PublicTaskDetail": {
+        "description": "One task as shown through a task-scoped link.",
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Text"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "is_completed": {
+            "title": "Is Completed",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_category": {
+            "title": "Status Category",
+            "type": "string"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTaskSummary"
+            },
+            "title": "Subtasks",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "description_text",
+          "status",
+          "status_category",
+          "priority",
+          "due_date",
+          "assignee",
+          "is_completed",
+          "created_at",
+          "updated_at",
+          "subtasks"
+        ],
+        "title": "PublicTaskDetail",
+        "type": "object"
+      },
+      "PublicTaskSummary": {
+        "description": "One task row as shown in a public project/board listing.",
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "is_completed": {
+            "title": "Is Completed",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_category": {
+            "title": "Status Category",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "status",
+          "status_category",
+          "priority",
+          "due_date",
+          "assignee",
+          "is_completed",
+          "updated_at"
+        ],
+        "title": "PublicTaskSummary",
         "type": "object"
       },
       "ReadinessChecks": {
@@ -11197,6 +11685,437 @@
           "setup_completed"
         ],
         "title": "SetupStatusRead",
+        "type": "object"
+      },
+      "ShareLinkCreate": {
+        "description": "Create one read-only link; the target fields must match ``scope``.",
+        "properties": {
+          "board_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "board",
+              "task"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "ShareLinkCreate",
+        "type": "object"
+      },
+      "ShareLinkCreated": {
+        "description": "Creation response: the plaintext capability is shown exactly once.",
+        "properties": {
+          "access_count": {
+            "title": "Access Count",
+            "type": "integer"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_expired": {
+            "title": "Is Expired",
+            "type": "boolean"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "public_path": {
+            "title": "Public Path",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "board",
+              "task"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "project_id",
+          "scope",
+          "board_id",
+          "task_id",
+          "label",
+          "token_prefix",
+          "has_password",
+          "expires_at",
+          "revoked_at",
+          "is_expired",
+          "created_by_id",
+          "last_used_at",
+          "access_count",
+          "created_at",
+          "updated_at",
+          "token",
+          "public_path"
+        ],
+        "title": "ShareLinkCreated",
+        "type": "object"
+      },
+      "ShareLinkRead": {
+        "description": "Share-link metadata (never the token or its hash).",
+        "properties": {
+          "access_count": {
+            "title": "Access Count",
+            "type": "integer"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_expired": {
+            "title": "Is Expired",
+            "type": "boolean"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "board",
+              "task"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "project_id",
+          "scope",
+          "board_id",
+          "task_id",
+          "label",
+          "token_prefix",
+          "has_password",
+          "expires_at",
+          "revoked_at",
+          "is_expired",
+          "created_by_id",
+          "last_used_at",
+          "access_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ShareLinkRead",
+        "type": "object"
+      },
+      "ShareUnlockRead": {
+        "description": "Short-lived proof of a successful password check for one link.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "unlock_token": {
+            "title": "Unlock Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unlock_token",
+          "expires_at"
+        ],
+        "title": "ShareUnlockRead",
+        "type": "object"
+      },
+      "ShareUnlockRequest": {
+        "description": "Password presented for a protected link.",
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "ShareUnlockRequest",
         "type": "object"
       },
       "StatusCreate": {
@@ -13935,7 +14854,9 @@
                   "owner",
                   "admin",
                   "member",
-                  "viewer"
+                  "commenter",
+                  "viewer",
+                  "guest"
                 ],
                 "type": "string"
               },
@@ -16707,7 +17628,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -16731,7 +17654,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -16759,7 +17684,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -16844,7 +17771,9 @@
               "owner",
               "admin",
               "member",
-              "viewer"
+              "commenter",
+              "viewer",
+              "guest"
             ],
             "title": "Role",
             "type": "string"
@@ -25050,6 +25979,263 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/share-links": {
+      "get": {
+        "description": "List a project's share links, newest first (viewer+; no token material).",
+        "operationId": "list_share_links_api_v1_projects__project_id__share_links_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_ShareLinkRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Share Links",
+        "tags": [
+          "sharing"
+        ]
+      },
+      "post": {
+        "description": "Create one read-only link for the project, a board or a task (admin+).\n\nThe plaintext token is returned exactly once; only its hash is stored.",
+        "operationId": "create_share_link_api_v1_projects__project_id__share_links_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Create Share Link",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/share-links/{share_link_id}": {
+      "delete": {
+        "description": "Revoke a link (admin+, idempotent); every later access is a 404.",
+        "operationId": "revoke_share_link_api_v1_projects__project_id__share_links__share_link_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "share_link_id",
+            "required": true,
+            "schema": {
+              "title": "Share Link Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Revoke Share Link",
+        "tags": [
+          "sharing"
+        ]
+      },
+      "get": {
+        "description": "Read one link's metadata (viewer+).",
+        "operationId": "get_share_link_api_v1_projects__project_id__share_links__share_link_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "share_link_id",
+            "required": true,
+            "schema": {
+              "title": "Share Link Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Share Link",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/status-updates": {
       "get": {
         "description": "Status-update history, newest first (viewer+), optionally paged.",
@@ -27840,6 +29026,158 @@
         ]
       }
     },
+    "/api/v1/public/shares/{token}": {
+      "get": {
+        "description": "Sanitized read-only payload for a public link; anything invalid is 404.",
+        "operationId": "read_public_share_api_v1_public_shares__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Unlock token from POST /public/shares/{token}/unlock.",
+            "in": "header",
+            "name": "x-share-unlock",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Unlock token from POST /public/shares/{token}/unlock.",
+              "title": "X-Share-Unlock"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicShareRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The link is password protected (share_password_required)."
+          },
+          "404": {
+            "description": "Unknown, revoked, expired, archived or deleted target (all indistinguishable)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "429": {
+            "description": "Too many reads for this link and source address."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Read Public Share",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
+    "/api/v1/public/shares/{token}/unlock": {
+      "post": {
+        "description": "Check a link password (rate limited, audited) and mint an unlock token.",
+        "operationId": "unlock_public_share_api_v1_public_shares__token__unlock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareUnlockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareUnlockRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Wrong password (share_password_invalid)."
+          },
+          "404": {
+            "description": "Unknown, revoked, expired, archived or deleted target (all indistinguishable)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "429": {
+            "description": "Too many password attempts for this link and source address."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Unlock Public Share",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
     "/api/v1/readyz": {
       "get": {
         "operationId": "readyz_api_v1_readyz_get",
@@ -29425,7 +30763,7 @@
         ]
       },
       "post": {
-        "description": "Post a comment or one-level reply (member+); body_text is derived server-side.",
+        "description": "Post a comment or one-level reply (commenter+); body_text is derived server-side.",
         "operationId": "create_comment_api_v1_tasks__task_id__comments_post",
         "parameters": [
           {
@@ -32198,6 +33536,479 @@
         "summary": "Create Goal",
         "tags": [
           "goals"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/guests": {
+      "get": {
+        "description": "Guests of the workspace with their project grants (workspace admin+).",
+        "operationId": "list_guests_api_v1_workspaces__workspace_id__guests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_GuestRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Guests",
+        "tags": [
+          "guests"
+        ]
+      },
+      "post": {
+        "description": "Invite an existing user as a guest with explicit project grants (admin+).\n\n``send_invitation`` queues the existing invitation email when the user has\nno password yet; the membership itself is the workspace-member row.",
+        "operationId": "invite_guest_api_v1_workspaces__workspace_id__guests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Invite Guest",
+        "tags": [
+          "guests"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/guests/{user_id}": {
+      "delete": {
+        "description": "Remove a guest from the workspace and delete every grant (admin+).",
+        "operationId": "revoke_guest_api_v1_workspaces__workspace_id__guests__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Revoke Guest",
+        "tags": [
+          "guests"
+        ]
+      },
+      "get": {
+        "description": "One guest with grants (workspace admin+).",
+        "operationId": "get_guest_api_v1_workspaces__workspace_id__guests__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Guest",
+        "tags": [
+          "guests"
+        ]
+      },
+      "patch": {
+        "description": "Replace a guest's project grants (workspace admin+).",
+        "operationId": "update_guest_api_v1_workspaces__workspace_id__guests__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Guest",
+        "tags": [
+          "guests"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/guests/{user_id}/projects/{project_id}": {
+      "delete": {
+        "description": "Remove one project grant from a guest (workspace admin+, idempotent).",
+        "operationId": "revoke_guest_project_api_v1_workspaces__workspace_id__guests__user_id__projects__project_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Revoke Guest Project",
+        "tags": [
+          "guests"
+        ]
+      },
+      "put": {
+        "description": "Grant one project to a guest as read or comment (workspace admin+).",
+        "operationId": "grant_guest_project_api_v1_workspaces__workspace_id__guests__user_id__projects__project_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "access",
+            "required": true,
+            "schema": {
+              "enum": [
+                "read",
+                "comment"
+              ],
+              "title": "Access",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Grant Guest Project",
+        "tags": [
+          "guests"
         ]
       }
     },

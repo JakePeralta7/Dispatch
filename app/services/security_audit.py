@@ -48,6 +48,18 @@ SETTINGS_UPDATE = "settings.update"
 ADMIN_USER_CREATE = "admin.user_create"
 ADMIN_USER_UPDATE = "admin.user_update"
 ADMIN_USER_PASSWORD_RESET = "admin.user_password_reset"
+# External sharing (E19): guest membership lifecycle and public link use.
+GUEST_INVITE = "guest.invite"
+GUEST_ACCEPT = "guest.accept"
+GUEST_UPDATE = "guest.update"
+GUEST_REVOKE = "guest.revoke"
+GUEST_ACCESS_DENIED = "guest.access_denied"
+SHARE_CREATE = "share.create"
+SHARE_VIEW = "share.view"
+SHARE_PASSWORD_FAILURE = "share.password_failure"
+SHARE_REVOKE = "share.revoke"
+SHARE_EXPIRED_ACCESS = "share.expired_access"
+SHARE_DENIED = "share.denied"
 
 _SENSITIVE_MARKERS = (
     "password",

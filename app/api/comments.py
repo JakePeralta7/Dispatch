@@ -159,8 +159,12 @@ async def _resolve_comment(
 
 
 def _require_author(comment: Comment, user: User, role: str) -> None:
-    """Author-only gate: non-authors and viewers cannot edit or delete."""
-    if comment.author_id != user.id or not has_role(role, "member"):
+    """Author-only gate: non-authors and read-only viewers cannot edit/delete.
+
+    A commenter (the guest comment grant) may manage their own comment, but
+    never someone else's.
+    """
+    if comment.author_id != user.id or not has_role(role, "commenter"):
         raise forbidden()
 
 
@@ -311,8 +315,8 @@ async def list_comments(
 async def create_comment(
     task_id: int, payload: CommentCreate, db: DbSession, current: Caller
 ) -> CommentRead:
-    """Post a comment or one-level reply (member+); body_text is derived server-side."""
-    task, project, _role = await resolve_task(db, current.user, task_id, minimum="member")
+    """Post a comment or one-level reply (commenter+); body_text is derived server-side."""
+    task, project, _role = await resolve_task(db, current.user, task_id, minimum="commenter")
     if payload.parent_comment_id is not None:
         parent = await db.get(Comment, payload.parent_comment_id)
         if parent is None or parent.deleted_at is not None or parent.task_id != task.id:

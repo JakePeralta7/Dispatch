@@ -44,6 +44,7 @@ from app.scheduler import SchedulerState, start_scheduler_task
 from app.services.automation_engine import AutomationEventCollector
 from app.services.forms import FormSubmissionThrottle
 from app.services.settings import startup_load_settings
+from app.services.sharing import ShareAccessThrottle
 from app.services.webhooks import WebhookOutbox
 from app.storage import build_storage_backend
 from app.webhook_delivery import start_dispatcher
@@ -346,6 +347,9 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # Public form intake throttle: in-process like the login throttle, bounded
     # and single-replica by the same deployment contract.
     app.state.form_submission_throttle = FormSubmissionThrottle()
+    # Public share-link throttle (reads and password attempts have separate
+    # budgets on the same bounded instance).
+    app.state.share_access_throttle = ShareAccessThrottle()
 
     register_guards(app)
 

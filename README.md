@@ -79,6 +79,13 @@ Compose file on your own machine.
   dates) and instantiate it with a new name, start date and owner,
   weekend-aware date shifting and an assignee policy; task templates
   prefill repeated tasks and their subtasks. See `docs/templates.md`.
+- **External sharing** - workspace guests scoped to explicitly granted
+  projects (read-only or comment access) and public read-only share links for
+  a project, board or task with expiry, revocation and optional password.
+  Capability tokens are stored hashed, invalid links share one 404, access is
+  rate-limited and audited, and the portal-lite page at `/share/{token}`
+  renders the shared view without any authenticated API. See
+  `docs/external-sharing.md`.
 - **Goals, OKRs and portfolios** - workspace objectives and key results with
   manual progress or visibility-scoped rollups from linked projects/tasks,
   and project portfolios with per-project completion/health rollups. The web
