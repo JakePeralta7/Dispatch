@@ -29,6 +29,7 @@ from app.schemas.boards import BoardRead
 from app.schemas.projects import ProjectRead
 from app.schemas.statuses import StatusRead, StatusSummary
 from app.schemas.tasks import RelationRead, TagRead, TaskPriority
+from app.vocabularies import ApprovalDecision, ApprovalPolicy, ApprovalRowState
 
 #: Current archive format. Additive fields keep the major version; a
 #: breaking shape change bumps it and import starts rejecting it.
@@ -66,6 +67,29 @@ class ExportTaskAssigneeRead(BaseModel):
     is_primary: bool
 
 
+class ExportTaskApprovalApproverRead(BaseModel):
+    """One archived approver decision (users are re-mapped on import)."""
+
+    user_id: int
+    decision: ApprovalDecision = "pending"
+    decided_at: datetime | None = None
+    decision_note: str | None = None
+
+
+class ExportTaskApprovalRead(BaseModel):
+    """Archived approval state; additive so pre-EAB-103 archives parse."""
+
+    state: ApprovalRowState
+    policy: ApprovalPolicy = "any"
+    round: int = 1
+    requested_by_id: int | None = None
+    requested_at: datetime
+    decided_by_id: int | None = None
+    decided_at: datetime | None = None
+    decision_note: str | None = None
+    approvers: list[ExportTaskApprovalApproverRead] = Field(default_factory=list)
+
+
 class ExportTaskRead(BaseModel):
     id: int
     key: str
@@ -93,6 +117,8 @@ class ExportTaskRead(BaseModel):
     custom_fields: dict[str, object] | None
     #: Additive with a default so pre-EAB-94 archives still parse.
     is_milestone: bool = False
+    #: Additive with a default so pre-EAB-103 archives still parse.
+    approval: ExportTaskApprovalRead | None = None
     attachment_count: int
     tags: list[TagRead]
     watcher_ids: list[int]

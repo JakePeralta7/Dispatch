@@ -54,6 +54,8 @@ EXPECTED_TABLES = {
     "setup_state",
     "tag",
     "task",
+    "task_approval",
+    "task_approval_approver",
     "task_assignee",
     "task_custom_field_value",
     "task_idempotency",

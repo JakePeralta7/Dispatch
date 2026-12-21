@@ -8,11 +8,13 @@ from typing import Annotated, Literal, cast
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import ActivityEvent, Tag, Task, TaskStatus, User
+from app.schemas.approvals import TaskApprovalRead
 from app.schemas.common import Name50, Title500
 from app.schemas.custom_fields import CustomFieldValueInput, TaskCustomFieldValueRead
 from app.schemas.recurrence import RecurrenceInput
 from app.schemas.statuses import StatusSummary, status_summary
 from app.schemas.users import UserRef, user_ref
+from app.vocabularies import ApprovalDecision, ApprovalState
 from app.vocabularies import TaskPriority as TaskPriority
 
 # Response shapes are frozen for the board/list UI: every task payload
@@ -75,6 +77,12 @@ class TaskRead(BaseModel):
     attachment_count: int
     tag_ids: list[int]
     watching: bool
+    #: Compact approval summary (EAB-103) so list/board rows can badge and
+    #: filter without a second request; detail adds the full approval object.
+    approval_state: ApprovalState = "not_required"
+    approval_pending: bool = False
+    approval_approver_ids: list[int] = Field(default_factory=list)
+    my_approval_decision: ApprovalDecision | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -113,6 +121,9 @@ class TaskDetailRead(TaskRead):
     watchers: list[UserRef]
     tags: list[TagRead]
     relations: list[RelationRead]
+    #: Current approval with approver decisions, caller affordances and the
+    #: activity-backed history (EAB-103).
+    approval: TaskApprovalRead
 
 
 class BoardColumnRead(BaseModel):
@@ -337,6 +348,10 @@ def task_read(
     attachment_count: int = 0,
     tag_ids: list[int] | None = None,
     watching: bool = False,
+    approval_state: ApprovalState = "not_required",
+    approval_pending: bool = False,
+    approval_approver_ids: list[int] | None = None,
+    my_approval_decision: ApprovalDecision | None = None,
     custom_field_values: list[TaskCustomFieldValueRead] | None = None,
     is_blocked: bool = False,
     blocked_by_count: int = 0,
@@ -382,6 +397,10 @@ def task_read(
         attachment_count=attachment_count,
         tag_ids=list(tag_ids) if tag_ids is not None else [],
         watching=watching,
+        approval_state=approval_state,
+        approval_pending=approval_pending,
+        approval_approver_ids=list(approval_approver_ids) if approval_approver_ids else [],
+        my_approval_decision=my_approval_decision,
         created_at=task.created_at,
         updated_at=task.updated_at,
     )

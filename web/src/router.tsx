@@ -23,6 +23,9 @@ const WorkspaceSettingsPage = lazy(() =>
 const MyTasksPage = lazy(() =>
   import('./pages/MyTasksPage').then((module) => ({ default: module.MyTasksPage })),
 );
+const ApprovalsPage = lazy(() =>
+  import('./pages/ApprovalsPage').then((module) => ({ default: module.ApprovalsPage })),
+);
 const InboxPage = lazy(() =>
   import('./pages/InboxPage').then((module) => ({ default: module.InboxPage })),
 );
@@ -154,6 +157,7 @@ export function AppRoutes() {
                 element={withSuspense(<TemplatesPage />)}
               />
               <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
+              <Route path="approvals" element={withSuspense(<ApprovalsPage />)} />
               <Route path="inbox" element={withSuspense(<InboxPage />)} />
               <Route path="search" element={withSuspense(<SearchPage />)} />
               <Route path="settings/tokens" element={withSuspense(<TokensPage />)} />

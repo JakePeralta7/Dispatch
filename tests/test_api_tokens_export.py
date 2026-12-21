@@ -433,6 +433,8 @@ async def test_export_csv_shape_bom_and_deleted_exclusion(authed_client, db_sess
             "updated",
             "parent_key",
             "assignee_username",
+            "approval_state",
+            "approval_approvers",
         }
         by_title = {row["title"]: row for row in rows}
         assert by_title["Child task"]["parent_key"] == parent["key"]

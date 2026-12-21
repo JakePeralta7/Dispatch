@@ -76,6 +76,89 @@ class ApiTokenRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
+class Decision(StrEnum):
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+
+
+class Note(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, title="Note")]
+
+
+class ApprovalCancel(BaseModel):
+    expected_version: Annotated[int, Field(ge=1, title="Expected Version")]
+    note: Annotated[Note | None, Field(title="Note")] = None
+
+
+class Decision1(StrEnum):
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+
+
+class ApprovalDecisionCreate(BaseModel):
+    decision: Annotated[Decision1, Field(title="Decision")]
+    expected_version: Annotated[int, Field(ge=1, title="Expected Version")]
+    note: Annotated[Note | None, Field(title="Note")] = None
+
+
+class Policy(StrEnum):
+    any = "any"
+    all = "all"
+
+
+class State(StrEnum):
+    not_required = "not_required"
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+    cancelled = "cancelled"
+
+
+class MyDecision(StrEnum):
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+
+
+class Note2(RootModel[str]):
+    root: Annotated[
+        str,
+        Field(
+            description="Message for the approvers (also the request note).",
+            max_length=2000,
+            title="Note",
+        ),
+    ]
+
+
+class ApprovalRequestCreate(BaseModel):
+    approver_ids: Annotated[list[int], Field(max_length=50, min_length=1, title="Approver Ids")]
+    expected_version: Annotated[
+        int,
+        Field(
+            description="The task's current version; stale values are 409 version_conflict.",
+            ge=1,
+            title="Expected Version",
+        ),
+    ]
+    note: Annotated[
+        Note2 | None,
+        Field(description="Message for the approvers (also the request note).", title="Note"),
+    ] = None
+    policy: Annotated[
+        Policy | None,
+        Field(
+            description="any: one approval decides; all: every approver must approve.",
+            title="Policy",
+        ),
+    ] = Policy.any
+
+
 class CommentBody(RootModel[str]):
     root: Annotated[str, Field(max_length=5000, min_length=1, title="Comment Body")]
 
@@ -1386,6 +1469,22 @@ class TaskCustomFieldValueRead(BaseModel):
     value: Annotated[Any | None, Field(title="Value")] = None
 
 
+class ApprovalState(StrEnum):
+    not_required = "not_required"
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+    cancelled = "cancelled"
+
+
+class MyApprovalDecision(StrEnum):
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+
+
 class TaskKeyRead(BaseModel):
     id: Annotated[int, Field(title="Id")]
     key: Annotated[str, Field(title="Key")]
@@ -1630,13 +1729,16 @@ class EventType(StrEnum):
     status_created = "status.created"
     status_updated = "status.updated"
     status_deleted = "status.deleted"
+    task_approval_requested = "task.approval_requested"
+    task_approval_decided = "task.approval_decided"
+    task_approval_cancelled = "task.approval_cancelled"
     webhook_test = "webhook.test"
     automation_rule_fired = "automation.rule_fired"
     automation_rule_failed = "automation.rule_failed"
 
 
 class WebhookSubscriptionCreate(BaseModel):
-    event_types: Annotated[list[EventType], Field(max_length=22, min_length=1, title="Event Types")]
+    event_types: Annotated[list[EventType], Field(max_length=25, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -1655,7 +1757,7 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-    root: Annotated[list[EventType], Field(max_length=22, min_length=1, title="Event Types")]
+    root: Annotated[list[EventType], Field(max_length=25, min_length=1, title="Event Types")]
 
 
 class Url(RootModel[str]):
@@ -1737,6 +1839,45 @@ class ActivityRead(BaseModel):
     task_id: Annotated[int | None, Field(title="Task Id")]
     verb: Annotated[str, Field(title="Verb")]
     workspace_id: Annotated[int | None, Field(title="Workspace Id")]
+
+
+class ApprovalApproverRead(BaseModel):
+    decided_at: Annotated[AwareDatetime | None, Field(title="Decided At")]
+    decision: Annotated[Decision, Field(title="Decision")]
+    decision_note: Annotated[str | None, Field(title="Decision Note")]
+    user: UserRef
+
+
+class ApprovalHistoryRead(BaseModel):
+    action: Annotated[str, Field(title="Action")]
+    actor: UserRef | None
+    approver_ids: Annotated[list[int] | None, Field(title="Approver Ids")] = None
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    id: Annotated[int, Field(title="Id")]
+    note: Annotated[str | None, Field(title="Note")]
+    policy: Annotated[Policy | None, Field(title="Policy")]
+    state: Annotated[State | None, Field(title="State")]
+
+
+class ApprovalListItemRead(BaseModel):
+    approvers: Annotated[list[ApprovalApproverRead] | None, Field(title="Approvers")] = None
+    decided_at: Annotated[AwareDatetime | None, Field(title="Decided At")]
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")]
+    my_decision: Annotated[MyDecision | None, Field(title="My Decision")] = None
+    policy: Annotated[Policy, Field(title="Policy")]
+    priority: Annotated[str, Field(title="Priority")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    project_key: Annotated[str, Field(title="Project Key")]
+    project_name: Annotated[str, Field(title="Project Name")]
+    requested_at: Annotated[AwareDatetime, Field(title="Requested At")]
+    requested_by: UserRef | None
+    round: Annotated[int, Field(title="Round")]
+    state: Annotated[State, Field(title="State")]
+    task_id: Annotated[int, Field(title="Task Id")]
+    task_key: Annotated[str, Field(title="Task Key")]
+    task_title: Annotated[str, Field(title="Task Title")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
 class AttachmentRead(BaseModel):
@@ -1901,6 +2042,10 @@ class ItemsActivityRead(BaseModel):
     items: Annotated[list[ActivityRead], Field(title="Items")]
 
 
+class ItemsApprovalListItemRead(BaseModel):
+    items: Annotated[list[ApprovalListItemRead], Field(title="Items")]
+
+
 class ItemsAttachmentRead(BaseModel):
     items: Annotated[list[AttachmentRead], Field(title="Items")]
 
@@ -2013,12 +2158,35 @@ class SettingsRead(BaseModel):
     values: Annotated[dict[str, Any], Field(title="Values")]
 
 
+class TaskApprovalRead(BaseModel):
+    approvers: Annotated[list[ApprovalApproverRead] | None, Field(title="Approvers")] = None
+    can_cancel: Annotated[bool | None, Field(title="Can Cancel")] = False
+    can_decide: Annotated[bool | None, Field(title="Can Decide")] = False
+    decided_at: Annotated[AwareDatetime | None, Field(title="Decided At")] = None
+    decided_by: UserRef | None = None
+    decision_note: Annotated[str | None, Field(title="Decision Note")] = None
+    history: Annotated[list[ApprovalHistoryRead] | None, Field(title="History")] = None
+    my_decision: Annotated[MyDecision | None, Field(title="My Decision")] = None
+    policy: Annotated[Policy | None, Field(title="Policy")] = None
+    requested_at: Annotated[AwareDatetime | None, Field(title="Requested At")] = None
+    requested_by: UserRef | None = None
+    round: Annotated[int | None, Field(title="Round")] = 0
+    state: Annotated[State, Field(title="State")]
+    task_id: Annotated[int, Field(title="Task Id")]
+    version: Annotated[int, Field(title="Version")]
+
+
 class TaskAssigneeRead(BaseModel):
     is_primary: Annotated[bool, Field(title="Is Primary")]
     user: UserRef
 
 
 class TaskRead(BaseModel):
+    approval_approver_ids: Annotated[list[int] | None, Field(title="Approval Approver Ids")] = None
+    approval_pending: Annotated[bool | None, Field(title="Approval Pending")] = False
+    approval_state: Annotated[ApprovalState | None, Field(title="Approval State")] = (
+        ApprovalState.not_required
+    )
     assignee: UserRef | None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")]
     assignees: Annotated[list[TaskAssigneeRead], Field(title="Assignees")]
@@ -2043,6 +2211,9 @@ class TaskRead(BaseModel):
     is_blocked: Annotated[bool | None, Field(title="Is Blocked")] = False
     is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = False
     key: Annotated[str, Field(title="Key")]
+    my_approval_decision: Annotated[
+        MyApprovalDecision | None, Field(title="My Approval Decision")
+    ] = None
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")]
     position_key: Annotated[str, Field(title="Position Key")]
     priority: Annotated[Priority, Field(title="Priority")]
@@ -2204,6 +2375,12 @@ class SearchItems(BaseModel):
 
 
 class TaskDetailRead(BaseModel):
+    approval: TaskApprovalRead
+    approval_approver_ids: Annotated[list[int] | None, Field(title="Approval Approver Ids")] = None
+    approval_pending: Annotated[bool | None, Field(title="Approval Pending")] = False
+    approval_state: Annotated[ApprovalState | None, Field(title="Approval State")] = (
+        ApprovalState.not_required
+    )
     assignee: UserRef | None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")]
     assignees: Annotated[list[TaskAssigneeRead], Field(title="Assignees")]
@@ -2228,6 +2405,9 @@ class TaskDetailRead(BaseModel):
     is_blocked: Annotated[bool | None, Field(title="Is Blocked")] = False
     is_milestone: Annotated[bool | None, Field(title="Is Milestone")] = False
     key: Annotated[str, Field(title="Key")]
+    my_approval_decision: Annotated[
+        MyApprovalDecision | None, Field(title="My Approval Decision")
+    ] = None
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")]
     position_key: Annotated[str, Field(title="Position Key")]
     priority: Annotated[Priority, Field(title="Priority")]

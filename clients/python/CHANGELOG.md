@@ -9,6 +9,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ### Added
 
+- Approval operations (`approvals.list`, `tasks.approval.get`,
+  `tasks.approval.request`, `tasks.approval.decide`,
+  `tasks.approval.cancel`) with typed `TasksResource` methods, generated
+  wire models and registry coverage. Every approval write carries the task's
+  `expected_version`.
 - Dashboard operations (`dashboards.list/create/get/update/delete/
   set_default/clear_default/data/project` and `dashboards.widgets.create/
   update/delete/data`) with a typed `dashboards` resource, generated wire

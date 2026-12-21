@@ -95,6 +95,13 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     # Recurrence (EAB-89) mutates the task's scheduling fields.
     "task.recurrence_changed": "task.updated",
     "task.recurrence_removed": "task.updated",
+    # Approvals (EAB-103): dedicated events so integrations can react to a
+    # sign-off request or decision without diffing generic task updates.
+    "task.approval_requested": "task.approval_requested",
+    "task.approval_approved": "task.approval_decided",
+    "task.approval_changes_requested": "task.approval_decided",
+    "task.approval_rejected": "task.approval_decided",
+    "task.approval_cancelled": "task.approval_cancelled",
     "comment.added": "comment.created",
     "comment.edited": "comment.updated",
     "comment.deleted": "comment.deleted",

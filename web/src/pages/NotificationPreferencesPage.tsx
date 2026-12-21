@@ -154,9 +154,9 @@ export function NotificationPreferencesPage() {
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium text-fg-muted">Email notifications</p>
               <p className="text-xs text-fg-faint">
-                Mentions, assignments, comments and reminders. Unsubscribe links in every message
-                turn this off too. New accounts default to a daily digest until you change the
-                cadence.
+                Mentions, assignments, comments, approvals and reminders. Unsubscribe links in every
+                message turn this off too. New accounts default to a daily digest until you change
+                the cadence.
               </p>
             </div>
             <Switch

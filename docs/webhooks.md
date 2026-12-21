@@ -33,6 +33,9 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 | `project.updated` / `project.archived` | project mutations (a PATCH that archives emits `project.archived`) |
 | `project.imported` | archive import |
 | `status.created` / `status.updated` / `status.deleted` | status mutations |
+| `task.approval_requested` | `task.approval_requested` |
+| `task.approval_decided` | `task.approval_approved` / `changes_requested` / `rejected` |
+| `task.approval_cancelled` | `task.approval_cancelled` |
 | `webhook.test` | the "Send test" action only |
 | `automation.rule_fired` / `automation.rule_failed` | automation rule activity (rule id/name and action types in `changes`) |
 

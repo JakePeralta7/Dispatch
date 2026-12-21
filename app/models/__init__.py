@@ -6,6 +6,7 @@ Importing this package registers every table on :class:`app.db.Base.metadata`
 
 from __future__ import annotations
 
+from app.models.approval import TaskApproval, TaskApprovalApprover
 from app.models.automations import AutomationRule, AutomationRun
 from app.models.base import (
     API_TOKEN_SCOPES,
@@ -112,6 +113,8 @@ __all__ = [
     "SoftDeleteMixin",
     "Tag",
     "Task",
+    "TaskApproval",
+    "TaskApprovalApprover",
     "TaskAssignee",
     "TaskCustomFieldValue",
     "TaskIdempotency",

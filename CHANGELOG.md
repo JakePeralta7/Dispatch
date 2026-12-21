@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task approvals (E23/EAB-103, migration `0020`): a per-task approval request
+  with `not_required`/`pending`/`approved`/`changes_requested`/`rejected`/
+  `cancelled` states, an any/all multi-approver policy, project-member
+  validation, request/decide/cancel/re-request transitions, decision notes,
+  activity-backed history and task-version optimistic concurrency. Approval
+  never writes the task status or `completed_at`. Adds the `/approvals`
+  workspace/My Approvals list, task badges/filters and a detail panel,
+  EAB-86 notification fan-out (approval email templates included), webhook
+  events, archive export/import, `dispatch-mcp` tools and `dispatch-client`
+  operations. See `docs/approvals.md`.
 - Dashboards and reporting (E16/EAB-96, migration `0018`): workspace-scoped saved dashboards with an extensible widget model (`count` by status/assignee/priority/custom field, `completion` over time, `overdue`/`upcoming` with a bounded task list, `workload` by assignee from open tasks, due dates and estimates), validated filters (project(s), status(es), assignee(s), priority, due/completion date range, subtasks, IANA timezone) and private/project/workspace sharing with per-user defaults. Every aggregate runs under the project-private visibility scope, so cross-project dashboards only include projects the caller can see; soft-deleted tasks never count. The API, OpenAPI/TypeScript types, `dispatch-client` (new `dashboards` resource) and `dispatch-mcp` tools (read data, CRUD, widgets, CSV with the usual dry-run/confirm/idempotency hardening) are updated together, and the web app adds lazy-loaded dashboard pages (workspace index, saved dashboard with filter form and accessible table/bar widgets, built-in project dashboard) with CSV downloads. See `docs/dashboards.md` for the widget config, aggregate semantics and the query budget (one scope resolution plus at most four statements per widget).
 - Automation rules engine (E11/EAB-91, migration `0019`): project- or
   workspace-scoped rules with task/comment/due/scheduled triggers, AND/OR

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from app.api import (
     admin_users,
+    approvals,
     attachments,
     auth,
     automations,
@@ -42,6 +43,7 @@ api_router.include_router(custom_fields.router)
 api_router.include_router(statuses.router)
 api_router.include_router(boards.router)
 api_router.include_router(tasks.router)
+api_router.include_router(approvals.router)
 api_router.include_router(templates.router)
 api_router.include_router(comments.router)
 api_router.include_router(attachments.router)

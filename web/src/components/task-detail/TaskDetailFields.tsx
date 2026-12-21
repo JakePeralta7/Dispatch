@@ -1,8 +1,9 @@
 /** Due/start dates and estimate, each committed on blur or by its button. */
 import { Button, Field, FormField, Input, Switch } from '@ui';
 import { toast } from 'sonner';
-import type { TaskDetailRead, TaskPatchPayload } from '../../api/hooks';
+import type { ProjectMemberRead, TaskDetailRead, TaskPatchPayload } from '../../api/hooks';
 import { Section } from './Section';
+import { TaskApprovalPanel } from './TaskApprovalPanel';
 import { TaskDetailCustomFields } from './TaskDetailCustomFields';
 import { TaskDetailRecurrence } from './TaskDetailRecurrence';
 import type { TaskDrafts } from './useTaskDrafts';
@@ -12,9 +13,16 @@ export interface TaskDetailFieldsProps {
   readOnly: boolean;
   drafts: TaskDrafts;
   patchDetail: (partial: TaskPatchPayload, callbacks?: { onSuccess?: () => void }) => void;
+  members: readonly ProjectMemberRead[];
 }
 
-export function TaskDetailFields({ detail, readOnly, drafts, patchDetail }: TaskDetailFieldsProps) {
+export function TaskDetailFields({
+  detail,
+  readOnly,
+  drafts,
+  patchDetail,
+  members,
+}: TaskDetailFieldsProps) {
   const commitDueDate = () => {
     if (drafts.dueDraft === null) return;
     if (drafts.dueDraft === (detail.due_date ?? '')) return;
@@ -123,6 +131,12 @@ export function TaskDetailFields({ detail, readOnly, drafts, patchDetail }: Task
       </Section>
       <TaskDetailCustomFields detail={detail} readOnly={readOnly} patchDetail={patchDetail} />
       <TaskDetailRecurrence task={detail} readOnly={readOnly} onPatch={patchDetail} />
+      <TaskApprovalPanel
+        projectId={detail.project_id}
+        detail={detail}
+        members={members}
+        readOnly={readOnly}
+      />
     </>
   );
 }

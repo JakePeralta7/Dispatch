@@ -137,6 +137,25 @@ export function BlockedBadge({ task }: { task: TaskRead }) {
   );
 }
 
+/** Compact approval state for board cards and list rows (EAB-103). */
+export function ApprovalBadge({ task }: { task: TaskRead }) {
+  // Optional fallback: a cached payload from before EAB-103 has no state.
+  const state = task.approval_state ?? 'not_required';
+  if (state === 'not_required' || state === 'cancelled') return null;
+  if (state === 'pending') {
+    return (
+      <Badge variant="warning" title="Approval pending">
+        Approval pending
+      </Badge>
+    );
+  }
+  if (state === 'changes_requested') {
+    return <Badge variant="danger">Changes requested</Badge>;
+  }
+  if (state === 'rejected') return <Badge variant="danger">Approval rejected</Badge>;
+  return <Badge variant="info">Approved</Badge>;
+}
+
 export function WatchingEye({ task }: { task: TaskRead }) {
   if (!task.watching) return null;
   return (

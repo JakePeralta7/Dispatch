@@ -29,6 +29,13 @@ Compose file on your own machine.
   status, assignee, priority, due date, tag, move and delete actions
   (start date is available through the API); every bulk item reports
   success, conflict or error instead of a silent partial success.
+- **Approvals** - request sign-off on a task from one or more project
+  members with an any/all policy; approvers approve, request changes or
+  reject with a note, and the requester, task creator or a project admin can
+  cancel or re-request. Pending approvals badge tasks and filter the list,
+  and a workspace-wide `/approvals` list doubles as My Approvals, backed by
+  in-app/email notifications and webhook events. Approval never changes the
+  task status. See `docs/approvals.md`.
 - **Custom fields** — a workspace-level library of typed fields (text,
   number, date, single/multi-select, checkbox) enabled per project with
   required/default settings; typed task values are validated on write and

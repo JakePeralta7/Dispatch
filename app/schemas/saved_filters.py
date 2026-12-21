@@ -19,7 +19,8 @@ from app.vocabularies import SavedViewLayout, SavedViewSharing
 # Criteria shape (validated server-side in app/services/saved_filters.py):
 # {status_ids[], status_category, assignee_id|"me", project_ids[], tag_ids[],
 #  due, q, priority[], due_before, due_after, start_before, start_after,
-#  created_by|"me", watcher|"me", completed, is_milestone, custom_field_id[],
+#  created_by|"me", watcher|"me", completed, is_milestone, approval_state[],
+#  approver_id|"me", custom_field_id[],
 #  custom_field_value[], custom_field_empty[], custom_sort}. Saved views are
 #  stored queries: clients replay criteria against the existing list
 #  endpoints; there is no execution endpoint.

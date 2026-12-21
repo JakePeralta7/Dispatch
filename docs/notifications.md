@@ -53,9 +53,10 @@ apply without a restart.
 Statuses: outbox `pending -> sent | failed -> dead_letter` (or `cancelled`
 when delivery-time suppression stops it; admin retry resets to `pending`);
 notification types `mention`, `assignment`, `comment`, `due_soon`,
-`overdue`, and the reserved `task_update` (no producer yet; `read_at` is
-likewise reserved for future in-app consumers of the durable rows); digest
-cadences `off`, `immediate`, `daily`, `weekly`.
+`overdue`, `approval_requested`, `approval_decided`, and the reserved
+`task_update` (no producer yet; `read_at` is likewise reserved for future
+in-app consumers of the durable rows); digest cadences `off`, `immediate`,
+`daily`, `weekly`.
 
 ## SMTP settings (Settings UI)
 
@@ -85,7 +86,7 @@ token or from MCP.
 | `DELETE /api/v1/notification-mutes/{id}` | Remove a mute (someone else's: 404). |
 | `POST /api/v1/notification-unsubscribe-token` | Mint a footer token for the caller (shown once). |
 | `POST /api/v1/notifications/unsubscribe` | Public, CSRF-guarded: disable optional email from a footer token (idempotent). |
-| `GET /api/v1/inbox` | Filters: `unread_only`, `type` (`mention`, `comment`, `assignment`, `reminder`, `task`), `project_id`, `task_id`, `before_id`, `limit`. |
+| `GET /api/v1/inbox` | Filters: `unread_only`, `type` (`mention`, `comment`, `assignment`, `reminder`, `task`, `approval`), `project_id`, `task_id`, `before_id`, `limit`. |
 | `GET /api/v1/inbox/unread-count` | Nav badge count under the same visibility/mute/preference rules. |
 | `GET/POST /api/v1/inbox/read`, `/inbox/read-all` | Existing read-state endpoints. |
 

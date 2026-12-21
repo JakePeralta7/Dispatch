@@ -26,6 +26,8 @@ from app.models import (
     NotificationMute,
     Project,
     Task,
+    TaskApproval,
+    TaskApprovalApprover,
     TaskAssignee,
     TaskStatus,
     TaskWatcher,
@@ -64,6 +66,21 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
         ActivityEvent.verb == "comment.mentioned",
         ActivityEvent.changes["mentioned_user_ids"].contains([user_id]),
     )
+    # Approval events reach their approvers even when they are neither
+    # assignee, creator nor watcher (EAB-103); the subscription is limited to
+    # approval activity, not every event on a task they merely approve.
+    approving = and_(
+        ActivityEvent.verb.like("task.approval%"),
+        exists(
+            select(1)
+            .select_from(TaskApprovalApprover)
+            .join(TaskApproval, TaskApproval.id == TaskApprovalApprover.approval_id)
+            .where(
+                TaskApproval.task_id == Task.id,
+                TaskApprovalApprover.user_id == user_id,
+            )
+        ),
+    )
     muted_projects = select(NotificationMute.project_id).where(
         NotificationMute.user_id == user_id, NotificationMute.project_id.is_not(None)
     )
@@ -79,6 +96,7 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
             Task.creator_id == user_id,
             watched,
             mentioned,
+            approving,
         ),
         Task.project_id.in_(visible_ids),
         Project.deleted_at.is_(None),
@@ -111,6 +129,8 @@ def _type_condition(filter_type: InboxFilterType) -> Any:
         )
     if filter_type == "reminder":
         return ActivityEvent.verb.in_(("task.due_soon", "task.overdue"))
+    if filter_type == "approval":
+        return ActivityEvent.verb.like("task.approval%")
     return ActivityEvent.verb.like("task.%")
 
 

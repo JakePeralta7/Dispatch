@@ -66,7 +66,7 @@ def test_render_csv_bom_header_assignee_and_parent_key() -> None:
     body = render_csv(rows, {7: ("Alice Smith", "alice")})
     assert body.startswith(
         "\ufeffkey,title,status,priority,assignee,due,created,updated,parent_key,"
-        "assignee_username\r\n"
+        "assignee_username,approval_state,approval_approvers\r\n"
     )
     assert (
         "DSP-1,First task,Todo,medium,Alice Smith,,2026-01-02T03:04:05+00:00,"

@@ -1,6 +1,7 @@
 import { AppLayout, Button, type NavItem, useTheme } from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
+  BadgeCheck,
   BarChart3,
   Bell,
   Inbox,
@@ -26,6 +27,7 @@ import { SearchPalette } from './SearchPalette';
 const baseItems: NavItem[] = [
   { path: '/', label: 'My Projects', icon: LayoutDashboard },
   { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
+  { path: '/approvals', label: 'Approvals', icon: BadgeCheck },
   { path: '/inbox', label: 'Inbox', icon: Inbox },
   { path: '/search', label: 'Search', icon: Search },
   { path: '/settings/notifications', label: 'Notifications', icon: Bell },

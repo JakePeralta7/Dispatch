@@ -30,6 +30,8 @@ from app.models import (
     ProjectTaskSequence,
     Tag,
     Task,
+    TaskApproval,
+    TaskApprovalApprover,
     TaskRelation,
     TaskStatus,
     TaskTag,
@@ -329,6 +331,45 @@ async def test_import_into_another_workspace_keeps_prefix_and_creates_tags(
         select(Tag).where(Tag.workspace_id == other_workspace.id, Tag.name == "import-tag")
     )
     assert tag is not None and tag.color == "#ff0000"
+
+
+async def test_import_restores_approval_state_and_approvers(authed_client, db_session) -> None:
+    env = await _env(db_session, name="ApprovalExport", prefix="APX")
+    async with authed_client(env["owner"]) as client:
+        created = await client.post(
+            f"/api/v1/projects/{env['project'].id}/tasks", json={"title": "Needs approval"}
+        )
+        assert created.status_code == 201, created.text
+        task = created.json()
+        requested = await client.post(
+            f"/api/v1/tasks/{task['id']}/approval/request",
+            json={
+                "approver_ids": [env["member"].id],
+                "policy": "all",
+                "note": "Please sign",
+                "expected_version": task["version"],
+            },
+        )
+        assert requested.status_code == 200, requested.text
+        archive = await _export(client, env["project"].id)
+        exported = next(row for row in archive["tasks"] if row["key"] == task["key"])
+        assert exported["approval"]["state"] == "pending"
+        assert exported["approval"]["policy"] == "all"
+        assert exported["approval"]["approvers"][0]["user_id"] == env["member"].id
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        imported_project_id = response.json()["project"]["id"]
+    approval = await db_session.scalar(
+        select(TaskApproval)
+        .join(Task, Task.id == TaskApproval.task_id)
+        .where(Task.project_id == imported_project_id)
+    )
+    assert approval is not None
+    assert (approval.state, approval.policy, approval.decision_note) == ("pending", "all", None)
+    approver = await db_session.scalar(
+        select(TaskApprovalApprover).where(TaskApprovalApprover.approval_id == approval.id)
+    )
+    assert approver is not None and approver.user_id == env["member"].id
 
 
 async def test_repeated_imports_derive_unique_prefixes_and_slugs(authed_client, db_session) -> None:

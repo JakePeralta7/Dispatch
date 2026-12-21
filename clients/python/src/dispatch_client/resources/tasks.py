@@ -6,7 +6,15 @@ from collections.abc import Callable
 from typing import Any
 
 from ..executor import OperationResult
-from ..models import RecurrenceUpsert, TaskCreate, TaskMove, TaskPatch
+from ..models import (
+    ApprovalCancel,
+    ApprovalDecisionCreate,
+    ApprovalRequestCreate,
+    RecurrenceUpsert,
+    TaskCreate,
+    TaskMove,
+    TaskPatch,
+)
 
 __all__ = ["TasksResource"]
 
@@ -27,6 +35,11 @@ class TasksResource:
         "tasks.assignees.add",
         "tasks.assignees.remove",
         "tasks.assignees.set_primary",
+        "tasks.approval.get",
+        "tasks.approval.request",
+        "tasks.approval.decide",
+        "tasks.approval.cancel",
+        "approvals.list",
     )
 
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
@@ -94,6 +107,26 @@ class TasksResource:
         return self._execute(
             "tasks.assignees.remove", path_params={"task_id": task_id, "user_id": user_id}
         )
+
+    def get_approval(self, task_id: int) -> OperationResult:
+        """Get a task's approval (tasks.approval.get)."""
+        return self._execute("tasks.approval.get", path_params={"task_id": task_id})
+
+    def request_approval(self, task_id: int, body: ApprovalRequestCreate) -> OperationResult:
+        """Request approval (tasks.approval.request)."""
+        return self._execute("tasks.approval.request", path_params={"task_id": task_id}, body=body)
+
+    def decide_approval(self, task_id: int, body: ApprovalDecisionCreate) -> OperationResult:
+        """Approve/request changes/reject (tasks.approval.decide)."""
+        return self._execute("tasks.approval.decide", path_params={"task_id": task_id}, body=body)
+
+    def cancel_approval(self, task_id: int, body: ApprovalCancel) -> OperationResult:
+        """Cancel a pending request (tasks.approval.cancel)."""
+        return self._execute("tasks.approval.cancel", path_params={"task_id": task_id}, body=body)
+
+    def list_approvals(self, **filters: Any) -> OperationResult:
+        """List approvals across visible projects (approvals.list)."""
+        return self._execute("approvals.list", query=filters)
 
     def set_primary_assignee(self, task_id: int, user_id: int) -> OperationResult:
         """Mark an assignee primary; 204 (``tasks.assignees.set_primary``)."""
