@@ -866,6 +866,11 @@ class ItemsEmailOutboxRead(BaseModel):
     items: Annotated[list[EmailOutboxRead], Field(title="Items")]
 
 
+class KeyFact(BaseModel):
+    label: Annotated[str, Field(max_length=100, min_length=1, title="Label")]
+    value: Annotated[str, Field(max_length=500, min_length=1, title="Value")]
+
+
 class LoginCreate(BaseModel):
     password: Annotated[str, Field(max_length=1024, title="Password")]
     username: Annotated[str, Field(max_length=150, min_length=1, title="Username")]
@@ -1016,6 +1021,24 @@ class ProjectMemberRead(BaseModel):
     username: Annotated[str, Field(title="Username")]
 
 
+class KeyFacts(RootModel[list[KeyFact]]):
+    root: Annotated[list[KeyFact], Field(max_length=50, title="Key Facts")]
+
+
+class ProjectOverviewPatch(BaseModel):
+    brief_json: Annotated[dict[str, Any] | None, Field(title="Brief Json")] = None
+    key_facts: Annotated[KeyFacts | None, Field(title="Key Facts")] = None
+    version: Annotated[int, Field(ge=1, title="Version")]
+
+
+class Health(StrEnum):
+    on_track = "on_track"
+    at_risk = "at_risk"
+    off_track = "off_track"
+    on_hold = "on_hold"
+    complete = "complete"
+
+
 class DependencyEnforcement(StrEnum):
     off = "off"
     warn = "warn"
@@ -1049,6 +1072,28 @@ class ProjectRead(BaseModel):
     slug: Annotated[str, Field(title="Slug")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class ProjectResourceCreate(BaseModel):
+    label: Annotated[str, Field(max_length=150, min_length=1, title="Label")]
+    url: Annotated[str, Field(max_length=2048, min_length=1, title="Url")]
+
+
+class ProjectResourceOrder(BaseModel):
+    resource_ids: Annotated[list[int] | None, Field(title="Resource Ids")] = None
+
+
+class Label(RootModel[str]):
+    root: Annotated[str, Field(max_length=150, min_length=1, title="Label")]
+
+
+class Url(RootModel[str]):
+    root: Annotated[str, Field(max_length=2048, min_length=1, title="Url")]
+
+
+class ProjectResourcePatch(BaseModel):
+    label: Annotated[Label | None, Field(title="Label")] = None
+    url: Annotated[Url | None, Field(title="Url")] = None
 
 
 class ProjectTemplateCreate(BaseModel):
@@ -1403,6 +1448,39 @@ class StatusSummary(BaseModel):
     wip_limit: Annotated[int | None, Field(title="Wip Limit")]
 
 
+class State2(StrEnum):
+    on_track = "on_track"
+    at_risk = "at_risk"
+    off_track = "off_track"
+    on_hold = "on_hold"
+    complete = "complete"
+
+
+class StatusUpdateCreate(BaseModel):
+    body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
+    state: Annotated[State2, Field(title="State")]
+    title: Annotated[str, Field(max_length=200, min_length=1, title="Title")]
+
+
+class Title3(RootModel[str]):
+    root: Annotated[str, Field(max_length=200, min_length=1, title="Title")]
+
+
+class StatusUpdatePatch(BaseModel):
+    body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
+    state: Annotated[State2 | None, Field(title="State")] = None
+    title: Annotated[Title3 | None, Field(title="Title")] = None
+    version: Annotated[int, Field(ge=1, title="Version")]
+
+
+class StatusUpdateSummary(BaseModel):
+    author_id: Annotated[int, Field(title="Author Id")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    id: Annotated[int, Field(title="Id")]
+    state: Annotated[State2, Field(title="State")]
+    title: Annotated[str, Field(title="Title")]
+
+
 class TagCreate(BaseModel):
     color: Annotated[Color | None, Field(title="Color")] = None
     name: Annotated[str, Field(max_length=50, min_length=1, title="Name")]
@@ -1415,6 +1493,15 @@ class TagRead(BaseModel):
     name: Annotated[str, Field(title="Name")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class State6(StrEnum):
+    not_required = "not_required"
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+    cancelled = "cancelled"
 
 
 class Assignees1(RootModel[list[int]]):
@@ -1511,7 +1598,7 @@ class Assignees2(RootModel[list[int]]):
     ]
 
 
-class Title3(RootModel[str]):
+class Title4(RootModel[str]):
     root: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
 
 
@@ -1538,7 +1625,7 @@ class TaskPatch(BaseModel):
     ] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
-    title: Annotated[Title3 | None, Field(title="Title")] = None
+    title: Annotated[Title4 | None, Field(title="Title")] = None
     version: Annotated[int | None, Field(title="Version")] = None
 
 
@@ -1554,7 +1641,7 @@ class TaskTemplateInstantiate(BaseModel):
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
-    title: Annotated[Title3 | None, Field(title="Title")] = None
+    title: Annotated[Title4 | None, Field(title="Title")] = None
 
 
 class Name9(RootModel[str]):
@@ -1725,6 +1812,7 @@ class EventType(StrEnum):
     attachment_deleted = "attachment.deleted"
     project_updated = "project.updated"
     project_archived = "project.archived"
+    project_status_updated = "project.status_updated"
     project_imported = "project.imported"
     status_created = "status.created"
     status_updated = "status.updated"
@@ -1738,7 +1826,7 @@ class EventType(StrEnum):
 
 
 class WebhookSubscriptionCreate(BaseModel):
-    event_types: Annotated[list[EventType], Field(max_length=25, min_length=1, title="Event Types")]
+    event_types: Annotated[list[EventType], Field(max_length=26, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -1757,17 +1845,17 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-    root: Annotated[list[EventType], Field(max_length=25, min_length=1, title="Event Types")]
+    root: Annotated[list[EventType], Field(max_length=26, min_length=1, title="Event Types")]
 
 
-class Url(RootModel[str]):
+class Url1(RootModel[str]):
     root: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
 
 class WebhookSubscriptionPatch(BaseModel):
     event_types: Annotated[EventTypes | None, Field(title="Event Types")] = None
     is_active: Annotated[bool | None, Field(title="Is Active")] = None
-    url: Annotated[Url | None, Field(title="Url")] = None
+    url: Annotated[Url1 | None, Field(title="Url")] = None
 
 
 class WebhookSubscriptionRead(BaseModel):
@@ -1969,7 +2057,8 @@ class CommentRead(BaseModel):
     resolved_at: Annotated[AwareDatetime | None, Field(title="Resolved At")]
     resolved_by: UserRef | None
     resolved_by_id: Annotated[int | None, Field(title="Resolved By Id")]
-    task_id: Annotated[int, Field(title="Task Id")]
+    status_update_id: Annotated[int | None, Field(title="Status Update Id")] = None
+    task_id: Annotated[int | None, Field(title="Task Id")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
@@ -2028,12 +2117,15 @@ class InboxEntryRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     id: Annotated[int, Field(title="Id")]
     is_read: Annotated[bool, Field(title="Is Read")]
+    notification_title: Annotated[str | None, Field(title="Notification Title")] = None
     project_id: Annotated[int, Field(title="Project Id")]
     project_key: Annotated[str, Field(title="Project Key")]
     project_name: Annotated[str, Field(title="Project Name")]
-    task_id: Annotated[int, Field(title="Task Id")]
-    task_key: Annotated[str, Field(title="Task Key")]
-    task_title: Annotated[str, Field(title="Task Title")]
+    status_update_id: Annotated[int | None, Field(title="Status Update Id")] = None
+    task_id: Annotated[int | None, Field(title="Task Id")]
+    task_key: Annotated[str | None, Field(title="Task Key")]
+    task_title: Annotated[str | None, Field(title="Task Title")]
+    url_path: Annotated[str | None, Field(title="Url Path")] = None
     verb: Annotated[str, Field(title="Verb")]
     workspace_id: Annotated[int | None, Field(title="Workspace Id")]
 
@@ -2133,6 +2225,17 @@ class ProjectImportRead(BaseModel):
     warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
 
 
+class ProjectResourceRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by: UserRef | None
+    id: Annotated[int, Field(title="Id")]
+    label: Annotated[str, Field(title="Label")]
+    position_key: Annotated[str, Field(title="Position Key")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    url: Annotated[str, Field(title="Url")]
+
+
 class ProjectTemplateInstantiateRead(BaseModel):
     counts: TemplateInstantiateCounts
     project: ProjectRead
@@ -2158,6 +2261,22 @@ class SettingsRead(BaseModel):
     values: Annotated[dict[str, Any], Field(title="Values")]
 
 
+class StatusUpdateRead(BaseModel):
+    author: UserRef
+    author_id: Annotated[int, Field(title="Author Id")]
+    body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")]
+    body_text: Annotated[str, Field(title="Body Text")]
+    comment_count: Annotated[int, Field(title="Comment Count")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    edited_at: Annotated[AwareDatetime | None, Field(title="Edited At")]
+    id: Annotated[int, Field(title="Id")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    state: Annotated[State2, Field(title="State")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+
+
 class TaskApprovalRead(BaseModel):
     approvers: Annotated[list[ApprovalApproverRead] | None, Field(title="Approvers")] = None
     can_cancel: Annotated[bool | None, Field(title="Can Cancel")] = False
@@ -2171,7 +2290,7 @@ class TaskApprovalRead(BaseModel):
     requested_at: Annotated[AwareDatetime | None, Field(title="Requested At")] = None
     requested_by: UserRef | None = None
     round: Annotated[int | None, Field(title="Round")] = 0
-    state: Annotated[State, Field(title="State")]
+    state: Annotated[State6, Field(title="State")]
     task_id: Annotated[int, Field(title="Task Id")]
     version: Annotated[int, Field(title="Version")]
 
@@ -2264,7 +2383,7 @@ class TaskTemplatePatch(BaseModel):
     status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
     subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
     tag_names: Annotated[list[str] | None, Field(title="Tag Names")] = None
-    title: Annotated[Title3 | None, Field(title="Title")] = None
+    title: Annotated[Title4 | None, Field(title="Title")] = None
 
 
 class TaskTemplateRead(BaseModel):
@@ -2348,12 +2467,33 @@ class DashboardDataRead(BaseModel):
     workspace_id: Annotated[int | None, Field(title="Workspace Id")]
 
 
+class ItemsProjectResourceRead(BaseModel):
+    items: Annotated[list[ProjectResourceRead], Field(title="Items")]
+
+
+class ItemsStatusUpdateRead(BaseModel):
+    items: Annotated[list[StatusUpdateRead], Field(title="Items")]
+
+
 class ItemsTaskRead(BaseModel):
     items: Annotated[list[TaskRead], Field(title="Items")]
 
 
 class ItemsTaskTemplateRead(BaseModel):
     items: Annotated[list[TaskTemplateRead], Field(title="Items")]
+
+
+class ProjectOverviewRead(BaseModel):
+    brief_json: Annotated[dict[str, Any] | None, Field(title="Brief Json")]
+    brief_text: Annotated[str, Field(title="Brief Text")]
+    health: Annotated[Health | None, Field(title="Health")]
+    key_facts: Annotated[list[KeyFact], Field(title="Key Facts")]
+    latest_status_update: StatusUpdateSummary | None
+    project_id: Annotated[int, Field(title="Project Id")]
+    resources: Annotated[list[ProjectResourceRead], Field(title="Resources")]
+    updated_at: Annotated[AwareDatetime | None, Field(title="Updated At")]
+    updated_by: UserRef | None
+    version: Annotated[int, Field(title="Version")]
 
 
 class ProjectTemplateSnapshot(BaseModel):

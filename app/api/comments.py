@@ -149,6 +149,11 @@ async def _resolve_comment(
     comment = await db.get(Comment, comment_id)
     if comment is None or comment.deleted_at is not None:
         raise not_found("Comment")
+    if comment.task_id is None:
+        # A status-update comment is not a task comment: these routes answer
+        # exactly like a missing id (uniform 404), never an assertion or an
+        # existence oracle before project visibility is resolved.
+        raise not_found("Comment")
     task, project, role = await resolve_task(db, user, comment.task_id)
     return comment, task, project, role
 

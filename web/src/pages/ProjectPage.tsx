@@ -47,6 +47,7 @@ import {
   useProjectBoards,
   useProjectCustomFields,
   useProjectMembers,
+  useProjectOverview,
   useProjectTasks,
   useRestoreTask,
   useSavedFilters,
@@ -61,6 +62,8 @@ import { BulkActionBar } from '../components/bulk/BulkActionBar';
 import { ProjectCalendar } from '../components/calendar/ProjectCalendar';
 import { ProjectFieldsDialog } from '../components/custom-fields/ProjectFieldsDialog';
 import { ImportProjectDialog } from '../components/ImportProjectDialog';
+import { ProjectHealthChip } from '../components/overview/ProjectHealthChip';
+import { ProjectOverview } from '../components/overview/ProjectOverview';
 import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
 import { TaskDetailActions } from '../components/task-detail/TaskDetailActions';
@@ -98,7 +101,7 @@ import {
 import { parseTimelineZoom, type TaskDatePatch } from '../features/timeline';
 import { useProjectRealtime } from '../realtime';
 
-type ProjectView = 'board' | 'list' | 'calendar' | 'timeline';
+type ProjectView = 'board' | 'list' | 'calendar' | 'timeline' | 'overview';
 
 const NARROW_VIEWPORT = '(max-width: 767px)';
 
@@ -132,6 +135,7 @@ export function ProjectPage() {
   const projectId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
 
   const project = useProject(projectId);
+  const overview = useProjectOverview(projectId);
   const boards = useProjectBoards(projectId);
   const members = useProjectMembers(projectId);
   const customFields = useProjectCustomFields(projectId);
@@ -278,7 +282,12 @@ export function ProjectPage() {
   // board), so a bookmark restores the view it was taken from and switching
   // views pushes a discrete history entry while preserving filter params.
   const requestedView = parseProjectView(searchParams.get('view'));
-  const view: ProjectView = requestedView ?? (isNarrowViewport ? 'list' : 'board');
+  // The overview tab is page state, not a saved-view layout (saved views stay
+  // list/board/calendar/timeline), so it is read from the raw param first.
+  const view: ProjectView =
+    searchParams.get('view') === 'overview'
+      ? 'overview'
+      : (requestedView ?? (isNarrowViewport ? 'list' : 'board'));
   const handleViewChange = (nextView: ProjectView) => {
     if (nextView === view) return;
     setSearchParams((prev) => {
@@ -651,6 +660,7 @@ export function ProjectPage() {
           <Badge variant="neutral" className="font-mono tabular-nums">
             {projectData?.key_prefix}
           </Badge>
+          <ProjectHealthChip health={overview.data?.health} />
           {isArchived ? <Badge variant="warning">Archived</Badge> : null}
           <span className="ml-1 flex items-center gap-1" role="img" aria-label="Project members">
             {memberItems.slice(0, 8).map((member) => (
@@ -679,6 +689,7 @@ export function ProjectPage() {
               viewports instead of wrapping (320px evidence in T74-D). */}
           <Tabs
             tabs={[
+              { id: 'overview', label: 'Overview' },
               { id: 'board', label: 'Board' },
               { id: 'list', label: 'List' },
               { id: 'calendar', label: 'Calendar' },
@@ -800,21 +811,23 @@ export function ProjectPage() {
       }
     >
       <div className="space-y-4">
-        <ProjectFilterBar
-          projectId={projectId}
-          workspaceId={projectData?.workspace_id ?? null}
-          statuses={statuses}
-          members={memberItems}
-          fields={customFieldItems}
-          value={filters}
-          onChange={handleFiltersChange}
-          sort={view === 'list' ? sort : undefined}
-          onSortChange={view === 'list' ? handleSortChange : undefined}
-          layout={view}
-          groupBy={groupBy}
-          columns={listColumns}
-          onApplySaved={handleApplySavedView}
-        />
+        {view !== 'overview' ? (
+          <ProjectFilterBar
+            projectId={projectId}
+            workspaceId={projectData?.workspace_id ?? null}
+            statuses={statuses}
+            members={memberItems}
+            fields={customFieldItems}
+            value={filters}
+            onChange={handleFiltersChange}
+            sort={view === 'list' ? sort : undefined}
+            onSortChange={view === 'list' ? handleSortChange : undefined}
+            layout={view}
+            groupBy={groupBy}
+            columns={listColumns}
+            onApplySaved={handleApplySavedView}
+          />
+        ) : null}
 
         {isArchived ? (
           <Alert variant="warning" role="status">
@@ -987,6 +1000,8 @@ export function ProjectPage() {
                 }
               : {})}
           />
+        ) : view === 'overview' ? (
+          <ProjectOverview projectId={projectId} role={projectData?.role} isArchived={isArchived} />
         ) : view === 'calendar' ? (
           <ProjectCalendar
             tasks={filteredTasks}

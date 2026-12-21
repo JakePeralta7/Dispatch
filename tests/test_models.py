@@ -45,6 +45,9 @@ EXPECTED_TABLES = {
     "project",
     "project_custom_field",
     "project_member",
+    "project_overview",
+    "project_resource",
+    "project_status_update",
     "project_task_sequence",
     "project_template",
     "saved_filter",
@@ -107,6 +110,9 @@ _EXPECTED_JSONB_COLUMNS = {
     ("template_instantiation", "response_body"),
     ("email_outbox", "context"),
     ("notification", "payload"),
+    ("project_overview", "brief_json"),
+    ("project_overview", "key_facts"),
+    ("project_status_update", "body_json"),
 }
 
 

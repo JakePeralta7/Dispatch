@@ -801,6 +801,12 @@ def test_recurrence_and_collaboration_verbs_have_event_mappings() -> None:
     assert event_type_for_verb("comment.mentioned") == "comment.mentioned"
     assert event_type_for_verb("comment.resolved") == "comment.resolved"
     assert event_type_for_verb("comment.unresolved") == "comment.unresolved"
+    # Project overview and status updates (EAB-98).
+    assert event_type_for_verb("project.overview_updated") == "project.updated"
+    assert event_type_for_verb("project.resource_added") == "project.updated"
+    assert event_type_for_verb("project.status_update_created") == "project.status_updated"
+    assert event_type_for_verb("project.status_update_edited") == "project.status_updated"
+    assert event_type_for_verb("project.status_update_deleted") == "project.status_updated"
 
 
 def _literal_activity_verbs() -> set[str]:

@@ -50,7 +50,9 @@ class CommentReactionRead(BaseModel):
 
 class CommentRead(BaseModel):
     id: int
-    task_id: int
+    #: Exactly one target is set: a task or a project status update.
+    task_id: int | None
+    status_update_id: int | None = None
     author_id: int
     author: UserRef
     parent_comment_id: int | None
@@ -75,6 +77,7 @@ def comment_read(
     return CommentRead(
         id=comment.id,
         task_id=comment.task_id,
+        status_update_id=comment.status_update_id,
         author_id=comment.author_id,
         author=user_ref(author),
         parent_comment_id=comment.parent_comment_id,

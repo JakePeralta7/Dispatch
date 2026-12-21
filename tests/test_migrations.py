@@ -141,6 +141,9 @@ _REQUIRED_JSONB_COLUMNS = {
     ("automation_rule", "conditions"),
     ("automation_rule", "actions"),
     ("automation_run", "actions"),
+    ("project_overview", "brief_json"),
+    ("project_overview", "key_facts"),
+    ("project_status_update", "body_json"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.
@@ -1203,5 +1206,57 @@ async def test_task_assignee_backfill_primary_uniqueness_and_downgrade(
             assert (
                 await conn.execute(text("SELECT assignee_id FROM task WHERE id = 1"))
             ).scalar_one() == 2
+    finally:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+
+
+async def test_project_overview_migration_downgrade_clears_project_update_notifications(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    """M-3: the old notification CHECK cannot hold 'project_update' rows.
+
+    A downgrade after real status-update notifications must remove them
+    instead of failing, restore the 6-value CHECK, and upgrade cleanly again.
+    """
+    cfg = alembic_config(database_url)
+    engine = empty_database
+    try:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    'INSERT INTO "user" (id, username, display_name, password_hash) '
+                    "VALUES (1, 'alice', 'Alice', 'hash')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO notification (user_id, type, title) VALUES "
+                    "(1, 'project_update', 'Status update'), (1, 'mention', 'Mention')"
+                )
+            )
+        await _run_alembic(engine, cfg, command.downgrade, "0020")
+        async with engine.connect() as conn:
+            remaining = (
+                await conn.execute(text("SELECT type FROM notification ORDER BY type"))
+            ).scalars()
+            assert list(remaining) == ["mention"]
+        async with engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(
+                    text(
+                        "INSERT INTO notification (user_id, type, title) "
+                        "VALUES (1, 'project_update', 'not allowed')"
+                    )
+                )
+            await conn.rollback()
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO notification (user_id, type, title) "
+                    "VALUES (1, 'project_update', 'allowed again')"
+                )
+            )
     finally:
         await _run_alembic(engine, cfg, command.upgrade, "head")

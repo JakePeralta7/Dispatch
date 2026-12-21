@@ -16,6 +16,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'attachment.deleted',
   'project.updated',
   'project.archived',
+  'project.status_updated',
   'project.imported',
   'status.created',
   'status.updated',

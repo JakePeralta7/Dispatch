@@ -114,6 +114,17 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     "attachment.deleted": "attachment.deleted",
     "project.updated": "project.updated",
     "project.archived": "project.archived",
+    # Project overview and status updates (EAB-98): overview/resource edits are
+    # ordinary project updates; every status-update write notifies subscribers
+    # through the single project.status_updated event type.
+    "project.overview_updated": "project.updated",
+    "project.resource_added": "project.updated",
+    "project.resource_updated": "project.updated",
+    "project.resource_removed": "project.updated",
+    "project.resources_reordered": "project.updated",
+    "project.status_update_created": "project.status_updated",
+    "project.status_update_edited": "project.status_updated",
+    "project.status_update_deleted": "project.status_updated",
     # project.deleted is deliberately unmapped: the subscriptions are removed
     # with the project, so no subscription could receive the event.
     "project.imported": "project.imported",

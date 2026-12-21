@@ -5,8 +5,11 @@ import {
   boardColumnsQueryKey,
   fetchProjectActivity,
   myTasksQueryKey,
+  projectOverviewQueryKey,
   projectQueryKey,
+  projectStatusUpdatesQueryKey,
   projectTasksQueryKey,
+  statusUpdateCommentsPrefixQueryKey,
 } from './api/hooks';
 import type { TicketRead } from './api/types';
 import { POLLING_CONFIG } from './lib/pollingConfig';
@@ -378,6 +381,11 @@ export function useProjectRealtime(projectId: number | null): void {
         await queryClient.invalidateQueries({ queryKey: projectTasksQueryKey(pid) });
         await queryClient.invalidateQueries({ queryKey: myTasksQueryKey(pid) });
         await queryClient.invalidateQueries({ queryKey: projectQueryKey(pid) });
+        await queryClient.invalidateQueries({ queryKey: projectOverviewQueryKey(pid) });
+        await queryClient.invalidateQueries({ queryKey: projectStatusUpdatesQueryKey(pid) });
+        await queryClient.invalidateQueries({
+          queryKey: statusUpdateCommentsPrefixQueryKey(pid),
+        });
       },
       fetchActivityAfter: async (pid, afterId, limit) =>
         (await fetchProjectActivity(pid, afterId, limit)).items,

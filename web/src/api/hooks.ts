@@ -19,6 +19,7 @@ export * from './hooks/customFields';
 export * from './hooks/dashboards';
 export { invalidateProjectTaskQueries } from './hooks/invalidation';
 export * from './hooks/notifications';
+export * from './hooks/overview';
 export * from './hooks/savedFilters';
 export * from './hooks/search';
 export * from './hooks/tasks';
@@ -86,6 +87,7 @@ export type {
   InboxEntryRead,
   InboxUnreadCount,
   Items,
+  KeyFact,
   LoginPayload,
   NotificationMuteCreatePayload,
   NotificationMuteRead,
@@ -101,8 +103,15 @@ export type {
   ProjectMemberCreatePayload,
   ProjectMemberPatchPayload,
   ProjectMemberRead,
+  ProjectOverviewPatchPayload,
+  ProjectOverviewRead,
   ProjectPatchPayload,
   ProjectRead,
+  ProjectResourceCreatePayload,
+  ProjectResourceOrderPayload,
+  ProjectResourcePatchPayload,
+  ProjectResourceRead,
+  ProjectStatusState,
   ProjectTemplateCreatePayload,
   ProjectTemplateDetailRead,
   ProjectTemplateInstantiatePayload,
@@ -126,6 +135,9 @@ export type {
   StatusPatchPayload,
   StatusRead,
   StatusSummary,
+  StatusUpdateCreatePayload,
+  StatusUpdatePatchPayload,
+  StatusUpdateRead,
   TagCreatePayload,
   TagRead,
   TaskApprovalRead,

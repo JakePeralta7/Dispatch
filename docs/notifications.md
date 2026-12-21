@@ -10,8 +10,11 @@ primitives E24 builds on. Migration `0016_notifications_email` owns the schema.
 The **in-app inbox stays derived**. `GET /api/v1/inbox` computes entries live
 from `activity_event` (actor is not me; I am the primary or a co-assignee,
 creator or watcher, or
-the event names me as newly mentioned; the project is visible). Nothing is
-copied into it, so changing an assignee or watcher applies retroactively.
+the event names me as newly mentioned; the project is visible). Project-scoped
+entries (status updates and their discussion, EAB-98) have no task: they appear
+when I hold the durable `notification` row for the activity, i.e. exactly the
+users the fan-out targeted. Nothing is copied into it, so changing an assignee
+or watcher applies retroactively.
 
 `notification` is a **durable side record**, not an inbox replacement. Event
 sites (comment create, task assignment, reminder job) insert one row per
@@ -53,7 +56,8 @@ apply without a restart.
 Statuses: outbox `pending -> sent | failed -> dead_letter` (or `cancelled`
 when delivery-time suppression stops it; admin retry resets to `pending`);
 notification types `mention`, `assignment`, `comment`, `due_soon`,
-`overdue`, `approval_requested`, `approval_decided`, and the reserved
+`overdue`, `project_update` (a project status update, project-scoped with
+`task_id` null), `approval_requested`, `approval_decided`, and the reserved
 `task_update` (no producer yet; `read_at` is likewise reserved for future
 in-app consumers of the durable rows); digest cadences `off`, `immediate`,
 `daily`, `weekly`.
@@ -86,7 +90,7 @@ token or from MCP.
 | `DELETE /api/v1/notification-mutes/{id}` | Remove a mute (someone else's: 404). |
 | `POST /api/v1/notification-unsubscribe-token` | Mint a footer token for the caller (shown once). |
 | `POST /api/v1/notifications/unsubscribe` | Public, CSRF-guarded: disable optional email from a footer token (idempotent). |
-| `GET /api/v1/inbox` | Filters: `unread_only`, `type` (`mention`, `comment`, `assignment`, `reminder`, `task`, `approval`), `project_id`, `task_id`, `before_id`, `limit`. |
+| `GET /api/v1/inbox` | Filters: `unread_only`, `type` (`mention`, `comment`, `assignment`, `reminder`, `task`, `project`, `approval`), `project_id`, `task_id`, `before_id`, `limit`. |
 | `GET /api/v1/inbox/unread-count` | Nav badge count under the same visibility/mute/preference rules. |
 | `GET/POST /api/v1/inbox/read`, `/inbox/read-all` | Existing read-state endpoints. |
 

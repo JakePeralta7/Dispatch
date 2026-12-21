@@ -325,6 +325,10 @@ mode and toolset scope):
 | `get_workspace_custom_field` | `GET /workspaces/{workspace_id}/custom-fields/{field_id}` |
 | `list_projects` | `GET /projects`, or `GET /workspaces/{workspace_id}/projects` when `workspace_id` is given |
 | `get_project` | `GET /projects/{id}` |
+| `get_project_overview` | `GET /projects/{project_id}/overview` (brief, key facts, resources, health chip) |
+| `list_project_status_updates` | `GET /projects/{project_id}/status-updates` (newest first; `page` maps to `offset`) |
+| `get_project_status_update` | `GET /projects/{project_id}/status-updates/{update_id}` |
+| `list_status_update_comments` | `GET /projects/{project_id}/status-updates/{update_id}/comments` (`page` maps to `offset`) |
 | `list_project_members` | `GET /projects/{id}/members` |
 | `list_project_custom_fields` | `GET /projects/{project_id}/custom-fields` (enabled fields in display order) |
 | `list_boards` | `GET /projects/{project_id}/boards` |
@@ -385,6 +389,17 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `import_project` | `POST /projects/import` (multipart; `dry_run` defaults to `true` -- a validation preview with no writes; set `dry_run=false` to import) |
 | `import_tasks` | `POST /projects/import` (multipart CSV/JSON text; `source` is `auto`/`csv`/`asana`/`monday`/`trello`/`jira`; optional `column_map`, `project_name`, `user_map`; `dry_run` defaults to `true`) |
 | `update_project` | `PATCH /projects/{id}` |
+| `update_project_overview` | `PATCH /projects/{project_id}/overview` (brief/key facts; optional `version`) |
+| `add_project_resource` | `POST /projects/{project_id}/overview/resources` (absolute http(s) URL only) |
+| `update_project_resource` | `PATCH /projects/{project_id}/overview/resources/{resource_id}` |
+| `reorder_project_resources` | `PUT /projects/{project_id}/overview/resources/order` (complete id permutation) |
+| `delete_project_resource` | `DELETE /projects/{project_id}/overview/resources/{resource_id} (destructive, confirm=true)` |
+| `create_project_status_update` | `POST /projects/{project_id}/status-updates` |
+| `update_project_status_update` | `PATCH /projects/{project_id}/status-updates/{update_id}` (author or admin; optional `version`) |
+| `delete_project_status_update` | `DELETE /projects/{project_id}/status-updates/{update_id} (destructive, confirm=true)` |
+| `add_status_update_comment` | `POST /projects/{project_id}/status-updates/{update_id}/comments` (@mentions notify) |
+| `update_status_update_comment` | `PATCH /projects/{project_id}/status-updates/{update_id}/comments/{comment_id}` (author only) |
+| `delete_status_update_comment` | `DELETE /projects/{project_id}/status-updates/{update_id}/comments/{comment_id} (destructive, confirm=true; author only)` |
 | `archive_project` | `POST /projects/{id}/archive` |
 | `delete_project` | `DELETE /projects/{id} (destructive, confirm=true)` |
 | `add_project_member` | `POST /projects/{id}/members` |

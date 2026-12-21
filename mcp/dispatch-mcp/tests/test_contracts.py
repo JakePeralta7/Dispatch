@@ -31,6 +31,8 @@ READ_TOOLS = {
     "get_me",
     "get_notification_preferences",
     "get_project",
+    "get_project_overview",
+    "get_project_status_update",
     "get_project_template",
     "get_saved_filter",
     "get_task",
@@ -56,10 +58,12 @@ READ_TOOLS = {
     "list_project_activity",
     "list_project_custom_fields",
     "list_project_members",
+    "list_project_status_updates",
     "list_project_templates",
     "list_projects",
     "list_saved_filters",
     "list_statuses",
+    "list_status_update_comments",
     "list_tags",
     "list_task_activity",
     "list_task_attachments",
@@ -79,6 +83,8 @@ READ_TOOLS = {
 WRITE_TOOLS = {
     "add_comment_reaction",
     "add_project_member",
+    "add_project_resource",
+    "add_status_update_comment",
     "add_task_assignee",
     "add_task_tag",
     "add_task_watcher",
@@ -96,6 +102,7 @@ WRITE_TOOLS = {
     "create_dashboard",
     "create_dashboard_widget",
     "create_project",
+    "create_project_status_update",
     "clear_default_saved_filter",
     "create_project_template",
     "create_saved_filter",
@@ -115,9 +122,12 @@ WRITE_TOOLS = {
     "delete_dashboard",
     "delete_dashboard_widget",
     "delete_project",
+    "delete_project_resource",
+    "delete_project_status_update",
     "delete_project_template",
     "delete_saved_filter",
     "delete_status",
+    "delete_status_update_comment",
     "delete_task",
     "delete_task_recurrence",
     "delete_task_relation",
@@ -143,6 +153,7 @@ WRITE_TOOLS = {
     "remove_task_watcher",
     "remove_workspace_member",
     "remove_comment_reaction",
+    "reorder_project_resources",
     "replay_webhook_delivery",
     "restore_task",
     "resolve_comment",
@@ -161,6 +172,9 @@ WRITE_TOOLS = {
     "update_project",
     "update_project_custom_field",
     "update_project_member",
+    "update_project_overview",
+    "update_project_resource",
+    "update_project_status_update",
     "set_default_saved_filter",
     "set_default_dashboard",
     "clear_default_dashboard",
@@ -169,6 +183,7 @@ WRITE_TOOLS = {
     "update_dashboard_widget",
     "update_saved_filter",
     "update_status",
+    "update_status_update_comment",
     "update_task",
     "update_task_template",
     "update_webhook",
@@ -190,9 +205,12 @@ DESTRUCTIVE_TOOLS = {
     "delete_dashboard",
     "delete_dashboard_widget",
     "delete_project",
+    "delete_project_resource",
+    "delete_project_status_update",
     "delete_project_template",
     "delete_saved_filter",
     "delete_status",
+    "delete_status_update_comment",
     "delete_task",
     "delete_task_recurrence",
     "delete_task_relation",
@@ -221,9 +239,12 @@ DESTRUCTIVE_ARGS = {
     "delete_dashboard": {"dashboard_id": 5},
     "delete_dashboard_widget": {"dashboard_id": 5, "widget_id": 8},
     "delete_project": {"project_id": 11},
+    "delete_project_resource": {"project_id": 11, "resource_id": 3},
+    "delete_project_status_update": {"project_id": 11, "update_id": 4},
     "delete_project_template": {"workspace_id": 7, "template_id": 2},
     "delete_saved_filter": {"filter_id": 3},
     "delete_status": {"project_id": 11, "status_id": 31},
+    "delete_status_update_comment": {"project_id": 11, "update_id": 4, "comment_id": 7},
     "delete_task": {"task_id": 5},
     "delete_task_recurrence": {"task_id": 5},
     "delete_task_relation": {"task_id": 5, "relation_id": 1},
@@ -250,9 +271,9 @@ def _tools():
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # Merged main (EAB-91 automations + EAB-103 approvals) plus EAB-107's two
     # read-only discovery meta-tools.
-    assert len(READ_TOOLS) == 55
-    assert len(WRITE_TOOLS) == 98
-    assert len(READ_TOOLS | WRITE_TOOLS) == 153
+    assert len(READ_TOOLS) == 59
+    assert len(WRITE_TOOLS) == 109
+    assert len(READ_TOOLS | WRITE_TOOLS) == 168
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -289,7 +310,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 153
+    assert len(names) == 168
     assert helpers.writes_registered() is True
 
 

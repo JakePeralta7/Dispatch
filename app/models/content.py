@@ -6,6 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -22,7 +23,12 @@ from app.models.base import SoftDeleteMixin, TimestampMixin
 
 
 class Comment(TimestampMixin, SoftDeleteMixin, Base):
-    """A comment on a task: Lexical JSON plus its derived plain text.
+    """A discussion comment: Lexical JSON plus its derived plain text.
+
+    A comment targets exactly one object: a task (``task_id``) or a project
+    status update (``status_update_id``, EAB-98), enforced by a CHECK. The
+    status-update target reuses the whole collaboration surface -- mentions,
+    reactions, replies and resolution -- instead of a parallel table.
 
     Replies are one level deep: ``parent_comment_id`` points at a top-level
     comment and a reply can never itself be a parent. ``resolved_at`` /
@@ -33,7 +39,10 @@ class Comment(TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "comment"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"), nullable=False)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"))
+    status_update_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_status_update.id", ondelete="CASCADE")
+    )
     author_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
     parent_comment_id: Mapped[int | None] = mapped_column(
         ForeignKey("comment.id", ondelete="CASCADE")
@@ -48,7 +57,9 @@ class Comment(TimestampMixin, SoftDeleteMixin, Base):
     search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
 
     __table_args__ = (
+        CheckConstraint("num_nonnulls(task_id, status_update_id) = 1", name="single_target"),
         Index("ix_comment_task_id", "task_id"),
+        Index("ix_comment_status_update_id", "status_update_id"),
         Index("ix_comment_parent_comment_id", "parent_comment_id"),
         Index("ix_comment_search_vector", "search_vector", postgresql_using="gin"),
     )

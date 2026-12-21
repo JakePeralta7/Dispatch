@@ -1002,9 +1002,11 @@ export interface paths {
          * @description Derived inbox entries, newest first, ``before_id`` cursor pagination.
          *
          *     Filters: ``unread_only``, ``project_id``, ``task_id`` and the ``type``
-         *     group (mention/comment/assignment/reminder/task). A user who turned
-         *     in-app notifications off gets an empty inbox; muted projects/tasks are
-         *     excluded by the shared derived conditions.
+         *     group (mention/comment/assignment/reminder/task/project). A user who
+         *     turned in-app notifications off gets an empty inbox; muted projects and
+         *     tasks are excluded by the shared derived conditions. Project-scoped
+         *     entries (status updates and their discussion) carry no task fields and
+         *     are present when the caller holds the durable notification row.
          */
         get: operations["list_inbox_api_v1_inbox_get"];
         put?: never;
@@ -1605,6 +1607,194 @@ export interface paths {
          * @description Change a project role (project admin+; rank and last-owner rules apply).
          */
         patch: operations["update_project_member_api_v1_projects__project_id__members__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Overview
+         * @description Overview content, resource links and latest health (viewer+).
+         */
+        get: operations["get_project_overview_api_v1_projects__project_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Project Overview
+         * @description Edit the brief and key facts (member+); optional version precondition.
+         */
+        patch: operations["update_project_overview_api_v1_projects__project_id__overview_patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/overview/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Project Resource
+         * @description Add a resource link; only absolute http(s) URLs are accepted (member+).
+         */
+        post: operations["add_project_resource_api_v1_projects__project_id__overview_resources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/overview/resources/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder Project Resources
+         * @description Rewrite the resource order from a complete permutation (member+).
+         */
+        put: operations["reorder_project_resources_api_v1_projects__project_id__overview_resources_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/overview/resources/{resource_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project Resource
+         * @description Remove one resource link (member+).
+         */
+        delete: operations["delete_project_resource_api_v1_projects__project_id__overview_resources__resource_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Project Resource
+         * @description Rename or re-target one resource link (member+).
+         */
+        patch: operations["update_project_resource_api_v1_projects__project_id__overview_resources__resource_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/status-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Status Updates
+         * @description Status-update history, newest first (viewer+), optionally paged.
+         */
+        get: operations["list_project_status_updates_api_v1_projects__project_id__status_updates_get"];
+        put?: never;
+        /**
+         * Create Project Status Update
+         * @description Post a status update (member+); project members are notified.
+         */
+        post: operations["create_project_status_update_api_v1_projects__project_id__status_updates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/status-updates/{update_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Status Update
+         * @description One status update with its author and comment count (viewer+).
+         */
+        get: operations["get_project_status_update_api_v1_projects__project_id__status_updates__update_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project Status Update
+         * @description Delete a status update and its discussion (author or project admin+).
+         */
+        delete: operations["delete_project_status_update_api_v1_projects__project_id__status_updates__update_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Project Status Update
+         * @description Edit a status update (author or project admin+), version-checked.
+         */
+        patch: operations["update_project_status_update_api_v1_projects__project_id__status_updates__update_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/status-updates/{update_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Status Update Comments
+         * @description Discussion on one status update, oldest first (viewer+).
+         */
+        get: operations["list_status_update_comments_api_v1_projects__project_id__status_updates__update_id__comments_get"];
+        put?: never;
+        /**
+         * Add Status Update Comment
+         * @description Comment on a status update (member+); @mentions notify the users.
+         */
+        post: operations["add_status_update_comment_api_v1_projects__project_id__status_updates__update_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/status-updates/{update_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Status Update Comment
+         * @description Soft-delete one's own status-update comment (author-only, member+).
+         */
+        delete: operations["delete_status_update_comment_api_v1_projects__project_id__status_updates__update_id__comments__comment_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Status Update Comment
+         * @description Edit one's own status-update comment (author-only, member+).
+         */
+        patch: operations["update_status_update_comment_api_v1_projects__project_id__status_updates__update_id__comments__comment_id__patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/statuses": {
@@ -3980,8 +4170,10 @@ export interface components {
             resolved_by: components["schemas"]["UserRef"] | null;
             /** Resolved By Id */
             resolved_by_id: number | null;
+            /** Status Update Id */
+            status_update_id?: number | null;
             /** Task Id */
-            task_id: number;
+            task_id: number | null;
             /**
              * Updated At
              * Format: date-time
@@ -4579,18 +4771,24 @@ export interface components {
             id: number;
             /** Is Read */
             is_read: boolean;
+            /** Notification Title */
+            notification_title?: string | null;
             /** Project Id */
             project_id: number;
             /** Project Key */
             project_key: string;
             /** Project Name */
             project_name: string;
+            /** Status Update Id */
+            status_update_id?: number | null;
             /** Task Id */
-            task_id: number;
+            task_id: number | null;
             /** Task Key */
-            task_key: string;
+            task_key: string | null;
             /** Task Title */
-            task_title: string;
+            task_title: string | null;
+            /** Url Path */
+            url_path?: string | null;
             /** Verb */
             verb: string;
             /** Workspace Id */
@@ -4714,6 +4912,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectRead"][];
         };
+        /** Items[ProjectResourceRead] */
+        Items_ProjectResourceRead_: {
+            /** Items */
+            items: components["schemas"]["ProjectResourceRead"][];
+        };
         /** Items[ProjectTemplateRead] */
         Items_ProjectTemplateRead_: {
             /** Items */
@@ -4733,6 +4936,11 @@ export interface components {
         Items_StatusRead_: {
             /** Items */
             items: components["schemas"]["StatusRead"][];
+        };
+        /** Items[StatusUpdateRead] */
+        Items_StatusUpdateRead_: {
+            /** Items */
+            items: components["schemas"]["StatusUpdateRead"][];
         };
         /** Items[TagRead] */
         Items_TagRead_: {
@@ -4773,6 +4981,16 @@ export interface components {
         Items_WorkspaceRead_: {
             /** Items */
             items: components["schemas"]["WorkspaceRead"][];
+        };
+        /**
+         * KeyFact
+         * @description One label/value pair shown in the overview's key facts.
+         */
+        KeyFact: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
         };
         /** LoginCreate */
         LoginCreate: {
@@ -5038,6 +5256,43 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * ProjectOverviewPatch
+         * @description Partial overview edit; omitted fields are unchanged, null clears.
+         */
+        ProjectOverviewPatch: {
+            /** Brief Json */
+            brief_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Key Facts */
+            key_facts?: components["schemas"]["KeyFact"][] | null;
+            /** Version */
+            version: number;
+        };
+        /** ProjectOverviewRead */
+        ProjectOverviewRead: {
+            /** Brief Json */
+            brief_json: {
+                [key: string]: unknown;
+            } | null;
+            /** Brief Text */
+            brief_text: string;
+            /** Health */
+            health: ("on_track" | "at_risk" | "off_track" | "on_hold" | "complete") | null;
+            /** Key Facts */
+            key_facts: components["schemas"]["KeyFact"][];
+            latest_status_update: components["schemas"]["StatusUpdateSummary"] | null;
+            /** Project Id */
+            project_id: number;
+            /** Resources */
+            resources: components["schemas"]["ProjectResourceRead"][];
+            /** Updated At */
+            updated_at: string | null;
+            updated_by: components["schemas"]["UserRef"] | null;
+            /** Version */
+            version: number;
+        };
         /** ProjectPatch */
         ProjectPatch: {
             /** Dependency Enforcement */
@@ -5086,6 +5341,52 @@ export interface components {
             updated_at: string;
             /** Workspace Id */
             workspace_id: number;
+        };
+        /** ProjectResourceCreate */
+        ProjectResourceCreate: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ProjectResourceOrder
+         * @description The complete new order of a project's resources (a permutation).
+         */
+        ProjectResourceOrder: {
+            /** Resource Ids */
+            resource_ids?: number[];
+        };
+        /** ProjectResourcePatch */
+        ProjectResourcePatch: {
+            /** Label */
+            label?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /** ProjectResourceRead */
+        ProjectResourceRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["UserRef"] | null;
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Position Key */
+            position_key: string;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Url */
+            url: string;
         };
         /**
          * ProjectTemplateCreate
@@ -5814,6 +6115,94 @@ export interface components {
             position_key: string;
             /** Wip Limit */
             wip_limit: number | null;
+        };
+        /** StatusUpdateCreate */
+        StatusUpdateCreate: {
+            /** Body Json */
+            body_json?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "on_track" | "at_risk" | "off_track" | "on_hold" | "complete";
+            /** Title */
+            title: string;
+        };
+        /** StatusUpdatePatch */
+        StatusUpdatePatch: {
+            /** Body Json */
+            body_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** State */
+            state?: ("on_track" | "at_risk" | "off_track" | "on_hold" | "complete") | null;
+            /** Title */
+            title?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** StatusUpdateRead */
+        StatusUpdateRead: {
+            author: components["schemas"]["UserRef"];
+            /** Author Id */
+            author_id: number;
+            /** Body Json */
+            body_json: {
+                [key: string]: unknown;
+            } | null;
+            /** Body Text */
+            body_text: string;
+            /** Comment Count */
+            comment_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Edited At */
+            edited_at: string | null;
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "on_track" | "at_risk" | "off_track" | "on_hold" | "complete";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * StatusUpdateSummary
+         * @description Compact row for the overview header (the latest update).
+         */
+        StatusUpdateSummary: {
+            /** Author Id */
+            author_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "on_track" | "at_risk" | "off_track" | "on_hold" | "complete";
+            /** Title */
+            title: string;
         };
         /** TagCreate */
         TagCreate: {
@@ -6788,7 +7177,7 @@ export interface components {
         /** WebhookSubscriptionCreate */
         WebhookSubscriptionCreate: {
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /**
              * Is Active
              * @default true
@@ -6810,7 +7199,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -6832,7 +7221,7 @@ export interface components {
         /** WebhookSubscriptionPatch */
         WebhookSubscriptionPatch: {
             /** Event Types */
-            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
+            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Url */
@@ -6848,7 +7237,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -9232,7 +9621,7 @@ export interface operations {
                 unread_only?: boolean;
                 project_id?: number | null;
                 task_id?: number | null;
-                type?: ("mention" | "comment" | "assignment" | "reminder" | "task" | "approval") | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task" | "approval" | "project") | null;
             };
             header?: never;
             path?: never;
@@ -9316,7 +9705,7 @@ export interface operations {
             query?: {
                 project_id?: number | null;
                 task_id?: number | null;
-                type?: ("mention" | "comment" | "assignment" | "reminder" | "task" | "approval") | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task" | "approval" | "project") | null;
             };
             header?: never;
             path?: never;
@@ -10859,6 +11248,649 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMemberRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_project_overview_api_v1_projects__project_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOverviewRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_project_overview_api_v1_projects__project_id__overview_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectOverviewPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOverviewRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_project_resource_api_v1_projects__project_id__overview_resources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectResourceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResourceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reorder_project_resources_api_v1_projects__project_id__overview_resources_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectResourceOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_ProjectResourceRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_project_resource_api_v1_projects__project_id__overview_resources__resource_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                resource_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_project_resource_api_v1_projects__project_id__overview_resources__resource_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                resource_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectResourcePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResourceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_project_status_updates_api_v1_projects__project_id__status_updates_get: {
+        parameters: {
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_StatusUpdateRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_project_status_update_api_v1_projects__project_id__status_updates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusUpdateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusUpdateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_project_status_update_api_v1_projects__project_id__status_updates__update_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusUpdateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_project_status_update_api_v1_projects__project_id__status_updates__update_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_project_status_update_api_v1_projects__project_id__status_updates__update_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusUpdatePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusUpdateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_status_update_comments_api_v1_projects__project_id__status_updates__update_id__comments_get: {
+        parameters: {
+            query?: {
+                limit?: number | null;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_CommentRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_status_update_comment_api_v1_projects__project_id__status_updates__update_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_status_update_comment_api_v1_projects__project_id__status_updates__update_id__comments__comment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_status_update_comment_api_v1_projects__project_id__status_updates__update_id__comments__comment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                update_id: number;
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

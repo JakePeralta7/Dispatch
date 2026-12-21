@@ -54,6 +54,11 @@ Compose file on your own machine.
   password-reset/invitation links reuse the same hashed-token primitives.
 - **Comments and activity** — comment threads with author-only edits, plus an
   append-only activity log per project and task.
+- **Project overview and status updates** - a project Overview tab with a
+  rich-text brief, key facts, resource links and a members/roles summary,
+  plus a status-update stream (on track / at risk / off track / on hold /
+  complete) that drives the project health chip and carries its own
+  discussion with @mentions. See `docs/project-overview.md`.
 - **File attachments** — streaming uploads (25 MiB default cap) stored on
   local disk with content-type sniffing, scoped downloads, and soft delete.
 - **Search, inbox, saved views** — full-text search across tasks and

@@ -200,6 +200,71 @@ async function mockApi(page: Page): Promise<MockState> {
         ],
       });
     }
+    if (path === '/api/v1/projects/1/overview') {
+      return json({
+        project_id: 1,
+        brief_json: {
+          root: {
+            type: 'root',
+            children: [
+              {
+                type: 'paragraph',
+                children: [{ type: 'text', text: 'Ship the overview' }],
+              },
+            ],
+          },
+        },
+        brief_text: 'Ship the overview',
+        key_facts: [{ label: 'Owner', value: 'Ada' }],
+        resources: [
+          {
+            id: 3,
+            project_id: 1,
+            label: 'Docs',
+            url: 'https://example.com/docs',
+            position_key: 'a',
+            created_by: null,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+        health: 'at_risk',
+        latest_status_update: {
+          id: 7,
+          state: 'at_risk',
+          title: 'Dependency slip',
+          author_id: 9,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        version: 2,
+        updated_by: null,
+        updated_at: '2026-01-01T00:00:00Z',
+      });
+    }
+    if (path === '/api/v1/projects/1/status-updates') {
+      return json({
+        items: [
+          {
+            id: 7,
+            project_id: 1,
+            author_id: 9,
+            author: { id: 9, username: 'alice', display_name: 'Alice Lee' },
+            state: 'at_risk',
+            title: 'Dependency slip',
+            body_json: null,
+            body_text: 'Waiting on the vendor.',
+            edited_at: null,
+            version: 1,
+            comment_count: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      });
+    }
+    if (/^\/api\/v1\/projects\/1\/status-updates\/\d+\/comments$/.test(path)) {
+      return json({ items: [] });
+    }
     if (path === '/api/v1/workspaces') {
       return json({
         items: [
@@ -290,6 +355,22 @@ test('view switcher keeps the layout in the URL', async ({ page }) => {
   await page.getByRole('tab', { name: 'List' }).click();
   await expect(page).toHaveURL(/view=list/);
   await expect(page.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('overview tab shows the brief, resources, health and status history', async ({ page }) => {
+  await page.goto('/projects/1?view=overview');
+  await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Project brief' })).toBeVisible();
+  await expect(page.getByText('Ship the overview')).toBeVisible();
+  await expect(page.getByText('Health: At risk').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /Docs/ })).toHaveAttribute(
+    'href',
+    'https://example.com/docs',
+  );
+  await expect(page.getByText('Dependency slip')).toBeVisible();
 });
 
 test('applying a shared saved view materialises its whole state', async ({ page }) => {

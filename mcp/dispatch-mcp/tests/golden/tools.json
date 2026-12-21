@@ -146,6 +146,393 @@
     },
     "title": "Add project member"
   },
+  "add_project_resource": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Add a resource link (absolute http(s) URL only) to the overview.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "label",
+        "url"
+      ],
+      "title": "add_project_resourceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "position_key": {
+          "title": "Position Key",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "id",
+        "label",
+        "position_key",
+        "project_id",
+        "updated_at",
+        "url"
+      ],
+      "title": "ProjectResourceRead",
+      "type": "object"
+    },
+    "title": "Add project resource"
+  },
+  "add_status_update_comment": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Comment on a status update; @mentions notify project members.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "additionalProperties": true,
+          "title": "Body Json",
+          "type": "object"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "parent_comment_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Comment Id"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id",
+        "body_json"
+      ],
+      "title": "add_status_update_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "CommentReactionRead": {
+          "properties": {
+            "count": {
+              "title": "Count",
+              "type": "integer"
+            },
+            "emoji": {
+              "title": "Emoji",
+              "type": "string"
+            },
+            "reacted_by_me": {
+              "title": "Reacted By Me",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "count",
+            "emoji",
+            "reacted_by_me"
+          ],
+          "title": "CommentReactionRead",
+          "type": "object"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/UserRef"
+        },
+        "author_id": {
+          "title": "Author Id",
+          "type": "integer"
+        },
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "body_text": {
+          "title": "Body Text",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "edited_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edited At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "parent_comment_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Comment Id"
+        },
+        "reactions": {
+          "items": {
+            "$ref": "#/$defs/CommentReactionRead"
+          },
+          "title": "Reactions",
+          "type": "array"
+        },
+        "resolved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved At"
+        },
+        "resolved_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolved_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved By Id"
+        },
+        "status_update_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Update Id"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "author_id",
+        "body_json",
+        "body_text",
+        "created_at",
+        "edited_at",
+        "id",
+        "parent_comment_id",
+        "reactions",
+        "resolved_at",
+        "resolved_by",
+        "resolved_by_id",
+        "task_id",
+        "updated_at"
+      ],
+      "title": "CommentRead",
+      "type": "object"
+    },
+    "title": "Add status update comment"
+  },
   "add_task_assignee": {
     "annotations": {
       "destructive_hint": false,
@@ -2692,6 +3079,18 @@
           "title": "State",
           "type": "string"
         },
+        "State6": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State6",
+          "type": "string"
+        },
         "UserRef": {
           "properties": {
             "display_name": {
@@ -2859,7 +3258,8 @@
           "title": "Round"
         },
         "state": {
-          "$ref": "#/$defs/State"
+          "$ref": "#/$defs/State6",
+          "title": "State"
         },
         "task_id": {
           "title": "Task Id",
@@ -3967,9 +4367,27 @@
           ],
           "title": "Resolved By Id"
         },
+        "status_update_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Update Id"
+        },
         "task_id": {
-          "title": "Task Id",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
         },
         "updated_at": {
           "format": "date-time",
@@ -4846,6 +5264,201 @@
       "type": "object"
     },
     "title": "Create project"
+  },
+  "create_project_status_update": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Post a project status update (state + title + optional rich body).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "state",
+        "title"
+      ],
+      "title": "create_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "State2": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State2",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/UserRef"
+        },
+        "author_id": {
+          "title": "Author Id",
+          "type": "integer"
+        },
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "body_text": {
+          "title": "Body Text",
+          "type": "string"
+        },
+        "comment_count": {
+          "title": "Comment Count",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "edited_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edited At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/State2",
+          "title": "State"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "author",
+        "author_id",
+        "body_json",
+        "body_text",
+        "comment_count",
+        "created_at",
+        "edited_at",
+        "id",
+        "project_id",
+        "state",
+        "title",
+        "updated_at",
+        "version"
+      ],
+      "title": "StatusUpdateRead",
+      "type": "object"
+    },
+    "title": "Create project status update"
   },
   "create_project_template": {
     "annotations": {
@@ -6824,6 +7437,7 @@
             "attachment.deleted",
             "project.updated",
             "project.archived",
+            "project.status_updated",
             "project.imported",
             "status.created",
             "status.updated",
@@ -8182,6 +8796,18 @@
           "title": "State",
           "type": "string"
         },
+        "State6": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State6",
+          "type": "string"
+        },
         "UserRef": {
           "properties": {
             "display_name": {
@@ -8349,7 +8975,8 @@
           "title": "Round"
         },
         "state": {
-          "$ref": "#/$defs/State"
+          "$ref": "#/$defs/State6",
+          "title": "State"
         },
         "task_id": {
           "title": "Task Id",
@@ -9383,6 +10010,268 @@
     },
     "title": "Delete project"
   },
+  "delete_project_resource": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a resource link; dry_run first, then confirm.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resource_id": {
+          "description": "Project resource link id.",
+          "minimum": 1,
+          "title": "Resource Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "resource_id"
+      ],
+      "title": "delete_project_resourceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete project resource"
+  },
+  "delete_project_status_update": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a status update and its discussion; dry_run first, then confirm.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "delete_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete project status update"
+  },
   "delete_project_template": {
     "annotations": {
       "destructive_hint": true,
@@ -9768,6 +10657,144 @@
       "type": "object"
     },
     "title": "Delete status"
+  },
+  "delete_status_update_comment": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete one's own status-update comment; dry_run first, then confirm.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "description": "Status-update comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        },
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id",
+        "comment_id"
+      ],
+      "title": "delete_status_update_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete status update comment"
   },
   "delete_task": {
     "annotations": {
@@ -15349,6 +16376,442 @@
     },
     "title": "Get project dashboard"
   },
+  "get_project_overview": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get a project's overview: brief, key facts, resources and health chip.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "get_project_overviewArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "KeyFact": {
+          "properties": {
+            "label": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "title": "KeyFact",
+          "type": "object"
+        },
+        "ProjectResourceRead": {
+          "properties": {
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "created_by": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "created_at",
+            "created_by",
+            "id",
+            "label",
+            "position_key",
+            "project_id",
+            "updated_at",
+            "url"
+          ],
+          "title": "ProjectResourceRead",
+          "type": "object"
+        },
+        "State2": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State2",
+          "type": "string"
+        },
+        "StatusUpdateSummary": {
+          "properties": {
+            "author_id": {
+              "title": "Author Id",
+              "type": "integer"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "state": {
+              "$ref": "#/$defs/State2",
+              "title": "State"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "author_id",
+            "created_at",
+            "id",
+            "state",
+            "title"
+          ],
+          "title": "StatusUpdateSummary",
+          "type": "object"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "brief_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Brief Json"
+        },
+        "brief_text": {
+          "title": "Brief Text",
+          "type": "string"
+        },
+        "health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Health"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Health"
+        },
+        "key_facts": {
+          "items": {
+            "$ref": "#/$defs/KeyFact"
+          },
+          "title": "Key Facts",
+          "type": "array"
+        },
+        "latest_status_update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatusUpdateSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ProjectResourceRead"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "updated_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "title": "ProjectOverviewRead",
+      "type": "object"
+    },
+    "title": "Get project overview"
+  },
+  "get_project_status_update": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one project status update by id (status-update object).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "get_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "State2": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State2",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/UserRef"
+        },
+        "author_id": {
+          "title": "Author Id",
+          "type": "integer"
+        },
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "body_text": {
+          "title": "Body Text",
+          "type": "string"
+        },
+        "comment_count": {
+          "title": "Comment Count",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "edited_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edited At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/State2",
+          "title": "State"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "title": "StatusUpdateRead",
+      "type": "object"
+    },
+    "title": "Get project status update"
+  },
   "get_project_template": {
     "annotations": {
       "destructive_hint": false,
@@ -16541,6 +18004,18 @@
           "title": "State",
           "type": "string"
         },
+        "State6": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State6",
+          "type": "string"
+        },
         "StatusSummary": {
           "properties": {
             "category": {
@@ -16788,7 +18263,8 @@
               "title": "Round"
             },
             "state": {
-              "$ref": "#/$defs/State"
+              "$ref": "#/$defs/State6",
+              "title": "State"
             },
             "task_id": {
               "title": "Task Id",
@@ -17865,6 +19341,18 @@
           "title": "State",
           "type": "string"
         },
+        "State6": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State6",
+          "type": "string"
+        },
         "UserRef": {
           "properties": {
             "display_name": {
@@ -18032,7 +19520,8 @@
           "title": "Round"
         },
         "state": {
-          "$ref": "#/$defs/State"
+          "$ref": "#/$defs/State6",
+          "title": "State"
         },
         "task_id": {
           "title": "Task Id",
@@ -18614,6 +20103,7 @@
             "attachment.deleted",
             "project.updated",
             "project.archived",
+            "project.status_updated",
             "project.imported",
             "status.created",
             "status.updated",
@@ -23976,6 +25466,17 @@
                 "title": "Is Read",
                 "type": "boolean"
               },
+              "notification_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Notification Title"
+              },
               "project_id": {
                 "title": "Project Id",
                 "type": "integer"
@@ -23988,17 +25489,60 @@
                 "title": "Project Name",
                 "type": "string"
               },
+              "status_update_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Update Id"
+              },
               "task_id": {
-                "title": "Task Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Id"
               },
               "task_key": {
-                "title": "Task Key",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Key"
               },
               "task_title": {
-                "title": "Task Title",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Title"
+              },
+              "url_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url Path"
               },
               "verb": {
                 "title": "Verb",
@@ -24868,6 +26412,224 @@
     },
     "title": "List project members"
   },
+  "list_project_status_updates": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a project's status-update history, newest first (paginated).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "list_project_status_updatesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "State2": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State2",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "author": {
+                "$ref": "#/$defs/UserRef"
+              },
+              "author_id": {
+                "title": "Author Id",
+                "type": "integer"
+              },
+              "body_json": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body Json"
+              },
+              "body_text": {
+                "title": "Body Text",
+                "type": "string"
+              },
+              "comment_count": {
+                "title": "Comment Count",
+                "type": "integer"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "edited_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Edited At"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "state": {
+                "$ref": "#/$defs/State2",
+                "title": "State"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "title": "StatusUpdateRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List project status updates"
+  },
   "list_project_templates": {
     "annotations": {
       "destructive_hint": false,
@@ -25489,6 +27251,296 @@
       "type": "object"
     },
     "title": "List saved filters"
+  },
+  "list_status_update_comments": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List the discussion on one status update, oldest first (paginated).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "list_status_update_commentsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "CommentReactionRead": {
+          "properties": {
+            "count": {
+              "title": "Count",
+              "type": "integer"
+            },
+            "emoji": {
+              "title": "Emoji",
+              "type": "string"
+            },
+            "reacted_by_me": {
+              "title": "Reacted By Me",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "count",
+            "emoji",
+            "reacted_by_me"
+          ],
+          "title": "CommentReactionRead",
+          "type": "object"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "author": {
+                "$ref": "#/$defs/UserRef"
+              },
+              "author_id": {
+                "title": "Author Id",
+                "type": "integer"
+              },
+              "body_json": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body Json"
+              },
+              "body_text": {
+                "title": "Body Text",
+                "type": "string"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "edited_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Edited At"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "parent_comment_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Parent Comment Id"
+              },
+              "reactions": {
+                "items": {
+                  "$ref": "#/$defs/CommentReactionRead"
+                },
+                "title": "Reactions",
+                "type": "array"
+              },
+              "resolved_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Resolved At"
+              },
+              "resolved_by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "resolved_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Resolved By Id"
+              },
+              "status_update_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Update Id"
+              },
+              "task_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Id"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              }
+            },
+            "title": "CommentRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List status update comments"
   },
   "list_statuses": {
     "annotations": {
@@ -26446,9 +28498,27 @@
                 ],
                 "title": "Resolved By Id"
               },
+              "status_update_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Update Id"
+              },
               "task_id": {
-                "title": "Task Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Id"
               },
               "updated_at": {
                 "format": "date-time",
@@ -28063,6 +30133,7 @@
             "attachment.deleted",
             "project.updated",
             "project.archived",
+            "project.status_updated",
             "project.imported",
             "status.created",
             "status.updated",
@@ -30829,6 +32900,137 @@
     },
     "title": "Remove workspace member"
   },
+  "reorder_project_resources": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Rewrite the resource order from the complete id permutation.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resource_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "resource_ids"
+      ],
+      "title": "reorder_project_resourcesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "ProjectResourceRead": {
+          "properties": {
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "created_by": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "created_at",
+            "created_by",
+            "id",
+            "label",
+            "position_key",
+            "project_id",
+            "updated_at",
+            "url"
+          ],
+          "title": "ProjectResourceRead",
+          "type": "object"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ProjectResourceRead"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "ItemsProjectResourceRead",
+      "type": "object"
+    },
+    "title": "Reorder project resources"
+  },
   "replay_webhook_delivery": {
     "annotations": {
       "destructive_hint": false,
@@ -31240,6 +33442,18 @@
           "title": "State",
           "type": "string"
         },
+        "State6": {
+          "enum": [
+            "not_required",
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled"
+          ],
+          "title": "State6",
+          "type": "string"
+        },
         "UserRef": {
           "properties": {
             "display_name": {
@@ -31407,7 +33621,8 @@
           "title": "Round"
         },
         "state": {
-          "$ref": "#/$defs/State"
+          "$ref": "#/$defs/State6",
+          "title": "State"
         },
         "task_id": {
           "title": "Task Id",
@@ -31597,9 +33812,27 @@
           ],
           "title": "Resolved By Id"
         },
+        "status_update_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Update Id"
+        },
         "task_id": {
-          "title": "Task Id",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
         },
         "updated_at": {
           "format": "date-time",
@@ -32521,6 +34754,7 @@
             "attachment.deleted",
             "project.updated",
             "project.archived",
+            "project.status_updated",
             "project.imported",
             "status.created",
             "status.updated",
@@ -34395,9 +36629,27 @@
           ],
           "title": "Resolved By Id"
         },
+        "status_update_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Update Id"
+        },
         "task_id": {
-          "title": "Task Id",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
         },
         "updated_at": {
           "format": "date-time",
@@ -35441,9 +37693,27 @@
           ],
           "title": "Resolved By Id"
         },
+        "status_update_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Update Id"
+        },
         "task_id": {
-          "title": "Task Id",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
         },
         "updated_at": {
           "format": "date-time",
@@ -36728,6 +38998,717 @@
     },
     "title": "Update project member"
   },
+  "update_project_overview": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a project overview (>=1 field); version defaults to current.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "brief_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Brief Json"
+        },
+        "clear_brief_json": {
+          "default": false,
+          "title": "Clear Brief Json",
+          "type": "boolean"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "key_facts": {
+          "anyOf": [
+            {
+              "description": "Key facts as [{\"label\": ..., \"value\": ...}] (replaces the list).",
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Key Facts"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected overview version; a stale value fails with CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "update_project_overviewArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Health": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "Health",
+          "type": "string"
+        },
+        "KeyFact": {
+          "properties": {
+            "label": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "title": "KeyFact",
+          "type": "object"
+        },
+        "ProjectResourceRead": {
+          "properties": {
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "created_by": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UserRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "created_at",
+            "created_by",
+            "id",
+            "label",
+            "position_key",
+            "project_id",
+            "updated_at",
+            "url"
+          ],
+          "title": "ProjectResourceRead",
+          "type": "object"
+        },
+        "State2": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State2",
+          "type": "string"
+        },
+        "StatusUpdateSummary": {
+          "properties": {
+            "author_id": {
+              "title": "Author Id",
+              "type": "integer"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "state": {
+              "$ref": "#/$defs/State2",
+              "title": "State"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "author_id",
+            "created_at",
+            "id",
+            "state",
+            "title"
+          ],
+          "title": "StatusUpdateSummary",
+          "type": "object"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "brief_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Brief Json"
+        },
+        "brief_text": {
+          "title": "Brief Text",
+          "type": "string"
+        },
+        "health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Health"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Health"
+        },
+        "key_facts": {
+          "items": {
+            "$ref": "#/$defs/KeyFact"
+          },
+          "title": "Key Facts",
+          "type": "array"
+        },
+        "latest_status_update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatusUpdateSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ProjectResourceRead"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "updated_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "brief_json",
+        "brief_text",
+        "health",
+        "key_facts",
+        "latest_status_update",
+        "project_id",
+        "resources",
+        "updated_at",
+        "updated_by",
+        "version"
+      ],
+      "title": "ProjectOverviewRead",
+      "type": "object"
+    },
+    "title": "Update project overview"
+  },
+  "update_project_resource": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Rename or re-target a resource link (>=1 field).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resource_id": {
+          "description": "Project resource link id.",
+          "minimum": 1,
+          "title": "Resource Id",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "project_id",
+        "resource_id"
+      ],
+      "title": "update_project_resourceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "position_key": {
+          "title": "Position Key",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "id",
+        "label",
+        "position_key",
+        "project_id",
+        "updated_at",
+        "url"
+      ],
+      "title": "ProjectResourceRead",
+      "type": "object"
+    },
+    "title": "Update project resource"
+  },
+  "update_project_status_update": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Edit a status update (author or admin; >=1 field); version defaults to current.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "clear_body_json": {
+          "default": false,
+          "title": "Clear Body Json",
+          "type": "boolean"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "on_track",
+                "at_risk",
+                "off_track",
+                "on_hold",
+                "complete"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "State"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected status-update version; a stale value fails with CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "update_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "State2": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State2",
+          "type": "string"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/UserRef"
+        },
+        "author_id": {
+          "title": "Author Id",
+          "type": "integer"
+        },
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "body_text": {
+          "title": "Body Text",
+          "type": "string"
+        },
+        "comment_count": {
+          "title": "Comment Count",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "edited_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edited At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/State2",
+          "title": "State"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "author",
+        "author_id",
+        "body_json",
+        "body_text",
+        "comment_count",
+        "created_at",
+        "edited_at",
+        "id",
+        "project_id",
+        "state",
+        "title",
+        "updated_at",
+        "version"
+      ],
+      "title": "StatusUpdateRead",
+      "type": "object"
+    },
+    "title": "Update project status update"
+  },
   "update_project_template": {
     "annotations": {
       "destructive_hint": false,
@@ -37421,6 +40402,244 @@
       "type": "object"
     },
     "title": "Update status"
+  },
+  "update_status_update_comment": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Edit one's own status-update comment.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "additionalProperties": true,
+          "title": "Body Json",
+          "type": "object"
+        },
+        "comment_id": {
+          "description": "Status-update comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id",
+        "comment_id",
+        "body_json"
+      ],
+      "title": "update_status_update_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "CommentReactionRead": {
+          "properties": {
+            "count": {
+              "title": "Count",
+              "type": "integer"
+            },
+            "emoji": {
+              "title": "Emoji",
+              "type": "string"
+            },
+            "reacted_by_me": {
+              "title": "Reacted By Me",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "count",
+            "emoji",
+            "reacted_by_me"
+          ],
+          "title": "CommentReactionRead",
+          "type": "object"
+        },
+        "UserRef": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "username": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          "required": [
+            "display_name",
+            "id",
+            "username"
+          ],
+          "title": "UserRef",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/UserRef"
+        },
+        "author_id": {
+          "title": "Author Id",
+          "type": "integer"
+        },
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "body_text": {
+          "title": "Body Text",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "edited_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edited At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "parent_comment_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Comment Id"
+        },
+        "reactions": {
+          "items": {
+            "$ref": "#/$defs/CommentReactionRead"
+          },
+          "title": "Reactions",
+          "type": "array"
+        },
+        "resolved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved At"
+        },
+        "resolved_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolved_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved By Id"
+        },
+        "status_update_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Update Id"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "author_id",
+        "body_json",
+        "body_text",
+        "created_at",
+        "edited_at",
+        "id",
+        "parent_comment_id",
+        "reactions",
+        "resolved_at",
+        "resolved_by",
+        "resolved_by_id",
+        "task_id",
+        "updated_at"
+      ],
+      "title": "CommentRead",
+      "type": "object"
+    },
+    "title": "Update status update comment"
   },
   "update_task": {
     "annotations": {
@@ -38773,6 +41992,7 @@
             "attachment.deleted",
             "project.updated",
             "project.archived",
+            "project.status_updated",
             "project.imported",
             "status.created",
             "status.updated",
