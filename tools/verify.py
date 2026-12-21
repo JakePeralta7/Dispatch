@@ -66,6 +66,7 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Web lint", "web", "pnpm lint"),
     ("Web test", "web", "pnpm test"),
     ("Web build", "web", "pnpm build"),
+    ("Web PWA check", "web", "pnpm check:pwa"),
     ("Web bundle check", "web", "pnpm check:bundle"),
     ("Web icon check", "web", "pnpm check:icons"),
     ("Web token check", "web", "pnpm check:tokens"),

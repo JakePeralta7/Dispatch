@@ -27,6 +27,7 @@ import {
 } from '../../api/hooks';
 import type { AttachmentUploader } from '../../api/upload';
 import { formatRelativeTime } from '../../features/shared/dates';
+import { isQueuedWrite } from '../../lib/offline/writes';
 import { initialsFor } from '../board/taskBits';
 import {
   type EditorJson,
@@ -137,9 +138,12 @@ export function TaskDetailComments({
     createComment.mutate(
       { bodyJson },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           drafts.setComposerDraft(null);
           drafts.bumpComposerNonce();
+          if (isQueuedWrite(result)) {
+            toast.info('Comment saved offline - it will post when you reconnect.');
+          }
         },
         onError: (error) =>
           toast.error(error instanceof Error ? error.message : 'Could not post the comment.'),
@@ -153,10 +157,13 @@ export function TaskDetailComments({
     createComment.mutate(
       { bodyJson, parentCommentId: parentId },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           setReplyingToId(null);
           setReplyDraft(null);
           setReplyNonce((nonce) => nonce + 1);
+          if (isQueuedWrite(result)) {
+            toast.info('Reply saved offline - it will post when you reconnect.');
+          }
         },
         onError: (error) =>
           toast.error(error instanceof Error ? error.message : 'Could not post the reply.'),

@@ -16,6 +16,8 @@ import {
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useLogout, useMe } from '../api/hooks';
+import { useOfflineSync } from '../lib/offline/queueClient';
+import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
 
 const baseItems: NavItem[] = [
@@ -43,6 +45,7 @@ function ThemeToggle() {
 }
 
 export function AppShell() {
+  useOfflineSync();
   const navigate = useNavigate();
   const me = useMe();
   const logout = useLogout();
@@ -109,6 +112,7 @@ export function AppShell() {
       }
       toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
     >
+      <OfflineStatus />
       <Outlet />
       <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </AppLayout>

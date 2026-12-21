@@ -19,6 +19,7 @@
     "check:icons": "node node_modules/@jakeperalta7/ui-components/scripts/check-icons.mjs . --no-favicon",
     "check:tokens": "node node_modules/@jakeperalta7/ui-components/scripts/check-tokens.mjs src",
     "check:contrast": "node node_modules/@jakeperalta7/ui-components/scripts/check-contrast.mjs src/accent.css",
+    "check:pwa": "node scripts/check-pwa.mjs",
     "gen:api": "uv run --project .. python -m app export-openapi && pnpm --filter dispatch-gen-api exec openapi-typescript ../openapi.json -o ../src/api/schema.d.ts",
     "check:api": "pnpm run gen:api && git diff --exit-code -- openapi.json src/api/schema.d.ts && node node_modules/@jakeperalta7/ui-components/tooling/check-query-keys.mjs --owner src/api/queryKeys.ts"
   },

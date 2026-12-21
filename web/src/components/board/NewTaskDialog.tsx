@@ -10,6 +10,7 @@ import {
   useTaskTemplates,
 } from '../../api/hooks';
 import { newIdempotencyKey } from '../../features/templates';
+import { isQueuedWrite } from '../../lib/offline/writes';
 
 /**
  * Project header "New task" dialog: title plus optional status/assignee
@@ -98,8 +99,12 @@ export function NewTaskDialog({
           : {}),
       },
       {
-        onSuccess: () => {
-          toast.success('Task created');
+        onSuccess: (result) => {
+          toast.success(
+            isQueuedWrite(result)
+              ? 'Task saved offline - it will be created when you reconnect.'
+              : 'Task created',
+          );
           onClose();
         },
         onError: (error) => toast.error(errorMessage(error, 'Could not create the task.')),

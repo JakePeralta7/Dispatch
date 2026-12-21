@@ -82,6 +82,13 @@ task by task — check what exists at HEAD before assuming a feature works.
   CSRF-guarded) mints a single-use ticket (60s TTL, sha256 at rest, in memory)
   presented once as `/api/v1/ws?ticket=...`. Origin must match Host (4403),
   bad/spent/expired ticket closes 4401.
+- **Offline/PWA.** The service worker is `web/public/sw.js` (classic
+  worker, no bundler step): bump its `CACHE_VERSION` when caching rules
+  change. The TanStack QueryClient is created with `networkMode: 'always'`
+  so the service-worker cache and the offline write queue, not TanStack's
+  offline pause, decide what happens without a network. Queueable writes are
+  create/comment/update only (never deletes); `docs/pwa.md` is the
+  reference.
 - **Project-private visibility returns 404.** Every business query is scoped to
   projects the user can see (instance admin, workspace owner/admin, or project
   member). Invisible resources are indistinguishable from missing ones (404);

@@ -5,6 +5,13 @@ import {
   type BoardColumns,
   type TaskMovePayload,
 } from '../../features/board/board';
+import {
+  createTaskOperation,
+  isQueuedWrite,
+  newIdempotencyKey,
+  runOrQueue,
+  updateTaskOperation,
+} from '../../lib/offline/writes';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client';
 import {
   boardColumnsQueryKey,
@@ -103,14 +110,22 @@ export async function fetchProjectActivity(
   );
 }
 
-/** Create a task (POST /projects/{id}/tasks); invalidates board/list/my-tasks. */
+/**
+ * Create a task (POST /projects/{id}/tasks); invalidates board/list/my-tasks.
+ * Offline (or on a network failure) the write is queued instead and replays
+ * later with the same idempotency key, so a lost response cannot duplicate it.
+ */
 export function useCreateTask(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: TaskCreatePayload) => {
-      await primeCsrf();
-      return apiPost<TaskRead>(`/projects/${projectId}/tasks`, payload);
-    },
+    mutationFn: async (payload: TaskCreatePayload) =>
+      runOrQueue<TaskRead>({
+        request: async () => {
+          await primeCsrf();
+          return apiPost<TaskRead>(`/projects/${projectId}/tasks`, payload);
+        },
+        queue: () => createTaskOperation(projectId, payload, newIdempotencyKey()),
+      }),
     onSuccess: () => invalidateProjectTaskQueries(queryClient, projectId),
   });
 }
@@ -235,19 +250,48 @@ export interface PatchTaskVariables {
   payload: TaskPatchPayload;
 }
 
+/** Merge a queued patch into the cached detail so the UI shows the edit. */
+function applyQueuedPatch(
+  queryClient: ReturnType<typeof useQueryClient>,
+  taskId: number,
+  payload: TaskPatchPayload,
+): void {
+  queryClient.setQueryData<TaskDetailRead>(taskDetailQueryKey(taskId), (current) => {
+    if (current === undefined) return current;
+    const fields: Record<string, unknown> = { ...payload };
+    delete fields.version;
+    const defined = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== undefined),
+    );
+    return { ...current, ...defined } as TaskDetailRead;
+  });
+}
+
 /**
  * Patch any task field set (title, description, status, dates, ...).
  * Invalidates the detail queries plus board/list/my-tasks so rollups and
  * the watching flag stay consistent everywhere they are shown.
+ *
+ * Offline the patch is queued (carrying the loaded version) and applied to
+ * the cached detail optimistically; the queue panel owns the pending state
+ * and a version conflict is reported there instead of being overwritten.
  */
 export function usePatchTask(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ taskId, payload }: PatchTaskVariables) => {
-      await primeCsrf();
-      return apiPatch<TaskRead>('/tasks/' + taskId, payload);
-    },
-    onSuccess: () => {
+    mutationFn: async ({ taskId, payload }: PatchTaskVariables) =>
+      runOrQueue<TaskRead>({
+        request: async () => {
+          await primeCsrf();
+          return apiPatch<TaskRead>(`/tasks/${taskId}`, payload);
+        },
+        queue: () => updateTaskOperation(taskId, projectId, payload),
+      }),
+    onSuccess: (result, { taskId, payload }) => {
+      if (isQueuedWrite(result)) {
+        applyQueuedPatch(queryClient, taskId, payload);
+        return;
+      }
       invalidateTaskDetails(queryClient);
       invalidateProjectTaskQueries(queryClient, projectId);
     },

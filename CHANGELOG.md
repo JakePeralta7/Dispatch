@@ -30,6 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   task-template inputs are validated (duplicate tags, bounded status name,
   non-negative estimate), duplicate status/board names stay distinct, and
   the instantiation ledger participates in the retention sweep.
+- Installable PWA and offline write queue (E25/EAB-105): a web app manifest
+  with generated 192/512/maskable and iOS icons, theme metadata and an
+  app-shell service worker (versioned caches, network-first navigations,
+  cache-first hashed assets, allowlisted network-first API GETs with cache
+  freshness reporting, offline fallback page). Reads of recently viewed
+  projects/tasks/My Tasks/Inbox work from the cache, and task creates,
+  comments and versioned field updates made offline are persisted in
+  IndexedDB and replayed in order with pending/synced/failed/conflict states,
+  idempotency keys for creation, conflict resolution against the latest
+  version, cancellation and Background Sync where supported. Web push is
+  deferred until E06. See `docs/pwa.md`.
 - Comment collaboration (E05, migration `0007`): one-level replies,
   resolve/unresolve with actor and timestamp plus a thread filter, emoji
   reactions, `@username` mentions resolved against project/workspace members

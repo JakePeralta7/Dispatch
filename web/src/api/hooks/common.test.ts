@@ -12,6 +12,10 @@ describe('createQueryClient', () => {
     expect(defaults.queries?.refetchOnWindowFocus).toBe(false);
     expect(defaults.queries?.retry).toBe(shouldRetryQuery);
     expect(defaults.mutations?.retry).toBe(false);
+    // Dispatch override: requests run offline so the SW cache and the
+    // offline queue (not TanStack's pause) decide what happens.
+    expect(defaults.queries?.networkMode).toBe('always');
+    expect(defaults.mutations?.networkMode).toBe('always');
   });
 
   it('keeps a per-query gcTime override working (the CSRF query escape hatch)', async () => {

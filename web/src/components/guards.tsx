@@ -62,9 +62,17 @@ export function RequireAuth(): ReactNode {
       const next = encodeURIComponent(`${location.pathname}${location.search}`);
       return <Navigate to={`/login?next=${next}`} replace />;
     }
+    // Offline gets a specific message: the shell still renders from the
+    // service worker, but the session check (deliberately not cached) needs
+    // the network, while recently viewed data stays readable once in.
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     return (
       <QueryError
-        message={errorMessage(me.error, 'Could not verify your session.')}
+        message={
+          offline
+            ? "You're offline, so your session can't be checked. Reconnect and retry."
+            : errorMessage(me.error, 'Could not verify your session.')
+        }
         onRetry={() => void me.refetch()}
       />
     );

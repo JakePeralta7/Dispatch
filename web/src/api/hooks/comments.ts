@@ -1,8 +1,9 @@
 /** Task comment thread, replies, reactions and resolution mutations. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { commentOperation, isQueuedWrite, runOrQueue } from '../../lib/offline/writes';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
-import { taskActivityQueryKey, taskCommentsQueryKey } from '../queryKeys';
-import type { CommentReactionRead, CommentRead, Items } from '../types';
+import { taskActivityQueryKey, taskCommentsQueryKey, taskDetailQueryKey } from '../queryKeys';
+import type { CommentReactionRead, CommentRead, Items, TaskDetailRead } from '../types';
 import { primeCsrf } from './common';
 
 /**
@@ -26,18 +27,34 @@ export interface CreateCommentVariables {
   parentCommentId?: number | null;
 }
 
-/** Post a comment or reply; invalidates the thread and its activity feed. */
+/**
+ * Post a comment or reply; invalidates the thread and its activity feed.
+ * Offline it is queued and replayed later (the API has no idempotency key
+ * for comments: a retry after an ambiguous network failure could duplicate
+ * one, which the queue panel makes visible before it syncs).
+ */
 export function useCreateComment(taskId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ bodyJson, parentCommentId }: CreateCommentVariables) => {
-      await primeCsrf();
-      return apiPost<CommentRead>('/tasks/' + taskId + '/comments', {
-        body_json: bodyJson,
-        ...(parentCommentId == null ? {} : { parent_comment_id: parentCommentId }),
-      });
-    },
-    onSuccess: () => {
+    mutationFn: async ({ bodyJson, parentCommentId }: CreateCommentVariables) =>
+      runOrQueue<CommentRead>({
+        request: async () => {
+          await primeCsrf();
+          return apiPost<CommentRead>(`/tasks/${taskId}/comments`, {
+            body_json: bodyJson,
+            ...(parentCommentId == null ? {} : { parent_comment_id: parentCommentId }),
+          });
+        },
+        queue: () => {
+          const detail = queryClient.getQueryData<TaskDetailRead>(taskDetailQueryKey(taskId));
+          return commentOperation(taskId, detail?.project_id ?? null, {
+            body_json: bodyJson,
+            ...(parentCommentId == null ? {} : { parent_comment_id: parentCommentId }),
+          });
+        },
+      }),
+    onSuccess: (result) => {
+      if (isQueuedWrite(result)) return;
       void queryClient.invalidateQueries({ queryKey: taskCommentsQueryKey(taskId) });
       void queryClient.invalidateQueries({ queryKey: taskActivityQueryKey(taskId) });
     },
