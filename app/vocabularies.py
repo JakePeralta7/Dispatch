@@ -197,6 +197,7 @@ WebhookEventType = Literal[
     "task.approval_requested",
     "task.approval_decided",
     "task.approval_cancelled",
+    "form.submitted",
     "webhook.test",
     # Automation rules (EAB-91) record their own activity verbs, so
     # subscribers can receive rule firings and failures like any other event.

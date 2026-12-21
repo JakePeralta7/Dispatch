@@ -31,6 +31,7 @@ from .resources import (
     AuthResource,
     AutomationsResource,
     DashboardsResource,
+    FormsResource,
     NotificationsResource,
     ProjectsResource,
     Resources,
@@ -156,6 +157,10 @@ class DispatchClient:
     @property
     def automations(self) -> AutomationsResource:
         return self._resources.automations
+
+    @property
+    def forms(self) -> FormsResource:
+        return self._resources.forms
 
     @property
     def notifications(self) -> NotificationsResource:

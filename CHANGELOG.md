@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Forms / intake (E12/EAB-92, migration `0023`): project-scoped forms built
+  from ordered questions (title, description or any enabled project custom
+  field) with task defaults (title/description fallbacks, priority, assignee,
+  tags, due-date offset), active/expiry/submission-limit controls, a
+  confirmation message and an optional redirect. Public links are capability
+  tokens stored only as SHA-256 (returned once on create/regenerate,
+  revocable); the public read is sanitized to form content only, and an
+  unknown, revoked, expired, inactive or exhausted token is the same 404.
+  Submissions validate against the live builder document, create the task
+  atomically with the submission history row, attachments and default tags,
+  emit a `form.submitted` activity/webhook event and notify the form owner.
+  Spam controls are a honeypot plus a bounded in-process per-form/source
+  throttle; the public POST is the one non-Bearer CSRF exemption (it never
+  reads a session or cookie). The API, OpenAPI/TypeScript types, Python
+  client (`forms` resource), `dispatch-mcp` tools and the web builder,
+  public page and submissions table are updated together. Hardening: public
+  links record last-used metadata (coalesced to one write a minute), required
+  project fields are enforced when saving a form and fail closed with a
+  generic error if one becomes required later, public intake falls back past
+  a demoted/removed creator without widening its fixed capability, deleted
+  projects/workspaces 404, internal submissions take typed answers plus
+  base64 attachments, and builder/token activity is published.
+
 - Task approvals (E23/EAB-103, migration `0020`): a per-task approval request
   with `not_required`/`pending`/`approved`/`changes_requested`/`rejected`/
   `cancelled` states, an any/all multi-approver policy, project-member

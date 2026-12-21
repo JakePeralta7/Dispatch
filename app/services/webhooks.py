@@ -138,6 +138,9 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     # can receive firings and failures like any other project event.
     "automation.rule_fired": "automation.rule_fired",
     "automation.rule_failed": "automation.rule_failed",
+    # Forms (EAB-92): one delivered event per accepted public/internal
+    # submission; the payload carries the form and submission ids.
+    "form.submitted": "form.submitted",
 }
 
 _VALID_EVENT_TYPES = frozenset(WEBHOOK_EVENT_TYPES)

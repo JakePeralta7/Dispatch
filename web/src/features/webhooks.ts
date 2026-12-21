@@ -24,6 +24,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'task.approval_requested',
   'task.approval_decided',
   'task.approval_cancelled',
+  'form.submitted',
   'webhook.test',
   'automation.rule_fired',
   'automation.rule_failed',

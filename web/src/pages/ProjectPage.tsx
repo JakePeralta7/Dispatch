@@ -18,6 +18,7 @@ import {
   BarChart3,
   CheckSquare,
   ChevronDown,
+  ClipboardList,
   Download,
   Settings,
   Settings2,
@@ -700,6 +701,18 @@ export function ProjectPage() {
             variant="segmented"
             label="Project view"
           />
+          <Button
+            asChild
+            variant="secondary"
+            size="icon"
+            className="touch-target"
+            aria-label="Project forms"
+            title="Project forms"
+          >
+            <Link to={`/projects/${projectId}/forms`}>
+              <ClipboardList size={16} aria-hidden="true" />
+            </Link>
+          </Button>
           <Button
             asChild
             variant="secondary"

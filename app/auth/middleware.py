@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -45,6 +46,13 @@ API_PREFIX = "/api/v1"
 HEALTH_PATH = f"{API_PREFIX}/healthz"
 READY_PATH = f"{API_PREFIX}/readyz"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# The public form submission is the one non-Bearer CSRF exemption: it is a
+# capability-token endpoint that never reads a session or cookie (the token
+# in the path is the only authorization), exactly like the WS ticket
+# exception is scoped to its own route. The pattern mirrors the service's
+# token alphabet/length so no other path can ever match it.
+PUBLIC_FORM_SUBMIT_PATTERN = re.compile(r"^/api/v1/public/forms/[A-Za-z0-9_-]{20,200}/submissions$")
 
 # (method, path) pairs reachable while setup is incomplete. Everything
 # else under /api/v1 is 403 setup_incomplete until setup completes.
@@ -266,7 +274,9 @@ def register_guards(app: FastAPI) -> None:
             if not completed:
                 return _error_response(request, "setup_incomplete", "Setup is not complete.", 403)
 
-        csrf_exempt = token_valid and not is_csrf_never_exempt_path(path)
+        csrf_exempt = (
+            method == "POST" and PUBLIC_FORM_SUBMIT_PATTERN.fullmatch(path) is not None
+        ) or (token_valid and not is_csrf_never_exempt_path(path))
         if method not in SAFE_METHODS and not csrf_exempt and not csrf_valid(request):
             response = _error_response(
                 request, "csrf_invalid", "CSRF token missing or invalid.", 403

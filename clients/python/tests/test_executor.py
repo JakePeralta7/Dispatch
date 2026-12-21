@@ -51,6 +51,7 @@ from dispatch_client.plugins.builtin import CorrelationPlugin, RequestMetric, Te
 from dispatch_client.registry import OperationRegistry
 from dispatch_client.resources import (
     AuthResource,
+    FormsResource,
     ProjectsResource,
     SavedFiltersResource,
     StatusesResource,
@@ -681,6 +682,42 @@ def test_task_assignee_writes_map_to_their_operations() -> None:
     ]
 
 
+def test_forms_resource_maps_paths_and_pagination() -> None:
+    form_payload = {
+        "id": 5,
+        "project_id": 3,
+        "name": "Intake",
+        "description": None,
+        "is_active": True,
+        "has_public_token": True,
+        "public_token_prefix": "abcd1234",
+        "token_created_at": None,
+        "expires_at": None,
+        "submission_limit": None,
+        "submission_count": 0,
+        "confirmation_message": "Thanks!",
+        "redirect_url": None,
+        "default_title": None,
+        "default_description": None,
+        "default_priority": "none",
+        "default_assignee_id": None,
+        "default_tag_ids": [],
+        "default_due_days": None,
+        "fields": [],
+        "created_by_id": 1,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    transport = FakeTransport([make_response(200, form_payload), make_response(200, items())])
+    client = make_client(transport)
+    client.forms.get(3, 5)
+    client.forms.list_submissions(3, 5, limit=10, offset=20)
+    assert [(request.method, request.url) for request in transport.requests] == [
+        ("GET", f"{BASE_URL}/projects/3/forms/5"),
+        ("GET", f"{BASE_URL}/projects/3/forms/5/submissions?limit=10&offset=20"),
+    ]
+
+
 def test_comments_are_execute_only() -> None:
     transport = FakeTransport([make_response(200, items(comment_read_payload()))])
     result = make_client(transport).execute("comments.list", path_params={"task_id": 1})
@@ -703,6 +740,7 @@ def test_resource_operation_ids_match_the_code() -> None:
         "tasks.py": TasksResource,
         "saved_filters.py": SavedFiltersResource,
         "templates.py": TemplatesResource,
+        "forms.py": FormsResource,
     }
     for filename, resource in classes.items():
         tree = ast.parse((base / filename).read_text(encoding="utf-8"))

@@ -105,6 +105,9 @@ _REQUIRED_PRIMARY_KEYS = {
     "dashboard": ["id"],
     "dashboard_widget": ["id"],
     "dashboard_default": ["user_id", "workspace_id"],
+    "form": ["id"],
+    "form_field": ["id"],
+    "form_submission": ["id"],
 }
 
 _REQUIRED_JSONB_COLUMNS = {
@@ -135,6 +138,8 @@ _REQUIRED_JSONB_COLUMNS = {
     ("template_instantiation", "response_body"),
     ("email_outbox", "context"),
     ("notification", "payload"),
+    ("form", "default_tag_ids"),
+    ("form_submission", "values"),
     # Automation rules (EAB-91) merged with JSONB columns the inventory
     # predated; the schema equality check above is the real contract.
     ("automation_rule", "trigger_config"),

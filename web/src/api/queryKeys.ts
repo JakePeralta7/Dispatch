@@ -32,6 +32,16 @@ export const statusUpdateCommentsQueryKey = (projectId: number, updateId: number
 export const statusUpdateCommentsPrefixQueryKey = (projectId: number) =>
   ['status-update-comments', projectId] as const;
 export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as const;
+/** Forms: the prefix matches every form detail of one project (invalidation only). */
+export const formsPrefixQueryKey = (projectId: number) => ['forms', projectId] as const;
+export const formsQueryKey = (projectId: number) => ['forms', projectId] as const;
+export const formQueryKey = (projectId: number, formId: number) =>
+  ['forms', projectId, formId] as const;
+export const formSubmissionsPrefixQueryKey = (projectId: number) =>
+  ['form-submissions', projectId] as const;
+export const formSubmissionsQueryKey = (projectId: number, formId: number) =>
+  ['form-submissions', projectId, formId] as const;
+export const publicFormQueryKey = (token: string) => ['public-form', token] as const;
 export const workspacesQueryKey = ['workspaces'] as const;
 export const workspaceQueryKey = (workspaceId: number) => ['workspace', workspaceId] as const;
 export const workspaceMembersQueryKey = (workspaceId: number) =>

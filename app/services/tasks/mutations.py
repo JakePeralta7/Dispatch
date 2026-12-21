@@ -189,6 +189,19 @@ async def _create_task_flush(
     return task, row
 
 
+async def create_task_in_transaction(
+    db: AsyncSession, user: User, project_id: int, payload: TaskCreate
+) -> tuple[Task, ActivityEventRow, Project]:
+    """Create a task (member+) without committing; the caller owns the transaction.
+
+    Intake forms use this to write the task, the submission row and its
+    attachments atomically, then commit and publish once.
+    """
+    project, _ = await require_project_role(db, user, project_id, "member")
+    task, row = await _create_task_flush(db, user, project, payload)
+    return task, row, project
+
+
 async def create_task(
     db: AsyncSession, user: User, project_id: int, payload: TaskCreate
 ) -> TaskRead:

@@ -53,6 +53,7 @@ from app.services.tasks.idempotency import create_task_idempotent
 from app.services.tasks.materialize import materialize_next_occurrence
 from app.services.tasks.mutations import (
     create_task,
+    create_task_in_transaction,
     delete_task,
     duplicate_task,
     move_task,
@@ -86,6 +87,7 @@ __all__ = [
     "create_tag",
     "create_task",
     "create_task_idempotent",
+    "create_task_in_transaction",
     "delete_relation",
     "delete_task",
     "detach_tag",
