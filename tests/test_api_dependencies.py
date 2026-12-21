@@ -92,11 +92,17 @@ async def test_blocks_relation_derives_blocked_state(authed_client, db_session) 
         by_id = {item["id"]: item for item in listed}
         assert by_id[blocked["id"]]["is_blocked"] is True
         assert by_id[blocker["id"]]["is_blocked"] is False
+        # The timeline reads the edges themselves, not just the counts.
+        assert by_id[blocked["id"]]["blocked_by_task_ids"] == [blocker["id"]]
+        assert by_id[blocked["id"]]["blocks_task_ids"] == []
+        assert by_id[blocker["id"]]["blocked_by_task_ids"] == []
+        assert by_id[blocker["id"]]["blocks_task_ids"] == [blocked["id"]]
 
         await _complete(client, blocker, env["done"].id)
         after = (await client.get(f"/api/v1/tasks/{blocked['id']}")).json()
         assert after["is_blocked"] is False
         assert after["blocked_by_count"] == 1
+        assert after["blocked_by_task_ids"] == [blocker["id"]]
 
 
 async def test_dependency_cycles_are_rejected(authed_client, db_session) -> None:

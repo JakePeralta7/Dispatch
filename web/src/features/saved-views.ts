@@ -2,7 +2,7 @@
  * Saved views and view-state codecs (EAB-83).
  *
  * A saved view is the server's `SavedFilterRead`: filter criteria plus a
- * layout (list/board/calendar), a sort, a grouping key, the visible list
+ * layout (list/board/calendar/timeline), a sort, a grouping key, the visible list
  * columns and a sharing scope. The URL stays the source of truth: applying a
  * view materialises its fields into search params (no `?view_id=` marker to go
  * stale), exactly like applying saved-filter criteria did before.
@@ -23,7 +23,7 @@ import {
 import { addDaysISO, localTodayISO } from './shared/dates';
 import { TASK_PRIORITY_LABELS } from './task-vocabulary';
 
-export const VIEW_LAYOUTS = ['list', 'board', 'calendar'] as const;
+export const VIEW_LAYOUTS = ['list', 'board', 'calendar', 'timeline'] as const;
 export type SavedViewLayout = (typeof VIEW_LAYOUTS)[number];
 
 export const SAVED_VIEW_SHARINGS = ['private', 'project'] as const;

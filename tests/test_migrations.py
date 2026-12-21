@@ -806,6 +806,58 @@ async def test_saved_view_migration_preserves_existing_filters(
         await _run_alembic(engine, cfg, command.upgrade, "head")
 
 
+async def test_timeline_layout_migration_widens_and_restores_the_check(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    """0017 admits the timeline layout and downgrade demotes timeline rows."""
+    engine = empty_database
+    cfg = alembic_config(database_url)
+    await _run_alembic(engine, cfg, command.upgrade, "0016")
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    'INSERT INTO "user" (id, username, display_name, password_hash) '
+                    "VALUES (1, 'owner', 'Owner', 'hash')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO saved_filter (id, user_id, name, criteria) VALUES "
+                    "(1, 1, 'Mine', '{}'::jsonb)"
+                )
+            )
+    except BaseException:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        raise
+
+    await init_db(database_url, engine=engine)
+
+    async with engine.begin() as conn:
+        # The widened check accepts the new layout...
+        await conn.execute(text("UPDATE saved_filter SET layout = 'timeline' WHERE id = 1"))
+        await conn.execute(
+            text(
+                "INSERT INTO saved_filter (id, user_id, name, criteria, layout) VALUES "
+                "(2, 1, 'Gantt', '{}'::jsonb, 'timeline')"
+            )
+        )
+
+    try:
+        await _run_alembic(engine, cfg, command.downgrade, "0016")
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(text("SELECT id, layout FROM saved_filter ORDER BY id"))
+            ).all()
+            # Downgrade demotes timeline rows instead of failing the constraint swap.
+            assert rows == [(1, "list"), (2, "list")]
+        with pytest.raises(IntegrityError):
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE saved_filter SET layout = 'timeline' WHERE id = 1"))
+    finally:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+
+
 async def test_custom_field_backfill_maps_legacy_jsonb(
     empty_database: AsyncEngine, database_url: str
 ) -> None:

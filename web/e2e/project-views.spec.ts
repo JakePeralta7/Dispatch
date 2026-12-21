@@ -1,3 +1,4 @@
+import { expectNoSeriousAxe } from '@jakeperalta7/ui-components/tooling/playwright.mjs';
 import { expect, type Page, test } from '@playwright/test';
 
 /**
@@ -35,6 +36,23 @@ const project = {
   key_prefix: 'DSP',
   role: 'member',
   is_archived: false,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+};
+const timelineView = {
+  id: 6,
+  name: 'Timeline shared',
+  project_id: 1,
+  criteria: {},
+  layout: 'timeline',
+  sort: null,
+  group_by: 'status',
+  visible_columns: [],
+  sharing: 'project',
+  owner_id: 2,
+  owner_display_name: 'Bob Member',
+  is_default: false,
+  version: 1,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
@@ -201,7 +219,7 @@ async function mockApi(page: Page): Promise<MockState> {
       state.createdViewBody = route.request().postDataJSON() as Record<string, unknown>;
       return json({ ...savedView, id: 6, ...state.createdViewBody }, 201);
     }
-    if (path === '/api/v1/saved-filters') return json({ items: [savedView] });
+    if (path === '/api/v1/saved-filters') return json({ items: [savedView, timelineView] });
     if (path === '/api/v1/activity') return json({ items: [] });
     if (path === '/api/v1/tasks/11' && method === 'PATCH') {
       state.patchBody = route.request().postDataJSON() as Record<string, unknown>;
@@ -286,6 +304,56 @@ test('applying a shared saved view materialises its whole state', async ({ page 
     'aria-selected',
     'true',
   );
+});
+
+test('applying a timeline saved view switches to the timeline layout', async ({ page }) => {
+  await page.goto('/projects/1');
+  await page.getByRole('button', { name: 'Timeline shared', exact: true }).click();
+  await expect(page).toHaveURL(/view=timeline/);
+  await expect(page).toHaveURL(/group_by=status/);
+  await expect(page.getByRole('tab', { name: 'Timeline' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('timeline drag reschedules a task with its version', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes('mobile'), 'the timeline chart is desktop-only');
+  await page.goto('/projects/1?view=timeline&date=2026-01-15&zoom=day');
+  const handle = page.getByTestId('timeline-task-11');
+  await expect(handle).toBeVisible();
+  await handle.scrollIntoViewIfNeeded();
+  // Axe before the drag: the success toast it triggers is a separate
+  // surface and would be audited instead of the timeline.
+  await expectNoSeriousAxe(page);
+  const box = await handle.boundingBox();
+  if (box === null) throw new Error('timeline bar has no bounding box');
+  const bar = page.getByTestId('timeline-bar-11');
+  const beforeLeft = await bar.evaluate((element) => element.style.left);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 72, box.y + box.height / 2, { steps: 6 });
+  expect(await bar.evaluate((element) => element.style.left)).not.toBe(beforeLeft);
+  await page.mouse.up();
+  await expect.poll(() => state.patchBody).toMatchObject({ due_date: '2026-01-07', version: 3 });
+});
+
+test('clicking a short one-day bar opens the date dialog', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes('mobile'), 'the timeline chart is desktop-only');
+  await page.goto('/projects/1?view=timeline&date=2026-01-15&zoom=week');
+  // DSP-1 has only a due date: one day is 12px at week zoom, narrower than
+  // two resize handles, so the whole bar must stay a dialog target.
+  const handle = page.getByTestId('timeline-task-11');
+  await handle.scrollIntoViewIfNeeded();
+  await handle.click();
+  await expect(page.getByLabel('Start date')).toBeVisible();
+});
+
+test('timeline falls back to the read-only list under 768px', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.includes('mobile'), 'the fallback is the narrow layout');
+  await page.goto('/projects/1?view=timeline');
+  await expect(page.getByTestId('timeline-list-fallback')).toBeVisible();
+  await expect(page.getByTestId('timeline-scroll')).toBeHidden();
 });
 
 test('dragging a calendar task reschedules it with its version', async ({ page }, testInfo) => {

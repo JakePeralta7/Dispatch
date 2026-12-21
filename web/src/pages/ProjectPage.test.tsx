@@ -869,6 +869,24 @@ describe('ProjectPage', () => {
       expect(after).not.toBe(before);
     });
   });
+
+  it('keeps timeline zoom in the URL and edits dates with a version-checked patch', async () => {
+    const { captured } = stubProjectPage();
+    renderAtWithProbe('/projects/1?view=timeline');
+    const bar = await screen.findByTestId('timeline-bar-11');
+    expect(bar).toBeInTheDocument();
+
+    fireEvent.click(within(bar).getByTestId('timeline-task-11'));
+    const due = await screen.findByLabelText(/Due date/);
+    fireEvent.change(due, { target: { value: '2026-01-20' } });
+    fireEvent.click(screen.getByTestId('timeline-editor-save'));
+    await waitFor(() =>
+      expect(captured.patchBody).toMatchObject({ due_date: '2026-01-20', version: 3 }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+    await waitFor(() => expect(screen.getByTestId('route-search')).toHaveTextContent('zoom=day'));
+  });
 });
 
 describe('HomePage picker', () => {

@@ -146,7 +146,8 @@ describe('view and column codecs', () => {
   it('parses only known views', () => {
     expect(parseProjectView('calendar')).toBe('calendar');
     expect(parseProjectView('list')).toBe('list');
-    expect(parseProjectView('timeline')).toBeNull();
+    expect(parseProjectView('timeline')).toBe('timeline');
+    expect(parseProjectView('gantt')).toBeNull();
     expect(parseProjectView(null)).toBeNull();
   });
 
@@ -254,6 +255,15 @@ describe('saved view application', () => {
     expect(next.get('priority')).toBe('high');
     expect(next.get('q')).toBe('login');
     expect(next.get('task')).toBe('7');
+  });
+
+  it('materialises a timeline layout into the view param', () => {
+    const next = applySavedViewToSearchParams(
+      new URLSearchParams('view=board'),
+      savedView({ layout: 'timeline', group_by: 'assignee' }),
+    );
+    expect(next.get('view')).toBe('timeline');
+    expect(next.get('group_by')).toBe('assignee');
   });
 
   it('maps a field sort onto custom_sort and clears stale params', () => {

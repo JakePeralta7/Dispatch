@@ -27,7 +27,7 @@ EmailActionPurpose = Literal["password_reset", "invitation"]
 #: In-app inbox filter groups (map to activity verbs / change keys).
 InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task"]
 
-SavedViewLayout = Literal["list", "board", "calendar"]
+SavedViewLayout = Literal["list", "board", "calendar", "timeline"]
 SavedViewSharing = Literal["private", "project"]
 
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)

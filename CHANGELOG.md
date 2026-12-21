@@ -60,6 +60,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   TypeScript, `dispatch-client` (new `saved_filters` resource) and
   `dispatch-mcp` (view arguments plus default-view tools) surfaces are
   updated together.
+- Timeline/Gantt project view (EAB-95, migration `0017`): the project page
+  gains a fourth view (`?view=timeline`) with day/week/month zoom
+  (`?zoom=`) and a shared anchor period (`?date=`), the existing filters,
+  grouping and saved views. Bars span start/due dates (one-date tasks are
+  anchored bars, milestones are markers, undated tasks are listed beside
+  the chart); bars drag to move and resize from either edge, milestones move
+  their due date, and every write is the version-checked task PATCH with an
+  optimistic preview that rolls back on `409 version_conflict` (the page
+  refreshes the versions and surfaces the conflict). Enter on a focused bar
+  opens a keyboard-accessible date dialog, bars carry screen-reader labels,
+  `blocked_by` relations render dependency arrows and an optional critical
+  path highlights the longest chain. Under 768px the chart falls back to a
+  read-only list, and lanes are windowed vertically for larger projects. Task
+  payloads now include the blocking/blocked task ids behind the existing
+  counts (additive), and OpenAPI, TypeScript, `dispatch-client` and
+  `dispatch-mcp` surfaces are updated together; `0017` (following the `0016`
+  notification migration) widens the saved-view layout check constraint to
+  admit `timeline`.
 - Comment collaboration (E05, migration `0007`): one-level replies,
   resolve/unresolve with actor and timestamp plus a thread filter, emoji
   reactions, `@username` mentions resolved against project/workspace members
