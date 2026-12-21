@@ -59,6 +59,7 @@ from app.models import (
     ProjectTaskSequence,
     Tag,
     Task,
+    TaskAssignee,
     TaskRelation,
     TaskStatus,
     TaskTag,
@@ -171,6 +172,7 @@ class TaskPlan:
     position_key: str
     creator_id: int
     assignee_id: int | None
+    assignee_ids: list[int]
     watcher_ids: list[int]
     tags: list[Tag]
     parent: TaskPlan | None = None
@@ -983,6 +985,17 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
                     f"Task {key} has an invalid description_json document.",
                 )
 
+        assignee_ids: list[int] = []
+        for entry in task.assignees:
+            target_id = resolver.resolve(entry.user_id)
+            if target_id is None:
+                plan.warn(
+                    "assignee_dropped",
+                    f"Task {key}: assignee {resolver.label(entry.user_id)} is not a "
+                    "member of the target workspace; the reference was dropped.",
+                )
+            elif target_id not in assignee_ids:
+                assignee_ids.append(target_id)
         assignee_id: int | None = None
         if task.assignee_id is not None:
             assignee_id = resolver.resolve(task.assignee_id)
@@ -992,6 +1005,18 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
                     f"Task {key}: assignee {resolver.label(task.assignee_id)} is not a "
                     "member of the target workspace; the reference was dropped.",
                 )
+        # The legacy field stays the primary; an archive without assignees[]
+        # (pre-E17) keeps exactly its old single assignment.
+        if assignee_id is not None and assignee_id not in assignee_ids:
+            assignee_ids.append(assignee_id)
+        if assignee_id is None and assignee_ids:
+            archived_primary = next(
+                (entry.user_id for entry in task.assignees if entry.is_primary), None
+            )
+            resolved_primary = (
+                resolver.resolve(archived_primary) if archived_primary is not None else None
+            )
+            assignee_id = resolved_primary if resolved_primary in assignee_ids else assignee_ids[0]
         creator_id = resolver.resolve(task.creator_id) if task.creator_id else None
         if creator_id is None:
             creator_id = caller_id
@@ -1029,6 +1054,7 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
             position_key=task.position_key,
             creator_id=creator_id,
             assignee_id=assignee_id,
+            assignee_ids=assignee_ids,
             watcher_ids=watcher_ids,
             tags=tags,
         )
@@ -1541,6 +1567,14 @@ async def _apply_import(
 
     for task in plan.tasks:
         assert task.row is not None
+        for user_id in task.assignee_ids:
+            db.add(
+                TaskAssignee(
+                    task_id=task.row.id,
+                    user_id=user_id,
+                    is_primary=user_id == task.assignee_id,
+                )
+            )
         for tag in task.tags:
             if tag.id is not None:
                 db.add(TaskTag(task_id=task.row.id, tag_id=tag.id))

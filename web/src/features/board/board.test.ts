@@ -261,6 +261,7 @@ function makeTask(id: number, statusId: number): TaskRead {
     status_id: statusId,
     assignee: null,
     assignee_id: null,
+    assignees: [],
     creator_id: 1,
     due_date: null,
     start_date: null,

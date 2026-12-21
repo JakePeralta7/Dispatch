@@ -24,6 +24,9 @@ class TasksResource:
         "tasks.get_recurrence",
         "tasks.set_recurrence",
         "tasks.delete_recurrence",
+        "tasks.assignees.add",
+        "tasks.assignees.remove",
+        "tasks.assignees.set_primary",
     )
 
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
@@ -78,4 +81,23 @@ class TasksResource:
             "tasks.delete_recurrence",
             path_params={"task_id": task_id},
             query={"version": version},
+        )
+
+    def add_assignee(self, task_id: int, user_id: int) -> OperationResult:
+        """Add an assignee; 204 with no body (``tasks.assignees.add``)."""
+        return self._execute(
+            "tasks.assignees.add", path_params={"task_id": task_id, "user_id": user_id}
+        )
+
+    def remove_assignee(self, task_id: int, user_id: int) -> OperationResult:
+        """Remove an assignee; 204 with no body (``tasks.assignees.remove``)."""
+        return self._execute(
+            "tasks.assignees.remove", path_params={"task_id": task_id, "user_id": user_id}
+        )
+
+    def set_primary_assignee(self, task_id: int, user_id: int) -> OperationResult:
+        """Mark an assignee primary; 204 (``tasks.assignees.set_primary``)."""
+        return self._execute(
+            "tasks.assignees.set_primary",
+            path_params={"task_id": task_id, "user_id": user_id},
         )

@@ -778,6 +778,10 @@ class ReminderLeadMinutes(RootModel[int]):
 class TaskCreate(BaseModel):
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
+    assignees: Annotated[
+        list[int] | None,
+        Field(description="Full set; assignee_id stays primary and joins it.", title="Assignees"),
+    ] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
     board_id: Annotated[int | None, Field(title="Board Id")] = None
     custom_field_values: Annotated[
@@ -827,6 +831,10 @@ class TaskPatch(BaseModel):
     acknowledge_blockers: Annotated[bool | None, Field(title="Acknowledge Blockers")] = None
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
+    assignees: Annotated[
+        list[int] | None,
+        Field(description="Replace the set; assignee_id picks the primary.", title="Assignees"),
+    ] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
     custom_field_values: Annotated[
         list[CustomFieldValueInput] | None, Field(title="Custom Field Values")
@@ -1314,9 +1322,15 @@ class SettingsRead(BaseModel):
     values: Annotated[dict[str, Any], Field(title="Values")]
 
 
+class TaskAssigneeRead(BaseModel):
+    is_primary: Annotated[bool, Field(title="Is Primary")]
+    user: UserRef
+
+
 class TaskRead(BaseModel):
     assignee: UserRef | None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")]
+    assignees: Annotated[list[TaskAssigneeRead], Field(title="Assignees")]
     attachment_count: Annotated[int, Field(title="Attachment Count")]
     blocked_by_count: Annotated[int | None, Field(title="Blocked By Count")] = 0
     blocks_count: Annotated[int | None, Field(title="Blocks Count")] = 0
@@ -1478,6 +1492,7 @@ class SearchItems(BaseModel):
 class TaskDetailRead(BaseModel):
     assignee: UserRef | None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")]
+    assignees: Annotated[list[TaskAssigneeRead], Field(title="Assignees")]
     attachment_count: Annotated[int, Field(title="Attachment Count")]
     blocked_by_count: Annotated[int | None, Field(title="Blocked By Count")] = 0
     blocks_count: Annotated[int | None, Field(title="Blocks Count")] = 0

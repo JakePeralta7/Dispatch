@@ -176,6 +176,7 @@ function makeTask(overrides: Record<string, unknown>) {
     status_id: TODO.id,
     assignee: null,
     assignee_id: null,
+    assignees: [],
     creator_id: 9,
     due_date: null,
     start_date: null,
@@ -237,6 +238,9 @@ function stubDetailApi(
       priority: 'high',
       assignee: { id: 9, username: 'alice', display_name: 'Alice Lee' },
       assignee_id: 9,
+      assignees: [
+        { user: { id: 9, username: 'alice', display_name: 'Alice Lee' }, is_primary: true },
+      ],
       due_date: '2026-02-01',
       start_date: '2026-01-15',
       estimate: 3,

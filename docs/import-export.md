@@ -201,10 +201,16 @@ the export stream:
   major is accepted with a `format_version_older` warning.
 - Pre-envelope exports (no `format_version`) are rejected with a clear message
   rather than a Pydantic field dump.
+- Task assignees are archived as `assignees: [{user_id, is_primary}]` next to
+  the legacy `assignee_id`. Older archives without the list import their
+  single assignee unchanged; on import every entry is matched to the target
+  workspace and the primary falls back to the first matched entry when the
+  archived primary cannot be mapped.
 
 The CSV export (`key,title,status,priority,assignee,due,created,updated,
 parent_key,assignee_username`, BOM-prefixed, formula-injection neutralised)
-round-trips through the generic CSV importer: `key` becomes `task_key`,
+carries only the primary assignee (the JSON archive round-trips the full set)
+and round-trips through the generic CSV importer: `key` becomes `task_key`,
 `parent_key` reconnects subtasks, and `assignee_username` (appended, so older
 readers keep their column positions) is preferred over the display name in
 `assignee` when identifying the user.

@@ -28,6 +28,9 @@ function makeTask(overrides: Partial<TaskRead>): TaskRead {
     status_id: 10,
     assignee: null,
     assignee_id: 5,
+    assignees: [
+      { user: { id: 5, username: 'user5', display_name: 'User Five' }, is_primary: true },
+    ],
     creator_id: 1,
     due_date: null,
     start_date: null,

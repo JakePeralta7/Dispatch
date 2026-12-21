@@ -25,6 +25,7 @@ from app.models import (
     InboxRead,
     Project,
     Task,
+    TaskAssignee,
     TaskStatus,
     TaskWatcher,
     User,
@@ -44,6 +45,10 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
     watched = exists(
         select(1).where(TaskWatcher.task_id == Task.id, TaskWatcher.user_id == user_id)
     )
+    # Primary or co-assignee: collaborators get the same inbox as the owner.
+    assigned = exists(
+        select(1).where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == user_id)
+    )
     parent = aliased(Task)
     parent_deleted = exists(
         select(1).where(parent.id == Task.parent_task_id, parent.deleted_at.is_not(None))
@@ -58,7 +63,13 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
     return [
         ActivityEvent.task_id.is_not(None),
         or_(ActivityEvent.actor_id.is_(None), ActivityEvent.actor_id != user_id),  # noqa: E712
-        or_(Task.assignee_id == user_id, Task.creator_id == user_id, watched, mentioned),
+        or_(
+            Task.assignee_id == user_id,
+            assigned,
+            Task.creator_id == user_id,
+            watched,
+            mentioned,
+        ),
         Task.project_id.in_(visible_ids),
         Project.deleted_at.is_(None),
         Task.deleted_at.is_(None),

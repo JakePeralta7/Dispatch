@@ -24,6 +24,13 @@ from app.vocabularies import TaskPriority as TaskPriority
 RelationDirection = Literal["blocks", "blocked_by", "related"]
 
 
+class TaskAssigneeRead(BaseModel):
+    """One assigned user; exactly one entry is primary when the list is non-empty."""
+
+    user: UserRef
+    is_primary: bool
+
+
 class TaskRead(BaseModel):
     id: int
     key: str
@@ -40,6 +47,7 @@ class TaskRead(BaseModel):
     status_id: int
     assignee: UserRef | None
     assignee_id: int | None
+    assignees: list[TaskAssigneeRead]
     creator_id: int
     due_date: date | None
     start_date: date | None
@@ -136,6 +144,10 @@ class TaskCreate(BaseModel):
     parent_task_id: int | None = None
     priority: TaskPriority = "none"
     assignee_id: int | None = None
+    assignees: list[int] | None = Field(
+        default=None,
+        description="Full set; assignee_id stays primary and joins it.",
+    )
     due_date: date | None = None
     start_date: date | None = None
     estimate: Annotated[int, Field(ge=0)] | None = None
@@ -153,6 +165,10 @@ class TaskPatch(BaseModel):
     description_json: dict[str, object] | None = None
     priority: TaskPriority | None = None
     assignee_id: int | None = None
+    assignees: list[int] | None = Field(
+        default=None,
+        description="Replace the set; assignee_id picks the primary.",
+    )
     due_date: date | None = None
     start_date: date | None = None
     estimate: Annotated[int, Field(ge=0)] | None = None
@@ -307,6 +323,7 @@ def task_read(
     status: TaskStatus,
     assignee: User | None,
     key_prefix: str,
+    assignees: list[TaskAssigneeRead] | None = None,
     subtask_total: int = 0,
     subtask_done: int = 0,
     attachment_count: int = 0,
@@ -333,6 +350,7 @@ def task_read(
         status_id=task.status_id,
         assignee=user_ref(assignee) if assignee is not None else None,
         assignee_id=task.assignee_id,
+        assignees=assignees or [],
         creator_id=task.creator_id,
         due_date=task.due_date,
         start_date=task.start_date,

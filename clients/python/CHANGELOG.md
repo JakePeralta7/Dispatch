@@ -41,7 +41,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 - Declarative operation registry (`Operation`, `OperationRegistry`, `Scope`,
   `IdempotencySupport`, `ReplaySemantics`) with path-parameter declarations,
   validation of routes/scopes/idempotency/retry safety, and a `--check` CLI.
-- The default operation table for tasks, statuses, projects, auth and comments.
+- The default operation table for tasks, statuses, projects, auth and comments,
+  including the E17 assignee subresource operations
+  (`tasks.assignees.add`/`remove`/`set_primary`) and the matching `tasks`
+  resource methods; the regenerated wire models carry the task `assignees[]`
+  set next to the legacy primary `assignee_id`.
 - Executor that owns retries (safe methods only, `Retry-After`, total budget),
   maps responses to typed results or the error hierarchy, and drives the plugin
   chain with an in-process circuit breaker.

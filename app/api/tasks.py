@@ -292,6 +292,38 @@ async def detach_tag(task_id: int, tag_id: int, db: DbSession, current: Caller) 
     return Response(status_code=204)
 
 
+@router.put("/tasks/{task_id}/assignees/{user_id}", status_code=204)
+async def add_task_assignee(task_id: int, user_id: int, db: DbSession, current: Caller) -> Response:
+    """Add an assignee (member+); target needs project access. Idempotent.
+
+    The first assignee becomes primary and mirrors `Task.assignee_id`. A real
+    change bumps the task version so a concurrent PATCH conflicts instead of
+    clobbering it."""
+    await task_service.add_task_assignee(db, current.user, task_id=task_id, user_id=user_id)
+    return Response(status_code=204)
+
+
+@router.delete("/tasks/{task_id}/assignees/{user_id}", status_code=204)
+async def remove_task_assignee(
+    task_id: int, user_id: int, db: DbSession, current: Caller
+) -> Response:
+    """Remove an assignee (member+); idempotent. Removing the primary promotes
+    the next assignee (lowest user id) or clears `assignee_id`."""
+    await task_service.remove_task_assignee(db, current.user, task_id=task_id, user_id=user_id)
+    return Response(status_code=204)
+
+
+@router.post("/tasks/{task_id}/assignees/{user_id}/primary", status_code=204)
+async def set_primary_assignee(
+    task_id: int, user_id: int, db: DbSession, current: Caller
+) -> Response:
+    """Mark an existing assignee as primary (member+); idempotent.
+
+    `Task.assignee_id` always mirrors the primary row."""
+    await task_service.set_primary_assignee(db, current.user, task_id=task_id, user_id=user_id)
+    return Response(status_code=204)
+
+
 @router.put("/tasks/{task_id}/watchers/{user_id}", status_code=204)
 async def add_watcher(task_id: int, user_id: int, db: DbSession, current: Caller) -> Response:
     """Watch a task (self or project admin+); target needs project access. Idempotent."""

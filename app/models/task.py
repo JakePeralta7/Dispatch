@@ -110,6 +110,41 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
     )
 
 
+class TaskAssignee(TimestampMixin, Base):
+    """Task <-> user assignment (E17), with one primary row per task.
+
+    The primary row mirrors the legacy ``Task.assignee_id`` column, which
+    stays the API-compatible "primary assignee" field. Co-assignees are
+    ordinary rows. A partial unique index guarantees at most one primary row
+    per task; the service layer keeps "exactly one primary when any row
+    exists" and never leaves a non-empty set without a primary.
+    """
+
+    __tablename__ = "task_assignee"
+
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("task.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    is_primary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    __table_args__ = (
+        # The composite PK leads with task_id; "assigned to me" fans out from
+        # the user, so it needs its own user-first index.
+        Index("ix_task_assignee_user_task", "user_id", "task_id"),
+        Index(
+            "uq_task_assignee_primary",
+            "task_id",
+            unique=True,
+            postgresql_where=text("is_primary"),
+        ),
+    )
+
+
 class ProjectTaskSequence(TimestampMixin, Base):
     """Per-project counter for task numbers; allocated with a row lock (Task 5)."""
 

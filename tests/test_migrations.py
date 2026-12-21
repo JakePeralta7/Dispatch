@@ -46,6 +46,7 @@ _REQUIRED_INDEXES = {
     "ix_webhook_delivery_due",
     "ix_webhook_delivery_finished_created_at",
     "uq_webhook_delivery_subscription_activity",
+    "ix_task_assignee_user_task",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -83,6 +84,7 @@ _REQUIRED_PRIMARY_KEYS = {
     "project_member": ["project_id", "user_id"],
     "project_task_sequence": ["project_id"],
     "task_tag": ["task_id", "tag_id"],
+    "task_assignee": ["task_id", "user_id"],
     "task_watcher": ["task_id", "user_id"],
     "task_relation": ["id"],
     "inbox_read": ["user_id", "activity_id"],
@@ -975,3 +977,82 @@ async def test_custom_field_backfill_sanitizes_edge_values(
                 )
             )
         ).scalar_one() == 2000
+
+
+async def test_task_assignee_backfill_primary_uniqueness_and_downgrade(
+    empty_database: AsyncEngine, database_url: str
+) -> None:
+    """0010 backfills assignee_id as the primary row and downgrades cleanly."""
+    engine = empty_database
+    cfg = alembic_config(database_url)
+    await _run_alembic(engine, cfg, command.upgrade, BASELINE_REVISION)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    'INSERT INTO "user" (id, username, display_name, password_hash) '
+                    "VALUES (1, 'owner', 'Owner', 'hash'), (2, 'other', 'Other', 'hash')"
+                )
+            )
+            await conn.execute(
+                text("INSERT INTO workspace (id, name, slug) VALUES (1, 'WS', 'ws')")
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO project (id, workspace_id, name, slug, key_prefix) "
+                    "VALUES (1, 1, 'P', 'p', 'DSP')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO task_status "
+                    "(id, project_id, name, position_key, category, is_default) "
+                    "VALUES (1, 1, 'Todo', 'a0', 'todo', true)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO task "
+                    "(id, project_id, workspace_id, status_id, task_number, title, "
+                    "creator_id, position_key, assignee_id) VALUES "
+                    "(1, 1, 1, 1, 1, 'Assigned', 1, 'a0', 2), "
+                    "(2, 1, 1, 1, 2, 'Unassigned', 1, 'a1', NULL)"
+                )
+            )
+    except BaseException:
+        await _run_alembic(engine, cfg, command.upgrade, "head")
+        raise
+
+    await init_db(database_url, engine=engine)
+
+    async with engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text("SELECT task_id, user_id, is_primary FROM task_assignee ORDER BY task_id")
+            )
+        ).all()
+        assert rows == [(1, 2, True)]
+        # The legacy column is untouched, so the primary is still readable there.
+        assert (
+            await conn.execute(text("SELECT assignee_id FROM task WHERE id = 1"))
+        ).scalar_one() == 2
+
+    # At most one primary per task, enforced by the partial unique index.
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("INSERT INTO task_assignee (task_id, user_id, is_primary) VALUES (1, 1, true)")
+            )
+
+    # Downgrade drops only the join table; the primary assignment survives.
+    try:
+        await _run_alembic(engine, cfg, command.downgrade, "0009")
+        async with engine.connect() as conn:
+            assert (
+                await conn.execute(text("SELECT to_regclass('task_assignee')"))
+            ).scalar_one() is None
+            assert (
+                await conn.execute(text("SELECT assignee_id FROM task WHERE id = 1"))
+            ).scalar_one() == 2
+    finally:
+        await _run_alembic(engine, cfg, command.upgrade, "head")

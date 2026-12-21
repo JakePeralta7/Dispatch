@@ -63,6 +63,7 @@ const DETAIL: TaskDetailRead = {
   status_id: TODO.id,
   assignee: null,
   assignee_id: null,
+  assignees: [],
   creator_id: 1,
   due_date: null,
   start_date: null,

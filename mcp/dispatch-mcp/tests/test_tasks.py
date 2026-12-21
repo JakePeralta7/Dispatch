@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from dispatch_mcp.helpers.tasks import (
+    do_add_task_assignee,
     do_add_task_tag,
     do_add_task_watcher,
     do_bulk_delete_tasks,
@@ -25,9 +26,11 @@ from dispatch_mcp.helpers.tasks import (
     do_list_task_attachments,
     do_list_tasks,
     do_move_task,
+    do_remove_task_assignee,
     do_remove_task_tag,
     do_remove_task_watcher,
     do_restore_task,
+    do_set_primary_assignee,
     do_set_task_recurrence,
     do_update_task,
 )
@@ -314,6 +317,7 @@ class TestCreateTask:
             status_id=31,
             priority="high",
             assignee_id=3,
+            assignees=[3, 4],
             due_date="2026-12-20",
             estimate=0,
             custom_fields={"k": "v"},
@@ -323,6 +327,7 @@ class TestCreateTask:
             "status_id": 31,
             "priority": "high",
             "assignee_id": 3,
+            "assignees": [3, 4],
             "due_date": "2026-12-20",
             "estimate": 0,
             "custom_fields": {"k": "v"},
@@ -490,6 +495,35 @@ class TestTaskTags:
         assert client.calls == []
         do_remove_task_tag(client, 5, 9, confirm=True)
         assert (client.calls[0].method, client.calls[0].path) == ("DELETE", "/tasks/5/tags/9")
+
+
+class TestTaskAssignees:
+    def test_add_assignee_puts(self):
+        client = FakeClient([make_response(None, status=204)])
+        assert do_add_task_assignee(client, 5, 3) == {"success": True, "status": 204}
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "PUT",
+            "/tasks/5/assignees/3",
+        )
+
+    def test_remove_assignee_requires_confirm(self):
+        client = FakeClient([make_response(None, status=204)])
+        with pytest.raises(DispatchMcpError):
+            do_remove_task_assignee(client, 5, 3)
+        assert client.calls == []
+        do_remove_task_assignee(client, 5, 3, confirm=True)
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "DELETE",
+            "/tasks/5/assignees/3",
+        )
+
+    def test_set_primary_assignee_posts(self):
+        client = FakeClient([make_response(None, status=204)])
+        assert do_set_primary_assignee(client, 5, 3) == {"success": True, "status": 204}
+        assert (client.calls[0].method, client.calls[0].path) == (
+            "POST",
+            "/tasks/5/assignees/3/primary",
+        )
 
 
 class TestTaskWatchers:

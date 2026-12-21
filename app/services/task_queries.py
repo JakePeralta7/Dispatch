@@ -14,8 +14,8 @@ Sort semantics:
   comparing them across columns would interleave columns by coincidence.
 - ``priority`` uses severity order (none < low < medium < high < urgent),
   not the alphabetical enum text.
-- ``assignee`` orders by the assignee's display name (nulls last), not by
-  the numeric user id.
+- ``assignee`` orders by the primary assignee's display name (nulls last),
+  not by the numeric user id.
 - ``due_date``/``start_date`` put unset dates last in both directions.
 - Every sort appends the task id in the requested direction as a stable
   tiebreak, so equal keys can never reorder between requests or pages.
@@ -26,10 +26,10 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import String, case, func, or_, select
+from sqlalchemy import String, case, exists, func, or_, select
 
 from app.errors import validation_error
-from app.models import Project, Task, TaskStatus, TaskTag, TaskWatcher, User
+from app.models import Project, Task, TaskAssignee, TaskStatus, TaskTag, TaskWatcher, User
 from app.vocabularies import DUE_FILTERS, TASK_CATEGORIES
 
 #: Severity order for sorting by priority (the CHECK constraint is the domain).
@@ -173,9 +173,13 @@ def apply_task_list_filters(
         tagged = select(TaskTag.task_id).where(TaskTag.tag_id.in_(tag_id))
         stmt = stmt.where(Task.id.in_(tagged))
     if assignee_id is not None:
-        stmt = stmt.where(
-            Task.assignee_id == parse_user_filter(assignee_id, "assignee_id", user_id)
+        # Any assignee matches: the primary FK or a co-assignee row. This is
+        # what makes "assigned to me" and My Tasks include collaborators.
+        wanted = parse_user_filter(assignee_id, "assignee_id", user_id)
+        co_assignee = exists(
+            select(1).where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == wanted)
         )
+        stmt = stmt.where(or_(Task.assignee_id == wanted, co_assignee))
     if parent_task_id is not None:
         if parent_task_id == "none":
             stmt = stmt.where(Task.parent_task_id.is_(None))

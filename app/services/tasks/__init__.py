@@ -42,6 +42,11 @@ from app.services.tasks.activity import (
     list_task_activity,
     publish_activity_row,
 )
+from app.services.tasks.assignees import (
+    add_task_assignee,
+    remove_task_assignee,
+    set_primary_assignee,
+)
 from app.services.tasks.bulk import bulk_tasks
 from app.services.tasks.core import not_orphan_condition, resolve_task
 from app.services.tasks.idempotency import create_task_idempotent
@@ -73,6 +78,7 @@ from app.services.tasks.taxonomy import (
 )
 
 __all__ = [
+    "add_task_assignee",
     "add_watcher",
     "attach_tag",
     "bulk_tasks",
@@ -95,9 +101,11 @@ __all__ = [
     "move_task",
     "not_orphan_condition",
     "publish_activity_row",
+    "remove_task_assignee",
     "remove_watcher",
     "resolve_task",
     "resolved_relation",
     "restore_task",
+    "set_primary_assignee",
     "update_task",
 ]

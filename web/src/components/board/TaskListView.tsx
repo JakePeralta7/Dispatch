@@ -9,6 +9,7 @@ import {
 import { isOverdueDate } from '../../features/shared/dates';
 import {
   AssigneeChip,
+  assigneeNames,
   BlockedBadge,
   DueDateLabel,
   MilestoneBadge,
@@ -108,10 +109,10 @@ export function TaskListView({
       sortable: true,
       sortValue: (task) => task.assignee?.display_name ?? '',
       cell: (task) =>
-        task.assignee ? (
+        assigneeNames(task) !== '' ? (
           <span className="inline-flex items-center gap-2">
             <AssigneeChip task={task} />
-            <span>{task.assignee.display_name}</span>
+            <span>{assigneeNames(task)}</span>
           </span>
         ) : (
           '—'
@@ -160,10 +161,10 @@ export function TaskListView({
       </span>
       <span className="text-fg">{task.title}</span>
       <span className="flex flex-wrap items-center gap-2 text-small text-fg-muted">
-        {task.assignee ? (
+        {assigneeNames(task) !== '' ? (
           <>
             <AssigneeChip task={task} />
-            <span>{task.assignee.display_name}</span>
+            <span>{assigneeNames(task)}</span>
           </>
         ) : (
           <span>Unassigned</span>

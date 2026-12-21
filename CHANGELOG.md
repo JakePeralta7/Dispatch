@@ -62,6 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   streaming workspace/instance NDJSON export with tasks, comments, attachment
   metadata and activity; MCP `import_tasks` and `export_workspace` tools; see
   `docs/import-export.md` for the fidelity table.
+- Multiple assignees (E17, migration `0010`): a `task_assignee` join table
+  backfilled from `assignee_id` with one primary marker per task;
+  `assignee_id`/`assignee` stay the primary assignee for backward compatibility
+  while `assignees[]` returns the full set; PATCH set semantics plus
+  add/remove/make-primary endpoints; assignee filters, search and My Tasks
+  match co-assignees; the inbox and activity log follow co-assignee changes;
+  duplicate and the JSON project archive carry the set; the web task detail
+  gains a multi-assignee editor with a primary marker and the board/list show
+  avatar stacks; MCP tools and the OpenAPI/TypeScript/Python client surfaces
+  are updated together.
 - Custom fields (E02): workspace-level typed field definitions (text, number,
   date, single/multi-select, checkbox) with per-project enablement,
   required/default settings and a runtime-configurable per-project cap

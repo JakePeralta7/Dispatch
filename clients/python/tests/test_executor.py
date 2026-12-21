@@ -650,6 +650,19 @@ def test_templates_resource_builds_paths_and_forwards_idempotency() -> None:
     assert second.headers["Idempotency-Key"] == "key-9"
 
 
+def test_task_assignee_writes_map_to_their_operations() -> None:
+    transport = FakeTransport([make_response(204), make_response(204), make_response(204)])
+    client = make_client(transport)
+    client.tasks.add_assignee(9, 3)
+    client.tasks.remove_assignee(9, 3)
+    client.tasks.set_primary_assignee(9, 3)
+    assert [(request.method, request.url) for request in transport.requests] == [
+        ("PUT", f"{BASE_URL}/tasks/9/assignees/3"),
+        ("DELETE", f"{BASE_URL}/tasks/9/assignees/3"),
+        ("POST", f"{BASE_URL}/tasks/9/assignees/3/primary"),
+    ]
+
+
 def test_comments_are_execute_only() -> None:
     transport = FakeTransport([make_response(200, items(comment_read_payload()))])
     result = make_client(transport).execute("comments.list", path_params={"task_id": 1})

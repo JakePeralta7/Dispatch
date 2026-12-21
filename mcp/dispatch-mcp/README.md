@@ -287,8 +287,8 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `create_status` | `POST /projects/{project_id}/statuses` |
 | `update_status` | `PATCH /projects/{project_id}/statuses/{status_id}` |
 | `delete_status` | `DELETE /projects/{project_id}/statuses/{status_id} (destructive, confirm=true)` |
-| `create_task` | `POST /projects/{project_id}/tasks` (`custom_field_values`: field id -> value) |
-| `update_task` | `PATCH /tasks/{id}` (`custom_field_values`: field id -> value) |
+| `create_task` | `POST /projects/{project_id}/tasks` (`custom_field_values`: field id -> value; `assignees`: user ids) |
+| `update_task` | `PATCH /tasks/{id}` (`custom_field_values`: field id -> value; `assignees`: replaces the set) |
 | `move_task` | `POST /tasks/{id}/move` |
 | `restore_task` | `POST /tasks/{id}/restore` |
 | `duplicate_task` | `POST /tasks/{id}/duplicate` |
@@ -299,6 +299,9 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `remove_task_tag` | `DELETE /tasks/{id}/tags/{tag_id} (destructive, confirm=true)` |
 | `add_task_watcher` | `PUT /tasks/{id}/watchers/{user_id}` |
 | `remove_task_watcher` | `DELETE /tasks/{id}/watchers/{user_id} (destructive, confirm=true)` |
+| `add_task_assignee` | `PUT /tasks/{id}/assignees/{user_id}` |
+| `remove_task_assignee` | `DELETE /tasks/{id}/assignees/{user_id} (destructive, confirm=true)` |
+| `set_primary_assignee` | `POST /tasks/{id}/assignees/{user_id}/primary` |
 | `create_task_relation` | `POST /tasks/{id}/relations` |
 | `delete_task_relation` | `DELETE /tasks/{id}/relations/{relation_id} (destructive, confirm=true)` |
 | `set_task_recurrence` | `PUT /tasks/{id}/recurrence` (RRULE subset or structured parts; `version` defaults to current) |

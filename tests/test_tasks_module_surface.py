@@ -28,11 +28,14 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 
 # Post-split sizes. Every budget is the module's actual size, so growth fails
 # until it is deliberately accounted for. The package total is the sum of the
-# per-module budgets (3394 after bulk operations, recurrence materialisation
-# and dependencies landed) and only falls when a budget is lowered.
+# per-module budgets and only falls when a budget is lowered. E17 added the
+# assignees section (join-table planning/apply plus the assignee subresource
+# writers) on top of bulk operations, recurrence materialisation, dependencies
+# and the custom-field/read splits.
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 103,
     "activity.py": 95,
+    "assignees.py": 379,
     "bulk.py": 662,
     "core.py": 155,
     "dependencies.py": 282,
@@ -47,6 +50,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
 LINE_BUDGET = sum(MODULE_LINE_BUDGETS.values())
 
 EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
+    "add_task_assignee": "async",
     "add_watcher": "async",
     "attach_tag": "async",
     "bulk_tasks": "async",
@@ -69,10 +73,12 @@ EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
     "move_task": "async",
     "not_orphan_condition": "sync",
     "publish_activity_row": "async",
+    "remove_task_assignee": "async",
     "remove_watcher": "async",
     "resolve_task": "async",
     "resolved_relation": "sync",
     "restore_task": "async",
+    "set_primary_assignee": "async",
     "update_task": "async",
 }
 
