@@ -97,3 +97,11 @@ export const webhookDeliveriesPrefixQueryKey = (projectId: number, webhookId: nu
   ['webhook-deliveries', projectId, webhookId] as const;
 export const webhookDeliveryQueryKey = (projectId: number, webhookId: number, deliveryId: number) =>
   ['webhook-delivery', projectId, webhookId, deliveryId] as const;
+export const automationCatalogQueryKey = ['automation-catalog'] as const;
+export const automationRulesQueryKey = (projectId: number) =>
+  ['automation-rules', projectId] as const;
+export const automationRunsQueryKey = (ruleId: number, status = '', page = 0) =>
+  ['automation-runs', ruleId, status, page] as const;
+/** Prefix matching every run-log page of one rule (invalidation only). */
+export const automationRunsPrefixQueryKey = (ruleId: number) =>
+  ['automation-runs', ruleId] as const;

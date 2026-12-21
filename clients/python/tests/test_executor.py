@@ -607,6 +607,23 @@ def test_resource_methods_call_their_operations() -> None:
     ]
 
 
+def test_automations_resource_builds_paths_and_forwards_version() -> None:
+    transport = FakeTransport(
+        [
+            make_response(200, {"items": []}),
+            make_response(204),
+        ]
+    )
+    client = make_client(transport)
+    assert client.automations.list_rules(3).status == 200
+    assert client.automations.delete_rule(3, 7, version=2).status == 204
+    urls = [request.url for request in transport.requests]
+    assert urls == [
+        f"{BASE_URL}/projects/3/automation-rules",
+        f"{BASE_URL}/projects/3/automation-rules/7?version=2",
+    ]
+
+
 def test_tasks_create_forwards_the_idempotency_key() -> None:
     transport = FakeTransport([make_response(201, task_read_payload())])
     client = make_client(transport)

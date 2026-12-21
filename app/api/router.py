@@ -8,6 +8,7 @@ from app.api import (
     admin_users,
     attachments,
     auth,
+    automations,
     boards,
     comments,
     custom_fields,
@@ -62,3 +63,4 @@ api_router.include_router(recurrence.router)
 api_router.include_router(scheduler.router)
 api_router.include_router(webhooks.router)
 api_router.include_router(email_admin.router)
+api_router.include_router(automations.router)

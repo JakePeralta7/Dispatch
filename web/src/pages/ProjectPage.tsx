@@ -23,6 +23,7 @@ import {
   Settings2,
   Upload,
   Webhook,
+  Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -719,14 +720,24 @@ export function ProjectPage() {
             Dashboard
           </Button>
           {canManageWebhooks ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => navigate(`/projects/${projectId}/webhooks`)}
-            >
-              <Webhook size={16} aria-hidden="true" />
-              Webhooks
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => navigate(`/projects/${projectId}/webhooks`)}
+              >
+                <Webhook size={16} aria-hidden="true" />
+                Webhooks
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => navigate(`/projects/${projectId}/automations`)}
+              >
+                <Zap size={16} aria-hidden="true" />
+                Automations
+              </Button>
+            </>
           ) : null}
           {canImport ? (
             <Button type="button" variant="secondary" onClick={() => setImportOpen(true)}>

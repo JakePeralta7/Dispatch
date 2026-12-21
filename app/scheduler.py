@@ -36,6 +36,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, a
 from app.config import Settings
 from app.metrics import refresh_scheduler_metrics
 from app.models import SchedulerJob, utcnow
+from app.services.automation_engine import (
+    handle_automation_run,
+    scan_automation_triggers,
+)
 from app.services.email import handle_email_job, scan_email_outbox
 from app.services.notification_delivery import (
     handle_digest_job,
@@ -72,6 +76,7 @@ class SchedulerState:
 @dataclass(frozen=True, slots=True)
 class SchedulerTickResult:
     reminders_enqueued: int = 0
+    automations_enqueued: int = 0
     emails_enqueued: int = 0
     digests_enqueued: int = 0
     jobs_claimed: int = 0
@@ -85,6 +90,9 @@ class SchedulerTickResult:
 #: and notification digests as ordinary durable jobs instead of a second loop.
 JOB_HANDLERS: dict[str, JobHandler] = {
     "task.reminder": handle_reminder_job,
+    # Automation runs are ordinary durable jobs: the event collector and the
+    # scans only enqueue rows; this handler executes one claimed run.
+    "automation.run": handle_automation_run,
     "email.send": handle_email_job,
     "notification.digest": handle_digest_job,
 }
@@ -278,12 +286,15 @@ async def run_scheduler_tick(
 ) -> SchedulerTickResult:
     """One bounded scheduler pass (safe to call from tests)."""
     moment = now if now is not None else utcnow()
-    reminders = emails = digests = 0
+    reminders = automations = emails = digests = 0
     reclaimed = 0
     claimed = succeeded = failed = dead = 0
     async with session_factory() as db:
         reclaimed = await reclaim_stale_jobs(db, now=moment)
         reminders = await scan_due_reminders(db, settings, now=moment)
+        # Automation time triggers (scheduled interval, due soon, overdue)
+        # ride the same tick and enqueue automation.run jobs idempotently.
+        automations = await scan_automation_triggers(db, settings, now=moment)
         # E06 producers ride the same tick: enqueue outbound email and due
         # digests as ordinary jobs so retries/dead letters stay in one place.
         emails = await scan_email_outbox(db, settings, now=moment)
@@ -312,6 +323,7 @@ async def run_scheduler_tick(
     )
     return SchedulerTickResult(
         reminders_enqueued=reminders,
+        automations_enqueued=automations,
         emails_enqueued=emails,
         digests_enqueued=digests,
         jobs_claimed=claimed,

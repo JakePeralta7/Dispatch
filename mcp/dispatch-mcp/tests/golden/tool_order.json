@@ -1,4 +1,10 @@
 [
+  "get_automation_catalog",
+  "list_automation_rules",
+  "get_automation_rule",
+  "list_automation_runs",
+  "get_automation_run",
+  "list_workspace_automation_rules",
   "list_boards",
   "list_task_comments",
   "list_workspace_custom_fields",
@@ -127,5 +133,13 @@
   "delete_webhook",
   "rotate_webhook_secret",
   "test_webhook",
-  "replay_webhook_delivery"
+  "replay_webhook_delivery",
+  "create_automation_rule",
+  "update_automation_rule",
+  "delete_automation_rule",
+  "duplicate_automation_rule",
+  "dry_run_automation_rule",
+  "run_automation_rule",
+  "retry_automation_run",
+  "create_workspace_automation_rule"
 ]

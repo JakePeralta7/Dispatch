@@ -201,6 +201,22 @@ export type WebhookSubscriptionPatchPayload = Schemas['WebhookSubscriptionPatch'
 export type WebhookDeliveryRead = Schemas['WebhookDeliveryRead'];
 export type WebhookDeliveryDetail = Schemas['WebhookDeliveryDetail'];
 
+// --- automation rules (EAB-91) ---------------------------------------------
+
+export type AutomationRuleRead = Schemas['AutomationRuleRead'];
+export type AutomationRuleCreatePayload = Schemas['AutomationRuleCreate'];
+export type AutomationRulePatchPayload = Schemas['AutomationRulePatch'];
+export type AutomationRunRead = Schemas['AutomationRunRead'];
+export type AutomationCatalogRead = Schemas['AutomationCatalogRead'];
+export type AutomationCondition = Schemas['AutomationCondition'];
+export type AutomationConditions = Schemas['AutomationConditions'];
+export type AutomationAction = Schemas['AutomationAction'];
+export type AutomationTriggerConfig = Schemas['AutomationTriggerConfig'];
+export type AutomationDryRunRequest = Schemas['AutomationDryRunRequest'];
+export type AutomationDryRunRead = Schemas['AutomationDryRunRead'];
+export type AutomationConditionResult = Schemas['AutomationConditionResult'];
+export type AutomationActionPreview = Schemas['AutomationActionPreview'];
+
 // --- admin runtime settings (Task 9) ----------------------------------------
 
 export type SettingsFieldRead = Schemas['SettingsFieldRead'];

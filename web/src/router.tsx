@@ -49,6 +49,9 @@ const AdminSchedulerPage = lazy(() =>
 const WebhooksPage = lazy(() =>
   import('./pages/WebhooksPage').then((module) => ({ default: module.WebhooksPage })),
 );
+const AutomationsPage = lazy(() =>
+  import('./pages/AutomationsPage').then((module) => ({ default: module.AutomationsPage })),
+);
 const NotificationPreferencesPage = lazy(() =>
   import('./pages/NotificationPreferencesPage').then((module) => ({
     default: module.NotificationPreferencesPage,
@@ -142,6 +145,10 @@ export function AppRoutes() {
               />
               <Route path="dashboards" element={withSuspense(<DashboardsPage />)} />
               <Route path="dashboards/:dashboardId" element={withSuspense(<DashboardPage />)} />
+              <Route
+                path="projects/:projectId/automations"
+                element={withSuspense(<AutomationsPage />)}
+              />
               <Route
                 path="workspaces/:workspaceId/templates"
                 element={withSuspense(<TemplatesPage />)}

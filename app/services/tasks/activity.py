@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.activity import record_activity
-from app.events import ActivityEvent, session_event_bus
+from app.events import AUTOMATION_DEPTH_KEY, ActivityEvent, session_event_bus
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
     Task,
@@ -54,6 +54,7 @@ async def publish_activity_row(db: AsyncSession, row: ActivityEventRow) -> None:
             project_id=row.project_id,
             task_id=row.task_id,
             changes=row.changes,
+            automation_depth=int(db.info.get(AUTOMATION_DEPTH_KEY, 0) or 0),
         )
     )
 

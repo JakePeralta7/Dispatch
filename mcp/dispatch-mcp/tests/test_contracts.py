@@ -20,6 +20,9 @@ README = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
 
 READ_TOOLS = {
     "export_project",
+    "get_automation_catalog",
+    "get_automation_rule",
+    "get_automation_run",
     "export_workspace",
     "get_inbox_unread_count",
     "get_me",
@@ -39,6 +42,8 @@ READ_TOOLS = {
     "get_dashboard",
     "get_dashboard_data",
     "get_project_dashboard",
+    "list_automation_rules",
+    "list_automation_runs",
     "list_boards",
     "list_dashboards",
     "list_inbox",
@@ -58,6 +63,7 @@ READ_TOOLS = {
     "list_tasks",
     "list_webhook_deliveries",
     "list_webhooks",
+    "list_workspace_automation_rules",
     "list_workspace_custom_fields",
     "list_workspace_members",
     "list_workspaces",
@@ -74,6 +80,7 @@ WRITE_TOOLS = {
     "archive_project",
     "bulk_delete_tasks",
     "bulk_update_tasks",
+    "create_automation_rule",
     "create_board",
     "create_comment",
     "create_notification_mute",
@@ -89,8 +96,10 @@ WRITE_TOOLS = {
     "create_task_template",
     "create_webhook",
     "create_workspace",
+    "create_workspace_automation_rule",
     "create_workspace_custom_field",
     "delete_attachment",
+    "delete_automation_rule",
     "delete_board",
     "delete_comment",
     "delete_notification_mute",
@@ -108,7 +117,9 @@ WRITE_TOOLS = {
     "delete_workspace",
     "delete_workspace_custom_field",
     "disable_project_custom_field",
+    "duplicate_automation_rule",
     "duplicate_task",
+    "dry_run_automation_rule",
     "enable_project_custom_field",
     "import_project",
     "import_tasks",
@@ -126,11 +137,14 @@ WRITE_TOOLS = {
     "replay_webhook_delivery",
     "restore_task",
     "resolve_comment",
+    "retry_automation_run",
     "rotate_webhook_secret",
+    "run_automation_rule",
     "set_primary_assignee",
     "set_task_recurrence",
     "test_webhook",
     "unresolve_comment",
+    "update_automation_rule",
     "update_board",
     "update_comment",
     "update_notification_preferences",
@@ -159,6 +173,7 @@ EXPECTED_TOOLS = READ_TOOLS | WRITE_TOOLS
 DESTRUCTIVE_TOOLS = {
     "bulk_delete_tasks",
     "delete_attachment",
+    "delete_automation_rule",
     "delete_board",
     "delete_comment",
     "delete_notification_mute",
@@ -188,6 +203,7 @@ DESTRUCTIVE_TOOLS = {
 DESTRUCTIVE_ARGS = {
     "bulk_delete_tasks": {"project_id": 11, "task_ids": [5]},
     "delete_attachment": {"attachment_id": 44},
+    "delete_automation_rule": {"project_id": 11, "rule_id": 3},
     "delete_board": {"project_id": 11, "board_id": 22},
     "delete_comment": {"comment_id": 7},
     "delete_notification_mute": {"mute_id": 1},
@@ -220,9 +236,9 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    # 116 on merged main + five read and eight write dashboard tools.
-    assert len(READ_TOOLS) == 43
-    assert len(WRITE_TOOLS) == 86
+    # Merged main's 43 read / 86 write plus EAB-91's six read and eight write.
+    assert len(READ_TOOLS) == 49
+    assert len(WRITE_TOOLS) == 94
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -259,7 +275,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 129
+    assert len(names) == 143
     assert helpers.writes_registered() is True
 
 

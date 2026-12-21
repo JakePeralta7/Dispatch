@@ -11,6 +11,7 @@
 export * from './hooks/admin';
 export * from './hooks/attachments';
 export * from './hooks/auth';
+export * from './hooks/automations';
 export * from './hooks/comments';
 // One module per resource; this hub only re-exports their surfaces.
 export { createQueryClient } from './hooks/common';

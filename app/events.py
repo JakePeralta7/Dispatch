@@ -31,6 +31,10 @@ class ActivityEvent:
     project_id: int | None = None
     task_id: int | None = None
     changes: dict[str, Any] | None = None
+    #: Automation chain depth of the writer that produced this activity:
+    #: 0 for a user/API action, N+1 for a rule reaction to a depth-N event.
+    #: Subscribers use it for loop prevention, never for visibility.
+    automation_depth: int = 0
 
 
 #: A subscriber may be sync or async; the bus awaits awaitable results.
@@ -97,6 +101,10 @@ def build_event_bus(name: str) -> EventBus:
 
 #: Key under which one session's event bus is bound in ``AsyncSession.info``.
 SESSION_EVENT_BUS_KEY = "dispatch.event_bus"
+
+#: Key under which a writer records the automation chain depth on the
+#: session, so the post-commit publisher can stamp it on the ActivityEvent.
+AUTOMATION_DEPTH_KEY = "dispatch.automation_depth"
 
 
 def bind_event_bus(session_info: MutableMapping[str, Any], bus: EventBus) -> None:

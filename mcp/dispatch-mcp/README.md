@@ -261,6 +261,12 @@ Read tools (all `READ_ONLY`):
 | `get_webhook` | `GET /projects/{project_id}/webhooks/{webhook_id}` (never includes the secret) |
 | `list_webhook_deliveries` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries` (newest first) |
 | `get_webhook_delivery` | `GET /projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}` (with stored payload) |
+| `get_automation_catalog` | `GET /automation-catalog` (trigger/field/operator/action vocabulary) |
+| `list_automation_rules` | `GET /projects/{project_id}/automation-rules` (project rules plus applicable workspace rules; project admin+) |
+| `get_automation_rule` | `GET /projects/{project_id}/automation-rules/{rule_id}` |
+| `list_automation_runs` | `GET /automation-rules/{rule_id}/runs` (newest first; optional `status`) |
+| `get_automation_run` | `GET /automation-rules/{rule_id}/runs/{run_id}` (per-action results) |
+| `list_workspace_automation_rules` | `GET /workspaces/{workspace_id}/automation-rules` (workspace admin+) |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
 | `export_workspace` | `GET /workspaces/{workspace_id}` (admin check), `GET /workspaces/{workspace_id}/projects`, then one `GET /projects/{project_id}/export?format=json` per project (project archives only -- the REST NDJSON stream also carries workspace metadata and activity; combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped; viewer-only projects are reported in `skipped`) |
 
@@ -322,6 +328,14 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `rotate_webhook_secret` | `POST /projects/{project_id}/webhooks/{webhook_id}/rotate-secret` (destructive, confirm=true; new secret returned once) |
 | `test_webhook` | `POST /projects/{project_id}/webhooks/{webhook_id}/test` |
 | `replay_webhook_delivery` | `POST /projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/replay` |
+| `create_automation_rule` | `POST /projects/{project_id}/automation-rules` (trigger, conditions, ordered actions; every reference is validated) |
+| `update_automation_rule` | `PATCH /projects/{project_id}/automation-rules/{rule_id}` (requires the current `version`) |
+| `delete_automation_rule` | `DELETE /projects/{project_id}/automation-rules/{rule_id} (destructive, confirm=true; run log deleted too)` |
+| `duplicate_automation_rule` | `POST /projects/{project_id}/automation-rules/{rule_id}/duplicate` (paused draft) |
+| `dry_run_automation_rule` | `POST /automation-rules/{rule_id}/dry-run` (condition score + validated action plan) |
+| `run_automation_rule` | `POST /automation-rules/{rule_id}/run` (optional `task_id`; executed by the scheduler) |
+| `retry_automation_run` | `POST /automation-rules/{rule_id}/runs/{run_id}/retry` |
+| `create_workspace_automation_rule` | `POST /workspaces/{workspace_id}/automation-rules` |
 | `create_comment` | `POST /tasks/{task_id}/comments` (`parent_comment_id` makes a one-level reply) |
 | `update_comment` | `PATCH /comments/{id}` |
 | `delete_comment` | `DELETE /comments/{id} (destructive, confirm=true; replies too)` |
