@@ -74,6 +74,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a row lock. Management is admin-scoped with live-reference validation and
   project/workspace/global caps; the API, OpenAPI/TypeScript types, Python
   client, `dispatch-mcp` tools and the web builder/run-log page ship together.
+- Project overview and status updates (E18/EAB-98, migration `0017`): a
+  project Overview tab with a Lexical brief (server-derived text), key facts,
+  ordered resource links (absolute http(s) URLs only, reorder/delete) and a
+  members/roles summary; status updates with a state vocabulary
+  (on_track/at_risk/off_track/on_hold/complete), rich-text body, author
+  timestamps, version-checked edits, delete rules and a discussion that reuses
+  the EAB-85 comment table through a nullable `status_update_id` target
+  (mentions write EAB-86 notifications). The project header shows a health chip
+  from the latest update. Activity verbs map to `project.updated` /
+  `project.status_updated` webhook events; a new `project_update`
+  notification type is delivered to project members. API, OpenAPI/TypeScript
+  types, Python client, `dispatch-mcp` tools and golden snapshots are updated
+  together; invisible projects stay 404 and viewers stay read-only.
+
 - Project and task templates (E13/EAB-93, migration `0012`): a
   workspace-scoped project-template library that snapshots statuses, boards,
   custom-field definitions/enablement, tasks, subtasks, tags and

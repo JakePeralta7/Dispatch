@@ -53,7 +53,8 @@ apply without a restart.
 Statuses: outbox `pending -> sent | failed -> dead_letter` (or `cancelled`
 when delivery-time suppression stops it; admin retry resets to `pending`);
 notification types `mention`, `assignment`, `comment`, `due_soon`,
-`overdue`, `approval_requested`, `approval_decided`, and the reserved
+`overdue`, `project_update` (a project status update, project-scoped with
+`task_id` null), `approval_requested`, `approval_decided`, and the reserved
 `task_update` (no producer yet; `read_at` is likewise reserved for future
 in-app consumers of the durable rows); digest cadences `off`, `immediate`,
 `daily`, `weekly`.

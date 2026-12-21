@@ -141,6 +141,9 @@ _REQUIRED_JSONB_COLUMNS = {
     ("automation_rule", "conditions"),
     ("automation_rule", "actions"),
     ("automation_run", "actions"),
+    ("project_overview", "brief_json"),
+    ("project_overview", "key_facts"),
+    ("project_status_update", "body_json"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

@@ -29,6 +29,7 @@ NotificationType = Literal[
     "task_update",
     "approval_requested",
     "approval_decided",
+    "mention", "assignment", "comment", "due_soon", "overdue", "task_update", "project_update"
 ]
 DigestCadence = Literal["off", "immediate", "daily", "weekly"]
 EmailOutboxStatus = Literal["pending", "sent", "failed", "dead_letter", "cancelled"]
@@ -125,6 +126,9 @@ AutomationActionType = Literal[
     "set_board",
     "set_custom_field",
 ]
+#: Project status-update states (EAB-98). The latest live update drives the
+#: project header health chip; "complete" is a state, not an archive flag.
+ProjectStatusState = Literal["on_track", "at_risk", "off_track", "on_hold", "complete"]
 
 TASK_CATEGORIES: tuple[StatusCategory, ...] = get_args(StatusCategory)
 TASK_PRIORITIES: tuple[TaskPriority, ...] = get_args(TaskPriority)
@@ -148,6 +152,7 @@ AUTOMATION_CONDITION_FIELDS: tuple[AutomationConditionField, ...] = get_args(
 )
 AUTOMATION_OPERATORS: tuple[AutomationOperator, ...] = get_args(AutomationOperator)
 AUTOMATION_ACTION_TYPES: tuple[AutomationActionType, ...] = get_args(AutomationActionType)
+PROJECT_STATUS_STATES: tuple[ProjectStatusState, ...] = get_args(ProjectStatusState)
 
 #: Task-list grouping keys; a custom field is addressed as ``field:<id>``.
 TASK_GROUP_FIELDS = ("status", "assignee", "priority", "due_date")
@@ -176,6 +181,7 @@ WebhookEventType = Literal[
     "attachment.deleted",
     "project.updated",
     "project.archived",
+    "project.status_updated",
     "project.imported",
     "status.created",
     "status.updated",

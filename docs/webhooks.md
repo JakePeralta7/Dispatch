@@ -30,7 +30,8 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 | `comment.created` / `comment.updated` / `comment.deleted` | comment activity |
 | `comment.mentioned` / `comment.resolved` / `comment.unresolved` | the matching collaboration activity |
 | `attachment.created` / `attachment.deleted` | attachment activity |
-| `project.updated` / `project.archived` | project mutations (a PATCH that archives emits `project.archived`) |
+| `project.updated` / `project.archived` | project mutations (a PATCH that archives emits `project.archived`); overview and resource-link edits also emit `project.updated` |
+| `project.status_updated` | project status-update created/edited/deleted (the overview health history) |
 | `project.imported` | archive import |
 | `status.created` / `status.updated` / `status.deleted` | status mutations |
 | `task.approval_requested` | `task.approval_requested` |

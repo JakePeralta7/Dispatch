@@ -19,6 +19,7 @@ from app.api import (
     inbox,
     notifications,
     oidc,
+    overview,
     password_reset,
     project_import,
     projects,
@@ -52,6 +53,7 @@ api_router.include_router(saved_filters.router)
 api_router.include_router(dashboards.router)
 api_router.include_router(inbox.router)
 api_router.include_router(notifications.router)
+api_router.include_router(overview.router)
 api_router.include_router(export.router)
 api_router.include_router(project_import.router)
 api_router.include_router(tokens.router)

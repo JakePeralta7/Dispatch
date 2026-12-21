@@ -352,7 +352,9 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
         comments = [
             ExportCommentRead(
                 id=comment.id,
-                task_id=comment.task_id,
+                # The query above selected task comments only, so the shared
+                # comment table's nullable task target is always set here.
+                task_id=cast(int, comment.task_id),
                 author_id=comment.author_id,
                 body_json=comment.body_json,
                 body_text=comment.body_text or "",

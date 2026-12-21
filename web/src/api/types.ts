@@ -58,6 +58,19 @@ export interface Items<T> {
 // --- projects / boards / tasks ----------------------------------------------
 
 export type ProjectRead = Schemas['ProjectRead'];
+// --- project overview and status updates (EAB-98) ---------------------------
+export type ProjectOverviewRead = Schemas['ProjectOverviewRead'];
+export type ProjectOverviewPatchPayload = Schemas['ProjectOverviewPatch'];
+export type ProjectResourceRead = Schemas['ProjectResourceRead'];
+export type ProjectResourceCreatePayload = Schemas['ProjectResourceCreate'];
+export type ProjectResourcePatchPayload = Schemas['ProjectResourcePatch'];
+export type ProjectResourceOrderPayload = Schemas['ProjectResourceOrder'];
+export type KeyFact = Schemas['KeyFact'];
+export type StatusUpdateRead = Schemas['StatusUpdateRead'];
+export type StatusUpdateCreatePayload = Schemas['StatusUpdateCreate'];
+export type StatusUpdatePatchPayload = Schemas['StatusUpdatePatch'];
+/** Status-update state vocabulary (CHECK-constrained server-side). */
+export type ProjectStatusState = StatusUpdateRead['state'];
 export type BoardRead = Schemas['BoardRead'];
 export type UserRef = Schemas['UserRef'];
 export type StatusCategory = Schemas['StatusSummary']['category'];

@@ -22,6 +22,12 @@ export const projectTasksQueryKey = (projectId: number, taskQuery = '') =>
     : (['project-tasks', projectId, taskQuery] as const);
 export const projectMembersQueryKey = (projectId: number) =>
   ['project-members', projectId] as const;
+export const projectOverviewQueryKey = (projectId: number) =>
+  ['project-overview', projectId] as const;
+export const projectStatusUpdatesQueryKey = (projectId: number) =>
+  ['project-status-updates', projectId] as const;
+export const statusUpdateCommentsQueryKey = (projectId: number, updateId: number) =>
+  ['status-update-comments', projectId, updateId] as const;
 export const myTasksQueryKey = (projectId: number) => ['my-tasks', projectId] as const;
 export const workspacesQueryKey = ['workspaces'] as const;
 export const workspaceQueryKey = (workspaceId: number) => ['workspace', workspaceId] as const;

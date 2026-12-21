@@ -45,6 +45,7 @@ from app.models.notifications import (
     NotificationPreference,
     NotificationUnsubscribeToken,
 )
+from app.models.overview import ProjectOverview, ProjectResource, ProjectStatusUpdate
 from app.models.scheduler import (
     SchedulerJob,
     TaskRecurrence,
@@ -103,6 +104,9 @@ __all__ = [
     "Project",
     "ProjectCustomField",
     "ProjectMember",
+    "ProjectOverview",
+    "ProjectResource",
+    "ProjectStatusUpdate",
     "ProjectTaskSequence",
     "ProjectTemplate",
     "SavedFilter",

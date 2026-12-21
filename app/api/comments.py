@@ -149,6 +149,9 @@ async def _resolve_comment(
     comment = await db.get(Comment, comment_id)
     if comment is None or comment.deleted_at is not None:
         raise not_found("Comment")
+    # Task comments always carry task_id (the CHECK allows a status-update
+    # target instead, but this route only serves task comments).
+    assert comment.task_id is not None
     task, project, role = await resolve_task(db, user, comment.task_id)
     return comment, task, project, role
 
