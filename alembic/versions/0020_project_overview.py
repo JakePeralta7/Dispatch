@@ -1,6 +1,7 @@
 """Project overview and status updates (EAB-98).
 
-Additive migration on the 0016 head:
+Additive migration on the 0019 head (renumbered from the provisional 0017
+after the merge queue; 0017-0019 are timeline, dashboards and automations):
 
 * ``project_overview`` -- one content row per project: Lexical brief JSON,
   derived brief text, validated key facts, last editor and an optimistic
@@ -18,8 +19,8 @@ Downgrade removes status-update comments, restores ``comment.task_id``
 NOT NULL and drops the new tables (nothing pre-existing is otherwise
 altered).
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0020
+Revises: 0019
 Create Date: 2026-12-21 00:00:00.000000
 
 """
@@ -33,8 +34,8 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0017"
-down_revision: str | None = "0016"
+revision: str = "0020"
+down_revision: str | None = "0019"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

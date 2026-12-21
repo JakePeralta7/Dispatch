@@ -146,6 +146,130 @@
     },
     "title": "Add project member"
   },
+  "add_project_resource": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Add a resource link (absolute http(s) URL only) to the overview.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "label",
+        "url"
+      ],
+      "title": "add_project_resourceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "add_project_resourceDictOutput",
+      "type": "object"
+    },
+    "title": "Add project resource"
+  },
+  "add_status_update_comment": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Comment on a status update; @mentions notify project members.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "additionalProperties": true,
+          "title": "Body Json",
+          "type": "object"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "parent_comment_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Comment Id"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id",
+        "body_json"
+      ],
+      "title": "add_status_update_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "add_status_update_commentDictOutput",
+      "type": "object"
+    },
+    "title": "Add status update comment"
+  },
   "add_task_assignee": {
     "annotations": {
       "destructive_hint": false,
@@ -4847,6 +4971,80 @@
     },
     "title": "Create project"
   },
+  "create_project_status_update": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Post a project status update (state + title + optional rich body).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "on_track",
+            "at_risk",
+            "off_track",
+            "on_hold",
+            "complete"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "state",
+        "title"
+      ],
+      "title": "create_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_project_status_updateDictOutput",
+      "type": "object"
+    },
+    "title": "Create project status update"
+  },
   "create_project_template": {
     "annotations": {
       "destructive_hint": false,
@@ -9383,6 +9581,180 @@
     },
     "title": "Delete project"
   },
+  "delete_project_resource": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a resource link; dry_run first, then confirm.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resource_id": {
+          "description": "Project resource link id.",
+          "minimum": 1,
+          "title": "Resource Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "resource_id"
+      ],
+      "title": "delete_project_resourceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete project resource"
+  },
+  "delete_project_status_update": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a status update and its discussion; dry_run first, then confirm.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "delete_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete project status update"
+  },
   "delete_project_template": {
     "annotations": {
       "destructive_hint": true,
@@ -9768,6 +10140,100 @@
       "type": "object"
     },
     "title": "Delete status"
+  },
+  "delete_status_update_comment": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete one's own status-update comment; dry_run first, then confirm.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "description": "Status-update comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        },
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id",
+        "comment_id"
+      ],
+      "title": "delete_status_update_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete status update comment"
   },
   "delete_task": {
     "annotations": {
@@ -15348,6 +15814,75 @@
       "type": "object"
     },
     "title": "Get project dashboard"
+  },
+  "get_project_overview": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get a project's overview: brief, key facts, resources and health chip.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "get_project_overviewArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_project_overviewDictOutput",
+      "type": "object"
+    },
+    "title": "Get project overview"
+  },
+  "get_project_status_update": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one project status update by id (status-update object).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "get_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_project_status_updateDictOutput",
+      "type": "object"
+    },
+    "title": "Get project status update"
   },
   "get_project_template": {
     "annotations": {
@@ -24868,6 +25403,103 @@
     },
     "title": "List project members"
   },
+  "list_project_status_updates": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a project's status-update history, newest first (paginated).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "list_project_status_updatesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List project status updates"
+  },
   "list_project_templates": {
     "annotations": {
       "destructive_hint": false,
@@ -25489,6 +26121,110 @@
       "type": "object"
     },
     "title": "List saved filters"
+  },
+  "list_status_update_comments": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List the discussion on one status update, oldest first (paginated).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "list_status_update_commentsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List status update comments"
   },
   "list_statuses": {
     "annotations": {
@@ -30828,6 +31564,45 @@
       "type": "object"
     },
     "title": "Remove workspace member"
+  },
+  "reorder_project_resources": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Rewrite the resource order from the complete id permutation.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resource_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "resource_ids"
+      ],
+      "title": "reorder_project_resourcesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "reorder_project_resourcesDictOutput",
+      "type": "object"
+    },
+    "title": "Reorder project resources"
   },
   "replay_webhook_delivery": {
     "annotations": {
@@ -36728,6 +37503,267 @@
     },
     "title": "Update project member"
   },
+  "update_project_overview": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a project overview (>=1 field); version defaults to current.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "brief_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Brief Json"
+        },
+        "clear_brief_json": {
+          "default": false,
+          "title": "Clear Brief Json",
+          "type": "boolean"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "key_facts": {
+          "anyOf": [
+            {
+              "description": "Key facts as [{\"label\": ..., \"value\": ...}] (replaces the list).",
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Key Facts"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected overview version; a stale value fails with CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "update_project_overviewArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_project_overviewDictOutput",
+      "type": "object"
+    },
+    "title": "Update project overview"
+  },
+  "update_project_resource": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Rename or re-target a resource link (>=1 field).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "resource_id": {
+          "description": "Project resource link id.",
+          "minimum": 1,
+          "title": "Resource Id",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "project_id",
+        "resource_id"
+      ],
+      "title": "update_project_resourceArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_project_resourceDictOutput",
+      "type": "object"
+    },
+    "title": "Update project resource"
+  },
+  "update_project_status_update": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Edit a status update (author or admin; >=1 field); version defaults to current.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Body Json"
+        },
+        "clear_body_json": {
+          "default": false,
+          "title": "Clear Body Json",
+          "type": "boolean"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "on_track",
+                "at_risk",
+                "off_track",
+                "on_hold",
+                "complete"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "State"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "description": "Expected status-update version; a stale value fails with CONFLICT.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id"
+      ],
+      "title": "update_project_status_updateArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_project_status_updateDictOutput",
+      "type": "object"
+    },
+    "title": "Update project status update"
+  },
   "update_project_template": {
     "annotations": {
       "destructive_hint": false,
@@ -37421,6 +38457,57 @@
       "type": "object"
     },
     "title": "Update status"
+  },
+  "update_status_update_comment": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Edit one's own status-update comment.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_json": {
+          "additionalProperties": true,
+          "title": "Body Json",
+          "type": "object"
+        },
+        "comment_id": {
+          "description": "Status-update comment id.",
+          "minimum": 1,
+          "title": "Comment Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "update_id": {
+          "description": "Project status update id.",
+          "minimum": 1,
+          "title": "Update Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "update_id",
+        "comment_id",
+        "body_json"
+      ],
+      "title": "update_status_update_commentArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_status_update_commentDictOutput",
+      "type": "object"
+    },
+    "title": "Update status update comment"
   },
   "update_task": {
     "annotations": {
