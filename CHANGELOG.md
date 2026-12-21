@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Time tracking & timesheets (EAB-101 / E21, migration `0025`):
+  manual time entries (1-86400s, local work date, `billable` flag defaulting
+  true) and a single per-user start/stop timer on tasks, task totals vs the
+  integer estimate (`time_tracked_seconds` additive on task payloads plus a
+  summary endpoint), and weekly timesheets keyed by Monday in the workspace
+  (draft/submitted/approved/rejected, submit/withdraw/approve/reject with
+  optimistic versions; submitted/approved weeks lock their entries). Entries
+  are private to their owner - project admin+ may inspect/correct within
+  visible projects, another user's entry is the uniform 404, and nobody may
+  review their own timesheet; workspace non-members see 404 and visible
+  non-admins 403. Timesheet and project-time CSV exports are owner/admin-gated
+  and formula-neutralised. Dashboards gain a privacy-aware `time` widget
+  (own entries for members, full team for admin+) and the built-in project
+  dashboard gains a seventh widget. Project archives are format `1.1.0` and
+  carry completed time entries (a member's own; every entry for admin+, and
+  the workspace/instance NDJSON export), restored on import onto remapped
+  tasks/users. Web UI adds the task-detail Time tracking panel and the
+  lazy-loaded `/timesheets` page (URL-driven week/workspace/user, team review
+  list); OpenAPI, TypeScript types, `dispatch-client` (17 operations,
+  `time_tracking` resource; 136 operations total) and `dispatch-mcp`
+  (18 tools; 213 total, including destructive `delete_time_entry` with
+  dry-run/plan token) are updated together. See `docs/time-tracking.md`.
+  Rate cards, hourly rates, currency, budgets and invoicing are deferred.
 - Forms / intake (E12/EAB-92, migration `0023`): project-scoped forms built
   from ordered questions (title, description or any enabled project custom
   field) with task defaults (title/description fallbacks, priority, assignee,

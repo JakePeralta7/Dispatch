@@ -409,10 +409,10 @@ describe('TaskDetail sections', () => {
       'Description',
       'Fields',
       'Repeat & reminders',
+      'Time tracking',
       'Attachments',
       'Subtasks',
       'Relations',
-      'Time tracking',
       'Comments',
       'Activity',
     ]);
@@ -420,9 +420,9 @@ describe('TaskDetail sections', () => {
       'Description',
       'Fields',
       'Repeat & reminders',
+      'Time tracking',
       'Subtasks',
       'Relations',
-      'Time tracking',
       'Comments',
       'Activity',
     ]);

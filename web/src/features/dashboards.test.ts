@@ -20,6 +20,7 @@ describe('dashboard helpers', () => {
       limit: 10,
     });
     expect(defaultWidgetConfig('workload')).toEqual({ include_estimate: true });
+    expect(defaultWidgetConfig('time')).toEqual({ group_by: 'user' });
     expect(defaultWidgetConfig('goal')).toEqual({});
     expect(defaultWidgetConfig('portfolio')).toEqual({});
   });

@@ -17,7 +17,11 @@ export const WIDGET_KINDS = [
   'workload',
   'goal',
   'portfolio',
+  'time',
 ] as const;
+
+export const TIME_GROUPS = ['user', 'project'] as const;
+export type TimeGroup = (typeof TIME_GROUPS)[number];
 
 export const COUNT_GROUPS = ['status', 'assignee', 'priority', 'custom_field'] as const;
 export type CountGroup = (typeof COUNT_GROUPS)[number];
@@ -35,6 +39,12 @@ export const WIDGET_KIND_LABELS: Record<DashboardWidgetKind, string> = {
   workload: 'Workload',
   goal: 'Goal progress',
   portfolio: 'Portfolio health',
+  time: 'Tracked time',
+};
+
+export const TIME_GROUP_LABELS: Record<TimeGroup, string> = {
+  user: 'User',
+  project: 'Project',
 };
 
 export const COUNT_GROUP_LABELS: Record<CountGroup, string> = {
@@ -80,6 +90,7 @@ export function defaultWidgetConfig(kind: DashboardWidgetKind): Record<string, u
   if (kind === 'completion') return { interval: 'day', window_days: 30 };
   if (kind === 'overdue') return { mode: 'overdue', horizon_days: 7, limit: 10 };
   if (kind === 'workload') return { include_estimate: true };
+  if (kind === 'time') return { group_by: 'user' };
   // Goal/portfolio widgets pick a target in the dialog; the server requires its id.
   return {};
 }
@@ -103,6 +114,7 @@ export function widgetConfigSummary(
     return `${String(config.mode ?? 'overdue')}, next ${String(config.horizon_days ?? 7)} days`;
   }
   if (kind === 'workload') return 'open tasks and estimates';
+  if (kind === 'time') return String(config.group_by ?? 'user') + ' breakdown';
   if (kind === 'goal') {
     return config.goal_id === undefined ? 'Goal' : `Goal #${String(config.goal_id)}`;
   }

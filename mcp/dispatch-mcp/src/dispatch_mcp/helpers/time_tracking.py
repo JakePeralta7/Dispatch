@@ -29,6 +29,7 @@ from dispatch_mcp.schema import (
     Confirm,
     DateString,
     DestructiveDryRun,
+    Detail,
     DurationSeconds,
     ExpectedUpdatedAt,
     IdempotencyKey,
@@ -189,6 +190,7 @@ def list_time_entries(
     billable: bool | None = None,
     page: Page = 1,
     limit: Limit = 50,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List readable time entries (own, or admin-visible project entries)."""
     return do_list_time_entries(
@@ -206,19 +208,19 @@ def list_time_entries(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_time_entry(entry_id: TimeEntryId) -> dict[str, Any]:
+def get_time_entry(entry_id: TimeEntryId, detail: Detail = "detailed") -> dict[str, Any]:
     """Get one readable time entry (others' private entries are NOT_FOUND)."""
     return do_get_time_entry(runtime.get_client(), entry_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_task_time_summary(task_id: TaskId) -> dict[str, Any]:
+def get_task_time_summary(task_id: TaskId, detail: Detail = "detailed") -> dict[str, Any]:
     """Tracked time total vs estimate for one task (estimate in hours)."""
     return do_get_task_time_summary(runtime.get_client(), task_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_running_timer() -> dict[str, Any]:
+def get_running_timer(detail: Detail = "detailed") -> dict[str, Any]:
     """Get the caller's running timer, or entry=null when none is running."""
     return do_get_running_timer(runtime.get_client())
 
@@ -232,6 +234,7 @@ def list_timesheets(
     to_week: WeekStart | None = None,
     page: Page = 1,
     limit: Limit = 50,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List persisted weekly timesheets (workspace admin+ all, members own)."""
     return do_list_timesheets(
@@ -248,7 +251,10 @@ def list_timesheets(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def get_timesheet(
-    workspace_id: WorkspaceId, user_id: UserId, week_start: WeekStart
+    workspace_id: WorkspaceId,
+    user_id: UserId,
+    week_start: WeekStart,
+    detail: Detail = "detailed",
 ) -> dict[str, Any]:
     """Get one user's weekly timesheet with entries and permission flags."""
     return do_get_timesheet(runtime.get_client(), workspace_id, user_id, week_start)

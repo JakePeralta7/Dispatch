@@ -1323,7 +1323,6 @@ async def _widget_data(
     widget: DashboardWidget,
     scope: Select[int],
     filters: DashboardFilters,
-    user: User,
 ) -> WidgetDataRead:
     """Evaluate one widget; every branch is bounded by the query budget."""
     kind = str(widget.kind)

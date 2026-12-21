@@ -4,7 +4,7 @@ Dispatch supports per-task time tracking and weekly timesheets. Every entry
 carries a **billable** flag (default true); **rate cards, hourly rates, budgets
 and invoicing are deferred** (no money or currency columns exist).
 
-## Data model (migration `0019_time_tracking`, revises `0018`)
+## Data model (migration `0025_time_tracking`, revises `0024`)
 
 - `time_entry` -- one user's time on one task:
   - `work_date` (local calendar date; attributes the entry to an ISO week),
@@ -24,7 +24,7 @@ and invoicing are deferred** (no money or currency columns exist).
     `reviewed_by_id` / `reviewed_at` / `review_note`, `version`.
   - A missing row is the API's implicit `draft` (version `0`); the row is
     created on the first submit and kept through withdraw/reject/resubmit.
-- `dashboard_widget.kind` gains `time` (the 0019 migration widens the CHECK
+- `dashboard_widget.kind` gains `time` (the 0025 migration widens the CHECK
   constraint; downgrade deletes time widgets first).
 
 `task_read` payloads gain an additive `time_tracked_seconds` (completed

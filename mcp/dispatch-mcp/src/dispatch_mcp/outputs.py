@@ -21,6 +21,7 @@ from dispatch_mcp.results import (
     ExportProjectResult,
     ExportWorkspaceResult,
     ListResult,
+    TimeCsvResult,
 )
 
 _REF_TEMPLATE = "#/$defs/{model}"
@@ -58,6 +59,8 @@ LIST_ITEM_MODELS: dict[str, Any] = {
     "list_workspace_custom_fields": dm.CustomFieldRead,
     "list_workspace_members": dm.WorkspaceMemberRead,
     "list_workspaces": dm.WorkspaceRead,
+    "list_time_entries": dm.TimeEntryRead,
+    "list_timesheets": dm.TimesheetSummaryRead,
     "search": dm.SearchResultRead,
 }
 
@@ -76,6 +79,8 @@ CUSTOM_OUTPUTS: dict[str, Any] = {
     "unlink_goal_project": DeletedResult,
     "unlink_goal_task": DeletedResult,
     "unlink_portfolio_project": DeletedResult,
+    "export_timesheet_csv": TimeCsvResult,
+    "export_project_time_csv": TimeCsvResult,
 }
 
 MODEL_OUTPUTS: dict[str, Any] = {
@@ -191,6 +196,19 @@ MODEL_OUTPUTS: dict[str, Any] = {
     "update_workspace_member": dm.WorkspaceMemberRead,
     "decide_task_approval": dm.TaskApprovalRead,
     "request_task_approval": dm.TaskApprovalRead,
+    "create_time_entry": dm.TimeEntryRead,
+    "get_time_entry": dm.TimeEntryRead,
+    "get_task_time_summary": dm.TaskTimeSummaryRead,
+    "get_running_timer": dm.RunningTimerRead,
+    "get_timesheet": dm.TimesheetRead,
+    "start_timer": dm.TimeEntryRead,
+    "stop_timer": dm.TimeEntryRead,
+    "stop_time_entry": dm.TimeEntryRead,
+    "update_time_entry": dm.TimeEntryRead,
+    "submit_timesheet": dm.TimesheetRead,
+    "withdraw_timesheet": dm.TimesheetRead,
+    "approve_timesheet": dm.TimesheetRead,
+    "reject_timesheet": dm.TimesheetRead,
 }
 
 UNION_OUTPUTS: dict[str, tuple[Any, ...]] = {

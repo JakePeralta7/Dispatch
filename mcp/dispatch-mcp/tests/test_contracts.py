@@ -47,6 +47,14 @@ READ_TOOLS = {
     "get_workspace",
     "get_workspace_custom_field",
     "export_dashboard_csv",
+    "export_project_time_csv",
+    "export_timesheet_csv",
+    "get_running_timer",
+    "get_task_time_summary",
+    "get_time_entry",
+    "get_timesheet",
+    "list_time_entries",
+    "list_timesheets",
     "get_dashboard",
     "get_goal",
     "get_portfolio",
@@ -111,6 +119,16 @@ WRITE_TOOLS = {
     "create_notification_mute",
     "create_dashboard",
     "create_dashboard_widget",
+    "create_time_entry",
+    "delete_time_entry",
+    "start_timer",
+    "stop_time_entry",
+    "stop_timer",
+    "submit_timesheet",
+    "withdraw_timesheet",
+    "approve_timesheet",
+    "reject_timesheet",
+    "update_time_entry",
     "create_goal",
     "create_portfolio",
     "create_project",
@@ -232,6 +250,7 @@ DESTRUCTIVE_TOOLS = {
     "delete_notification_mute",
     "delete_dashboard",
     "delete_dashboard_widget",
+    "delete_time_entry",
     "delete_goal",
     "delete_portfolio",
     "delete_project",
@@ -272,6 +291,7 @@ DESTRUCTIVE_ARGS = {
     "delete_notification_mute": {"mute_id": 1},
     "delete_dashboard": {"dashboard_id": 5},
     "delete_dashboard_widget": {"dashboard_id": 5, "widget_id": 8},
+    "delete_time_entry": {"entry_id": 9},
     "delete_goal": {"goal_id": 3},
     "delete_portfolio": {"portfolio_id": 4},
     "unlink_goal_project": {"goal_id": 3, "project_id": 11},
@@ -310,9 +330,9 @@ def _tools():
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # Merged main (EAB-91 automations + EAB-103 approvals) plus EAB-107's two
     # read-only discovery meta-tools, plus EAB-102's 5 read/12 write goals tools.
-    assert len(READ_TOOLS) == 68
-    assert len(WRITE_TOOLS) == 127
-    assert len(READ_TOOLS | WRITE_TOOLS) == 195
+    assert len(READ_TOOLS) == 76
+    assert len(WRITE_TOOLS) == 137
+    assert len(READ_TOOLS | WRITE_TOOLS) == 213
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 

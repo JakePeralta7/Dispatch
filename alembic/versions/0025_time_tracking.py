@@ -13,8 +13,8 @@ Adds two tables and widens the dashboard widget-kind constraint:
 
 No existing rows are altered except the additive check widening.
 
-Revision ID: 0019
-Revises: 0018
+Revision ID: 0025
+Revises: 0024
 Create Date: 2026-12-21 00:00:00.000000
 """
 
@@ -26,13 +26,14 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0019"
-down_revision: str | None = "0018"
+revision: str = "0025"
+down_revision: str | None = "0024"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_WIDGET_KINDS = "('count', 'completion', 'overdue', 'workload', 'time')"
-_LEGACY_WIDGET_KINDS = "('count', 'completion', 'overdue', 'workload')"
+#: 0024 widened the constraint to goal/portfolio; this revision adds time.
+_LEGACY_WIDGET_KINDS = "('count', 'completion', 'overdue', 'workload', 'goal', 'portfolio')"
+_WIDGET_KINDS = "('count', 'completion', 'overdue', 'workload', 'goal', 'portfolio', 'time')"
 
 
 def _timestamps() -> list[sa.Column]:

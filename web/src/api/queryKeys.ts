@@ -177,3 +177,7 @@ export const timesheetsQueryKey = (workspaceId: number, filters = '') =>
 export const timesheetDetailPrefixQueryKey = ['timesheet'] as const;
 export const timesheetQueryKey = (workspaceId: number, userId: number, weekStart: string) =>
   ['timesheet', workspaceId, userId, weekStart] as const;
+/** Prefix matching projectTasksPrefixQueryKey (invalidation only). */
+export const projectTasksPrefixQueryKey = ['project-tasks'] as const;
+/** Prefix matching projectDashboardPrefixQueryKey (invalidation only). */
+export const projectDashboardPrefixQueryKey = ['project-dashboard'] as const;

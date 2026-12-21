@@ -717,6 +717,7 @@ class Kind(StrEnum):
     workload = "workload"
     goal = "goal"
     portfolio = "portfolio"
+    time = "time"
 
 
 class Title1(RootModel[str]):
@@ -1109,6 +1110,7 @@ class ImportCounts(BaseModel):
     tags_created: Annotated[int | None, Field(title="Tags Created")] = 0
     tags_reused: Annotated[int | None, Field(title="Tags Reused")] = 0
     tasks: Annotated[int | None, Field(title="Tasks")] = 0
+    time_entries: Annotated[int | None, Field(title="Time Entries")] = 0
     watchers: Annotated[int | None, Field(title="Watchers")] = 0
 
 
@@ -1120,6 +1122,7 @@ class ImportIdMap(BaseModel):
     tags: Annotated[dict[str, int] | None, Field(title="Tags")] = None
     task_keys: Annotated[dict[str, str] | None, Field(title="Task Keys")] = None
     tasks: Annotated[dict[str, int] | None, Field(title="Tasks")] = None
+    time_entries: Annotated[dict[str, int] | None, Field(title="Time Entries")] = None
     users: Annotated[dict[str, int] | None, Field(title="Users")] = None
 
 
@@ -2157,6 +2160,17 @@ class TaskTemplateSubtask(BaseModel):
     title: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
 
 
+class TaskTimeSummaryRead(BaseModel):
+    entry_count: Annotated[int, Field(title="Entry Count")]
+    estimate: Annotated[int | None, Field(title="Estimate")]
+    estimate_seconds: Annotated[int | None, Field(title="Estimate Seconds")]
+    my_entry_count: Annotated[int, Field(title="My Entry Count")]
+    my_total_seconds: Annotated[int, Field(title="My Total Seconds")]
+    running: Annotated[bool, Field(title="Running")]
+    task_id: Annotated[int, Field(title="Task Id")]
+    total_seconds: Annotated[int, Field(title="Total Seconds")]
+
+
 class TemplateAssignee(BaseModel):
     role: Annotated[Role | None, Field(title="Role")] = None
     user_id: Annotated[int, Field(title="User Id")]
@@ -2228,6 +2242,128 @@ class TemplateTask(BaseModel):
 class TicketRead(BaseModel):
     expires_in: Annotated[int, Field(title="Expires In")]
     ticket: Annotated[str, Field(title="Ticket")]
+
+
+class TimeEntryCreate(BaseModel):
+    billable: Annotated[bool | None, Field(title="Billable")] = True
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    duration_seconds: Annotated[int, Field(ge=1, le=86400, title="Duration Seconds")]
+    work_date: Annotated[date_aliased, Field(title="Work Date")]
+
+
+class DurationSeconds(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=86400, title="Duration Seconds")]
+
+
+class TimeEntryPatch(BaseModel):
+    billable: Annotated[bool | None, Field(title="Billable")] = None
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    duration_seconds: Annotated[DurationSeconds | None, Field(title="Duration Seconds")] = None
+    version: Annotated[int, Field(ge=1, title="Version")]
+    work_date: Annotated[date_aliased | None, Field(title="Work Date")] = None
+
+
+class TimeEntryRead(BaseModel):
+    billable: Annotated[bool, Field(title="Billable")]
+    can_edit: Annotated[bool | None, Field(title="Can Edit")] = False
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    description: Annotated[str | None, Field(title="Description")]
+    duration_seconds: Annotated[int | None, Field(title="Duration Seconds")]
+    ended_at: Annotated[AwareDatetime | None, Field(title="Ended At")]
+    id: Annotated[int, Field(title="Id")]
+    is_running: Annotated[bool, Field(title="Is Running")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    started_at: Annotated[AwareDatetime | None, Field(title="Started At")]
+    task_id: Annotated[int, Field(title="Task Id")]
+    task_key: Annotated[str | None, Field(title="Task Key")] = None
+    task_title: Annotated[str | None, Field(title="Task Title")] = None
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    user_display_name: Annotated[str | None, Field(title="User Display Name")] = None
+    user_id: Annotated[int, Field(title="User Id")]
+    version: Annotated[int, Field(title="Version")]
+    work_date: Annotated[date_aliased, Field(title="Work Date")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class TimeRow(BaseModel):
+    entry_count: Annotated[int, Field(title="Entry Count")]
+    key: Annotated[str | None, Field(title="Key")]
+    label: Annotated[str, Field(title="Label")]
+    total_seconds: Annotated[int, Field(title="Total Seconds")]
+
+
+class TimerStart(BaseModel):
+    billable: Annotated[bool | None, Field(title="Billable")] = True
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    work_date: Annotated[date_aliased | None, Field(title="Work Date")] = None
+
+
+class TimerStop(BaseModel):
+    description: Annotated[Description6 | None, Field(title="Description")] = None
+    version: Annotated[Version | None, Field(title="Version")] = None
+
+
+class TimesheetAction(BaseModel):
+    version: Annotated[Version | None, Field(title="Version")] = None
+
+
+class Status9(StrEnum):
+    draft = "draft"
+    submitted = "submitted"
+    approved = "approved"
+    rejected = "rejected"
+
+
+class TimesheetRead(BaseModel):
+    can_review: Annotated[bool, Field(title="Can Review")]
+    can_submit: Annotated[bool, Field(title="Can Submit")]
+    can_withdraw: Annotated[bool, Field(title="Can Withdraw")]
+    created_at: Annotated[AwareDatetime | None, Field(title="Created At")]
+    entries: Annotated[list[TimeEntryRead], Field(title="Entries")]
+    entry_count: Annotated[int, Field(title="Entry Count")]
+    review_note: Annotated[str | None, Field(title="Review Note")]
+    reviewed_at: Annotated[AwareDatetime | None, Field(title="Reviewed At")]
+    reviewed_by_display_name: Annotated[str | None, Field(title="Reviewed By Display Name")]
+    reviewed_by_id: Annotated[int | None, Field(title="Reviewed By Id")]
+    status: Annotated[Status9, Field(title="Status")]
+    submitted_at: Annotated[AwareDatetime | None, Field(title="Submitted At")]
+    total_seconds: Annotated[int, Field(title="Total Seconds")]
+    updated_at: Annotated[AwareDatetime | None, Field(title="Updated At")]
+    user_display_name: Annotated[str | None, Field(title="User Display Name")]
+    user_id: Annotated[int, Field(title="User Id")]
+    version: Annotated[int, Field(title="Version")]
+    week_end: Annotated[date_aliased, Field(title="Week End")]
+    week_start: Annotated[date_aliased, Field(title="Week Start")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class Note3(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, title="Note")]
+
+
+class TimesheetReview(BaseModel):
+    note: Annotated[Note3 | None, Field(title="Note")] = None
+    version: Annotated[int, Field(ge=1, title="Version")]
+
+
+class TimesheetSummaryRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    entry_count: Annotated[int, Field(title="Entry Count")]
+    id: Annotated[int, Field(title="Id")]
+    review_note: Annotated[str | None, Field(title="Review Note")]
+    reviewed_at: Annotated[AwareDatetime | None, Field(title="Reviewed At")]
+    reviewed_by_display_name: Annotated[str | None, Field(title="Reviewed By Display Name")]
+    reviewed_by_id: Annotated[int | None, Field(title="Reviewed By Id")]
+    status: Annotated[Status9, Field(title="Status")]
+    submitted_at: Annotated[AwareDatetime | None, Field(title="Submitted At")]
+    total_seconds: Annotated[int, Field(title="Total Seconds")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    user_display_name: Annotated[str | None, Field(title="User Display Name")]
+    user_id: Annotated[int, Field(title="User Id")]
+    version: Annotated[int, Field(title="Version")]
+    week_end: Annotated[date_aliased, Field(title="Week End")]
+    week_start: Annotated[date_aliased, Field(title="Week Start")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
 class UnsubscribeCreate(BaseModel):
@@ -2380,6 +2516,7 @@ class Kind9(StrEnum):
     workload = "workload"
     goal = "goal"
     portfolio = "portfolio"
+    time = "time"
 
 
 class WorkloadRow(BaseModel):
@@ -2788,6 +2925,14 @@ class ItemsTagRead(BaseModel):
     items: Annotated[list[TagRead], Field(title="Items")]
 
 
+class ItemsTimeEntryRead(BaseModel):
+    items: Annotated[list[TimeEntryRead], Field(title="Items")]
+
+
+class ItemsTimesheetSummaryRead(BaseModel):
+    items: Annotated[list[TimesheetSummaryRead], Field(title="Items")]
+
+
 class ItemsUserRead(BaseModel):
     items: Annotated[list[UserRead], Field(title="Items")]
 
@@ -2880,6 +3025,10 @@ class ProjectTemplateInstantiateRead(BaseModel):
     replayed: Annotated[bool | None, Field(title="Replayed")] = False
     task_keys: Annotated[dict[str, str] | None, Field(title="Task Keys")] = None
     warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
+
+
+class RunningTimerRead(BaseModel):
+    entry: TimeEntryRead | None
 
 
 class SearchResultRead(BaseModel):
@@ -2988,6 +3137,7 @@ class TaskRead(BaseModel):
     subtask_total: Annotated[int, Field(title="Subtask Total")]
     tag_ids: Annotated[list[int], Field(title="Tag Ids")]
     task_number: Annotated[int, Field(title="Task Number")]
+    time_tracked_seconds: Annotated[int | None, Field(title="Time Tracked Seconds")] = 0
     title: Annotated[str, Field(title="Title")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     version: Annotated[int, Field(title="Version")]
@@ -3065,6 +3215,7 @@ class WidgetDataRead(BaseModel):
     kind: Annotated[Kind9, Field(title="Kind")]
     overdue: OverdueData | None = None
     portfolio: PortfolioRead | None = None
+    time: Annotated[list[TimeRow] | None, Field(title="Time")] = None
     title: Annotated[str, Field(title="Title")]
     total: Annotated[int | None, Field(title="Total")] = None
     widget_id: Annotated[int | None, Field(title="Widget Id")]
@@ -3208,6 +3359,7 @@ class TaskDetailRead(BaseModel):
     tag_ids: Annotated[list[int], Field(title="Tag Ids")]
     tags: Annotated[list[TagRead], Field(title="Tags")]
     task_number: Annotated[int, Field(title="Task Number")]
+    time_tracked_seconds: Annotated[int | None, Field(title="Time Tracked Seconds")] = 0
     title: Annotated[str, Field(title="Title")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     version: Annotated[int, Field(title="Version")]

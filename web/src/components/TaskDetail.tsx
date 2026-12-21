@@ -40,7 +40,6 @@ import { TaskDetailHeader } from './task-detail/TaskDetailHeader';
 import { TaskDetailRelations } from './task-detail/TaskDetailRelations';
 import { TaskDetailSubtasks } from './task-detail/TaskDetailSubtasks';
 import { TaskDetailTags } from './task-detail/TaskDetailTags';
-import { TaskTimeTracking } from './task-detail/TaskTimeTracking';
 import { useTaskDetailConfirmations } from './task-detail/useTaskDetailConfirmations';
 import { useTaskDrafts } from './task-detail/useTaskDrafts';
 import { useTaskPatchErrors } from './task-detail/useTaskPatchErrors';
@@ -242,8 +241,6 @@ export function TaskDetail({
               readOnly={readOnly}
               onOpenTask={onOpenTask}
             />
-
-            <TaskTimeTracking detail={detail} readOnly={readOnly} />
 
             <TaskDetailComments taskId={taskId} readOnly={readOnly} meId={meId} drafts={drafts} />
 

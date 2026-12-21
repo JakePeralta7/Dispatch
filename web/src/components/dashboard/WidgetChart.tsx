@@ -9,13 +9,13 @@ import { Badge, Card, Meter } from '@ui';
 import type { ReactNode } from 'react';
 import type { WidgetDataRead } from '../../api/hooks';
 import { WIDGET_KIND_LABELS } from '../../features/dashboards';
-import { formatHours } from '../../features/timeTracking';
 import {
   GOAL_STATUS_LABELS,
   goalStatusTone,
   HEALTH_LABELS,
   healthTone,
 } from '../../features/goals';
+import { formatHours } from '../../features/timeTracking';
 
 interface WidgetChartProps {
   widget: WidgetDataRead;
