@@ -7,12 +7,18 @@ workspace-configured unit; capacities are weekly and prorated to bucket days.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import select, text
 
+from app.auth.tokens import hash_token
+from app.errors import AppError
 from app.models import (
+    ApiToken,
     Task,
     TaskAssignee,
     User,
@@ -21,6 +27,8 @@ from app.models import (
     WorkspaceMember,
 )
 from app.ordering import initial_key
+from app.schemas.workload import WorkloadCapacityPut, WorkloadSettingPatch
+from app.services import workload as workload_service
 from app.services.workload import _date_buckets, _prorated_capacity, _resolve_range
 from tests.api_helpers import (
     add_project_member,
@@ -30,6 +38,7 @@ from tests.api_helpers import (
     create_user,
     create_workspace,
 )
+from tests.auth_helpers import seed_setup_completed
 
 
 async def _env(db_session, *, name: str = "Workload", second_project: bool = True):
@@ -99,6 +108,21 @@ async def _task(client, project_id: int, title: str, **fields):
 async def _workspace_workload(client, workspace_id: int, **params):
     response = await client.get(f"/api/v1/workspaces/{workspace_id}/workload", params=params)
     return response
+
+
+async def _widget(
+    client, dashboard_id: int, kind: str, config: dict | None = None, **extra
+) -> dict:
+    body = {"kind": kind, "config": config or {}, **extra}
+    response = await client.post(f"/api/v1/dashboards/{dashboard_id}/widgets", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def _data(client, dashboard_id: int) -> dict:
+    response = await client.get(f"/api/v1/dashboards/{dashboard_id}/data")
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 async def _row(data: dict, user_id: int | None) -> dict:
@@ -488,9 +512,15 @@ async def test_workload_aggregation_buckets_over_capacity_and_unassigned(
         assert viewer_row["buckets"][1]["estimate_total"] == 6
         assert viewer_row["buckets"][1]["over_capacity"] is True
         assert viewer_row["over_capacity"] is True
-        # Multi-assignee task appears in both people's task lists.
+        # Multi-assignee task appears in both people's task lists, and each
+        # returned entry carries the task's full assignee set (the streamed
+        # scan itself yields one row per assignee).
         assert [t["id"] for t in viewer_row["buckets"][1]["tasks"]] == [shared_task["id"]]
         assert shared_task["id"] in [t["id"] for t in member_row["buckets"][1]["tasks"]]
+        assert set(viewer_row["buckets"][1]["tasks"][0]["assignee_ids"]) == {
+            env["member"].id,
+            env["viewer"].id,
+        }
 
         unassigned = await _row(data, None)
         assert unassigned["display_name"] == "Unassigned"
@@ -974,3 +1004,360 @@ async def test_workload_rows_and_task_lists_are_bounded(authed_client, db_sessio
         assert bucket["tasks_truncated"] is True
         assert member_row["estimate_total"] == 101
         assert member_row["over_capacity"] is True
+
+
+# --- concurrency, bounds and remaining gaps -------------------------------------
+
+
+async def _wait_for_lock(session_factory, table: str, max_wait: float = 15.0) -> None:
+    """Wait until some backend is blocked on *table* (a real, observed race)."""
+    deadline = time.monotonic() + max_wait
+    while time.monotonic() < deadline:
+        async with session_factory() as probe:
+            waiting = await probe.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE wait_event_type = 'Lock' AND state = 'active' "
+                    "AND query ILIKE :pattern"
+                ),
+                {"pattern": f"%{table}%"},
+            )
+        if waiting:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError(f"no statement waited on {table}")
+
+
+async def test_concurrent_first_settings_write_is_one_success_one_409(
+    authed_client, db_session
+) -> None:
+    """Two concurrent first writes never produce a duplicate-key 500."""
+    env = await _env(db_session)
+    workspace_id = env["workspace"].id
+    async with authed_client(env["admin"]) as client:
+        first, second = await asyncio.gather(
+            client.patch(
+                f"/api/v1/workspaces/{workspace_id}/workload/settings",
+                json={"estimate_unit": "hours", "version": 1},
+            ),
+            client.patch(
+                f"/api/v1/workspaces/{workspace_id}/workload/settings",
+                json={"default_weekly_capacity": 25, "version": 1},
+            ),
+        )
+    assert sorted((first.status_code, second.status_code)) == [200, 409]
+    loser = first if first.status_code == 409 else second
+    assert loser.json()["code"] == "version_conflict"
+    winner = first if first.status_code == 200 else second
+    assert winner.json()["version"] == 2
+    row = await db_session.scalar(
+        select(WorkloadSetting).where(WorkloadSetting.workspace_id == workspace_id)
+    )
+    assert row is not None and row.version == 2
+
+
+async def test_blocked_first_settings_insert_conflicts_instead_of_500(
+    session_factory, db_session
+) -> None:
+    """The exact race window: a concurrent uncommitted first insert.
+
+    The holder keeps an uncommitted `workload_setting` row, so the service's
+    insert blocks on the unique index (a missing row cannot be locked). On the
+    holder's commit the ON CONFLICT branch must fail its version predicate and
+    answer 409 with the current version - the old code raised IntegrityError.
+    """
+    env = await _env(db_session)
+    workspace_id = env["workspace"].id
+    holder = session_factory()
+    writer = session_factory()
+    try:
+        holder.add(
+            WorkloadSetting(
+                workspace_id=workspace_id,
+                estimate_unit="hours",
+                default_weekly_capacity=12,
+                version=2,
+            )
+        )
+        await holder.flush()
+        task = asyncio.create_task(
+            workload_service.update_workload_settings(
+                writer,
+                env["admin"],
+                workspace_id,
+                WorkloadSettingPatch(estimate_unit="hours", default_weekly_capacity=30, version=1),
+            )
+        )
+        await _wait_for_lock(session_factory, "workload_setting")
+        await holder.commit()
+        with pytest.raises(AppError) as caught:
+            await task
+        assert caught.value.status == 409
+        assert caught.value.code == "version_conflict"
+        assert "current version 2" in caught.value.message
+    finally:
+        await holder.close()
+        await writer.close()
+    stored = await db_session.scalar(
+        select(WorkloadSetting).where(WorkloadSetting.workspace_id == workspace_id)
+    )
+    assert stored is not None
+    # The blocked writer changed nothing: no lost update.
+    assert (stored.default_weekly_capacity, stored.version) == (12, 2)
+
+
+async def test_blocked_first_capacity_insert_conflicts_instead_of_500(
+    session_factory, db_session
+) -> None:
+    env = await _env(db_session)
+    workspace_id, member_id = env["workspace"].id, env["member"].id
+    holder = session_factory()
+    writer = session_factory()
+    try:
+        holder.add(
+            WorkloadCapacity(workspace_id=workspace_id, user_id=member_id, weekly_capacity=20)
+        )
+        await holder.flush()
+        task = asyncio.create_task(
+            workload_service.set_workload_capacity(
+                writer,
+                env["admin"],
+                workspace_id,
+                member_id,
+                WorkloadCapacityPut(weekly_capacity=30),
+            )
+        )
+        await _wait_for_lock(session_factory, "workload_capacity")
+        await holder.commit()
+        with pytest.raises(AppError) as caught:
+            await task
+        assert caught.value.status == 409
+        assert caught.value.code == "version_conflict"
+    finally:
+        await holder.close()
+        await writer.close()
+    stored = await db_session.scalar(
+        select(WorkloadCapacity).where(
+            WorkloadCapacity.workspace_id == workspace_id,
+            WorkloadCapacity.user_id == member_id,
+        )
+    )
+    assert stored is not None
+    assert (stored.weekly_capacity, stored.version) == (20, 1)
+
+
+async def test_concurrent_capacity_update_is_one_success_one_409(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    workspace_id, member_id = env["workspace"].id, env["member"].id
+    async with authed_client(env["admin"]) as client:
+        created = await client.put(
+            f"/api/v1/workspaces/{workspace_id}/workload/capacities/{member_id}",
+            json={"weekly_capacity": 10},
+        )
+        assert created.status_code == 200, created.text
+        first, second = await asyncio.gather(
+            client.put(
+                f"/api/v1/workspaces/{workspace_id}/workload/capacities/{member_id}",
+                json={"weekly_capacity": 22, "version": 1},
+            ),
+            client.put(
+                f"/api/v1/workspaces/{workspace_id}/workload/capacities/{member_id}",
+                json={"weekly_capacity": 33, "version": 1},
+            ),
+        )
+    assert sorted((first.status_code, second.status_code)) == [200, 409]
+    winner = first if first.status_code == 200 else second
+    stored = await db_session.scalar(
+        select(WorkloadCapacity).where(
+            WorkloadCapacity.workspace_id == workspace_id,
+            WorkloadCapacity.user_id == member_id,
+        )
+    )
+    await db_session.refresh(stored)
+    # No lost update: the stored value is exactly the winner's.
+    assert stored.weekly_capacity == winner.json()["weekly_capacity"]
+    assert stored.version == 2
+
+
+async def test_workload_month_granularity_over_http(authed_client, db_session) -> None:
+    env = await _env(db_session, second_project=False)
+    async with authed_client(env["owner"]) as client:
+        for title, due, estimate in (
+            ("jan", "2026-01-15", 2),
+            ("feb", "2026-02-20", 3),
+            ("mar", "2026-03-01", 4),
+        ):
+            await _task(
+                client,
+                env["project"].id,
+                title,
+                assignees=[env["member"].id],
+                estimate=estimate,
+                due_date=due,
+            )
+        response = await _workspace_workload(
+            client,
+            env["workspace"].id,
+            granularity="month",
+            date_from="2026-01-10",
+            date_to="2026-03-05",
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        row = await _row(data, env["member"].id)
+        assert [(b["start"], b["end"]) for b in row["buckets"]] == [
+            ("2026-01-10", "2026-01-31"),
+            ("2026-02-01", "2026-02-28"),
+            ("2026-03-01", "2026-03-05"),
+        ]
+        assert [b["estimate_total"] for b in row["buckets"]] == [2, 3, 4]
+        # Capacity prorates per clipped month segment against the 40 default.
+        assert [b["capacity"] for b in row["buckets"]] == [
+            max(1, round(40 * 22 / 7)),
+            max(1, round(40 * 28 / 7)),
+            max(1, round(40 * 5 / 7)),
+        ]
+
+
+async def test_workload_timezone_today_drives_range_and_overdue(authed_client, db_session) -> None:
+    """Two zones 26h apart always disagree on the date; each drives its own range."""
+    env = await _env(db_session, second_project=False)
+    async with authed_client(env["owner"]) as client:
+        for tz in ("Pacific/Kiritimati", "Etc/GMT+12"):
+            today = datetime.now(ZoneInfo(tz)).date()
+            monday = today - timedelta(days=today.weekday())
+            await _task(
+                client,
+                env["project"].id,
+                f"due {tz}",
+                assignees=[env["member"].id],
+                estimate=1,
+                due_date=monday.isoformat(),
+            )
+            data = (await _workspace_workload(client, env["workspace"].id, timezone=tz)).json()
+            if datetime.now(ZoneInfo(tz)).date() != today:
+                continue  # crossed local midnight during the request
+            assert data["date_from"] == monday.isoformat()
+            assert data["date_to"] == (monday + timedelta(days=6)).isoformat()
+            assert data["filters"]["timezone"] == tz
+            row = await _row(data, env["member"].id)
+            assert row["buckets"][0]["overdue_tasks"] == (1 if today > monday else 0)
+
+
+async def test_read_only_token_cannot_write_workload(
+    client, override_get_session, db_session
+) -> None:
+    env = await _env(db_session)
+    workspace_id, member_id = env["workspace"].id, env["member"].id
+    plaintext = "dsp-workload-read-only-token-0000"
+    db_session.add(
+        ApiToken(
+            user_id=env["owner"].id,
+            name="workload-read",
+            token_hash=hash_token(plaintext),
+            scopes=["read"],
+        )
+    )
+    await db_session.commit()
+    await seed_setup_completed(db_session)
+    headers = {"Authorization": f"Bearer {plaintext}"}
+    read = await client.get(f"/api/v1/workspaces/{workspace_id}/workload/settings", headers=headers)
+    assert read.status_code == 200, read.text
+    assert (
+        await client.get(f"/api/v1/workspaces/{workspace_id}/workload", headers=headers)
+    ).status_code == 200
+    for response in (
+        await client.patch(
+            f"/api/v1/workspaces/{workspace_id}/workload/settings",
+            json={"default_weekly_capacity": 20},
+            headers=headers,
+        ),
+        await client.put(
+            f"/api/v1/workspaces/{workspace_id}/workload/capacities/{member_id}",
+            json={"weekly_capacity": 5},
+            headers=headers,
+        ),
+    ):
+        assert response.status_code == 403, response.text
+        assert response.json()["code"] == "insufficient_scope"
+
+
+async def test_global_task_budget_bounds_the_payload(
+    monkeypatch, authed_client, db_session
+) -> None:
+    env = await _env(db_session, second_project=False)
+    start = _next_monday()
+    monkeypatch.setattr(workload_service, "MAX_WORKLOAD_TASKS", 2)
+    async with authed_client(env["owner"]) as client:
+        for index in range(3):
+            await _task(
+                client,
+                env["project"].id,
+                f"budget {index}",
+                assignees=[env["member"].id],
+                estimate=1,
+                due_date=(start + timedelta(days=index)).isoformat(),
+            )
+        data = (
+            await _workspace_workload(
+                client,
+                env["workspace"].id,
+                date_from=start.isoformat(),
+                date_to=(start + timedelta(days=6)).isoformat(),
+            )
+        ).json()
+        row = await _row(data, env["member"].id)
+        bucket = row["buckets"][0]
+        assert bucket["tasks_total"] == 3
+        assert len(bucket["tasks"]) == 2
+        assert bucket["tasks_truncated"] is True
+        # Counts and estimates stay exact despite the payload cap.
+        assert row["estimate_total"] == 3
+        assert row["open_tasks"] == 3
+
+
+async def test_dashboard_workload_capacity_needs_a_pinned_range_and_csv(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, second_project=False)
+    async with authed_client(env["owner"]) as client:
+        await _task(
+            client,
+            env["project"].id,
+            "est",
+            assignees=[env["member"].id],
+            estimate=100,
+            due_date="2026-01-05",
+        )
+        dashboard = (
+            await client.post(
+                f"/api/v1/workspaces/{env['workspace'].id}/dashboards",
+                json={"name": "Cap report"},
+            )
+        ).json()
+        widget = await _widget(client, dashboard["id"], "workload")
+        data = await _data(client, dashboard["id"])
+        rows = {item["user_id"]: item for item in data["widgets"][0]["workload"]}
+        assert env["member"].id in rows, rows
+        row = rows[env["member"].id]
+        # No pinned range: the estimate covers the whole backlog, so a
+        # one-week capacity comparison would be meaningless.
+        assert row["weekly_capacity"] == 40
+        assert row["capacity_total"] is None
+        assert row["over_capacity"] is False
+        export = await client.get(
+            f"/api/v1/dashboards/{dashboard['id']}/widgets/{widget['id']}/export"
+        )
+        assert export.status_code == 200, export.text
+        header = export.text.splitlines()[0]
+        assert "Capacity total" in header and "Over capacity" in header
+        # A pinned range restores the prorated capacity and the flag.
+        pinned = await client.patch(
+            f"/api/v1/dashboards/{dashboard['id']}",
+            json={"filters": {"date_from": "2026-01-01", "date_to": "2026-01-14"}},
+        )
+        assert pinned.status_code == 200, pinned.text
+        data = await _data(client, dashboard["id"])
+        rows = {item["user_id"]: item for item in data["widgets"][0]["workload"]}
+        assert rows[env["member"].id]["capacity_total"] == max(1, round(40 * 14 / 7))
+        assert rows[env["member"].id]["over_capacity"] is True

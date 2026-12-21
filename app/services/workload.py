@@ -22,7 +22,8 @@ from datetime import date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
@@ -48,6 +49,7 @@ from app.schemas.workload import (
     MAX_WORKLOAD_FILTER_IDS,
     MAX_WORKLOAD_FILTER_PROJECTS,
     MAX_WORKLOAD_RANGE_DAYS,
+    MAX_WORKLOAD_TASKS,
     MAX_WORKLOAD_TASKS_PER_BUCKET,
     WorkloadBucketRead,
     WorkloadCapacityPut,
@@ -226,8 +228,18 @@ def _setting_read(row: WorkloadSetting | None, workspace: Workspace) -> Workload
         estimate_unit=unit,
         default_weekly_capacity=capacity,
         version=version,
-        updated_at=row.updated_at if row is not None else workspace.updated_at,
+        # No row means "never saved": there is no honest timestamp to report.
+        # A workspace timestamp would make an unrelated rename look like a
+        # workload edit and trip the MCP expected_updated_at precondition.
+        updated_at=None if row is None else row.updated_at,
     )
+
+
+def _conflict_detail(resource: str, current_version: int | None) -> str:
+    message = f"{resource} changed on the server; reload and retry"
+    if current_version is not None:
+        message += f" (current version {current_version})"
+    return message + "."
 
 
 def _capacity_read(
@@ -266,46 +278,82 @@ async def get_workload_settings(
     return _setting_read(row, workspace)
 
 
+async def _fresh_setting(db: AsyncSession, workspace_id: int) -> WorkloadSetting | None:
+    """Re-read the setting past the identity map (another transaction may win)."""
+    return await db.scalar(
+        select(WorkloadSetting)
+        .where(WorkloadSetting.workspace_id == workspace_id)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def _fresh_capacity(
+    db: AsyncSession, workspace_id: int, user_id: int
+) -> WorkloadCapacity | None:
+    return await db.scalar(
+        select(WorkloadCapacity)
+        .where(
+            WorkloadCapacity.workspace_id == workspace_id,
+            WorkloadCapacity.user_id == user_id,
+        )
+        .execution_options(populate_existing=True)
+    )
+
+
 async def update_workload_settings(
     db: AsyncSession, user: User, workspace_id: int, payload: WorkloadSettingPatch
 ) -> WorkloadSettingRead:
-    """Update estimate unit/default capacity; a stale version is a 409."""
+    """Update estimate unit/default capacity; a stale version is a 409.
+
+    The write is one atomic ``INSERT ... ON CONFLICT DO UPDATE`` guarded by a
+    version predicate. ``SELECT ... FOR UPDATE`` cannot serialize the FIRST
+    write (a missing row locks nothing), so two concurrent first writes used
+    to race into a duplicate-key IntegrityError (a 500). With the upsert the
+    winner inserts and the loser's conflict branch fails its predicate: one
+    success and one documented 409, never a 500 and never a lost update.
+    """
     workspace, _role = await require_workspace_role(db, user, workspace_id, "admin")
-    row = await db.scalar(
-        select(WorkloadSetting)
-        .where(WorkloadSetting.workspace_id == workspace_id)
-        .with_for_update()
-    )
+    row = await _fresh_setting(db, workspace_id)
     current_unit, current_capacity, current_version = _setting_values(row)
     if payload.version is not None and payload.version != current_version:
-        raise conflict(
-            "version_conflict", "Workload settings changed on the server; reload and retry."
-        )
+        raise conflict("version_conflict", _conflict_detail("Workload settings", current_version))
     new_unit = payload.estimate_unit if payload.estimate_unit is not None else current_unit
     new_capacity = (
         payload.default_weekly_capacity
         if payload.default_weekly_capacity is not None
         else current_capacity
     )
-    changed = new_unit != current_unit or new_capacity != current_capacity
-    if row is None:
-        if changed:
-            row = WorkloadSetting(
+    if new_unit != current_unit or new_capacity != current_capacity:
+        written = await db.scalar(
+            pg_insert(WorkloadSetting)
+            .values(
                 workspace_id=workspace_id,
                 estimate_unit=new_unit,
                 default_weekly_capacity=new_capacity,
                 version=current_version + 1,
             )
-            db.add(row)
-            await db.commit()
-            await db.refresh(row)
-    elif changed:
-        row.estimate_unit = new_unit
-        row.default_weekly_capacity = new_capacity
-        row.version = current_version + 1
+            .on_conflict_do_update(
+                index_elements=[WorkloadSetting.workspace_id],
+                set_={
+                    "estimate_unit": new_unit,
+                    "default_weekly_capacity": new_capacity,
+                    "version": WorkloadSetting.version + 1,
+                    "updated_at": func.now(),
+                },
+                where=WorkloadSetting.version == current_version,
+            )
+            .returning(WorkloadSetting.version)
+        )
+        if written is None:
+            latest = await db.scalar(
+                select(WorkloadSetting.version).where(WorkloadSetting.workspace_id == workspace_id)
+            )
+            raise conflict(
+                "version_conflict",
+                _conflict_detail("Workload settings", None if latest is None else int(latest)),
+            )
         await db.commit()
-        await db.refresh(row)
-    return _setting_read(row, workspace)
+    return _setting_read(await _fresh_setting(db, workspace_id), workspace)
 
 
 async def list_workload_capacities(
@@ -371,36 +419,54 @@ async def set_workload_capacity(
     if target is None:
         raise _invalid("user_id", "That user is not a workspace member.")
     _member_id, username, display_name = target
-    row = await db.scalar(
-        select(WorkloadCapacity)
-        .where(
-            WorkloadCapacity.workspace_id == workspace_id,
-            WorkloadCapacity.user_id == target_user_id,
-        )
-        .with_for_update()
-    )
+    row = await _fresh_capacity(db, workspace_id, target_user_id)
     if row is None:
         if payload.version is not None:
             raise conflict(
                 "version_conflict", "This user has no capacity override; omit version to set one."
             )
-        row = WorkloadCapacity(
+    elif payload.version is not None and payload.version != row.version:
+        raise conflict("version_conflict", _conflict_detail("Capacity", int(row.version)))
+    if row is None or row.weekly_capacity != payload.weekly_capacity:
+        # Atomic upsert, like the settings: a missing row cannot be locked, so
+        # two concurrent first writes must serialize in the database. Create
+        # uses DO NOTHING (a concurrent creator wins and this call is a 409);
+        # update uses DO UPDATE guarded by the observed version (no lost
+        # update). Either way there is no IntegrityError -> 500 path.
+        statement = pg_insert(WorkloadCapacity).values(
             workspace_id=workspace_id,
             user_id=target_user_id,
             weekly_capacity=payload.weekly_capacity,
-            version=1,
+            version=1 if row is None else int(row.version) + 1,
         )
-        db.add(row)
+        if row is None:
+            statement = statement.on_conflict_do_nothing(
+                index_elements=[WorkloadCapacity.workspace_id, WorkloadCapacity.user_id]
+            )
+        else:
+            statement = statement.on_conflict_do_update(
+                index_elements=[WorkloadCapacity.workspace_id, WorkloadCapacity.user_id],
+                set_={
+                    "weekly_capacity": payload.weekly_capacity,
+                    "version": WorkloadCapacity.version + 1,
+                    "updated_at": func.now(),
+                },
+                where=WorkloadCapacity.version == int(row.version),
+            )
+        written = await db.scalar(statement.returning(WorkloadCapacity.version))
+        if written is None:
+            latest = await db.scalar(
+                select(WorkloadCapacity.version).where(
+                    WorkloadCapacity.workspace_id == workspace_id,
+                    WorkloadCapacity.user_id == target_user_id,
+                )
+            )
+            raise conflict(
+                "version_conflict",
+                _conflict_detail("Capacity", None if latest is None else int(latest)),
+            )
         await db.commit()
-        await db.refresh(row)
-    else:
-        if payload.version is not None and payload.version != row.version:
-            raise conflict("version_conflict", "Capacity changed on the server; reload and retry.")
-        if row.weekly_capacity != payload.weekly_capacity:
-            row.weekly_capacity = payload.weekly_capacity
-            row.version += 1
-            await db.commit()
-            await db.refresh(row)
+        row = await _fresh_capacity(db, workspace_id, target_user_id)
     setting = await db.get(WorkloadSetting, workspace_id)
     _unit, default_capacity, _version = _setting_values(setting)
     return _capacity_read(
@@ -500,7 +566,42 @@ async def _build_workload(
     estimate_unit, default_capacity, _version = _setting_values(setting)
 
     names = await _member_pool(db, workspace_id=workspace_id, project_id=project_id)
+    allowed_assignees = set(filters.assignee_ids) if filters.assignee_ids else None
 
+    overrides = {
+        int(row.user_id): row
+        for row in (
+            await db.scalars(
+                select(WorkloadCapacity).where(WorkloadCapacity.workspace_id == workspace_id)
+            )
+        ).all()
+    }
+    pool_ids = set(names)
+    if allowed_assignees is not None:
+        pool_ids &= allowed_assignees
+
+    by_user: dict[int, list[_Acc]] = {uid: [_Acc() for _ in buckets] for uid in pool_ids}
+    unassigned_acc = [_Acc() for _ in buckets]
+
+    def bucket_index(day: date) -> int:
+        for index, (bucket_start, bucket_end) in enumerate(buckets):
+            if bucket_start <= day <= bucket_end:
+                return index
+        return -1
+
+    def credit(acc: _Acc, task: WorkloadTaskRead, estimate: int, overdue: bool) -> None:
+        acc.estimate_total += estimate
+        acc.open_tasks += 1
+        acc.tasks_total += 1
+        if overdue:
+            acc.overdue_tasks += 1
+        if len(acc.tasks) < MAX_WORKLOAD_TASKS_PER_BUCKET:
+            acc.tasks.append(task)
+
+    # One streamed statement joins the assignee rows, so nothing is
+    # materialised for the whole range and no task-id IN list can approach
+    # PostgreSQL's bind-parameter limit. Memory is O(assignees x buckets +
+    # capped task lists), not O(tasks).
     stmt = (
         select(
             Task.id,
@@ -515,9 +616,13 @@ async def _build_workload(
             Task.due_date,
             Task.estimate,
             Task.version,
+            TaskAssignee.user_id,
+            User.display_name,
         )
         .join(Project, Project.id == Task.project_id)
         .join(TaskStatus, TaskStatus.id == Task.status_id)
+        .outerjoin(TaskAssignee, TaskAssignee.task_id == Task.id)
+        .outerjoin(User, User.id == TaskAssignee.user_id)
         .where(
             Task.deleted_at.is_(None),
             Task.completed_at.is_(None),
@@ -539,60 +644,10 @@ async def _build_workload(
             TaskAssignee.user_id.in_(filters.assignee_ids)
         )
         stmt = stmt.where(Task.id.in_(matching_assignee))
-    stmt = stmt.order_by(Task.due_date, Task.id)
-    task_rows = (await db.execute(stmt)).all()
+    stmt = stmt.order_by(Task.due_date, Task.id, TaskAssignee.is_primary.desc(), User.id)
 
-    task_ids = [int(row[0]) for row in task_rows]
-    assignees_by_task: dict[int, list[int]] = {}
-    names_from_tasks: dict[int, str] = {}
-    if task_ids:
-        assignee_rows = (
-            await db.execute(
-                select(TaskAssignee.task_id, TaskAssignee.user_id, User.display_name)
-                .join(User, User.id == TaskAssignee.user_id)
-                .where(TaskAssignee.task_id.in_(task_ids))
-                .order_by(TaskAssignee.task_id, TaskAssignee.is_primary.desc(), User.id)
-            )
-        ).all()
-        for task_id, assignee_user_id, display_name in assignee_rows:
-            assignees_by_task.setdefault(int(task_id), []).append(int(assignee_user_id))
-            names_from_tasks[int(assignee_user_id)] = str(display_name)
-    for assignee_user_id, display_name in names_from_tasks.items():
-        names.setdefault(assignee_user_id, display_name)
-
-    allowed_assignees = set(filters.assignee_ids) if filters.assignee_ids else None
-    pool_ids = set(names) | set(names_from_tasks)
-    if allowed_assignees is not None:
-        pool_ids &= allowed_assignees
-
-    overrides = {
-        int(row.user_id): row
-        for row in (
-            await db.scalars(
-                select(WorkloadCapacity).where(WorkloadCapacity.workspace_id == workspace_id)
-            )
-        ).all()
-    }
-
-    by_user: dict[int, list[_Acc]] = {uid: [_Acc() for _ in buckets] for uid in pool_ids}
-    unassigned_acc = [_Acc() for _ in buckets]
-
-    def bucket_index(day: date) -> int:
-        for index, (bucket_start, bucket_end) in enumerate(buckets):
-            if bucket_start <= day <= bucket_end:
-                return index
-        return -1
-
-    def credit(acc: _Acc, task: WorkloadTaskRead, estimate: int, overdue: bool) -> None:
-        acc.estimate_total += estimate
-        acc.open_tasks += 1
-        acc.tasks_total += 1
-        if overdue:
-            acc.overdue_tasks += 1
-        if len(acc.tasks) < MAX_WORKLOAD_TASKS_PER_BUCKET:
-            acc.tasks.append(task)
-
-    for (
+    streamed = await db.stream(stmt)
+    async for (
         task_id,
         task_number,
         title,
@@ -605,20 +660,16 @@ async def _build_workload(
         due_date,
         estimate,
         version,
-    ) in task_rows:
+        assignee_user_id,
+        assignee_name,
+    ) in streamed:
         if due_date is None:
             continue
         index = bucket_index(due_date)
         if index < 0:
             continue
-        all_assignees = assignees_by_task.get(int(task_id), [])
-        credit_assignees = (
-            [uid for uid in all_assignees if uid in allowed_assignees]
-            if allowed_assignees is not None
-            else all_assignees
-        )
-        if all_assignees and not credit_assignees:
-            continue
+        estimate_value = int(estimate) if estimate is not None else 0
+        overdue = due_date < today
         task = WorkloadTaskRead(
             id=int(task_id),
             key=f"{key_prefix}-{task_number}",
@@ -628,21 +679,24 @@ async def _build_workload(
             status_id=int(status_id),
             status_name=str(status_name),
             priority=cast(TaskPriority, priority),
-            due_date=cast(date, due_date),
-            estimate=None if estimate is None else int(estimate),
+            due_date=due_date,
+            estimate=None if estimate is None else estimate_value,
             version=int(version),
-            assignee_ids=list(all_assignees),
+            # The join yields one row per assignee; the full set is filled
+            # in once the payload is bounded (_fill_assignee_ids).
+            assignee_ids=[int(assignee_user_id)] if assignee_user_id is not None else [],
         )
-        estimate_value = int(estimate) if estimate is not None else 0
-        overdue = cast(date, due_date) < today
-        if credit_assignees:
-            for assignee_user_id in credit_assignees:
-                if assignee_user_id not in by_user:
-                    by_user[assignee_user_id] = [_Acc() for _ in buckets]
-                    names.setdefault(assignee_user_id, f"User {assignee_user_id}")
-                credit(by_user[assignee_user_id][index], task, estimate_value, overdue)
+        if assignee_user_id is not None:
+            uid = int(assignee_user_id)
+            if allowed_assignees is not None and uid not in allowed_assignees:
+                continue
+            if uid not in by_user:
+                by_user[uid] = [_Acc() for _ in buckets]
+                names.setdefault(uid, str(assignee_name))
+            credit(by_user[uid][index], task, estimate_value, overdue)
         elif filters.include_unassigned and allowed_assignees is None:
             credit(unassigned_acc[index], task, estimate_value, overdue)
+    await streamed.close()
 
     def make_buckets(
         weekly_capacity: int | None, accs: list[_Acc]
@@ -680,7 +734,7 @@ async def _build_workload(
         return bucket_reads, capacity_total, estimate_total, open_total, overdue_total
 
     assigned_rows: list[WorkloadRowRead] = []
-    for uid in pool_ids:
+    for uid in sorted(by_user):
         override = overrides.get(uid)
         weekly_capacity = (
             int(override.weekly_capacity) if override is not None else default_capacity
@@ -697,7 +751,10 @@ async def _build_workload(
                 estimate_total=est_total,
                 open_tasks=open_total,
                 overdue_tasks=overdue_total,
-                over_capacity=est_total > cap_total,
+                # Derived from the buckets so the row badge can never
+                # contradict a red bucket (per-bucket rounding makes the
+                # summed comparison differ at the edges).
+                over_capacity=any(bucket.over_capacity for bucket in bucket_reads),
                 is_override=override is not None,
                 buckets=bucket_reads,
             )
@@ -743,6 +800,9 @@ async def _build_workload(
         total_open += unassigned_row.open_tasks
         rows.append(unassigned_row)
 
+    _apply_task_budget(rows)
+    await _fill_assignee_ids(db, rows)
+
     return WorkloadRead(
         scope="project" if project_id is not None else "workspace",
         workspace_id=workspace_id,
@@ -768,6 +828,48 @@ async def _build_workload(
         open_tasks=total_open,
         generated_at=utcnow(),
     )
+
+
+def _apply_task_budget(rows: list[WorkloadRowRead]) -> None:
+    """Cap the returned task entries across the whole payload.
+
+    Per-bucket caps alone still allow rows x buckets x per-bucket entries;
+    one global budget keeps the response bounded no matter how many people
+    or calendar buckets a report spans. Totals (`tasks_total`, estimates,
+    counts) stay exact; `tasks_truncated` says a bucket's list was cut.
+    """
+    remaining = MAX_WORKLOAD_TASKS
+    for row in rows:
+        for bucket in row.buckets:
+            kept = bucket.tasks[: max(remaining, 0)]
+            bucket.tasks = kept
+            bucket.tasks_truncated = bucket.tasks_total > len(kept)
+            remaining -= len(kept)
+
+
+async def _fill_assignee_ids(db: AsyncSession, rows: list[WorkloadRowRead]) -> None:
+    """Fill each returned task's full assignee set with one bounded query.
+
+    The streamed scan yields one row per assignee, so a task's own entries
+    know only the person they were credited to. The returned entries are
+    capped (MAX_WORKLOAD_TASKS), so this IN list is bounded too.
+    """
+    entries = [task for row in rows for bucket in row.buckets for task in bucket.tasks]
+    if not entries:
+        return
+    task_ids = sorted({task.id for task in entries})
+    pairs = await db.execute(
+        select(TaskAssignee.task_id, TaskAssignee.user_id)
+        .where(TaskAssignee.task_id.in_(task_ids))
+        .order_by(TaskAssignee.task_id, TaskAssignee.is_primary.desc(), TaskAssignee.user_id)
+    )
+    assignees: dict[int, list[int]] = {}
+    for task_id, user_id in pairs.all():
+        assignees.setdefault(int(task_id), []).append(int(user_id))
+    # One task can appear in several assignees' buckets as separate objects:
+    # every entry gets the full set, not just the last one seen.
+    for entry in entries:
+        entry.assignee_ids = assignees.get(entry.id, [])
 
 
 def _valid_granularity(granularity: str) -> WorkloadGranularity:

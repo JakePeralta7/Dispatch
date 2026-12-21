@@ -56,10 +56,17 @@ weekly capacity exactly; a 31-day month is about 4.43 weeks. A row aggregates
 its buckets (`capacity_total`, `estimate_total`, `over_capacity`).
 
 `over_capacity` is true when `estimate_total > capacity` (equal is not over).
-Tasks per bucket per assignee are capped at 100 with `tasks_total` and
-`tasks_truncated` telling the client more exist; assignee rows are capped at
-200 (`rows_truncated`, totals remain accurate) and ordered over-capacity
-first, then estimate desc, tasks desc, display name.
+A row's flag is derived from its buckets (`any(bucket.over_capacity)`), so a
+row badge can never contradict a red bucket; per-bucket proration can make one
+week over while the row total is not. Tasks per bucket per assignee are capped
+at 100 and the whole response at 2000 task entries (`tasks_truncated` says a
+list was cut; `tasks_total`, estimates and counts stay exact); assignee rows
+are capped at 200 (`rows_truncated`, totals remain accurate) and ordered
+over-capacity first, then estimate desc, tasks desc, display name.
+
+The scan itself is one streamed statement that joins assignee rows, so the
+server never materialises the whole range and never sends a task-id `IN`
+list. Memory is O(assignees x buckets + capped task lists), not O(tasks).
 
 Each task entry carries the id, human key, title, project, status, priority,
 due date, estimate, assignment ids and the task `version` — enough for the UI
@@ -69,8 +76,16 @@ to perform a version-checked reassignment through the existing
 
 ## Capacity settings API
 
+Every write below is one atomic upsert guarded by a version predicate: two
+concurrent first writes (a `SELECT ... FOR UPDATE` on a missing row locks
+nothing) serialize in the database, so exactly one succeeds and the other gets
+the documented 409 with the current version instead of a duplicate-key 500.
+No update is ever lost. A write without `version` still applies to the latest
+state when it is the only writer; if it loses a race it is a 409 too.
+
 - `GET /workspaces/{workspace_id}/workload/settings` — workspace viewer+;
-  returns defaults when no row exists yet.
+  returns defaults when no row exists yet (`version` 1, `updated_at` null:
+  nothing has been saved, so there is no honest timestamp).
 - `PATCH /workspaces/{workspace_id}/workload/settings` — workspace admin+;
   `estimate_unit`, `default_weekly_capacity` and optional `version` (stale is
   409). Changing the default changes effective capacities for everyone
@@ -88,6 +103,16 @@ to perform a version-checked reassignment through the existing
   — workspace admin+; idempotent no-op when no override exists, stale
   optional `version` is a 409.
 
+## Visibility
+
+Capacity is planning data, not a secret: every workspace member (viewer+)
+can read the settings and the member capacity list, and every report row
+shows each person's effective weekly capacity and whether it is an override.
+Project members see the same fields for their project's rows through the
+project report. Only workspace admins can change capacity. If an
+installation treats staffing capacity as sensitive, restrict the endpoints
+with the deployment's network/proxy policy; there is no per-field gate.
+
 ## Authorization
 
 Project-private reads follow the shared model: invisible workspaces,
@@ -104,9 +129,12 @@ leak another project's tasks.
 The saved-dashboard `workload` widget (see `docs/dashboards.md`) now also
 returns `weekly_capacity`, `capacity_total` and `over_capacity` on each
 `WorkloadRow`. Its capacity total is the effective weekly capacity prorated
-over the dashboard's pinned date range (or one week when no full range is
-pinned), so the same over-capacity highlight works on dashboard widgets. The
-workspace estimate unit/settings and widget parameters remain unchanged.
+over the dashboard's pinned date range; without both `date_from` and
+`date_to` the fields are null and nothing is flagged, because the widget's
+estimate covers the whole open backlog (undated tasks included) and one week
+of capacity would mark almost everyone over. The widget CSV adds
+`Capacity total` and `Over capacity` columns. The workspace estimate
+unit/settings and widget parameters remain unchanged.
 
 ## Web UI & MCP/client
 
@@ -136,7 +164,7 @@ workspace estimate unit/settings and widget parameters remain unchanged.
   project in the workspace.
 - Bucket capacity is prorated by calendar days and rounded (minimum 1); no
   working-day or holiday calendar logic.
-- Task lists inside buckets are bounded (100 per assignee per bucket) and
-  assignee rows at 200.
+- Task lists inside buckets are bounded (100 per assignee per bucket, 2000
+  task entries per response) and assignee rows at 200; totals stay exact.
 - The dedicated report only counts open tasks with due dates; undated open
   work is excluded (same as the dashboard workload widget).

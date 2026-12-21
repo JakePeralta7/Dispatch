@@ -15,6 +15,7 @@ import { AlertTriangle, GripVertical, RefreshCw } from 'lucide-react';
 import { type DragEvent, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { ApiError } from '../api/client';
 import { errorMessage } from '../api/errors';
 import {
   useClearWorkloadCapacity,
@@ -443,6 +444,18 @@ export function WorkloadPage() {
     });
   };
 
+  // A stale version (409) is recoverable: refresh every query that carries a
+  // version so the next attempt submits the current one instead of repeating
+  // the conflict. Returns true when the error was a conflict.
+  const handleVersionConflict = (error: unknown, what: string): boolean => {
+    if (!(error instanceof ApiError) || error.status !== 409) return false;
+    toast.error(`${what} changed elsewhere; reloaded the latest version. Retry your edit.`);
+    void workload.refetch();
+    void settings.refetch();
+    void capacities.refetch();
+    return true;
+  };
+
   const runReassign = (task: WorkloadTaskRead, userId: number) => {
     const target = data?.rows.find((row) => row.user_id === userId);
     if (task.assignee_ids.length === 1 && task.assignee_ids[0] === userId) {
@@ -503,8 +516,8 @@ export function WorkloadPage() {
         <Skeleton lines={4} />
       ) : !isProjectRoute && workspaceItems.length === 0 ? (
         <EmptyState
-          title="No workspaces yet"
-          description="Create a project first; workload views live inside a workspace or project."
+          title="No workspace workload to show"
+          description="Workspace workload needs workspace membership. Open one of your projects and use its Workload button (project members can plan there), or ask a workspace admin to add you."
         />
       ) : (
         <div className="space-y-4">
@@ -572,9 +585,12 @@ export function WorkloadPage() {
                 <Input
                   id="workload-date-from"
                   type="date"
-                  value={state.from || data?.date_from || ''}
+                  value={state.from}
                   onChange={(event) => updateState({ from: event.target.value })}
                 />
+                {state.from === '' && data ? (
+                  <p className="text-caption text-fg-muted">Defaults to {data.date_from}</p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <label
@@ -586,9 +602,12 @@ export function WorkloadPage() {
                 <Input
                   id="workload-date-to"
                   type="date"
-                  value={state.to || data?.date_to || ''}
+                  value={state.to}
                   onChange={(event) => updateState({ to: event.target.value })}
                 />
+                {state.to === '' && data ? (
+                  <p className="text-caption text-fg-muted">Defaults to {data.date_to}</p>
+                ) : null}
               </div>
               <SelectField
                 id="workload-assignee"
@@ -684,8 +703,10 @@ export function WorkloadPage() {
                   onSave={(payload) =>
                     updateSettings.mutate(payload, {
                       onSuccess: () => toast.success('Workload settings saved'),
-                      onError: (error) =>
-                        toast.error(errorMessage(error, 'Could not save workload settings.')),
+                      onError: (error) => {
+                        if (handleVersionConflict(error, 'Workload settings')) return;
+                        toast.error(errorMessage(error, 'Could not save workload settings.'));
+                      },
                     })
                   }
                 />
@@ -958,7 +979,13 @@ export function WorkloadPage() {
                   setCapacityTarget(null);
                   toast.success('Capacity saved');
                 },
-                onError: (error) => toast.error(errorMessage(error, 'Could not save capacity.')),
+                onError: (error) => {
+                  if (handleVersionConflict(error, 'Capacity')) {
+                    setCapacityTarget(null);
+                    return;
+                  }
+                  toast.error(errorMessage(error, 'Could not save capacity.'));
+                },
               },
             );
           }}
@@ -971,7 +998,13 @@ export function WorkloadPage() {
                   setCapacityTarget(null);
                   toast.success('Capacity override cleared');
                 },
-                onError: (error) => toast.error(errorMessage(error, 'Could not clear capacity.')),
+                onError: (error) => {
+                  if (handleVersionConflict(error, 'Capacity')) {
+                    setCapacityTarget(null);
+                    return;
+                  }
+                  toast.error(errorMessage(error, 'Could not clear capacity.'));
+                },
               },
             );
           }}

@@ -62,7 +62,7 @@ function BarTable({ caption, rows }: { caption: string; rows: BarRow[] }) {
                 <span
                   aria-hidden="true"
                   className="h-2 rounded-full bg-accent-500"
-                  style={{ width: `${Math.max(4, (row.count / max) * 100)}%`, maxWidth: '10rem' }}
+                  style={{ width: Math.max(4, (row.count / max) * 100) + '%', maxWidth: '10rem' }}
                 />
                 <span className="tabular-nums text-fg">{row.count}</span>
               </span>
@@ -198,7 +198,7 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
                   aria-hidden="true"
                   className="h-2 rounded-full bg-accent-500"
                   style={{
-                    width: `${Math.max(4, (row.open_tasks / max) * 100)}%`,
+                    width: Math.max(4, (row.open_tasks / max) * 100) + '%',
                     maxWidth: '7rem',
                   }}
                 />
@@ -371,7 +371,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
       <div className="min-h-0 flex-1">
         {widget.kind === 'count' ? (
           <BarTable
-            caption={`${widget.title} by group`}
+            caption={widget.title + ' by group'}
             rows={(widget.buckets ?? []).map((bucket) => ({
               key: bucket.key ?? 'none',
               label: bucket.label,
@@ -381,7 +381,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
         ) : null}
         {widget.kind === 'completion' ? (
           <BarTable
-            caption={`${widget.title} per period`}
+            caption={widget.title + ' per period'}
             rows={(widget.completion ?? []).map((point) => ({
               key: point.bucket,
               label: point.bucket,

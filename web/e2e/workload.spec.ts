@@ -161,11 +161,19 @@ function workload(overrides: Record<string, unknown> = {}) {
 interface State {
   settingsPatch: Record<string, unknown> | null;
   taskPatch: Record<string, unknown> | null;
+  capacityPuts: { url: string; body: Record<string, unknown> }[];
+  capacityDeletes: string[];
   workloadUrls: string[];
 }
 
 async function mockApi(page: Page, options: { projectScope?: boolean } = {}): Promise<State> {
-  const state: State = { settingsPatch: null, taskPatch: null, workloadUrls: [] };
+  const state: State = {
+    settingsPatch: null,
+    taskPatch: null,
+    capacityPuts: [],
+    capacityDeletes: [],
+    workloadUrls: [],
+  };
   await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     socket.onMessage(() => {});
   });
@@ -224,6 +232,29 @@ async function mockApi(page: Page, options: { projectScope?: boolean } = {}): Pr
         version: 2,
         updated_at: ISO,
       });
+    }
+    if (path === '/api/v1/workspaces/1/workload/capacities/2') {
+      if (method === 'PUT') {
+        state.capacityPuts.push({
+          url: url.toString(),
+          body: route.request().postDataJSON() as Record<string, unknown>,
+        });
+        return json({
+          workspace_id: 1,
+          user_id: 2,
+          username: 'bob',
+          display_name: 'Bob',
+          weekly_capacity: 14,
+          override_weekly_capacity: 14,
+          is_override: true,
+          version: 3,
+          updated_at: ISO,
+        });
+      }
+      if (method === 'DELETE') {
+        state.capacityDeletes.push(url.toString());
+        return route.fulfill({ status: 204, body: '' });
+      }
     }
     if (path === '/api/v1/workspaces/1/workload/capacities') {
       return json({
@@ -303,6 +334,22 @@ test('workspace workload renders, highlights capacity, saves settings and reassi
   await dialog.getByRole('button', { name: 'Reassign task' }).click();
   await expect.poll(() => state.taskPatch).not.toBeNull();
   expect(state.taskPatch).toEqual({ assignees: [1], version: 3 });
+});
+
+test('capacity edit and clear send the versioned override writes', async ({ page }) => {
+  await page.goto('/workload');
+  await page.getByRole('button', { name: 'Edit capacity for Bob' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Weekly capacity').fill('14');
+  await dialog.getByRole('button', { name: 'Save capacity' }).click();
+  await expect.poll(() => state.capacityPuts.length).toBe(1);
+  expect(state.capacityPuts[0].url).toContain('/workspaces/1/workload/capacities/2');
+  expect(state.capacityPuts[0].body).toEqual({ weekly_capacity: 14, version: 2 });
+
+  await page.getByRole('button', { name: 'Edit capacity for Bob' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear override' }).click();
+  await expect.poll(() => state.capacityDeletes.length).toBe(1);
+  expect(state.capacityDeletes[0]).toContain('version=2');
 });
 
 test('workload filters send project and granularity query params', async ({ page }) => {

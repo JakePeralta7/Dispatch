@@ -542,12 +542,12 @@ export function ProjectPage() {
     deleteTask.mutate(task.id, {
       onSuccess: () => {
         closeTaskDetail();
-        toast.success(`Task ${task.key} deleted.`, {
+        toast.success('Task ' + task.key + ' deleted.', {
           action: {
             label: 'Undo',
             onClick: () =>
               restoreTask.mutate(task.id, {
-                onSuccess: () => toast.success(`Task ${task.key} restored.`),
+                onSuccess: () => toast.success('Task ' + task.key + ' restored.'),
                 onError: (error) => toast.error(errorMessage(error, 'Could not restore the task.')),
               }),
           },
@@ -560,7 +560,7 @@ export function ProjectPage() {
   const handleDuplicateTask = (task: TaskDetailRead) => {
     duplicateTask.mutate(task.id, {
       onSuccess: (copy) => {
-        toast.success(`Task duplicated as ${copy.key}.`, {
+        toast.success('Task duplicated as ' + copy.key + '.', {
           action: { label: 'Open', onClick: () => openTaskDetail(copy.id) },
         });
       },

@@ -425,6 +425,7 @@ IDEMPOTENT_WRITES = {
     "link_portfolio_project",
 }
 IDEMPOTENT_DESTRUCTIVE = {
+    "clear_workload_capacity",
     "remove_task_assignee",
     "remove_task_tag",
     "remove_task_watcher",

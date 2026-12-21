@@ -2,6 +2,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPatch, apiPut } from '../client';
 import {
+  dashboardDataPrefixQueryKey,
+  projectDashboardPrefixQueryKey,
   projectTasksQueryKey,
   projectWorkloadQueryKey,
   taskDetailQueryKey,
@@ -72,6 +74,10 @@ function invalidateWorkload(queryClient: ReturnType<typeof useQueryClient>, work
   void queryClient.invalidateQueries({ queryKey: workloadPrefixQueryKey });
   void queryClient.invalidateQueries({ queryKey: workloadSettingsQueryKey(workspaceId) });
   void queryClient.invalidateQueries({ queryKey: workloadCapacitiesQueryKey(workspaceId) });
+  // Dashboard workload widgets read the same capacity source; without this
+  // they keep their old capacity/over flag until refetched on their own.
+  void queryClient.invalidateQueries({ queryKey: dashboardDataPrefixQueryKey });
+  void queryClient.invalidateQueries({ queryKey: projectDashboardPrefixQueryKey });
 }
 
 /** PATCH workload settings; a stale version is a 409. */

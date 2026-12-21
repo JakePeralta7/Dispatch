@@ -443,7 +443,9 @@ def _register_set_workload_capacity() -> None:
 
 
 def _register_clear_workload_capacity() -> None:
-    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    # The DELETE is idempotent by contract (204 when no override exists) and
+    # the client marks the operation retry-safe, so the hint is honest.
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE_IDEMPOTENT)
     def clear_workload_capacity(
         workspace_id: WorkspaceId,
         user_id: UserId,

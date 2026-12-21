@@ -20,6 +20,8 @@ from app.vocabularies import TaskPriority, WorkloadEstimateUnit, WorkloadGranula
 MAX_WORKLOAD_RANGE_DAYS = 366
 MAX_WORKLOAD_BUCKETS = 60
 MAX_WORKLOAD_TASKS_PER_BUCKET = 100
+#: Returned task entries across the whole report (payload bound; totals stay exact).
+MAX_WORKLOAD_TASKS = 2000
 MAX_WORKLOAD_ASSIGNEES = 200
 MAX_WORKLOAD_FILTER_PROJECTS = 50
 MAX_WORKLOAD_FILTER_IDS = 200
@@ -44,7 +46,8 @@ class WorkloadSettingRead(BaseModel):
     estimate_unit: WorkloadEstimateUnit
     default_weekly_capacity: int
     version: int
-    updated_at: datetime
+    #: Null when the workspace still runs on virtual defaults (never saved).
+    updated_at: datetime | None
 
 
 class WorkloadSettingPatch(BaseModel):

@@ -7,6 +7,7 @@ import App from '../App';
 import { createQueryClient } from '../api/hooks';
 import {
   authRoutes,
+  errorBody,
   installFetchStub,
   makeUser,
   parseBody,
@@ -157,15 +158,19 @@ function workload(filters: Record<string, unknown> = {}) {
 
 interface Captured {
   settings: Record<string, unknown>[];
+  settingsGets: number;
+  settingsConflicts: number;
   capacityPuts: { url: string; body: Record<string, unknown> }[];
   capacityDeletes: string[];
   taskPatches: { url: string; body: Record<string, unknown> }[];
   workloadUrls: string[];
 }
 
-function stubWorkload(): Captured {
+function stubWorkload(options: { settingsConflict?: boolean } = {}): Captured {
   const captured: Captured = {
     settings: [],
+    settingsGets: 0,
+    settingsConflicts: 0,
     capacityPuts: [],
     capacityDeletes: [],
     taskPatches: [],
@@ -198,6 +203,16 @@ function stubWorkload(): Captured {
       if ((init.method ?? 'GET') === 'PATCH') {
         const body = parseBody(init);
         captured.settings.push(body);
+        if (options.settingsConflict) {
+          captured.settingsConflicts += 1;
+          return {
+            status: 409,
+            body: errorBody(
+              'version_conflict',
+              'Workload settings changed on the server; reload and retry (current version 3).',
+            ),
+          };
+        }
         return {
           body: {
             workspace_id: 1,
@@ -208,6 +223,7 @@ function stubWorkload(): Captured {
           },
         };
       }
+      captured.settingsGets += 1;
       return {
         body: {
           workspace_id: 1,
@@ -316,6 +332,38 @@ describe('WorkloadPage', () => {
       default_weekly_capacity: 32,
       version: 2,
     });
+  });
+
+  it('recovers from a settings 409 by refetching settings and the report', async () => {
+    const captured = stubWorkload({ settingsConflict: true });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Estimate unit'), {
+      target: { value: 'hours' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(captured.settingsConflicts).toBe(1));
+    // The stale version is not retried blindly: settings and the report are
+    // refetched so the next save sends the current version.
+    await waitFor(() => expect(captured.settingsGets).toBeGreaterThanOrEqual(2));
+    await waitFor(() =>
+      expect(
+        captured.workloadUrls.filter((url) => url.includes('/workspaces/1/workload')).length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it('points project-only users at their project workload page', async () => {
+    installFetchStub({
+      ...authRoutes(() => ({ body: makeUser() })),
+      '/ws/tickets': () => ({ body: { ticket: 'ticket', expires_in: 60 } }),
+      '/workspaces': () => ({ body: { items: [] } }),
+      '/projects': () => ({ body: { items: [project] } }),
+    });
+    renderPage();
+    expect(
+      await screen.findByRole('heading', { name: 'No workspace workload to show' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/use its Workload button/)).toBeInTheDocument();
   });
 
   it('reassigns a task through the version-checked PATCH dialog', async () => {

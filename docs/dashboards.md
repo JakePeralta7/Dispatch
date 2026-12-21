@@ -66,11 +66,13 @@ column and one CHECK value, so no migration is needed.
   overdue and next due only, and the estimate column is omitted from the UI.
 - Workload capacity fields (E20): `weekly_capacity` is the effective weekly
   capacity (workspace default or per-user override), `capacity_total` prorates
-  it over the dashboard's pinned date range in calendar days (minimum 1;
-  without both bounds it equals one week) and `over_capacity` is true when
-  estimates are enabled and `estimate_total > capacity_total`. Unassigned rows
-  have null capacity and are never flagged. The dedicated report, settings and
-  capacity management live in `docs/workload.md`.
+  it over the dashboard's pinned date range in calendar days (minimum 1; null
+  without both bounds, since the estimate then covers the whole open backlog)
+  and `over_capacity` is true when estimates are enabled, capacity exists and
+  `estimate_total > capacity_total`. Unassigned rows have null capacity and
+  are never flagged. The workload CSV carries `Capacity total` and
+  `Over capacity` columns. The dedicated report, settings and capacity
+  management live in `docs/workload.md`.
 
 ## Sharing and authorization
 

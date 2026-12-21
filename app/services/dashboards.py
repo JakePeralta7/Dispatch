@@ -1154,16 +1154,21 @@ async def _overdue_widget(
 # --- workload widget ------------------------------------------------------------
 
 
-def _capacity_for_range(weekly_capacity: int, date_from: date | None, date_to: date | None) -> int:
+def _capacity_for_range(
+    weekly_capacity: int, date_from: date | None, date_to: date | None
+) -> int | None:
     """Weekly capacity projected over the dashboard's pinned date range.
 
-    A complete range is prorated by calendar days (minimum 1); without both
-    bounds the dashboard workload compares against one week of capacity.
+    A complete range is prorated by calendar days (minimum 1). Without both
+    bounds the workload estimate covers every open task (undated ones
+    included), so comparing it with a single week of capacity would flag
+    almost everyone by construction: report null capacity and no over flag
+    instead of a misleading number.
     """
-    if date_from is not None and date_to is not None and date_to >= date_from:
-        days = (date_to - date_from).days + 1
-        return max(1, round(weekly_capacity * days / 7))
-    return weekly_capacity
+    if date_from is None or date_to is None or date_to < date_from:
+        return None
+    days = (date_to - date_from).days + 1
+    return max(1, round(weekly_capacity * days / 7))
 
 
 async def _workload_widget(
@@ -1227,6 +1232,7 @@ async def _workload_widget(
                 over_capacity=(
                     include_estimate
                     and estimate_total is not None
+                    and capacity_total is not None
                     and int(estimate_total) > capacity_total
                 ),
             )
@@ -1539,6 +1545,10 @@ def _csv_cell(value: str) -> str:
     return value
 
 
+def _yes_no(value: bool) -> str:
+    return "yes" if value else "no"
+
+
 def _csv(rows: Sequence[Sequence[object]]) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
@@ -1594,13 +1604,23 @@ def render_widget_csv(widget: WidgetDataRead) -> str:
     if widget.kind == "workload":
         return _csv(
             [
-                ("Assignee", "Open tasks", "Estimate total", "Overdue tasks", "Next due date"),
+                (
+                    "Assignee",
+                    "Open tasks",
+                    "Estimate total",
+                    "Capacity total",
+                    "Over capacity",
+                    "Overdue tasks",
+                    "Next due date",
+                ),
             ]
             + [
                 (
                     row.display_name,
                     row.open_tasks,
                     row.estimate_total,
+                    row.capacity_total,
+                    _yes_no(row.over_capacity),
                     row.overdue_tasks,
                     row.next_due_date.isoformat() if row.next_due_date else "",
                 )

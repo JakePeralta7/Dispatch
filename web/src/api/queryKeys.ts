@@ -99,8 +99,12 @@ export const dashboardQueryKey = (dashboardId: number) => ['dashboard', dashboar
 export const dashboardDataPrefixQueryKey = ['dashboard-data'] as const;
 export const dashboardDataQueryKey = (dashboardId: number) =>
   ['dashboard-data', dashboardId] as const;
+/** Prefix matching every evaluated dashboard (capacity changes invalidate all). */
+export const dashboardDataPrefixQueryKey = ['dashboard-data'] as const;
 export const projectDashboardQueryKey = (projectId: number) =>
   ['project-dashboard', projectId] as const;
+/** Prefix matching every built-in project report (invalidation only). */
+export const projectDashboardPrefixQueryKey = ['project-dashboard'] as const;
 /** Prefix matching every workload report/settings/capacity query (invalidation only). */
 export const workloadPrefixQueryKey = ['workload'] as const;
 export const workspaceWorkloadQueryKey = (workspaceId: number, query = '') =>
