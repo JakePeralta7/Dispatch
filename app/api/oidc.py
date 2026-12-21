@@ -15,6 +15,7 @@ from __future__ import annotations
 import hmac
 import logging
 import secrets
+import threading
 import time
 from urllib.parse import quote, urlsplit
 
@@ -47,10 +48,66 @@ def _not_configured() -> AppError:
     return AppError("oidc_not_configured", "Single sign-on is not configured.", 404)
 
 
+class FailureAuditSampler:
+    """At most one OIDC failure audit row per source IP per window.
+
+    The callback is public: without coalescing, an attacker could grow
+    ``security_event`` (and commit a row per request) simply by replaying
+    ``?error=x`` or bogus states. One row per minute per source keeps genuine
+    failure evidence while bounding the write amplification.
+    """
+
+    WINDOW_SECONDS = 60.0
+    MAX_TRACKED_KEYS = 1024
+
+    def __init__(self) -> None:
+        self._last: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            if len(self._last) > self.MAX_TRACKED_KEYS:
+                self._last = {
+                    item: stamp
+                    for item, stamp in self._last.items()
+                    if now - stamp < self.WINDOW_SECONDS
+                }
+            last = self._last.get(key)
+            if last is not None and now - last < self.WINDOW_SECONDS:
+                return False
+            self._last[key] = now
+            return True
+
+
+def _audit_sampler(request: Request) -> FailureAuditSampler:
+    sampler: FailureAuditSampler | None = getattr(request.app.state, "oidc_audit_sampler", None)
+    if sampler is None:
+        sampler = FailureAuditSampler()
+        request.app.state.oidc_audit_sampler = sampler
+    return sampler
+
+
 async def _audit_failure(
-    db: DbSession, request: Request, reason: str, *, outcome: str = "failure"
+    db: DbSession,
+    request: Request,
+    reason: str,
+    *,
+    outcome: str = "failure",
+    require_state_cookie: bool = False,
 ) -> None:
-    """Record an OIDC failure without ever masking the original error."""
+    """Record an OIDC failure without ever masking the original error.
+
+    Early failures (provider error / missing code / bad state) are only
+    meaningful when the browser actually presented a state cookie -- an
+    anonymous request with no state context is noise -- and every failure is
+    coalesced per source by :class:`FailureAuditSampler`.
+    """
+    if require_state_cookie and not request.cookies.get(oidc.OIDC_STATE_COOKIE):
+        return
+    source = client_ip(request, _settings(request))
+    if not _audit_sampler(request).allow(source):
+        return
     try:
         await security_audit.record_security_event(
             db,
@@ -166,10 +223,14 @@ async def oidc_callback(
         raise _not_configured()
     if error:
         logger.warning("OIDC callback returned error: %s", error[:100])
-        await _audit_failure(db, request, "provider_error", outcome="denied")
+        await _audit_failure(
+            db, request, "provider_error", outcome="denied", require_state_cookie=True
+        )
         raise AppError("oidc_error", "Single sign-on failed.", 400)
     if not code:
-        await _audit_failure(db, request, "missing_code", outcome="denied")
+        await _audit_failure(
+            db, request, "missing_code", outcome="denied", require_state_cookie=True
+        )
         raise AppError("oidc_error", "Single sign-on failed.", 400)
 
     cookie_value = request.cookies.get(oidc.OIDC_STATE_COOKIE, "")
@@ -191,12 +252,16 @@ async def oidc_callback(
         or not stored_state.isascii()
         or not hmac.compare_digest(state, stored_state)
     ):
-        await _audit_failure(db, request, "state_invalid", outcome="denied")
+        await _audit_failure(
+            db, request, "state_invalid", outcome="denied", require_state_cookie=True
+        )
         raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)
     verifier = state_data.get("verifier")
     nonce = state_data.get("nonce")
     if not isinstance(verifier, str) or not verifier or not isinstance(nonce, str) or not nonce:
-        await _audit_failure(db, request, "state_invalid", outcome="denied")
+        await _audit_failure(
+            db, request, "state_invalid", outcome="denied", require_state_cookie=True
+        )
         raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)
 
     try:

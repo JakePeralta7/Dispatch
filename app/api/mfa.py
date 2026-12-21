@@ -89,7 +89,9 @@ async def mfa_status(current: Caller, db: DbSession, request: Request) -> MfaSta
     settings = _settings(request)
     # The session flag is only a hint from login time; the live policy can
     # have lapsed since, so status reports the same answer authorization uses.
-    live_setup = await live_setup_required(db, current.user, settings, utcnow())
+    live_setup = await live_setup_required(
+        db, current.user, settings, utcnow(), fallback_started_at=session.created_at
+    )
     state = await mfa_service.state(
         db,
         current.user,
@@ -216,6 +218,11 @@ async def disable_mfa(
 ) -> Response:
     """Turn MFA off after re-auth: password + code, or code for SSO-only."""
     session = _require_session(current)
+    settings = _settings(request)
+    if await live_setup_required(
+        db, current.user, settings, utcnow(), fallback_started_at=session.created_at
+    ):
+        raise AppError("mfa_setup_required", "Set up multi-factor authentication to continue.", 403)
     _require_verified_session(session)
     user = await load_user_locked(db, user_id=current.user.id)
     if user is None:
@@ -237,9 +244,7 @@ async def disable_mfa(
         )
         raise _invalid_credentials()
     try:
-        method = await mfa_service.verify_challenge(
-            db, user, payload.code, _settings(request), utcnow()
-        )
+        method = await mfa_service.verify_challenge(db, user, payload.code, settings, utcnow())
     except AppError as error:
         throttle.record_failure(key)
         disable_user_id = user.id
@@ -275,7 +280,13 @@ async def regenerate_recovery_codes(
     payload: MfaPasswordConfirm, current: Caller, db: DbSession, request: Request
 ) -> RecoveryCodesRead:
     """Replace every recovery code (password, or code for SSO-only accounts)."""
-    _require_verified_session(_require_session(current))
+    session = _require_session(current)
+    settings = _settings(request)
+    if await live_setup_required(
+        db, current.user, settings, utcnow(), fallback_started_at=session.created_at
+    ):
+        raise AppError("mfa_setup_required", "Set up multi-factor authentication to continue.", 403)
+    _require_verified_session(session)
     user = await load_user_locked(db, user_id=current.user.id)
     if user is None:
         raise _invalid_credentials()

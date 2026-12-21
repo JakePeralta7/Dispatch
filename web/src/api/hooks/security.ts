@@ -112,19 +112,29 @@ export function useSessions() {
   });
 }
 
-/** Revoke one own session by id. */
+/** Revoke one own session by id (purging offline data when it is this one). */
 export function useRevokeSession() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (sessionId: number) => {
+    mutationFn: async ({
+      sessionId,
+    }: {
+      sessionId: number;
+      isCurrent: boolean;
+    }) => {
       await primeCsrf();
       await apiDelete<void>(`/auth/sessions/${sessionId}`);
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
       // A revoked session (especially the current one) must not survive in
       // the me cache or the login page bounces straight back into the shell.
       queryClient.removeQueries({ queryKey: meQueryKey });
+      if (variables.isCurrent) {
+        // Mirrors logout: a revoked current session must not leave the
+        // offline profile or the service-worker API cache usable offline.
+        void purgeOfflineCaches();
+      }
     },
   });
 }

@@ -17,6 +17,7 @@ import { errorMessage } from '../api/errors';
 import {
   useDisableMfa,
   useEnrollMfa,
+  useMe,
   useMfaStatus,
   useRegenerateRecoveryCodes,
   useRevokeAllSessions,
@@ -47,6 +48,8 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
 /** Account security: MFA enrollment/recovery plus session management. */
 export function SecurityPage() {
   const navigate = useNavigate();
+  const me = useMe();
+  const hasPassword = me.data?.has_password !== false;
   const mfa = useMfaStatus();
   const sessions = useSessions();
   const enroll = useEnrollMfa();
@@ -133,12 +136,15 @@ export function SecurityPage() {
     if (pendingRevoke.kind === 'one') {
       const id = pendingRevoke.id;
       const isCurrent = sessionItems.some((session) => session.id === id && session.is_current);
-      revoke.mutate(id, {
-        onSuccess: () => {
-          done();
-          if (isCurrent) navigate('/login', { replace: true });
+      revoke.mutate(
+        { sessionId: id, isCurrent },
+        {
+          onSuccess: () => {
+            done();
+            if (isCurrent) navigate('/login', { replace: true });
+          },
         },
-      });
+      );
     } else if (pendingRevoke.kind === 'others') {
       revokeOthers.mutate(undefined, { onSuccess: done });
     } else {
@@ -257,26 +263,31 @@ export function SecurityPage() {
                 className="flex flex-wrap items-end gap-3"
                 noValidate
               >
-                <FormField
-                  id="mfa-regen-password"
-                  label="Password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={setPassword}
-                />
-                <FormField
-                  id="mfa-regen-code"
-                  label="Authentication code (SSO-only accounts)"
-                  autoComplete="one-time-code"
-                  value={regenCode}
-                  onChange={setRegenCode}
-                />
+                {hasPassword ? (
+                  <FormField
+                    id="mfa-regen-password"
+                    label="Password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={setPassword}
+                    required
+                  />
+                ) : (
+                  <FormField
+                    id="mfa-regen-code"
+                    label="Authentication code"
+                    autoComplete="one-time-code"
+                    value={regenCode}
+                    onChange={setRegenCode}
+                    required
+                  />
+                )}
                 <Button
                   type="submit"
                   variant="secondary"
                   className="touch-target"
-                  disabled={password === '' && regenCode.trim() === ''}
+                  disabled={hasPassword ? password === '' : regenCode.trim() === ''}
                   loading={regenerate.isPending}
                 >
                   Regenerate recovery codes
@@ -287,15 +298,17 @@ export function SecurityPage() {
                 className="flex flex-wrap items-end gap-3 border-t border-border pt-4"
                 noValidate
               >
-                <FormField
-                  id="mfa-disable-password"
-                  label="Password to disable MFA"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={setPassword}
-                  required
-                />
+                {hasPassword ? (
+                  <FormField
+                    id="mfa-disable-password"
+                    label="Password to disable MFA"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={setPassword}
+                    required
+                  />
+                ) : null}
                 <FormField
                   id="mfa-disable-code"
                   label="Current code"
@@ -308,7 +321,9 @@ export function SecurityPage() {
                   type="submit"
                   variant="danger-outline"
                   className="touch-target"
-                  disabled={disableCode.trim() === ''}
+                  disabled={
+                    disableCode.trim() === '' || (hasPassword && password === '')
+                  }
                   loading={disable.isPending}
                 >
                   Disable MFA

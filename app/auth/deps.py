@@ -14,7 +14,7 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.mfa_policy import live_setup_required
+from app.auth.mfa_policy import live_mfa_state
 from app.auth.sessions import SESSION_COOKIE, authenticate_session
 from app.auth.tokens import (
     SAFE_METHODS,
@@ -149,7 +149,15 @@ async def get_current_user(
                 "This token is read-only; a write-scope token is required.",
                 403,
             )
-        if await live_setup_required(db, token_user, _settings(request), utcnow()):
+        token_state = await live_mfa_state(
+            db,
+            token_user,
+            _settings(request),
+            utcnow(),
+            session_verified=True,
+            fallback_started_at=token_row.created_at,
+        )
+        if token_state == "setup":
             raise AppError(
                 "mfa_setup_required",
                 "Set up multi-factor authentication to continue.",
@@ -175,14 +183,22 @@ async def get_current_user(
     # stamp: a session created during grace (or before a policy change) must
     # lose access when the grace window lapses, and a stamped
     # mfa_verified_at must never override it.
-    if await live_setup_required(db, user, _settings(request), utcnow()):
+    live_state = await live_mfa_state(
+        db,
+        user,
+        _settings(request),
+        utcnow(),
+        session_verified=session.mfa_verified_at is not None,
+        fallback_started_at=session.created_at,
+    )
+    if live_state == "setup":
         if not _mfa_path_allowed(request.url.path, setup_required=True):
             raise AppError(
                 "mfa_setup_required",
                 "Set up multi-factor authentication to continue.",
                 403,
             )
-    elif session.mfa_verified_at is None and not _mfa_path_allowed(
+    elif live_state == "challenge" and not _mfa_path_allowed(
         request.url.path, setup_required=False
     ):
         # 401, not 403: the session is not authenticated yet, and the SPA

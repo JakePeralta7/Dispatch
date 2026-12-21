@@ -96,6 +96,21 @@ LEGACY_RUNTIME_ENV_NAMES: frozenset[str] = frozenset(
 )
 
 
+def usable_settings_key(value: str | SecretStr | None) -> bool:
+    """Whether the bootstrap settings key can encrypt secrets.
+
+    One shared length rule for the settings service and the auth-layer MFA
+    policy; callers that need the actual cipher check add their own guard.
+    """
+    if isinstance(value, SecretStr):
+        raw = value.get_secret_value()
+    elif isinstance(value, str):
+        raw = value
+    else:
+        return False
+    return len(raw.strip()) >= 32
+
+
 def _drop_runtime_env(data: dict[str, Any]) -> dict[str, Any]:
     """Drop moved-runtime env vars from a pydantic-settings source mapping."""
     return {

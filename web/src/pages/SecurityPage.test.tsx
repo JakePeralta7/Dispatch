@@ -128,6 +128,30 @@ describe('SecurityPage', () => {
     await waitFor(() => expect(disabled).toBe(true));
   });
 
+  it('asks SSO-only accounts for a code instead of a password', async () => {
+    let regenerated = false;
+    installFetchStub({
+      ...authRoutes(() => ({ body: makeUser({ has_password: false }) })),
+      '/auth/mfa/recovery-codes': () => {
+        regenerated = true;
+        return { body: { recovery_codes: ['SSOAA-BBBBB'] } };
+      },
+      '/auth/mfa': () => ({
+        body: { ...baseMfa, enabled: true, recovery_codes_remaining: 9 },
+      }),
+      '/auth/sessions': () => ({ body: { items: [] } }),
+    });
+    renderSecurity();
+
+    expect(await screen.findByLabelText('Authentication code')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Authentication code'), {
+      target: { value: 'ABCDE-FGHIJ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate recovery codes' }));
+    await waitFor(() => expect(regenerated).toBe(true));
+  });
+
   it('returns to the login page after revoking the current session', async () => {
     installFetchStub({
       ...authRoutes(() => ({ body: makeUser() })),

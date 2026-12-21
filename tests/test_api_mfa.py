@@ -265,6 +265,14 @@ async def test_admin_can_reset_mfa_and_sessions(
             headers=csrf_headers(admin_client),
         )
         assert reset.status_code == 204
+        # Revoking the admin's own sessions through the admin mirror clears
+        # its cookies too.
+        own = await admin_client.post(
+            f"/api/v1/admin/users/{admin.id}/sessions/revoke-all",
+            headers=csrf_headers(admin_client),
+        )
+        assert own.status_code == 204
+        assert (await admin_client.get("/api/v1/auth/me")).status_code == 401
 
     async with real_client(app) as alice_client:
         assert (await alice_client.get("/api/v1/auth/me")).status_code == 401
@@ -520,6 +528,9 @@ async def test_live_enforcement_restricts_existing_sessions_and_tokens(
         # Identity and MFA management stay reachable.
         assert (await client.get("/api/v1/auth/me")).status_code == 200
         assert (await client.get("/api/v1/auth/mfa")).json()["setup_required"] is True
+        listed = await client.get("/api/v1/auth/sessions")
+        assert listed.status_code == 200
+        assert all(item["mfa_verified"] is False for item in listed.json()["items"])
 
         await _enroll(client)
         assert (await client.get("/api/v1/projects")).status_code == 200
@@ -584,29 +595,82 @@ async def test_locked_out_login_attempts_do_not_grow_the_audit_log(
     assert await _events(db_session, "auth.login") == []
 
 
-async def test_oidc_state_failure_is_audited(
-    app: FastAPI,
-    session_factory: async_sessionmaker[AsyncSession],
-    override_get_session: None,
-    db_session: AsyncSession,
-) -> None:
-    """M7: OIDC failures leave a redacted audit event, not just a 400."""
-    _wire(app, session_factory)
-    await seed_setup_completed(db_session)
+def _enable_oidc(app: FastAPI) -> None:
     settings = app.state.settings
     settings.oidc_enabled = True
     settings.oidc_issuer_url = "https://issuer.example.test"
     settings.oidc_client_id = "dispatch"
     settings.oidc_redirect_uri = "https://dispatch.example.test/api/v1/auth/oidc/callback"
 
+
+async def test_oidc_state_failure_is_audited_and_coalesced(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    """M7/MN-1: a real failure is audited once per source window."""
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    _enable_oidc(app)
+
     async with real_client(app) as client:
-        response = await client.get(
-            "/api/v1/auth/oidc/callback", params={"code": "abc", "state": "forged"}
-        )
-        assert response.status_code == 400, response.text
-        assert response.json()["code"] == "oidc_state_invalid"
+        for _ in range(3):
+            response = await client.get(
+                "/api/v1/auth/oidc/callback",
+                params={"code": "abc", "state": "forged"},
+                headers={"Cookie": "dispatch_oidc_state=bogus"},
+            )
+            assert response.status_code == 400, response.text
+            assert response.json()["code"] == "oidc_state_invalid"
 
     events = await _events(db_session, "auth.oidc_login")
     assert len(events) == 1
     assert events[0].outcome == "denied"
     assert events[0].detail == {"reason": "state_invalid"}
+
+
+async def test_oidc_anonymous_failures_do_not_grow_the_audit_log(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    """MN-1: no state context and repeated hits must not write rows."""
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    _enable_oidc(app)
+
+    async with real_client(app) as client:
+        for _ in range(5):
+            assert (
+                await client.get("/api/v1/auth/oidc/callback", params={"error": "access_denied"})
+            ).status_code == 400
+            assert (
+                await client.get("/api/v1/auth/oidc/callback", params={"code": "x", "state": "y"})
+            ).status_code == 400
+
+    assert await _events(db_session, "auth.oidc_login") == []
+
+
+async def test_enforcement_never_locks_out_when_the_settings_key_disappears(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+) -> None:
+    """L5/M-3: unusable key means no restriction (enrollment is impossible)."""
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    await create_real_user(db_session, "alice")
+    settings = app.state.settings
+    settings.mfa_enforcement = "all"
+    settings.mfa_grace_days = 0
+
+    async with real_client(app) as client:
+        login = await _login(client, "alice")
+        assert login.status_code == 200
+        assert login.json()["mfa_setup_required"] is True
+        assert (await client.get("/api/v1/projects")).status_code == 403
+        settings.settings_key = SecretStr("")
+        assert (await client.get("/api/v1/projects")).status_code == 200

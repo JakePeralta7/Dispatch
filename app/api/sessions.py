@@ -13,34 +13,54 @@ also clears both auth cookies.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Caller, DbSession, InstanceAdminCaller
 from app.auth.csrf import clear_csrf_cookie
+from app.auth.mfa_policy import setup_required_for_row
 from app.auth.sessions import (
     clear_session_cookie,
     live_sessions,
     revoke_session_by_id,
     revoke_user_sessions,
 )
+from app.config import Settings
 from app.errors import not_found
-from app.models import Session, User
+from app.models import Session, User, utcnow
 from app.schemas.common import Items
 from app.schemas.security import SessionRead
+from app.services import mfa as mfa_service
 from app.services import security_audit
 
 router = APIRouter(tags=["sessions"])
 
 
-def _read(row: Session, *, current_id: int | None) -> SessionRead:
+def _settings(request: Request) -> Settings:
+    current: Settings | None = getattr(request.app.state, "settings", None)
+    return current if current is not None else Settings()
+
+
+async def _live_restricted(db: AsyncSession, user: User, settings: Settings, now: datetime) -> bool:
+    """Effective setup restriction for display (read-only, no side effects)."""
+    row = await mfa_service.get_row(db, user.id)
+    return setup_required_for_row(row, user, settings, now)
+
+
+def _read(row: Session, *, current_id: int | None, live_restricted: bool = False) -> SessionRead:
     return SessionRead(
         id=row.id,
         created_at=row.created_at,
         last_seen_at=row.last_seen_at,
         expires_at=row.expires_at,
         is_current=row.id == current_id,
-        mfa_verified=row.mfa_verified_at is not None and not row.mfa_setup_required,
+        # The stored flag can be stale after a policy change; never claim
+        # "MFA verified" for a session the live policy now restricts.
+        mfa_verified=(
+            row.mfa_verified_at is not None and not row.mfa_setup_required and not live_restricted
+        ),
         ip_address=row.ip_address,
         user_agent=row.user_agent,
     )
@@ -52,11 +72,14 @@ def _clear_auth_cookies(response: Response, request: Request) -> None:
 
 
 @router.get("/auth/sessions", response_model=Items[SessionRead])
-async def list_own_sessions(current: Caller, db: DbSession) -> Items[SessionRead]:
+async def list_own_sessions(current: Caller, db: DbSession, request: Request) -> Items[SessionRead]:
     """The caller's live sessions, newest first (current one flagged)."""
     current_id = current.session.id if current.session is not None else None
     rows = await live_sessions(db, current.user.id)
-    return Items(items=[_read(row, current_id=current_id) for row in rows])
+    restricted = await _live_restricted(db, current.user, _settings(request), utcnow())
+    return Items(
+        items=[_read(row, current_id=current_id, live_restricted=restricted) for row in rows]
+    )
 
 
 @router.delete("/auth/sessions/{session_id}", status_code=204)
@@ -129,13 +152,16 @@ async def _admin_target(db: AsyncSession, user_id: int) -> User:
 
 @router.get("/admin/users/{user_id}/sessions", response_model=Items[SessionRead])
 async def admin_list_sessions(
-    user_id: int, current: InstanceAdminCaller, db: DbSession
+    user_id: int, current: InstanceAdminCaller, db: DbSession, request: Request
 ) -> Items[SessionRead]:
     """Live sessions of any user (instance admin)."""
-    await _admin_target(db, user_id)
+    target = await _admin_target(db, user_id)
     current_id = current.session.id if current.session is not None else None
     rows = await live_sessions(db, user_id)
-    return Items(items=[_read(row, current_id=current_id) for row in rows])
+    restricted = await _live_restricted(db, target, _settings(request), utcnow())
+    return Items(
+        items=[_read(row, current_id=current_id, live_restricted=restricted) for row in rows]
+    )
 
 
 @router.delete("/admin/users/{user_id}/sessions/{session_id}", status_code=204)
@@ -174,6 +200,7 @@ async def admin_revoke_all_sessions(
 ) -> Response:
     """Revoke every session of another user (instance admin)."""
     await _admin_target(db, user_id)
+    is_self = current.user.id == user_id
     await revoke_user_sessions(db, user_id)
     await security_audit.record_security_event(
         db,
@@ -182,7 +209,12 @@ async def admin_revoke_all_sessions(
         user_id=user_id,
         actor_id=current.user.id,
         request=request,
-        detail={"scope": "admin"},
+        detail={"scope": "admin", "self": is_self},
     )
     await db.commit()
-    return Response(status_code=204)
+    response = Response(status_code=204)
+    if is_self:
+        # Revoking your own sessions through the admin mirror is still a
+        # sign-out: stale cookies would bounce the SPA on the next request.
+        _clear_auth_cookies(response, request)
+    return response

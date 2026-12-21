@@ -114,7 +114,11 @@ Recorded families: password and OIDC login outcomes, logout, MFA
 enroll/enable/challenge/disable/regeneration/admin reset, password change,
 password-reset request/confirm, invitation send/accept, session revoke and
 revoke-all (self and admin), API token create/revoke, runtime settings updates
-and admin user create/update/password reset.
+and admin user create/update/password reset. The public OIDC callback is
+coalesced: an early failure without a state cookie is not audited at all, and
+at most one failure row per source IP per minute is written, so anonymous
+replays cannot grow the table. Lockout-blocked login/challenge attempts are
+not audited per request for the same reason.
 
 Redaction happens before insert: keys matching password/token/secret/hash/code/
 cookie/authorization/CSRF/TOTP/recovery/credential/key are dropped, values are

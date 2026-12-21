@@ -24,7 +24,7 @@ from typing import Any
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.config import RUNTIME_SETTING_KEYS, Settings
+from app.config import RUNTIME_SETTING_KEYS, Settings, usable_settings_key
 from app.errors import AppError
 from app.models import utcnow
 from app.services import settings_store as store
@@ -105,8 +105,10 @@ def _key_missing_error(field_keys: list[str]) -> AppError:
 
 
 def _settings_key_usable(settings_key: str | SecretStr | None) -> bool:
+    if not usable_settings_key(settings_key):
+        return False
     try:
-        return bool(settings_key) and encrypt_secret("", settings_key) != ""
+        return encrypt_secret("", settings_key) != ""
     except SettingsCryptoError:
         return False
 
