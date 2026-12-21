@@ -1,10 +1,20 @@
-import { Alert, AppLayout, Button, type NavItem, useTheme } from '@ui';
+import {
+  Alert,
+  Button,
+  ErrorBoundary,
+  Nav,
+  type NavItem,
+  type RouterLinkComponent,
+  type RouterLinkProps,
+  useTheme,
+} from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
   BadgeCheck,
   BarChart3,
   Bell,
   Briefcase,
+  ChevronDown,
   Clock,
   Gauge,
   Inbox,
@@ -23,51 +33,69 @@ import {
   Timer,
   Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useInboxUnreadCount, useLogout, useMe, useMfaStatus } from '../api/hooks';
 import { formatDateTime } from '../features/shared/dates';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
+import {
+  NAV_GROUP_PREFIX,
+  type NavGroup,
+  navGroupToggleId,
+  navItemDomId,
+  useNavGroupExpansion,
+} from './navGroups';
 import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
 
 // Sidebar sections, in the order people reach for them: daily work first,
 // then planning views, personal account settings, and instance administration.
-// Every item carries its group; the shared Nav renders a label only when the
-// group changes, so reordering an item can never silently drop a section.
+// Each section is a collapsible subtab group. The shared Nav only renders a
+// static label for NavItem.group, so AppShell feeds it group-toggle pseudo
+// items and renders the real links through Nav's renderLink prop. Keeping the
+// real items as Nav items preserves active styles, titles, router navigation
+// and mobile-drawer closing; useNavGroupExpansion owns the disclosure state.
 const workItems: NavItem[] = [
-  { group: 'Work', path: '/', label: 'My Projects', icon: LayoutDashboard },
-  { group: 'Work', path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
-  { group: 'Work', path: '/approvals', label: 'Approvals', icon: BadgeCheck },
-  { group: 'Work', path: '/inbox', label: 'Inbox', icon: Inbox },
+  { path: '/', label: 'My Projects', icon: LayoutDashboard },
+  { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
+  { path: '/approvals', label: 'Approvals', icon: BadgeCheck },
+  { path: '/inbox', label: 'Inbox', icon: Inbox },
   // The header palette is the quick path; this keeps the full search page reachable.
-  { group: 'Work', path: '/search', label: 'Search', icon: Search },
+  { path: '/search', label: 'Search', icon: Search },
 ];
 
 const planningItems: NavItem[] = [
-  { group: 'Planning', path: '/dashboards', label: 'Dashboards', icon: BarChart3 },
-  { group: 'Planning', path: '/goals', label: 'Goals', icon: Target },
-  { group: 'Planning', path: '/portfolios', label: 'Portfolios', icon: Briefcase },
-  { group: 'Planning', path: '/strategy', label: 'Strategy map', icon: MapIcon },
-  { group: 'Planning', path: '/workload', label: 'Workload', icon: Gauge },
-  { group: 'Planning', path: '/timesheets', label: 'Timesheets', icon: Clock },
+  { path: '/dashboards', label: 'Dashboards', icon: BarChart3 },
+  { path: '/goals', label: 'Goals', icon: Target },
+  { path: '/portfolios', label: 'Portfolios', icon: Briefcase },
+  { path: '/strategy', label: 'Strategy map', icon: MapIcon },
+  { path: '/workload', label: 'Workload', icon: Gauge },
+  { path: '/timesheets', label: 'Timesheets', icon: Clock },
 ];
 
 const accountItems: NavItem[] = [
-  { group: 'Account', path: '/settings/notifications', label: 'Notifications', icon: Bell },
-  { group: 'Account', path: '/settings/security', label: 'Security', icon: ShieldCheck },
-  { group: 'Account', path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
+  { path: '/settings/notifications', label: 'Notifications', icon: Bell },
+  { path: '/settings/security', label: 'Security', icon: ShieldCheck },
+  { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
 ];
 
 const adminItems: NavItem[] = [
-  { group: 'Administration', path: '/settings', label: 'Settings', icon: SettingsIcon },
-  { group: 'Administration', path: '/users', label: 'Users', icon: Users },
-  { group: 'Administration', path: '/scheduler', label: 'Scheduler', icon: Timer },
-  { group: 'Administration', path: '/security-audit', label: 'Security audit', icon: ScrollText },
+  { path: '/settings', label: 'Settings', icon: SettingsIcon },
+  { path: '/users', label: 'Users', icon: Users },
+  { path: '/scheduler', label: 'Scheduler', icon: Timer },
+  { path: '/security-audit', label: 'Security audit', icon: ScrollText },
 ];
 
-const baseItems: NavItem[] = [...workItems, ...planningItems, ...accountItems];
+// The shared NavItem has no badge slot; the count rides in the label so the
+// unread state is still announced by screen readers.
+function withInboxBadge(items: NavItem[], unreadCount: number): NavItem[] {
+  return items.map((item) =>
+    item.path === '/inbox' && unreadCount > 0
+      ? { ...item, label: `Inbox (${unreadCount > 99 ? '99+' : unreadCount})` }
+      : item,
+  );
+}
 
 function ThemeToggle() {
   const { isDark, toggleTheme } = useTheme();
@@ -93,6 +121,8 @@ export function AppShell() {
   const unread = useInboxUnreadCount(me.data != null);
   const logout = useLogout();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPathRef = useRef(location.pathname);
 
   // Cmd/Ctrl-K toggles the task search palette from anywhere in the shell.
   useEffect(() => {
@@ -106,6 +136,17 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // Keep the page scroll position from leaking between routes.
+  useEffect(() => {
+    if (previousPathRef.current === location.pathname) return;
+    previousPathRef.current = location.pathname;
+    const main = mainRef.current;
+    if (!main) return;
+    if (typeof main.scrollTo === 'function') main.scrollTo({ top: 0, left: 0 });
+    main.scrollTop = 0;
+    main.scrollLeft = 0;
+  }, [location.pathname]);
+
   const user = me.data ?? null;
   // Cold offline reopen: the guard trusts the stored profile, so the queue
   // must be that profile's (never the shared anonymous one) and writes are
@@ -116,14 +157,68 @@ export function AppShell() {
       : null;
   const queueIdentity = resolveOfflineQueueIdentity(user, offlineProfile);
   const unreadCount = unread.data?.unread ?? 0;
-  // The shared NavItem has no badge slot; the count rides in the label so the
-  // unread state is still announced by screen readers.
-  const withBadge: NavItem[] = baseItems.map((item) =>
-    item.path === '/inbox' && unreadCount > 0
-      ? { ...item, label: `Inbox (${unreadCount > 99 ? '99+' : unreadCount})` }
-      : item,
-  );
-  const items: NavItem[] = user?.is_instance_admin ? [...withBadge, ...adminItems] : withBadge;
+
+  const groups: NavGroup[] = [
+    { id: 'work', label: 'Work', items: withInboxBadge(workItems, unreadCount) },
+    { id: 'planning', label: 'Planning', items: planningItems },
+    { id: 'account', label: 'Account', items: accountItems },
+    ...(user?.is_instance_admin
+      ? [{ id: 'administration', label: 'Administration', items: adminItems }]
+      : []),
+  ];
+  const { expanded, toggleGroup } = useNavGroupExpansion(groups, location.pathname);
+
+  const items: NavItem[] = groups.flatMap((group) => [
+    // A pseudo item: Nav renders it through renderLink, which turns it into the
+    // group's disclosure button instead of a link.
+    { path: `${NAV_GROUP_PREFIX}${group.id}`, label: group.label, icon: ChevronDown },
+    ...group.items,
+  ]);
+
+  const renderLink = (props: RouterLinkProps, DefaultLink: RouterLinkComponent) => {
+    // Nav only passes a title for top-level items when the sidebar is collapsed.
+    const sidebarCollapsed = props.title !== undefined;
+
+    if (props.to.startsWith(NAV_GROUP_PREFIX)) {
+      // Collapsed sidebar: Nav already hides section headings and every item is
+      // an icon, so a group toggle would only add noise.
+      if (sidebarCollapsed) return null;
+      const groupId = props.to.slice(NAV_GROUP_PREFIX.length);
+      const group = groups.find((entry) => entry.id === groupId);
+      if (!group) return null;
+      const isExpanded = expanded.has(groupId);
+      return (
+        <button
+          type="button"
+          id={navGroupToggleId(groupId)}
+          aria-label={`${group.label} section`}
+          aria-expanded={isExpanded}
+          aria-controls={group.items.map((item) => navItemDomId(item.path)).join(' ')}
+          onClick={() => toggleGroup(groupId)}
+          className="focus-ring flex w-full items-center gap-1.5 rounded-md px-2.5 pb-1 pt-2 text-left text-caption font-medium uppercase tracking-caps text-fg-faint transition-colors duration-fast hover:bg-bg-muted hover:text-fg max-sm:min-h-11"
+        >
+          <ChevronDown
+            aria-hidden
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-fast motion-reduce:transition-none ${
+              isExpanded ? '' : '-rotate-90'
+            }`}
+          />
+          <span className="truncate">{group.label}</span>
+        </button>
+      );
+    }
+
+    const group = groups.find((entry) => entry.items.some((item) => item.path === props.to));
+    const isExpanded = group ? expanded.has(group.id) : true;
+    return (
+      // The id is what the group button's aria-controls points at. hidden (not
+      // unmounting) keeps the reference valid while removing collapsed links
+      // from the tab order and the accessibility tree.
+      <div id={navItemDomId(props.to)} hidden={!isExpanded && !sidebarCollapsed}>
+        <DefaultLink {...props} />
+      </div>
+    );
+  };
 
   const handleLogout = () => {
     logout.mutate(undefined, {
@@ -139,21 +234,40 @@ export function AppShell() {
 
   return (
     <OfflineQueueProvider userId={queueIdentity.userId} readOnly={queueIdentity.readOnly}>
-      <AppLayout
-        items={items}
-        brand={
-          <span
-            aria-hidden="true"
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
-          >
-            <RadioTower size={18} />
-          </span>
-        }
-        title="Dispatch"
-        user={user?.display_name ?? null}
-        onLogout={handleLogout}
-        storageKey="dispatch:sidebar-collapsed"
-        header={
+      <div className="flex h-dvh bg-bg-app">
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
+        <div
+          key={location.pathname}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          Navigated to {location.pathname}
+        </div>
+        <Nav
+          items={items}
+          renderLink={renderLink}
+          brand={
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
+            >
+              <RadioTower size={18} />
+            </span>
+          }
+          title="Dispatch"
+          user={user?.display_name ?? null}
+          onLogout={handleLogout}
+          storageKey="dispatch:sidebar-collapsed"
+        />
+        <main
+          ref={mainRef}
+          id="main-content"
+          className="scrollbar-thin flex min-w-0 flex-1 flex-col overflow-y-auto pt-12 sm:pt-0"
+        >
           <div className="flex items-center justify-end gap-1 px-4 pt-3">
             <Button
               type="button"
@@ -168,26 +282,27 @@ export function AppShell() {
             </Button>
             <ThemeToggle />
           </div>
-        }
-        toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
-      >
-        {mfa.data?.required && !mfa.data.enabled && !mfa.data.setup_required ? (
-          <div className="px-4 pt-3">
-            <Alert variant="warning" role="status">
-              Multi-factor authentication is required for your account.{' '}
-              <Link className="underline" to="/settings/security">
-                Set it up
-              </Link>
-              {mfa.data.grace_expires_at
-                ? ` before ${formatDateTime(mfa.data.grace_expires_at)}.`
-                : '.'}
-            </Alert>
-          </div>
-        ) : null}
-        <OfflineStatus />
-        <Outlet />
+          <ErrorBoundary>
+            {mfa.data?.required && !mfa.data.enabled && !mfa.data.setup_required ? (
+              <div className="px-4 pt-3">
+                <Alert variant="warning" role="status">
+                  Multi-factor authentication is required for your account.{' '}
+                  <Link className="underline" to="/settings/security">
+                    Set it up
+                  </Link>
+                  {mfa.data.grace_expires_at
+                    ? ` before ${formatDateTime(mfa.data.grace_expires_at)}.`
+                    : '.'}
+                </Alert>
+              </div>
+            ) : null}
+            <OfflineStatus />
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+        <ThemedToaster position="bottom-right" richColors closeButton duration={4000} />
         <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      </AppLayout>
+      </div>
     </OfflineQueueProvider>
   );
 }

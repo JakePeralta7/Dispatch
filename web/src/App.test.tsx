@@ -1,10 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createQueryClient, type User } from './api/hooks';
+import { NAV_GROUPS_STORAGE_KEY } from './components/navGroups';
 import { authRoutes, errorBody, installFetchStub, makeUser, setCsrfCookie } from './test/fetchStub';
 
 interface RenderOptions {
@@ -37,6 +38,12 @@ function mainNav() {
   return screen.getByRole('navigation', { name: 'Main navigation' });
 }
 
+function navLinks() {
+  return within(mainNav())
+    .getAllByRole('link')
+    .map((link) => [link.textContent?.trim(), link.getAttribute('href')]);
+}
+
 describe('App shell', () => {
   beforeEach(() => {
     setCsrfCookie(null);
@@ -54,18 +61,40 @@ describe('App shell', () => {
     expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
   });
 
-  it('groups the sidebar into work, planning and account sections for regular users', async () => {
+  it('renders collapsible work, planning and account sections for regular users', async () => {
     renderAt('/', true, { user: { is_instance_admin: false } });
 
     expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
     const nav = mainNav();
-    expect(within(nav).getByText('Work')).toBeInTheDocument();
-    expect(within(nav).getByText('Planning')).toBeInTheDocument();
-    expect(within(nav).getByText('Account')).toBeInTheDocument();
-    expect(within(nav).queryByText('Administration')).not.toBeInTheDocument();
+    const work = within(nav).getByRole('button', { name: 'Work section' });
+    const planning = within(nav).getByRole('button', { name: 'Planning section' });
+    const account = within(nav).getByRole('button', { name: 'Account section' });
 
-    const links = within(nav).getAllByRole('link');
-    expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+    // First visit: only the active group is expanded; the rest are collapsed subtabs.
+    expect(work).toHaveAttribute('aria-expanded', 'true');
+    expect(planning).toHaveAttribute('aria-expanded', 'false');
+    expect(account).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      within(nav).queryByRole('button', { name: 'Administration section' }),
+    ).not.toBeInTheDocument();
+    expect(navLinks()).toEqual([
+      ['My Projects', '/'],
+      ['My Tasks', '/my-tasks'],
+      ['Approvals', '/approvals'],
+      ['Inbox', '/inbox'],
+      ['Search', '/search'],
+    ]);
+    expect(within(nav).getByRole('link', { name: 'My Projects' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    fireEvent.click(planning);
+    fireEvent.click(account);
+
+    expect(planning).toHaveAttribute('aria-expanded', 'true');
+    expect(account).toHaveAttribute('aria-expanded', 'true');
+    expect(navLinks()).toEqual([
       ['My Projects', '/'],
       ['My Tasks', '/my-tasks'],
       ['Approvals', '/approvals'],
@@ -81,18 +110,41 @@ describe('App shell', () => {
       ['Security', '/settings/security'],
       ['API tokens', '/settings/tokens'],
     ]);
-    expect(within(nav).getByRole('link', { name: 'My Projects' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+  });
+
+  it('toggles a group and removes its links from the tab order while collapsed', async () => {
+    renderAt('/', true);
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
+    const nav = mainNav();
+    const planning = within(nav).getByRole('button', { name: 'Planning section' });
+
+    expect(planning).toHaveAttribute('id', 'dispatch-nav-group-planning-toggle');
+    expect(planning).toHaveAttribute('aria-controls');
+    expect(document.getElementById('dispatch-nav-item-goals')).toHaveAttribute('hidden');
+
+    fireEvent.click(planning);
+    expect(planning).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'Goals' })).toBeInTheDocument();
+    expect(document.getElementById('dispatch-nav-item-goals')).not.toHaveAttribute('hidden');
+
+    fireEvent.click(planning);
+    expect(planning).toHaveAttribute('aria-expanded', 'false');
+    expect(within(nav).queryByRole('link', { name: 'Goals' })).not.toBeInTheDocument();
   });
 
   it('adds the administration section for instance admins', async () => {
     renderAt('/', true);
 
-    expect(await screen.findByRole('link', { name: 'Settings' })).toBeInTheDocument();
+    const admin = await screen.findByRole('button', { name: 'Administration section' });
     const nav = mainNav();
-    expect(within(nav).getByText('Administration')).toBeInTheDocument();
+    expect(admin).toHaveAttribute('aria-expanded', 'false');
+    expect(within(nav).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+
+    fireEvent.click(admin);
+    fireEvent.click(within(nav).getByRole('button', { name: 'Planning section' }));
+    fireEvent.click(within(nav).getByRole('button', { name: 'Account section' }));
+
+    expect(admin).toHaveAttribute('aria-expanded', 'true');
     expect(within(nav).getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/users');
     expect(within(nav).getByRole('link', { name: 'Scheduler' })).toHaveAttribute(
       'href',
@@ -103,6 +155,62 @@ describe('App shell', () => {
       '/security-audit',
     );
     expect(within(nav).getAllByRole('link')).toHaveLength(18);
+  });
+
+  it('auto-expands the group owning the current route on load', async () => {
+    // A stale persisted state that only knows Work must not hide the route's group.
+    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['work']));
+    renderAt('/goals', true);
+
+    const planning = await screen.findByRole('button', { name: 'Planning section' });
+    expect(planning).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Goals' })).toHaveAttribute('aria-current', 'page');
+    await vi.waitFor(() => {
+      const stored: unknown = JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]');
+      expect(stored).toContain('planning');
+    });
+  });
+
+  it('persists expanded groups across renders', async () => {
+    const view = renderAt('/', true);
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Planning section' }));
+    expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toContain('planning');
+
+    view.unmount();
+    renderAt('/', true);
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Planning section' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('ignores malformed persisted group state', async () => {
+    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, 'not-json');
+    renderAt('/', true);
+
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Work section' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual(['work']);
+  });
+
+  it('closes the mobile drawer after navigating from a group', async () => {
+    renderAt('/goals', true);
+    expect(await screen.findByRole('button', { name: 'Planning section' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const mobile = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    fireEvent.click(within(mobile).getByRole('link', { name: 'Goals' }));
+
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
   });
 
   it('shows the unread inbox count in the nav label', async () => {
