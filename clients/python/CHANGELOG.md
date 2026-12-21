@@ -26,8 +26,9 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   import the named models (`SavedFilterRead`, `DashboardRead`, ...) rather
   than the inline aliases.
 - Project overview and status-update operations
-  (`projects.overview.get/update`, `projects.status_updates.list/create/
-  update/delete` and `projects.status_updates.comments.list/create`) with
+  (`projects.overview.get/update`, `projects.overview.resources.add/update/
+  delete/reorder`, `projects.status_updates.list/get/create/update/delete`
+  and `projects.status_updates.comments.list/create/update/delete`) with
   typed `ProjectsResource` methods, generated wire models and registry
   coverage.
 - Template operations (`project_templates.list/create/get/update/delete/

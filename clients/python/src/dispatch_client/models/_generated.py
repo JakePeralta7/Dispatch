@@ -1448,7 +1448,7 @@ class StatusSummary(BaseModel):
     wip_limit: Annotated[int | None, Field(title="Wip Limit")]
 
 
-class State(StrEnum):
+class State2(StrEnum):
     on_track = "on_track"
     at_risk = "at_risk"
     off_track = "off_track"
@@ -1458,7 +1458,7 @@ class State(StrEnum):
 
 class StatusUpdateCreate(BaseModel):
     body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
-    state: Annotated[State, Field(title="State")]
+    state: Annotated[State2, Field(title="State")]
     title: Annotated[str, Field(max_length=200, min_length=1, title="Title")]
 
 
@@ -1468,7 +1468,7 @@ class Title3(RootModel[str]):
 
 class StatusUpdatePatch(BaseModel):
     body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")] = None
-    state: Annotated[State | None, Field(title="State")] = None
+    state: Annotated[State2 | None, Field(title="State")] = None
     title: Annotated[Title3 | None, Field(title="Title")] = None
     version: Annotated[int, Field(ge=1, title="Version")]
 
@@ -1477,7 +1477,7 @@ class StatusUpdateSummary(BaseModel):
     author_id: Annotated[int, Field(title="Author Id")]
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     id: Annotated[int, Field(title="Id")]
-    state: Annotated[State, Field(title="State")]
+    state: Annotated[State2, Field(title="State")]
     title: Annotated[str, Field(title="Title")]
 
 
@@ -1493,6 +1493,15 @@ class TagRead(BaseModel):
     name: Annotated[str, Field(title="Name")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class State6(StrEnum):
+    not_required = "not_required"
+    pending = "pending"
+    approved = "approved"
+    changes_requested = "changes_requested"
+    rejected = "rejected"
+    cancelled = "cancelled"
 
 
 class Assignees1(RootModel[list[int]]):
@@ -1817,11 +1826,7 @@ class EventType(StrEnum):
 
 
 class WebhookSubscriptionCreate(BaseModel):
-<<<<<<< HEAD
-    event_types: Annotated[list[EventType], Field(max_length=25, min_length=1, title="Event Types")]
-=======
-    event_types: Annotated[list[EventType], Field(max_length=23, min_length=1, title="Event Types")]
->>>>>>> 6de0d1b (chore(overview): rebase onto main - renumber migration to 0020, regenerate artifacts)
+    event_types: Annotated[list[EventType], Field(max_length=26, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -1840,11 +1845,7 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-<<<<<<< HEAD
-    root: Annotated[list[EventType], Field(max_length=25, min_length=1, title="Event Types")]
-=======
-    root: Annotated[list[EventType], Field(max_length=23, min_length=1, title="Event Types")]
->>>>>>> 6de0d1b (chore(overview): rebase onto main - renumber migration to 0020, regenerate artifacts)
+    root: Annotated[list[EventType], Field(max_length=26, min_length=1, title="Event Types")]
 
 
 class Url1(RootModel[str]):
@@ -2260,7 +2261,22 @@ class SettingsRead(BaseModel):
     values: Annotated[dict[str, Any], Field(title="Values")]
 
 
-<<<<<<< HEAD
+class StatusUpdateRead(BaseModel):
+    author: UserRef
+    author_id: Annotated[int, Field(title="Author Id")]
+    body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")]
+    body_text: Annotated[str, Field(title="Body Text")]
+    comment_count: Annotated[int, Field(title="Comment Count")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    edited_at: Annotated[AwareDatetime | None, Field(title="Edited At")]
+    id: Annotated[int, Field(title="Id")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    state: Annotated[State2, Field(title="State")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+
+
 class TaskApprovalRead(BaseModel):
     approvers: Annotated[list[ApprovalApproverRead] | None, Field(title="Approvers")] = None
     can_cancel: Annotated[bool | None, Field(title="Can Cancel")] = False
@@ -2274,23 +2290,8 @@ class TaskApprovalRead(BaseModel):
     requested_at: Annotated[AwareDatetime | None, Field(title="Requested At")] = None
     requested_by: UserRef | None = None
     round: Annotated[int | None, Field(title="Round")] = 0
-    state: Annotated[State, Field(title="State")]
+    state: Annotated[State6, Field(title="State")]
     task_id: Annotated[int, Field(title="Task Id")]
-=======
-class StatusUpdateRead(BaseModel):
-    author: UserRef
-    author_id: Annotated[int, Field(title="Author Id")]
-    body_json: Annotated[dict[str, Any] | None, Field(title="Body Json")]
-    body_text: Annotated[str, Field(title="Body Text")]
-    comment_count: Annotated[int, Field(title="Comment Count")]
-    created_at: Annotated[AwareDatetime, Field(title="Created At")]
-    edited_at: Annotated[AwareDatetime | None, Field(title="Edited At")]
-    id: Annotated[int, Field(title="Id")]
-    project_id: Annotated[int, Field(title="Project Id")]
-    state: Annotated[State, Field(title="State")]
-    title: Annotated[str, Field(title="Title")]
-    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
->>>>>>> 6de0d1b (chore(overview): rebase onto main - renumber migration to 0020, regenerate artifacts)
     version: Annotated[int, Field(title="Version")]
 
 

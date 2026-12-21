@@ -74,7 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a row lock. Management is admin-scoped with live-reference validation and
   project/workspace/global caps; the API, OpenAPI/TypeScript types, Python
   client, `dispatch-mcp` tools and the web builder/run-log page ship together.
-- Project overview and status updates (E18/EAB-98, migration `0017`): a
+- Project overview and status updates (E18/EAB-98, migration `0021`): a
   project Overview tab with a Lexical brief (server-derived text), key facts,
   ordered resource links (absolute http(s) URLs only, reorder/delete) and a
   members/roles summary; status updates with a state vocabulary

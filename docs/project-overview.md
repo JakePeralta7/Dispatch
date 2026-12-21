@@ -78,7 +78,11 @@ Activity changes never carry editor content (brief/body are recorded as
 boolean markers). Posting an update notifies project members (durable
 `project_update` notification, `task_id` null, `url_path`
 `/projects/{id}?view=overview`); mentions notify as `mention` and a comment on
-another author's update as `comment`.
+another author's update as `comment`. Immediate email renders the
+project-scoped templates (never requiring `task_key`), and the same durable
+rows surface in the in-app inbox as project entries (`GET /inbox`,
+`type=project`). Mentions are resolved in the discussion comments; the update
+body editor deliberately offers no mention picker.
 
 ## Archive export
 

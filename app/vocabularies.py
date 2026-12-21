@@ -29,14 +29,21 @@ NotificationType = Literal[
     "task_update",
     "approval_requested",
     "approval_decided",
-    "mention", "assignment", "comment", "due_soon", "overdue", "task_update", "project_update"
+    "mention",
+    "assignment",
+    "comment",
+    "due_soon",
+    "overdue",
+    "task_update",
+    "project_update",
 ]
 DigestCadence = Literal["off", "immediate", "daily", "weekly"]
 EmailOutboxStatus = Literal["pending", "sent", "failed", "dead_letter", "cancelled"]
 EmailActionPurpose = Literal["password_reset", "invitation"]
 #: In-app inbox filter groups (map to activity verbs / change keys).
-InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task", "approval"]
-InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task", "project"]
+InboxFilterType = Literal[
+    "mention", "comment", "assignment", "reminder", "task", "approval", "project"
+]
 
 SavedViewLayout = Literal["list", "board", "calendar", "timeline"]
 SavedViewSharing = Literal["private", "project"]

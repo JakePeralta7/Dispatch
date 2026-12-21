@@ -1210,7 +1210,7 @@ async def test_task_assignee_backfill_primary_uniqueness_and_downgrade(
         await _run_alembic(engine, cfg, command.upgrade, "head")
 
 
-async def test_project_overview_downgrade_clears_project_update_notifications(
+async def test_project_overview_migration_downgrade_clears_project_update_notifications(
     empty_database: AsyncEngine, database_url: str
 ) -> None:
     """M-3: the old notification CHECK cannot hold 'project_update' rows.
@@ -1235,7 +1235,7 @@ async def test_project_overview_downgrade_clears_project_update_notifications(
                     "(1, 'project_update', 'Status update'), (1, 'mention', 'Mention')"
                 )
             )
-        await _run_alembic(engine, cfg, command.downgrade, "0016")
+        await _run_alembic(engine, cfg, command.downgrade, "0020")
         async with engine.connect() as conn:
             remaining = (
                 await conn.execute(text("SELECT type FROM notification ORDER BY type"))

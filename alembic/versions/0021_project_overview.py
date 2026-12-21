@@ -1,7 +1,8 @@
 """Project overview and status updates (EAB-98).
 
-Additive migration on the 0019 head (renumbered from the provisional 0017
-after the merge queue; 0017-0019 are timeline, dashboards and automations):
+Additive migration on the 0020 head (renumbered from the provisional 0017
+after the merge queue; 0017-0020 are timeline, dashboards, automations and
+approvals):
 
 * ``project_overview`` -- one content row per project: Lexical brief JSON,
   derived brief text, validated key facts, last editor and an optimistic
@@ -19,8 +20,8 @@ Downgrade removes status-update comments, restores ``comment.task_id``
 NOT NULL and drops the new tables (nothing pre-existing is otherwise
 altered).
 
-Revision ID: 0020
-Revises: 0019
+Revision ID: 0021
+Revises: 0020
 Create Date: 2026-12-21 00:00:00.000000
 
 """
@@ -34,17 +35,23 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0020"
-down_revision: str | None = "0019"
+revision: str = "0021"
+down_revision: str | None = "0020"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 JSONB = postgresql.JSONB(astext_type=sa.Text())
 
+#: The 0021 (head) set: every type, including the approvals added by 0020.
 _NOTIFICATION_TYPES = (
-    "'mention', 'assignment', 'comment', 'due_soon', 'overdue', 'task_update', 'project_update'"
+    "'mention', 'assignment', 'comment', 'due_soon', 'overdue', 'task_update', "
+    "'project_update', 'approval_requested', 'approval_decided'"
 )
-_OLD_NOTIFICATION_TYPES = "'mention', 'assignment', 'comment', 'due_soon', 'overdue', 'task_update'"
+#: The 0020 set restored on downgrade (project_update removed first).
+_OLD_NOTIFICATION_TYPES = (
+    "'mention', 'assignment', 'comment', 'due_soon', 'overdue', 'task_update', "
+    "'approval_requested', 'approval_decided'"
+)
 
 
 def _timestamps() -> list[sa.Column]:
