@@ -30,8 +30,9 @@ Guests **cannot**:
 - see other projects -- granted or not, in the same workspace or any other
   (ungranted projects are the uniform 404);
 - list workspace members, manage members or roles, read workspace settings,
-  dashboards, custom-field libraries, template libraries, automations or the
-  security audit log (workspace-wide reads are viewer+);
+  goals/portfolios, workspace dashboards, custom-field libraries, template
+  libraries, automations or the security audit log (workspace-wide reads are
+  viewer+);
 - create or revoke share links, create projects, or manage project members;
 - be granted `member`/`admin`/`owner` project roles, and cannot be made a
   workspace `guest` with a surviving write grant (conversion caps existing

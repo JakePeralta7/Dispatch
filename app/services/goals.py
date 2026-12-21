@@ -217,6 +217,10 @@ async def _accessible_goal(
         raise not_found("Goal")
     role = await workspace_role_for(db, user, goal.workspace_id)
     assert role is not None  # get_accessible_workspace proved membership
+    if not has_role(role, "viewer"):
+        # A guest ranks below viewer: goals are workspace-wide, so even a
+        # project grant does not expose one by id.
+        raise not_found("Goal")
     return goal, role
 
 
@@ -239,6 +243,9 @@ async def _accessible_portfolio(
         raise not_found("Portfolio")
     role = await workspace_role_for(db, user, portfolio.workspace_id)
     assert role is not None
+    if not has_role(role, "viewer"):
+        # Same rule as goals: portfolio data is workspace-wide.
+        raise not_found("Portfolio")
     return portfolio, role
 
 
@@ -1008,7 +1015,9 @@ async def goal_widget_data(
     if workspace is None:
         return None
     role = await workspace_role_for(db, user, workspace_id)
-    if role is None:
+    if role is None or not has_role(role, "viewer"):
+        # A guest with a project grant must not read workspace-wide goal data
+        # through a project-shared dashboard widget.
         return None
     reads = await _goal_reads(
         db,
@@ -1039,7 +1048,7 @@ async def portfolio_widget_data(
     if workspace is None:
         return None
     role = await workspace_role_for(db, user, workspace_id)
-    if role is None:
+    if role is None or not has_role(role, "viewer"):
         return None
     reads = await _portfolio_reads(
         db,

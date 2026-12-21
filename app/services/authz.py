@@ -395,7 +395,8 @@ def admin_project_id_select(user: User) -> Select[int]:
     private to their owner unless a project admin+ may inspect them (time
     entries, timesheets). Instance admins see every project; workspace
     owners/admins are admins of every project in their workspaces; everyone
-    else needs a project membership with role owner/admin.
+    else needs a project membership with role owner/admin, capped for guests
+    (a guest is never a project admin, whatever a stale row says).
     """
     stmt = (
         select(Project.id)
@@ -408,9 +409,21 @@ def admin_project_id_select(user: User) -> Select[int]:
         WorkspaceMember.user_id == user.id,
         WorkspaceMember.role.in_(_WORKSPACE_ADMIN_ROLES),
     )
-    pm_admin = select(ProjectMember.project_id).where(
-        ProjectMember.user_id == user.id,
-        ProjectMember.role.in_(("owner", "admin")),
+    # Raw project rows are capped like every other read path: a guest can hold
+    # at most commenter, so a stale/legacy owner/admin row in a workspace where
+    # the user is a guest must not expose other users' private time data.
+    guest_workspaces = select(WorkspaceMember.workspace_id).where(
+        WorkspaceMember.user_id == user.id,
+        WorkspaceMember.role == GUEST_ROLE,
+    )
+    pm_admin = (
+        select(ProjectMember.project_id)
+        .join(Project, Project.id == ProjectMember.project_id)
+        .where(
+            ProjectMember.user_id == user.id,
+            ProjectMember.role.in_(("owner", "admin")),
+            Project.workspace_id.not_in(guest_workspaces),
+        )
     )
     return stmt.where(or_(Project.workspace_id.in_(ws_admin), Project.id.in_(pm_admin)))
 

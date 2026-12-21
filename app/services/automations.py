@@ -797,8 +797,10 @@ async def _validate_action_target(
                     f"{field_path}.user_id",
                     "The user has no access to this project.",
                 )
-        elif await workspace_role_for(db, user, workspace_id) is None:
-            raise _invalid(f"{field_path}.user_id", "The user is not a member of this workspace.")
+        elif not has_role(await workspace_role_for(db, user, workspace_id), "viewer"):
+            # Guests rank below viewer: a workspace-wide automation must not
+            # assign/watch them on projects they were never granted.
+            raise _invalid(f"{field_path}.user_id", "The user has no access to this workspace.")
     elif kind == "set_status":
         if action.status_id is None:
             raise _invalid(f"{field_path}.status_id", "Choose a status.")

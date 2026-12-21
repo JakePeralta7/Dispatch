@@ -804,3 +804,92 @@ async def test_guest_grant_changes_member_updated_at(authed_client, db_session) 
             await client.get(f"/api/v1/workspaces/{env['workspace'].id}/guests/{env['guest'].id}")
         ).json()["updated_at"]
         assert after != before
+
+
+# --- rebase verification follow-up (guest workspace-wide gates) --------------
+
+
+async def test_guest_cannot_read_workspace_wide_goal_portfolio_or_dashboard(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    workspace_id = env["workspace"].id
+    async with authed_client(env["owner"]) as client:
+        goal = (
+            await client.post(
+                f"/api/v1/workspaces/{workspace_id}/goals", json={"title": "Secret goal"}
+            )
+        ).json()
+        portfolio = (
+            await client.post(
+                f"/api/v1/workspaces/{workspace_id}/portfolios", json={"name": "Secret book"}
+            )
+        ).json()
+        workspace_dashboard = (
+            await client.post(
+                f"/api/v1/workspaces/{workspace_id}/dashboards",
+                json={"name": "Workspace report", "sharing": "workspace"},
+            )
+        ).json()
+        widget = (
+            await client.post(
+                f"/api/v1/dashboards/{workspace_dashboard['id']}/widgets",
+                json={"kind": "count", "config": {"group_by": "status"}},
+            )
+        ).json()
+        project_dashboard = (
+            await client.post(
+                f"/api/v1/workspaces/{workspace_id}/dashboards",
+                json={
+                    "name": "Project report",
+                    "sharing": "project",
+                    "project_id": env["project_a"].id,
+                },
+            )
+        ).json()
+        goal_widget = (
+            await client.post(
+                f"/api/v1/dashboards/{project_dashboard['id']}/widgets",
+                json={"kind": "goal", "config": {"goal_id": goal["id"]}},
+            )
+        ).json()
+        assert goal_widget["id"]
+
+    async with authed_client(env["guest"]) as client:
+        for path in (
+            f"/api/v1/goals/{goal['id']}",
+            f"/api/v1/portfolios/{portfolio['id']}",
+            f"/api/v1/dashboards/{workspace_dashboard['id']}",
+            f"/api/v1/dashboards/{workspace_dashboard['id']}/data",
+            f"/api/v1/dashboards/{workspace_dashboard['id']}/widgets/{widget['id']}/data",
+            f"/api/v1/dashboards/{workspace_dashboard['id']}/export",
+            f"/api/v1/dashboards/{workspace_dashboard['id']}/widgets/{widget['id']}/export",
+        ):
+            response = await client.get(path)
+            assert response.status_code == 404, (path, response.status_code, response.text)
+        # Permitted: the project-shared dashboard is scoped by the grant, but
+        # its goal widget must not leak workspace-wide goal data.
+        allowed = await client.get(f"/api/v1/dashboards/{project_dashboard['id']}")
+        assert allowed.status_code == 200, allowed.text
+        data = await client.get(f"/api/v1/dashboards/{project_dashboard['id']}/data")
+        assert data.status_code == 200, data.text
+        assert "Secret goal" not in data.text
+
+
+async def test_legacy_raw_owner_row_does_not_expose_time_entries(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        entry = await client.post(
+            f"/api/v1/tasks/{env['task_a'].id}/time-entries",
+            json={"work_date": "2026-03-02", "duration_seconds": 3600},
+        )
+        assert entry.status_code == 201, entry.text
+    row = await db_session.get(ProjectMember, (env["project_a"].id, env["guest"].id))
+    assert row is not None
+    row.role = "owner"
+    await db_session.commit()
+    async with authed_client(env["guest"]) as client:
+        listed = await client.get("/api/v1/time-entries")
+        assert listed.status_code == 200, listed.text
+        assert all(item["id"] != entry.json()["id"] for item in listed.json()["items"])
+        assert (await client.get(f"/api/v1/time-entries/{entry.json()['id']}")).status_code == 404
