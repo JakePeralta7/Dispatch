@@ -55,7 +55,8 @@ ViewColumns = Annotated[
     Field(
         description=(
             "List columns to show (key, title, status, priority, assignee, due_date, "
-            "created_at, updated_at, estimate or field:<id>); empty means the default set."
+            "start_date, created_at, updated_at, estimate or field:<id>); empty means "
+            "the default set."
         ),
         max_length=50,
     ),

@@ -95,14 +95,16 @@ function makeTask(overrides: Record<string, unknown> = {}) {
 
 interface MockState {
   patchBody: Record<string, unknown> | null;
-  patchStatus: number;
+  patchFailuresRemaining: number;
+  createdViewBody: Record<string, unknown> | null;
   tasks: ReturnType<typeof makeTask>[];
 }
 
 async function mockApi(page: Page): Promise<MockState> {
   const state: MockState = {
     patchBody: null,
-    patchStatus: 200,
+    patchFailuresRemaining: 0,
+    createdViewBody: null,
     tasks: [
       makeTask(),
       makeTask({
@@ -187,11 +189,21 @@ async function mockApi(page: Page): Promise<MockState> {
         ],
       });
     }
+    if (path === '/api/v1/saved-filters' && method === 'POST') {
+      state.createdViewBody = route.request().postDataJSON() as Record<string, unknown>;
+      return json({ ...savedView, id: 6, ...state.createdViewBody }, 201);
+    }
     if (path === '/api/v1/saved-filters') return json({ items: [savedView] });
     if (path === '/api/v1/activity') return json({ items: [] });
     if (path === '/api/v1/tasks/11' && method === 'PATCH') {
       state.patchBody = route.request().postDataJSON() as Record<string, unknown>;
-      if (state.patchStatus === 409) {
+      if (state.patchFailuresRemaining > 0) {
+        state.patchFailuresRemaining -= 1;
+        // The server advanced meanwhile: the refetch the page triggers on the
+        // 409 must deliver the newer version for the retry to succeed.
+        state.tasks = state.tasks.map((task) =>
+          task.id === 11 ? { ...task, version: task.version + 1 } : task,
+        );
         return json(
           {
             type: 'about:blank',
@@ -244,6 +256,11 @@ test('view switcher keeps the layout in the URL', async ({ page }) => {
   );
   await expect(page.getByRole('button', { name: 'Today' })).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Week' }).click();
+  await expect(page).toHaveURL(/calendar=week/);
+  await page.getByRole('button', { name: 'Next period' }).click();
+  await expect(page).toHaveURL(/date=/);
+
   await page.getByRole('tab', { name: 'List' }).click();
   await expect(page).toHaveURL(/view=list/);
   await expect(page.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
@@ -277,8 +294,10 @@ test('dragging a calendar task reschedules it with its version', async ({ page }
   ).toBeVisible();
 });
 
-test('keyboard reschedule reports a version conflict and keeps the dialog', async ({ page }) => {
-  state.patchStatus = 409;
+test('keyboard reschedule conflicts once, then retries with the refreshed version', async ({
+  page,
+}) => {
+  state.patchFailuresRemaining = 1;
   await page.goto('/projects/1?view=calendar&date=2026-01-15');
   await page
     .locator(
@@ -290,4 +309,37 @@ test('keyboard reschedule reports a version conflict and keeps the dialog', asyn
   await expect(page.getByText(/DSP-1 changed on the server/)).toBeVisible();
   await expect(page.getByLabel('New due date')).toBeVisible();
   expect(state.patchBody).toEqual({ due_date: '2026-01-06', version: 3 });
+
+  // The page awaited the refetch, so the dialog now carries version 4.
+  await page.getByTestId('calendar-reschedule-save').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(state.patchBody).toEqual({ due_date: '2026-01-06', version: 4 });
+});
+
+test('column picker and save dialog round-trip a view payload', async ({ page }) => {
+  await page.goto('/projects/1?view=list');
+  await expect(page.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
+  // Below md the filter/column controls sit behind the Filters disclosure.
+  const filtersToggle = page.getByRole('button', { name: /^Filters/ });
+  if (await filtersToggle.isVisible()) await filtersToggle.click();
+  await page.locator('summary', { hasText: 'Columns' }).click();
+  // click(), not check(): the checkbox is controlled by the URL round-trip,
+  // so its checked state flips one render after the click.
+  await page.getByLabel('Start column').click();
+  await expect(page.getByLabel('Start column')).toBeChecked();
+  await expect(page).toHaveURL(/columns=.*start_date/);
+
+  await page.getByRole('button', { name: 'Save view' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('View name').fill('My view');
+  await dialog.getByLabel('Who can see it').selectOption('project');
+  await dialog.getByRole('button', { name: 'Save view' }).click();
+
+  await expect.poll(() => state.createdViewBody).not.toBeNull();
+  expect(state.createdViewBody).toMatchObject({
+    name: 'My view',
+    sharing: 'project',
+    layout: 'list',
+  });
+  expect(state.createdViewBody?.visible_columns).toContain('start_date');
 });

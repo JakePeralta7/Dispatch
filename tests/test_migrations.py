@@ -752,7 +752,8 @@ async def test_saved_view_migration_preserves_existing_filters(
             await conn.execute(
                 text(
                     "INSERT INTO saved_filter (id, user_id, name, criteria) VALUES "
-                    "(1, 1, 'Mine', '{\"assignee_id\": \"me\", \"status_ids\": [1, 2]}'::jsonb)"
+                    '(1, 1, \'Mine\', \'{"assignee_id": "me", "status_ids": [1, 2], '
+                    '"custom_sort": "3:desc"}\'::jsonb)'
                 )
             )
     except BaseException:
@@ -771,8 +772,10 @@ async def test_saved_view_migration_preserves_existing_filters(
             )
         ).one()
         assert row[0] == "Mine"
-        assert row[1] == {"assignee_id": "me", "status_ids": [1, 2]}
-        assert row[2:] == ("list", "private", 1, [], None, None)
+        # criteria is preserved verbatim, including the legacy custom_sort...
+        assert row[1] == {"assignee_id": "me", "status_ids": [1, 2], "custom_sort": "3:desc"}
+        # ...which is also promoted into the view sort column.
+        assert row[2:] == ("list", "private", 1, [], "field:3:desc", None)
         assert (await conn.execute(text("SELECT to_regclass('saved_view_default')"))).scalar_one()
 
     # Downgrade drops only the view additions; the saved filter row is preserved.
@@ -796,7 +799,7 @@ async def test_saved_view_migration_preserves_existing_filters(
             ).scalar_one() is None
             assert (
                 await conn.execute(text("SELECT criteria FROM saved_filter WHERE id = 1"))
-            ).scalar_one() == {"assignee_id": "me", "status_ids": [1, 2]}
+            ).scalar_one() == {"assignee_id": "me", "status_ids": [1, 2], "custom_sort": "3:desc"}
     finally:
         await _run_alembic(engine, cfg, command.upgrade, "head")
 

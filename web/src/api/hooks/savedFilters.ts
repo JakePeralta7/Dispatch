@@ -1,13 +1,8 @@
 /** Saved views: per-user (and project-shared) stored filters plus presentation. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client';
+import { apiDelete, apiGet, apiPost, apiPut } from '../client';
 import { savedFiltersQueryKey } from '../queryKeys';
-import type {
-  Items,
-  SavedFilterCreatePayload,
-  SavedFilterPatchPayload,
-  SavedFilterRead,
-} from '../types';
+import type { Items, SavedFilterCreatePayload, SavedFilterRead } from '../types';
 import { primeCsrf } from './common';
 
 /** Views the caller can read (own plus project-shared) (GET /saved-filters). */
@@ -25,26 +20,6 @@ export function useCreateSavedFilter() {
     mutationFn: async (payload: SavedFilterCreatePayload) => {
       await primeCsrf();
       return apiPost<SavedFilterRead>('/saved-filters', payload);
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: savedFiltersQueryKey });
-    },
-  });
-}
-
-/** Patch a view; a stale `version` is a 409 (PATCH /saved-filters/{id}). */
-export function useUpdateSavedFilter() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      filterId,
-      payload,
-    }: {
-      filterId: number;
-      payload: SavedFilterPatchPayload;
-    }) => {
-      await primeCsrf();
-      return apiPatch<SavedFilterRead>(`/saved-filters/${filterId}`, payload);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: savedFiltersQueryKey });

@@ -1,6 +1,6 @@
 import { Badge, Button, Dialog, EmptyState, ErrorState, Input, Skeleton, Tabs } from '@ui';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type DragEvent, type FormEvent, useMemo, useState } from 'react';
+import { type DragEvent, type FormEvent, useEffect, useMemo, useState } from 'react';
 import type { TaskRead } from '../../api/types';
 import {
   calendarRange,
@@ -67,19 +67,46 @@ export function ProjectCalendar({
   onDismissRescheduleError,
 }: ProjectCalendarProps) {
   const [dragOver, setDragOver] = useState<string | null>(null);
-  const [optimisticDates, setOptimisticDates] = useState<Record<number, string>>({});
-  const [pendingTask, setPendingTask] = useState<TaskRead | null>(null);
+  // An optimistic move remembers the due date it started from: once the
+  // refetched task reports anything else, the server has spoken and the
+  // overlay is dropped (never masking a later edit or realtime update).
+  const [optimisticDates, setOptimisticDates] = useState<
+    Record<number, { date: string; previous: string | null }>
+  >({});
+  const [pendingTaskId, setPendingTaskId] = useState<number | null>(null);
+  const [pendingSnapshot, setPendingSnapshot] = useState<TaskRead | null>(null);
   const [pendingDate, setPendingDate] = useState('');
   const [saving, setSaving] = useState(false);
   const today = localTodayISO();
 
+  // Derive the dialog target from the live tasks prop so a retry after a
+  // version conflict sends the refreshed version, not the stale snapshot.
+  const pendingTask = useMemo(() => {
+    if (pendingTaskId === null) return null;
+    return tasks.find((task) => task.id === pendingTaskId) ?? pendingSnapshot;
+  }, [pendingSnapshot, pendingTaskId, tasks]);
+
+  useEffect(() => {
+    setOptimisticDates((previous) => {
+      let changed = false;
+      const next = { ...previous };
+      for (const [rawId, entry] of Object.entries(previous)) {
+        const task = tasks.find((candidate) => candidate.id === Number(rawId));
+        if (task !== undefined && task.due_date !== entry.previous) {
+          delete next[Number(rawId)];
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
+  }, [tasks]);
+
   const effectiveTasks = useMemo(
     () =>
-      tasks.map((task) =>
-        optimisticDates[task.id] === undefined
-          ? task
-          : { ...task, due_date: optimisticDates[task.id] },
-      ),
+      tasks.map((task) => {
+        const override = optimisticDates[task.id];
+        return override === undefined ? task : { ...task, due_date: override.date };
+      }),
     [optimisticDates, tasks],
   );
   const byDate = useMemo(() => groupTasksByDueDate(effectiveTasks), [effectiveTasks]);
@@ -87,7 +114,10 @@ export function ProjectCalendar({
   const undated = undatedTaskCount(tasks);
 
   const reschedule = async (task: TaskRead, dueDate: string) => {
-    setOptimisticDates((previous) => ({ ...previous, [task.id]: dueDate }));
+    setOptimisticDates((previous) => ({
+      ...previous,
+      [task.id]: { date: dueDate, previous: task.due_date },
+    }));
     try {
       await onReschedule(task, dueDate);
     } catch (error) {
@@ -114,7 +144,8 @@ export function ProjectCalendar({
 
   const openReschedule = (task: TaskRead) => {
     onDismissRescheduleError?.();
-    setPendingTask(task);
+    setPendingTaskId(task.id);
+    setPendingSnapshot(task);
     setPendingDate(task.due_date ?? anchor);
   };
 
@@ -124,7 +155,8 @@ export function ProjectCalendar({
     setSaving(true);
     try {
       await reschedule(pendingTask, pendingDate);
-      setPendingTask(null);
+      setPendingTaskId(null);
+      setPendingSnapshot(null);
     } catch {
       // Keep the dialog open with the date so the user can retry.
     } finally {
@@ -391,7 +423,10 @@ export function ProjectCalendar({
       <Dialog
         open={pendingTask !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingTask(null);
+          if (!open) {
+            setPendingTaskId(null);
+            setPendingSnapshot(null);
+          }
         }}
         title={pendingTask === null ? 'Reschedule task' : `Reschedule ${pendingTask.key}`}
         description="The new due date is saved with the task version you loaded, so a concurrent edit is rejected instead of overwritten."
@@ -413,7 +448,14 @@ export function ProjectCalendar({
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setPendingTask(null)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setPendingTaskId(null);
+                setPendingSnapshot(null);
+              }}
+            >
               Cancel
             </Button>
             <Button

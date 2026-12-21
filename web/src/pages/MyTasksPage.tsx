@@ -109,6 +109,7 @@ export function MyTasksPage() {
           <div className="flex flex-wrap items-center gap-2">
             <SavedFilterChips
               filters={savedQuery.data?.items ?? []}
+              currentUserId={me.data?.id ?? null}
               onApply={(saved) => {
                 const criteria = saved.criteria as TaskFilterCriteria;
                 const parsed = filtersFromCriteria(criteria);

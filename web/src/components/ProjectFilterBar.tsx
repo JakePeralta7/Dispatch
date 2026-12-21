@@ -11,6 +11,7 @@ import {
   useClearDefaultSavedView,
   useCreateSavedFilter,
   useDeleteSavedFilter,
+  useMe,
   useSavedFilters,
   useSetDefaultSavedView,
   useWorkspaceTags,
@@ -74,12 +75,15 @@ export function SavedFilterChips({
   onApply,
   onSetDefault,
   onClearDefault,
+  currentUserId,
 }: {
   filters: SavedFilterRead[];
   /** Receives the whole saved filter so callers can honour its project scope. */
   onApply: (saved: SavedFilterRead) => void;
   onSetDefault?: (saved: SavedFilterRead) => void;
   onClearDefault?: (saved: SavedFilterRead) => void;
+  /** When known, the delete affordance is owner-only (shared views are read-only). */
+  currentUserId?: number | null;
 }) {
   const deleteFilter = useDeleteSavedFilter();
   if (filters.length === 0) return null;
@@ -118,20 +122,24 @@ export function SavedFilterChips({
               />
             </Button>
           ) : null}
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            aria-label={`Delete saved filter ${saved.name}`}
-            onClick={() =>
-              deleteFilter.mutate(saved.id, {
-                onError: (error) =>
-                  toast.error(error instanceof Error ? error.message : 'Could not delete filter.'),
-              })
-            }
-          >
-            <X size={12} aria-hidden="true" />
-          </Button>
+          {currentUserId === undefined || saved.owner_id === currentUserId ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-label={`Delete saved filter ${saved.name}`}
+              onClick={() =>
+                deleteFilter.mutate(saved.id, {
+                  onError: (error) =>
+                    toast.error(
+                      error instanceof Error ? error.message : 'Could not delete filter.',
+                    ),
+                })
+              }
+            >
+              <X size={12} aria-hidden="true" />
+            </Button>
+          ) : null}
         </span>
       ))}
     </fieldset>
@@ -318,6 +326,7 @@ export function ProjectFilterBar({
 }: ProjectFilterBarProps) {
   const tagsQuery = useWorkspaceTags(workspaceId);
   const tags = tagsQuery.data?.items ?? [];
+  const me = useMe();
   const savedQuery = useSavedFilters();
   const createSaved = useCreateSavedFilter();
   const setDefault = useSetDefaultSavedView();
@@ -766,6 +775,7 @@ export function ProjectFilterBar({
               toast.error(error instanceof Error ? error.message : 'Could not clear the default.'),
           })
         }
+        currentUserId={me.data?.id ?? null}
       />
       {saveOpen ? (
         <SaveFilterDialog onClose={() => setSaveOpen(false)} onSave={handleSave} />

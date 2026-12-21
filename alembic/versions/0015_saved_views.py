@@ -12,7 +12,11 @@ endpoints keep working) with the full view model:
 
 Every existing row is preserved: ``criteria`` is untouched and the new
 columns take their defaults (layout list, sharing private, version 1,
-empty columns), so a pre-migration saved filter replays exactly as before.
+empty columns). One legacy value is promoted rather than lost: a
+``criteria.custom_sort`` written by the pre-view custom-field sort is
+copied into the new ``sort`` column as ``field:<id>:<asc|desc>`` (the
+criteria key itself stays), so applying an old saved filter keeps its
+field sort.
 ``saved_view_default`` stores each user's default view per project
 (one row per user/project), which is deliberately separate from the view
 row so a shared view can be a default without editing its owner's record.
@@ -63,6 +67,18 @@ def upgrade() -> None:
     op.add_column(
         "saved_filter",
         sa.Column("version", sa.Integer(), nullable=False, server_default=sa.text("1")),
+    )
+    # Carry the old criteria field sort into the view sort column (the
+    # criteria key is preserved untouched; the web also tolerates rows that
+    # still only carry it, e.g. filters created by an old client after this
+    # migration).
+    op.execute(
+        """
+        UPDATE saved_filter
+        SET sort = 'field:' || (criteria->>'custom_sort')
+        WHERE criteria ? 'custom_sort'
+          AND criteria->>'custom_sort' ~ '^[1-9][0-9]*:(asc|desc)$'
+        """
     )
     op.create_check_constraint("layout", "saved_filter", "layout IN ('list', 'board', 'calendar')")
     op.create_check_constraint("sharing", "saved_filter", "sharing IN ('private', 'project')")

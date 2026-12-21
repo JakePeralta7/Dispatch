@@ -157,7 +157,6 @@ export type SearchResultRead = Schemas['SearchResultRead'];
 export type SearchItems = Schemas['SearchItems'];
 export type SavedFilterRead = Schemas['SavedFilterRead'];
 export type SavedFilterCreatePayload = Schemas['SavedFilterCreate'];
-export type SavedFilterPatchPayload = Schemas['SavedFilterPatch'];
 export type InboxEntryRead = Schemas['InboxEntryRead'];
 export type InboxMarkReadPayload = Schemas['InboxMarkRead'];
 export type InboxMarkResult = Schemas['InboxMarkResult'];

@@ -256,11 +256,15 @@ export function applySavedViewToSearchParams(
   if (layout === 'board') next.delete('view');
   else next.set('view', layout);
   next.delete('sort');
-  next.delete('custom_sort');
   if (sort !== null) {
+    // An explicit view sort wins over the criteria's legacy field sort...
+    next.delete('custom_sort');
     if (sort.startsWith('field:')) next.set('custom_sort', sort.slice('field:'.length));
     else next.set('sort', sort);
   }
+  // ...but when the view has no sort column (every pre-EAB-83 row), the
+  // criteria custom_sort written above by the filter codec is preserved, so
+  // old saved filters keep their field sort exactly like My Tasks.
   if (groupBy === null) next.delete('group_by');
   else next.set('group_by', groupBy);
   if (visible.length === 0) next.delete('columns');

@@ -8,6 +8,11 @@
  */
 
 import type { TaskRead } from '../api/types';
+import { addDaysISO, localTodayISO } from './shared/dates';
+
+//: One implementation shared with the filter codecs (no helper drift).
+export { addDaysISO };
+export const todayISO = localTodayISO;
 
 export interface CalendarRange {
   /** First visible day (inclusive). */
@@ -27,26 +32,12 @@ export function parseISODate(value: string | null | undefined): string | null {
   return parsed.toISOString().slice(0, 10) === value ? value : null;
 }
 
-/** Today in the browser's local zone (the same "today" the filters use). */
-export function todayISO(now: Date = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 function asUTC(iso: string): Date {
   return new Date(`${iso}T00:00:00Z`);
 }
 
 export function toISODate(date: Date): string {
   return date.toISOString().slice(0, 10);
-}
-
-export function addDaysISO(iso: string, days: number): string {
-  const date = asUTC(iso);
-  date.setUTCDate(date.getUTCDate() + days);
-  return toISODate(date);
 }
 
 /** 0 for Monday through 6 for Sunday. */

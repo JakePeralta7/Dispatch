@@ -21,7 +21,8 @@ import re
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import conflict, forbidden, not_found, validation_error
@@ -73,8 +74,11 @@ _DATE_KEYS = frozenset({"due_before", "due_after", "start_before", "start_after"
 _USER_FILTER_KEYS = frozenset({"assignee_id", "created_by", "watcher"})
 _CUSTOM_SORT = re.compile(r"^[1-9]\d*:(asc|desc)$")
 _GROUP_BY = re.compile(r"^field:[1-9]\d*$")
+#: Keep in sync with web/src/features/saved-views.ts BASE_LIST_COLUMNS:
+#: every column the list can render is savable, in both directions.
 _COLUMN = re.compile(
-    r"^(key|title|status|priority|assignee|due_date|created_at|updated_at|estimate|field:[1-9]\d*)$"
+    r"^(key|title|status|priority|assignee|due_date|start_date|created_at|updated_at|estimate"
+    r"|field:[1-9]\d*)$"
 )
 #: Most columns one view may pin.
 MAX_VISIBLE_COLUMNS = 50
@@ -296,6 +300,33 @@ async def _is_default(db: AsyncSession, user_id: int, row: SavedFilter) -> bool:
     return stored is not None and stored.view_id == row.id
 
 
+async def _reconcile_defaults(
+    db: AsyncSession,
+    *,
+    view_id: int,
+    owner_id: int,
+    project_id: int | None,
+    sharing: str,
+) -> None:
+    """Drop default rows a rescoped or privatised view can no longer back.
+
+    Defaults are a per-user overlay, so this never touches the view itself;
+    a stale row would otherwise silently claim a default for the old project
+    (or for another user after the view became private).
+    """
+    stale = delete(SavedViewDefault).where(SavedViewDefault.view_id == view_id)
+    if project_id is not None:
+        stale = stale.where(SavedViewDefault.project_id != project_id)
+    await db.execute(stale)
+    if sharing == "private":
+        await db.execute(
+            delete(SavedViewDefault).where(
+                SavedViewDefault.view_id == view_id,
+                SavedViewDefault.user_id != owner_id,
+            )
+        )
+
+
 async def _owner_name(db: AsyncSession, user_id: int) -> str | None:
     name = await db.scalar(select(User.display_name).where(User.id == user_id))
     return None if name is None else str(name)
@@ -400,6 +431,8 @@ async def update_saved_filter(
         if name != row.name:
             row.name = name
             changed = True
+    previous_project_id = row.project_id
+    previous_sharing = row.sharing
     project_id = row.project_id
     if "project_id" in data:
         project_id = data["project_id"]
@@ -439,6 +472,14 @@ async def update_saved_filter(
         if columns != list(row.visible_columns or []):
             row.visible_columns = columns
             changed = True
+    if project_id != previous_project_id or sharing != previous_sharing:
+        await _reconcile_defaults(
+            db,
+            view_id=row.id,
+            owner_id=row.user_id,
+            project_id=project_id,
+            sharing=sharing,
+        )
     if changed:
         row.version += 1
     await db.commit()
@@ -459,11 +500,18 @@ async def set_default_view(db: AsyncSession, user: User, filter_id: int) -> Save
     row = await _visible_view(db, user, filter_id)
     if row.project_id is None:
         raise _invalid_field("project_id", "Only a project-scoped view can be a default.")
-    stored = await db.get(SavedViewDefault, (user.id, row.project_id))
-    if stored is None:
-        db.add(SavedViewDefault(user_id=user.id, project_id=row.project_id, view_id=row.id))
-    else:
-        stored.view_id = row.id
+    # Upsert instead of read-then-insert: two concurrent PUTs for a project
+    # with no default row must both succeed (last write wins), not race a
+    # primary-key violation.
+    statement = (
+        pg_insert(SavedViewDefault)
+        .values(user_id=user.id, project_id=row.project_id, view_id=row.id)
+        .on_conflict_do_update(
+            index_elements=[SavedViewDefault.user_id, SavedViewDefault.project_id],
+            set_={"view_id": row.id, "updated_at": func.now()},
+        )
+    )
+    await db.execute(statement)
     await db.commit()
     return await _read(db, user, row)
 

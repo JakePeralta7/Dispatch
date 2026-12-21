@@ -463,3 +463,105 @@ async def test_task_list_group_by_orders_groups_contiguously(authed_client, db_s
         # The saved view can carry the same grouping expression.
         view = await _create_view(client, env, group_by=f"field:{field_id}")
         assert view["group_by"] == f"field:{field_id}"
+
+
+# --- review fixes ---------------------------------------------------------------
+
+#: Every list column the web renders (web BASE_LIST_COLUMNS plus a field).
+#: Kept literal on purpose: the server allowlist and the web list must agree.
+WEB_LIST_COLUMNS = [
+    "key",
+    "title",
+    "status",
+    "priority",
+    "assignee",
+    "due_date",
+    "start_date",
+    "estimate",
+    "created_at",
+    "updated_at",
+    "field:5",
+]
+
+
+async def test_visible_columns_accept_every_web_list_column(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        created = await _create_view(client, env, visible_columns=WEB_LIST_COLUMNS)
+        assert created["visible_columns"] == WEB_LIST_COLUMNS
+        fetched = await client.get(f"/api/v1/saved-filters/{created['id']}")
+        assert fetched.json()["visible_columns"] == WEB_LIST_COLUMNS
+        patched = await client.patch(
+            f"/api/v1/saved-filters/{created['id']}",
+            json={"visible_columns": ["start_date"]},
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["visible_columns"] == ["start_date"]
+        bad = await client.patch(
+            f"/api/v1/saved-filters/{created['id']}",
+            json={"visible_columns": ["not_a_column"]},
+        )
+        assert bad.status_code == 422, bad.text
+
+
+async def test_defaults_reconcile_on_rescope_and_privatise(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    target = await create_project(db_session, env["workspace"], name="Second", key_prefix="SEC")
+    await add_project_member(db_session, target, env["owner"], "owner")
+    await add_project_member(db_session, target, env["member"], "member")
+    async with authed_client(env["owner"]) as client:
+        shared = await _create_view(client, env, sharing="project")
+    async with authed_client(env["member"]) as member:
+        assert (
+            await member.put(f"/api/v1/saved-filters/{shared['id']}/default")
+        ).status_code == 200
+    assert (
+        await db_session.scalar(
+            select(SavedViewDefault).where(SavedViewDefault.user_id == env["member"].id)
+        )
+        is not None
+    )
+    async with authed_client(env["owner"]) as client:
+        moved = await client.patch(
+            f"/api/v1/saved-filters/{shared['id']}", json={"project_id": target.id}
+        )
+        assert moved.status_code == 200, moved.text
+    # The member's default pointed at the old project; the rescope removed it.
+    assert (
+        await db_session.scalar(
+            select(SavedViewDefault).where(SavedViewDefault.user_id == env["member"].id)
+        )
+        is None
+    )
+    async with authed_client(env["member"]) as member:
+        assert (
+            await member.put(f"/api/v1/saved-filters/{shared['id']}/default")
+        ).status_code == 200
+    async with authed_client(env["owner"]) as client:
+        private = await client.patch(
+            f"/api/v1/saved-filters/{shared['id']}", json={"sharing": "private"}
+        )
+        assert private.status_code == 200, private.text
+    # Privatising keeps only the owner's default rows.
+    assert (
+        await db_session.scalar(
+            select(SavedViewDefault).where(SavedViewDefault.user_id == env["member"].id)
+        )
+        is None
+    )
+
+
+async def test_concurrent_default_writes_upsert(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        view = await _create_view(client, env)
+        first, second = await asyncio.gather(
+            client.put(f"/api/v1/saved-filters/{view['id']}/default"),
+            client.put(f"/api/v1/saved-filters/{view['id']}/default"),
+        )
+        assert (first.status_code, second.status_code) == (200, 200), (
+            first.text,
+            second.text,
+        )
+    rows = list((await db_session.scalars(select(SavedViewDefault))).all())
+    assert len(rows) == 1

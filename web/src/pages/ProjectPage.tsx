@@ -242,7 +242,8 @@ export function ProjectPage() {
         setRescheduleError(
           `${taskToMove.key} changed on the server. The calendar reloaded; try again.`,
         );
-        void tasks.refetch();
+        // Wait for the refreshed versions before the dialog can retry.
+        await tasks.refetch();
       } else {
         setRescheduleError(errorMessage(error, 'Could not reschedule the task.'));
       }

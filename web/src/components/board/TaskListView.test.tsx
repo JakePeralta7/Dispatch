@@ -125,6 +125,13 @@ describe('TaskListView views', () => {
     expect(onGroupByChange).toHaveBeenLastCalledWith(null);
   });
 
+  it('falls back to the default columns for a stale allowlist', () => {
+    renderList({ visibleColumns: ['field:999'] });
+    const table = screen.getAllByRole('table')[0] as HTMLElement;
+    expect(within(table).getByRole('columnheader', { name: 'Key' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Title' })).toBeInTheDocument();
+  });
+
   it('shows every enabled field in the default column set', () => {
     renderList({ visibleColumns: [] });
     const table = screen.getAllByRole('table')[0] as HTMLElement;

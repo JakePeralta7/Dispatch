@@ -147,6 +147,72 @@ describe('ProjectCalendar', () => {
     expect(await screen.findByLabelText('New due date')).toBeInTheDocument();
   });
 
+  it('retries after a conflict with the refreshed task version', async () => {
+    const attempts: number[] = [];
+    const onReschedule = vi.fn(async (moved: TaskRead) => {
+      attempts.push(moved.version);
+      if (attempts.length === 1) throw new Error('version conflict');
+    });
+    const { rerender, props } = renderCalendar({
+      onReschedule,
+      tasks: [task({ due_date: '2026-01-05', version: 3 })],
+    });
+    fireEvent.click(
+      within(screen.getByTestId('calendar-grid')).getByRole('button', {
+        name: 'Reschedule DSP-1',
+      }),
+    );
+    fireEvent.change(await screen.findByLabelText('New due date'), {
+      target: { value: '2026-01-09' },
+    });
+    fireEvent.click(screen.getByTestId('calendar-reschedule-save'));
+    await waitFor(() => expect(attempts).toEqual([3]));
+    // The page refetches after the 409; the dialog target follows the prop.
+    rerender(
+      <ProjectCalendar
+        {...props}
+        tasks={[task({ due_date: '2026-01-05', version: 4 })]}
+        onReschedule={onReschedule}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('calendar-reschedule-save'));
+    await waitFor(() => expect(attempts).toEqual([3, 4]));
+  });
+
+  it('drops the optimistic date once the refetched task changes', async () => {
+    const onReschedule = vi.fn(async () => {});
+    const { rerender, props } = renderCalendar({ onReschedule });
+    const dataTransfer = new FakeDataTransfer();
+    fireEvent.dragStart(
+      within(screen.getByTestId('calendar-grid')).getByTestId('calendar-task-1'),
+      { dataTransfer },
+    );
+    fireEvent.drop(
+      within(screen.getByTestId('calendar-grid')).getByTestId('calendar-day-2026-01-07'),
+      {
+        dataTransfer,
+      },
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('calendar-day-2026-01-07')).getByText('Fix login'),
+      ).toBeInTheDocument(),
+    );
+    // A later server value (external edit or realtime resync) is not masked.
+    rerender(
+      <ProjectCalendar
+        {...props}
+        tasks={[task({ due_date: '2026-01-09' }), task({ id: 2, key: 'DSP-2', title: 'Undated' })]}
+      />,
+    );
+    expect(
+      within(screen.getByTestId('calendar-day-2026-01-09')).getByText('Fix login'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('calendar-day-2026-01-07')).queryByText('Fix login'),
+    ).toBeNull();
+  });
+
   it('renders the week layout and the reschedule error', () => {
     renderCalendar({ mode: 'week', rescheduleError: 'DSP-1 changed on the server.' });
     expect(screen.getByText('DSP-1 changed on the server.')).toBeInTheDocument();

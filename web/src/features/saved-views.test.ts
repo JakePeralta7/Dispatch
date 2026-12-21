@@ -259,6 +259,30 @@ describe('saved view application', () => {
     expect(next.get('view')).toBeNull();
   });
 
+  it('preserves a legacy criteria custom_sort when the view has no sort', () => {
+    const next = applySavedViewToSearchParams(
+      new URLSearchParams(),
+      savedView({ sort: null, criteria: { custom_sort: '3:desc' } }),
+    );
+    expect(next.get('custom_sort')).toBe('3:desc');
+    expect(next.get('sort')).toBeNull();
+  });
+
+  it('lets an explicit view sort replace the criteria custom_sort', () => {
+    const plain = applySavedViewToSearchParams(
+      new URLSearchParams('custom_sort=3:desc'),
+      savedView({ sort: 'priority:asc', criteria: { custom_sort: '3:desc' } }),
+    );
+    expect(plain.get('sort')).toBe('priority:asc');
+    expect(plain.get('custom_sort')).toBeNull();
+    const field = applySavedViewToSearchParams(
+      new URLSearchParams('sort=title:asc'),
+      savedView({ sort: 'field:7:desc', criteria: {} }),
+    );
+    expect(field.get('sort')).toBeNull();
+    expect(field.get('custom_sort')).toBe('7:desc');
+  });
+
   it('derives the saved sort string from the sort controls', () => {
     expect(savedSortValue(null, null)).toBeNull();
     expect(savedSortValue({ field: 'title', direction: 'asc' }, null)).toBe('title:asc');

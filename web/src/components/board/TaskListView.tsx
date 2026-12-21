@@ -8,6 +8,7 @@ import {
 import {
   BASE_LIST_COLUMNS,
   columnLabel,
+  defaultVisibleColumns,
   effectiveVisibleColumns,
   groupByOptions,
   groupTasks,
@@ -186,7 +187,20 @@ export function TaskListView({
       ),
     })),
   ];
-  const shown = effectiveVisibleColumns(visibleColumns, fields);
+  const columnChoices = [
+    ...BASE_LIST_COLUMNS.map((column) => ({ id: column.id, label: column.label })),
+    ...fields.map((projectField) => ({
+      id: `field:${projectField.field.id}`,
+      label: projectField.field.name,
+    })),
+  ];
+  const knownColumnIds = new Set(columnChoices.map((choice) => choice.id));
+  const requestedColumns = effectiveVisibleColumns(visibleColumns, fields).filter((id) =>
+    knownColumnIds.has(id),
+  );
+  // A stale allowlist (a disabled field, an old URL) must never render a
+  // zero-column table: fall back to the defaults when nothing is renderable.
+  const shown = requestedColumns.length > 0 ? requestedColumns : defaultVisibleColumns(fields);
   const columns = allColumns.filter(
     (column) => column.id !== undefined && shown.includes(column.id),
   );
@@ -263,13 +277,6 @@ export function TaskListView({
     />
   );
 
-  const columnChoices = [
-    ...BASE_LIST_COLUMNS.map((column) => ({ id: column.id, label: column.label })),
-    ...fields.map((projectField) => ({
-      id: `field:${projectField.field.id}`,
-      label: projectField.field.name,
-    })),
-  ];
   const toggleColumn = (id: string, checked: boolean) => {
     if (onVisibleColumnsChange === undefined) return;
     const next = checked ? [...shown, id] : shown.filter((column) => column !== id);
