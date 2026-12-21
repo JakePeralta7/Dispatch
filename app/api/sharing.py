@@ -17,6 +17,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from app.api.deps import Caller, DbSession
 from app.auth.net import client_ip
 from app.config import Settings
+from app.errors import AppError
 from app.schemas.common import Items
 from app.schemas.sharing import (
     PublicShareRead,
@@ -54,11 +55,24 @@ def _throttle(request: Request) -> share_service.ShareAccessThrottle | None:
 
 
 def _secret(request: Request) -> str | bytes:
+    """The per-process signing secret, or a fail-closed 503.
+
+    Never falls back to a hardcoded value: a predictable secret would make
+    unlock tokens forgeable for any password-protected link.
+    """
     secret = getattr(request.app.state, "csrf_secret", None)
-    if secret is None:  # pragma: no cover - create_app always sets it
-        secret = "dispatch-share-unlock-fallback"
-        request.app.state.csrf_secret = secret
+    if secret is None:
+        raise AppError(
+            "sharing_unavailable",
+            "External sharing is not available on this instance.",
+            503,
+        )
     return secret
+
+
+def _password_throttle(request: Request) -> share_service.ShareAccessThrottle | None:
+    """The dedicated password-attempt limiter (10/5 min in production)."""
+    return getattr(request.app.state, "share_password_throttle", None)
 
 
 # --- management --------------------------------------------------------------
@@ -165,7 +179,7 @@ async def unlock_public_share(
         token,
         payload.password,
         secret=_secret(request),
-        throttle=_throttle(request),
+        throttle=_password_throttle(request),
         client_ip=client_ip(request, settings),
     )
 

@@ -16,17 +16,22 @@ with explicit `ProjectMember` grants:
 | `project_member.role` | `commenter` | Read plus posting/editing their own comments. |
 
 What a guest can reach is exactly the set of granted projects (and the tasks,
-comments, attachments, activity and exports inside them). The role cap in
-`app.services.authz` applies at read time too, so even a stale project row
-that says `member`/`admin`/`owner` resolves to at most `commenter`.
+comments, attachments and activity inside them). Project export requires
+`member`, so guests do not get it. The role cap in `app.services.authz`
+applies at read time too, so even a stale project row that says
+`member`/`admin`/`owner` resolves to at most `commenter`; project deletion
+checks the capped role as well. Intake-form submission history is member+
+for guests (it can hold free-text answers and contact data), and personal
+account surfaces (sessions, password, personal API tokens) stay the user's
+own without exposing workspace data.
 
 Guests **cannot**:
 
 - see other projects -- granted or not, in the same workspace or any other
   (ungranted projects are the uniform 404);
 - list workspace members, manage members or roles, read workspace settings,
-  dashboards, custom-field libraries, templates, automations or the security
-  audit log (workspace-wide reads are viewer+);
+  dashboards, custom-field libraries, template libraries, automations or the
+  security audit log (workspace-wide reads are viewer+);
 - create or revoke share links, create projects, or manage project members;
 - be granted `member`/`admin`/`owner` project roles, and cannot be made a
   workspace `guest` with a surviving write grant (conversion caps existing
@@ -71,7 +76,7 @@ short display `token_prefix`.
 | --- | --- |
 | Expiry | Optional `expires_at`; checked on every access. |
 | Revocation | `DELETE .../share-links/{id}`, idempotent; every later access is 404. |
-| Password | Optional 8-128 character password, stored as an Argon2id hash. A correct check mints a 2-hour HMAC unlock token bound to the link id, sent in the `X-Share-Unlock` header (never the URL). |
+| Password | Optional 8-128 character password, stored as an Argon2id hash. A correct check mints a 2-hour HMAC unlock token bound to the link id, its token digest and its current password hash, sent in the `X-Share-Unlock` header (never the URL). Changing the password or rotating the link invalidates outstanding unlock tokens; a process restart asks again. |
 | Constant-time check | The presented token is re-hashed and compared with `hmac.compare_digest`. |
 | Uniform 404 | Unknown, malformed, revoked, expired, archived project, deleted board/task/workspace all return the same 404 body. |
 | Rate limits | Bounded in-process sliding window: 60 reads/minute and 10 password attempts/5 minutes per link prefix + source address; over budget is `429 rate_limited`. Single-replica by deployment contract, like the login/form throttles. |
@@ -109,6 +114,11 @@ with `ShareLinksResource`/`GuestsResource`.
   custom-field exposure.
 - Unlock tokens are signed with the per-process secret, so a restart asks for
   the password again; the throttle is in-process (single replica).
+- MCP create/invite tools replay idempotency keys only from an in-process
+  cache: the API has no server-side `Idempotency-Key` for these routes, so a
+  retry after an MCP restart can create a second link or re-send an invite
+  update. The API operations themselves are safe to repeat for reads and
+  revocation.
 - Expired share-link rows are not swept automatically; they stay visible to
   project admins as inert metadata.
 - Guests are a workspace membership, not an instance-level role: they still

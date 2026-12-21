@@ -17,11 +17,21 @@ workspaces/projects, so a deleted parent reads as gone on every path.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import conflict, forbidden, not_found
-from app.models import Project, ProjectMember, User, Workspace, WorkspaceMember
+from app.models import (
+    Project,
+    ProjectMember,
+    SecurityEvent,
+    User,
+    Workspace,
+    WorkspaceMember,
+    utcnow,
+)
 
 #: Low to high; index is the rank (owner can do everything an admin can).
 #: ``guest`` ranks below viewer: workspace-wide reads and management need
@@ -198,6 +208,21 @@ async def _audit_guest_denial(
             return
         from app.services import security_audit
 
+        # Coalesce to at most one row per guest per minute: a probing guest
+        # cannot grow the audit table without bound, and one row still proves
+        # the denial happened. Checked against the table (not process state)
+        # so it survives restarts and stays correct with parallel requests.
+        recent = await db.scalar(
+            select(SecurityEvent.id)
+            .where(
+                SecurityEvent.event_type == security_audit.GUEST_ACCESS_DENIED,
+                SecurityEvent.user_id == user.id,
+                SecurityEvent.created_at >= utcnow() - timedelta(minutes=1),
+            )
+            .limit(1)
+        )
+        if recent is not None:
+            return
         await security_audit.record_security_event(
             db,
             security_audit.GUEST_ACCESS_DENIED,
@@ -391,10 +416,18 @@ def admin_project_id_select(user: User) -> Select[int]:
 
 
 async def may_delete_project(db: AsyncSession, user: User, project: Project) -> bool:
-    """Project deletion is project owner or workspace admin+ (not project admin)."""
+    """Project deletion is project owner or workspace admin+ (not project admin).
+
+    The project role is the *capped* effective role, never the raw membership
+    row: a guest can hold at most commenter, so a stale/legacy owner row never
+    becomes delete authority (E19 review H1).
+    """
     if user.is_instance_admin:
         return True
     workspace_role = await workspace_role_for(db, user, project.workspace_id)
     if has_role(workspace_role, "admin"):
         return True
-    return await _project_member_role(db, user, project.id) == "owner"
+    project_role = cap_guest_project_role(
+        workspace_role, await _project_member_role(db, user, project.id)
+    )
+    return project_role == "owner"

@@ -95,8 +95,6 @@ DEFAULT_RATE_MAX_KEYS = 2048
 #: Public listings are bounded; the payload reports truncation.
 PUBLIC_TASK_LIMIT = 200
 PUBLIC_SUBTASK_LIMIT = 50
-#: Successful reads update last-used at most once per window.
-PUBLIC_TOKEN_TOUCH_SECONDS = 60
 #: How long a password check stays valid.
 UNLOCK_TTL = timedelta(hours=2)
 
@@ -160,9 +158,15 @@ class ShareAccessThrottle:
         with self._lock:
             now = self._now()
             if key not in self._hits and len(self._hits) >= self._max_keys:
+                # Bounded memory without resetting a live budget: only expired
+                # windows are pruned. When every tracked window is still live,
+                # a new key is refused (it gets no budget this window) instead
+                # of evicting someone else's live window. An attacker can
+                # therefore fill the map and cause 429s, but can never reset
+                # an exhausted password budget by flooding distinct keys.
                 self._prune(now)
-                while len(self._hits) >= self._max_keys:
-                    self._hits.pop(next(iter(self._hits)))
+                if len(self._hits) >= self._max_keys:
+                    return False
             hits = self._hits.setdefault(key, deque())
             while hits and now - hits[0] >= self.window_seconds:
                 hits.popleft()
@@ -192,7 +196,12 @@ def check_read_rate(throttle: ShareAccessThrottle | None, token: str, client_ip:
 
 
 def check_password_rate(throttle: ShareAccessThrottle | None, token: str, client_ip: str) -> None:
-    """Consume one password attempt for this link prefix + address or raise 429."""
+    """Consume one password attempt for this link prefix + address or raise 429.
+
+    Production passes the dedicated password throttle (10 attempts / 5 min);
+    the read throttle is a separate instance so a burst of reads can never
+    consume or reset the password budget.
+    """
     limiter = throttle or ShareAccessThrottle(
         limit=DEFAULT_PASSWORD_LIMIT, window_seconds=DEFAULT_PASSWORD_WINDOW_SECONDS
     )
@@ -208,27 +217,49 @@ def _unlock_key(secret: str | bytes) -> bytes:
     return hmac.new(raw, b"dispatch-share-unlock", hashlib.sha256).digest()
 
 
-def _unlock_signature(secret: str | bytes, share_id: int, expires_epoch: int) -> str:
-    message = f"share-unlock:{share_id}:{expires_epoch}".encode()
+def _unlock_signature(secret: str | bytes, share_id: int, expires_epoch: int, binding: str) -> str:
+    message = f"share-unlock:{share_id}:{expires_epoch}:{binding}".encode()
     return hmac.new(_unlock_key(secret), message, hashlib.sha256).hexdigest()
 
 
-def issue_unlock_token(secret: str | bytes, share_id: int) -> tuple[str, datetime]:
+def _unlock_binding(link: ShareLink) -> str:
+    """Bind an unlock token to the link's token digest and current password.
+
+    Rotating the link token or changing/removing the password invalidates
+    every outstanding unlock token, not just the link id.
+    """
+    return sha256_hex(f"{link.token_hash}:{link.password_hash or ''}")
+
+
+def issue_unlock_token(
+    secret: str | bytes, share_id: int, binding: str = ""
+) -> tuple[str, datetime]:
     """Mint a short-lived proof that one link's password was checked."""
     expires_epoch = int(time.time()) + int(UNLOCK_TTL.total_seconds())
     payload = base64.urlsafe_b64encode(f"{share_id}:{expires_epoch}".encode()).rstrip(b"=")
-    signature = _unlock_signature(secret, share_id, expires_epoch)
+    signature = _unlock_signature(secret, share_id, expires_epoch, binding)
     expires_at = datetime.fromtimestamp(expires_epoch, tz=utcnow().tzinfo)
     return f"{payload.decode('ascii')}.{signature}", expires_at
 
 
 def verify_unlock_token(
-    secret: str | bytes, share_id: int, token: str | None, *, now: datetime | None = None
+    secret: str | bytes,
+    share_id: int,
+    token: str | None,
+    *,
+    binding: str = "",
+    now: datetime | None = None,
 ) -> bool:
-    """Whether token is this link's unexpired unlock proof (constant time)."""
+    """Whether token is this link's unexpired unlock proof (constant time).
+
+    Malformed input -- including a non-ASCII signature, which cannot equal an
+    HMAC hex digest -- is a plain False, never an exception.
+    """
     if not token or "." not in token:
         return False
     payload_part, _, signature = token.partition(".")
+    if not signature.isascii():
+        return False
     try:
         padded = payload_part + "=" * (-len(payload_part) % 4)
         decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
@@ -242,7 +273,7 @@ def verify_unlock_token(
     current = now or utcnow()
     if expires_epoch <= int(current.timestamp()):
         return False
-    expected = _unlock_signature(secret, share_id, expires_epoch)
+    expected = _unlock_signature(secret, share_id, expires_epoch, binding)
     return hmac.compare_digest(expected, signature)
 
 
@@ -389,8 +420,13 @@ async def list_share_links(
     limit: int | None = None,
     offset: int = 0,
 ) -> Items[ShareLinkRead]:
-    """Links of one project, newest first (viewer+; no token material)."""
-    project = await _scoped_project(db, user, project_id, "viewer")
+    """Links of one project, newest first (admin+; no token material).
+
+    Admin-only even though nothing secret is returned: prefix, scope, target
+    ids and access metadata are operational details a read-only guest has no
+    business seeing (E19 review L10).
+    """
+    project = await _scoped_project(db, user, project_id, "admin")
     rows = (
         await db.scalars(
             paginate(
@@ -408,7 +444,7 @@ async def list_share_links(
 async def get_share_link(
     db: AsyncSession, user: User, project_id: int, share_link_id: int
 ) -> ShareLinkRead:
-    _project, link = await _scoped_link(db, user, project_id, share_link_id, "viewer")
+    _project, link = await _scoped_link(db, user, project_id, share_link_id, "admin")
     return _share_read(link)
 
 
@@ -528,23 +564,24 @@ async def _require_live_target(
 
 
 async def _touch_link(db: AsyncSession, link: ShareLink) -> None:
-    """Bump access metadata without serializing anonymous readers."""
-    now = utcnow()
-    cutoff = now - timedelta(seconds=PUBLIC_TOKEN_TOUCH_SECONDS)
+    """Bump access metadata with one atomic statement (no lost updates).
+
+    The ORM object is deliberately not mutated: a Core UPDATE plus an ORM
+    attribute write could flush the stale attribute back over a concurrent
+    increment. ``synchronize_session=False`` keeps the identity map out of it.
+    """
     await db.execute(
         update(ShareLink)
         .where(ShareLink.id == link.id)
-        .values(access_count=ShareLink.access_count + 1, last_used_at=now)
+        .values(access_count=ShareLink.access_count + 1, last_used_at=utcnow())
+        .execution_options(synchronize_session=False)
     )
-    link.access_count += 1
-    if link.last_used_at is None or link.last_used_at < cutoff:
-        link.last_used_at = now
 
 
 def _require_password(link: ShareLink, unlock_token: str | None, secret: str | bytes) -> None:
     if link.password_hash is None:
         return
-    if verify_unlock_token(secret, link.id, unlock_token):
+    if verify_unlock_token(secret, link.id, unlock_token, binding=_unlock_binding(link)):
         return
     raise AppError(
         "share_password_required",
@@ -567,7 +604,7 @@ async def unlock_share_link(
     link = await _link_by_token(db, token)
     await _require_live_target(db, link)
     if link.password_hash is None:
-        unlock_token, expires_at = issue_unlock_token(secret, link.id)
+        unlock_token, expires_at = issue_unlock_token(secret, link.id, _unlock_binding(link))
         return ShareUnlockRead(unlock_token=unlock_token, expires_at=expires_at)
     if not verify_password(link.password_hash, password):
         await _audit_public(
@@ -582,7 +619,7 @@ async def unlock_share_link(
             "The password is incorrect.",
             403,
         )
-    unlock_token, expires_at = issue_unlock_token(secret, link.id)
+    unlock_token, expires_at = issue_unlock_token(secret, link.id, _unlock_binding(link))
     await db.commit()
     return ShareUnlockRead(unlock_token=unlock_token, expires_at=expires_at)
 

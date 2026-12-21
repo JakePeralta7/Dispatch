@@ -114,7 +114,12 @@ Recorded families: password and OIDC login outcomes, logout, MFA
 enroll/enable/challenge/disable/regeneration/admin reset, password change,
 password-reset request/confirm, invitation send/accept, session revoke and
 revoke-all (self and admin), API token create/revoke, runtime settings updates
-and admin user create/update/password reset. The public OIDC callback is
+and admin user create/update/password reset. External sharing (E19) adds
+`guest.invite`, `guest.accept`, `guest.update`, `guest.revoke`,
+`guest.access_denied` (coalesced to one row per guest per minute) and
+`share.create`, `share.view`, `share.password_failure`, `share.revoke`,
+`share.expired_access`, `share.denied`; none of them carries a token,
+password or hash. The public OIDC callback is
 coalesced: an early failure without a state cookie is not audited at all, and
 at most one failure row per source IP per minute is written, so anonymous
 replays cannot grow the table. Lockout-blocked login/challenge attempts are
@@ -149,8 +154,10 @@ both auth cookies.
 API tokens are refused by the existing forbidden-prefix rules. Consequently the
 Python client's token registry and the stdio MCP server expose no MFA, session
 or audit tools: an agent holding a token must not be able to enroll a factor,
-read the audit log or cut browser sessions. The MCP golden surface is unchanged
-and the exclusion is documented in `mcp/dispatch-mcp/README.md`.
+read the audit log or cut browser sessions. The MCP golden surface carries only
+the E19 sharing tools for this area (share-link and guest management), never
+these account-security routes, and the exclusion is documented in
+`mcp/dispatch-mcp/README.md`.
 
 ## Deliberately deferred
 

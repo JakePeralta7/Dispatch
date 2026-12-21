@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0025"
@@ -87,8 +88,10 @@ def upgrade() -> None:
     op.create_index("ix_share_link_project_id", "share_link", ["project_id"], unique=False)
     op.create_index("ix_share_link_expires_at", "share_link", ["expires_at"], unique=False)
 
+    # migration-lint: waive MIG003 -- immediately replaced by a strictly wider check
     op.drop_constraint("role", "workspace_member", type_="check")
     op.create_check_constraint("role", "workspace_member", _NEW_WORKSPACE_ROLES)
+    # migration-lint: waive MIG003 -- immediately replaced by a strictly wider check
     op.drop_constraint("role", "project_member", type_="check")
     op.create_check_constraint("role", "project_member", _NEW_PROJECT_ROLES)
 

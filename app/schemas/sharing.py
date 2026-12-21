@@ -8,10 +8,10 @@ emails or usernames.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, field_validator
 
 from app.schemas.common import Name150
 
@@ -30,6 +30,16 @@ class ShareLinkCreate(BaseModel):
     label: Name150 | None = None
     expires_at: datetime | None = None
     password: SharePassword | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def _expires_at_is_utc(cls, value: datetime | None) -> datetime | None:
+        """Normalize to UTC: a naive timestamp is UTC, never the DB session zone."""
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
 
 
 class ShareLinkRead(BaseModel):
@@ -127,8 +137,8 @@ class PublicShareRead(BaseModel):
     """Everything one public link may reveal, and nothing else.
 
     ``scope`` selects which section is populated: ``project`` fills
-    ``boards`` + ``tasks``, ``board`` fills ``board`` + ``statuses`` +
-    ``tasks``, ``task`` fills ``task``.
+    ``tasks``, ``board`` fills ``board`` + ``statuses`` + ``tasks``,
+    ``task`` fills ``task``.
     """
 
     scope: ShareScope

@@ -16,6 +16,8 @@ this is the second line of defence the tests assert.
 
 from __future__ import annotations
 
+from contextvars import ContextVar, Token
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.net import client_ip
@@ -24,6 +26,26 @@ from app.config import Settings
 from app.models import SecurityEvent
 
 OUTCOMES = ("success", "failure", "denied", "info")
+
+#: The request being served, bound by the HTTP middleware so audit writers
+#: deep in the service layer still record IP/user-agent/request id without
+#: threading a Request through every signature. Unbound (CLI jobs, tests
+#: calling services directly) simply records no provenance.
+_AUDIT_REQUEST: ContextVar[RequestLike | None] = ContextVar("audit_request", default=None)
+
+
+def bind_audit_request(request: RequestLike) -> Token[RequestLike | None]:
+    """Bind the current request for audit provenance; pair with a reset."""
+    return _AUDIT_REQUEST.set(request)
+
+
+def reset_audit_request(token: Token[RequestLike | None]) -> None:
+    _AUDIT_REQUEST.reset(token)
+
+
+def current_audit_request() -> RequestLike | None:
+    return _AUDIT_REQUEST.get()
+
 
 #: Event type names (stable strings; the UI groups by prefix).
 AUTH_LOGIN = "auth.login"
@@ -156,7 +178,7 @@ async def record_security_event(
     """Insert one audit row (flushed, not committed unless *commit*)."""
     if outcome not in OUTCOMES:
         raise ValueError(f"unknown security outcome: {outcome!r}")
-    ip, user_agent, request_id = _request_meta(request)
+    ip, user_agent, request_id = _request_meta(request or current_audit_request())
     row = SecurityEvent(
         event_type=event_type[:64],
         outcome=outcome,

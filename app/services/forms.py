@@ -78,10 +78,12 @@ from app.schemas.forms import (
 )
 from app.schemas.tasks import TaskCreate
 from app.services.authz import (
+    GUEST_ROLE,
     effective_project_role,
     get_project,
     has_role,
     require_project_role,
+    workspace_role_for,
 )
 from app.services.custom_fields import EnabledField, enabled_fields, field_options, parse_value
 from app.services.notifications import create_notification, user_can_access_project
@@ -844,6 +846,18 @@ async def _submissions_page(
     return Items(items=[_submission_read(row, project, keys) for row in rows])
 
 
+async def _deny_guest_submission_reader(db: AsyncSession, user: User, project: Project) -> None:
+    """Submission history is member+ for guests (E19 review L15).
+
+    A read-only guest may see a project's tasks, but intake submissions carry
+    free-text answers and sometimes submitter contact data: the external
+    read-only grant does not extend to them. Normal workspace viewers keep
+    their existing access.
+    """
+    if await workspace_role_for(db, user, project.workspace_id) == GUEST_ROLE:
+        raise AppError("forbidden", "Insufficient role.", 403)
+
+
 async def list_submissions(
     db: AsyncSession,
     user: User,
@@ -853,16 +867,18 @@ async def list_submissions(
     limit: int = 50,
     offset: int = 0,
 ) -> Items[FormSubmissionRead]:
-    """Submission history, newest first (project viewer+)."""
+    """Submission history, newest first (project viewer+, never guests)."""
     project, form = await _scoped_form(db, user, project_id, form_id, "viewer")
+    await _deny_guest_submission_reader(db, user, project)
     return await _submissions_page(db, project, form, limit=limit, offset=offset)
 
 
 async def get_submission(
     db: AsyncSession, user: User, project_id: int, form_id: int, submission_id: int
 ) -> FormSubmissionRead:
-    """One submission with its created-task link (project viewer+)."""
+    """One submission with its created-task link (project viewer+, never guests)."""
     project, form = await _scoped_form(db, user, project_id, form_id, "viewer")
+    await _deny_guest_submission_reader(db, user, project)
     row = await db.scalar(
         select(FormSubmission).where(
             FormSubmission.id == submission_id, FormSubmission.form_id == form.id

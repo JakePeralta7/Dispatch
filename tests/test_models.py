@@ -65,6 +65,7 @@ EXPECTED_TABLES = {
     "security_event",
     "session",
     "setup_state",
+    "share_link",
     "tag",
     "task",
     "task_approval",

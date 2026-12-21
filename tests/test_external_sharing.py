@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from app.models import ProjectMember, SecurityEvent, WorkspaceMember, utcnow
+from app.models import ProjectMember, SecurityEvent, ShareLink, WorkspaceMember, utcnow
 from app.services.sharing import ShareAccessThrottle
 from tests.api_helpers import (
     add_project_member,
@@ -23,6 +23,7 @@ from tests.api_helpers import (
     create_workspace,
     error_identity,
 )
+from tests.auth_helpers import seed_setup_completed
 
 PUBLIC = "/api/v1/public/shares"
 
@@ -237,7 +238,7 @@ async def test_share_rate_limits_reads_and_password_attempts(
         assert throttled.status_code == 429
         assert throttled.json()["code"] == "rate_limited"
 
-        app.state.share_access_throttle = ShareAccessThrottle(limit=2, window_seconds=60.0)
+        app.state.share_password_throttle = ShareAccessThrottle(limit=2, window_seconds=60.0)
         for _ in range(2):
             assert (
                 await client.post(
@@ -266,9 +267,10 @@ async def test_share_link_idor_archived_and_deleted_targets(authed_client, db_se
             await client.delete(f"/api/v1/projects/{env['project_a'].id}/share-links/{link['id']}")
         ).status_code == 404
     async with authed_client(env["viewer"]) as client:
+        # Listing share-link metadata is admin+ (E19 review L10).
         assert (
             await client.get(f"/api/v1/projects/{env['project_a'].id}/share-links")
-        ).status_code == 200
+        ).status_code == 403
         assert (
             await client.post(
                 f"/api/v1/projects/{env['project_a'].id}/share-links", json={"scope": "project"}
@@ -483,3 +485,322 @@ async def test_guest_conversion_caps_project_roles_and_new_projects_stay_hidden(
         assert (
             await client.get(f"/api/v1/projects/{created_project.json()['id']}")
         ).status_code == 404
+
+
+# --- review hardening (H1, M1, M2, M5) ---------------------------------------
+
+
+async def test_anonymous_public_access_and_unlock_csrf_exemption(
+    client, override_get_session, authed_client, db_session
+) -> None:
+    """The real anonymous path: no session, no CSRF cookie, no Bearer token."""
+    env = await _env(db_session)
+    await seed_setup_completed(db_session)
+    async with authed_client(env["owner"]) as admin_client:
+        link = await _create_link(admin_client, env["project_a"].id, password="anonymous pass 42")
+    assert client.cookies.get("dispatch_csrf") is None
+    first = await client.get(f"{PUBLIC}/{link['token']}")
+    assert first.status_code == 401
+    assert first.json()["code"] == "share_password_required"
+    # The unlock POST is the path-scoped non-Bearer CSRF exemption: it works
+    # with no CSRF cookie at all.
+    unlocked = await client.post(
+        f"{PUBLIC}/{link['token']}/unlock", json={"password": "anonymous pass 42"}
+    )
+    assert unlocked.status_code == 200, unlocked.text
+    read = await client.get(
+        f"{PUBLIC}/{link['token']}",
+        headers={"X-Share-Unlock": unlocked.json()["unlock_token"]},
+    )
+    assert read.status_code == 200, read.text
+    assert read.headers["cache-control"] == "no-store"
+    assert read.headers["referrer-policy"] == "no-referrer"
+    # Audit provenance comes from the request context, not a parameter.
+    view_event = await db_session.scalar(
+        select(SecurityEvent)
+        .where(SecurityEvent.event_type == "share.view")
+        .order_by(SecurityEvent.id.desc())
+    )
+    assert view_event is not None
+    assert view_event.request_id is not None
+
+
+async def test_guest_comment_grant_is_narrow(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        owner_comment = await client.post(
+            f"/api/v1/tasks/{env['task_a'].id}/comments",
+            json={"body_json": _doc("owner note")},
+        )
+        assert owner_comment.status_code == 201, owner_comment.text
+        comment_id = owner_comment.json()["id"]
+    async with authed_client(env["guest"]) as client:
+        # Read-only guest: no comment composer at the API either.
+        assert (
+            await client.post(
+                f"/api/v1/tasks/{env['task_a'].id}/comments",
+                json={"body_json": _doc("may I?")},
+            )
+        ).status_code == 403
+    async with authed_client(env["owner"]) as client:
+        promoted = await client.patch(
+            f"/api/v1/projects/{env['project_a'].id}/members/{env['guest'].id}",
+            json={"role": "commenter"},
+        )
+        assert promoted.status_code == 200, promoted.text
+    async with authed_client(env["guest"]) as client:
+        own = await client.post(
+            f"/api/v1/tasks/{env['task_a'].id}/comments", json={"body_json": _doc("Question")}
+        )
+        assert own.status_code == 201, own.text
+        # Commenter can manage their own comment, never someone else's.
+        assert (
+            await client.patch(
+                f"/api/v1/comments/{comment_id}", json={"body_json": _doc("hijacked")}
+            )
+        ).status_code == 403
+        assert (await client.delete(f"/api/v1/comments/{comment_id}")).status_code == 403
+        assert (await client.post(f"/api/v1/comments/{comment_id}/resolve")).status_code == 403
+        assert (
+            await client.patch(
+                f"/api/v1/comments/{own.json()['id']}",
+                json={"body_json": _doc("edited by author")},
+            )
+        ).status_code == 200
+
+
+async def test_revoking_guest_removes_project_access(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        assert (
+            await client.delete(
+                f"/api/v1/workspaces/{env['workspace'].id}/guests/{env['guest'].id}"
+            )
+        ).status_code == 204
+    async with authed_client(env["guest"]) as client:
+        assert (await client.get(f"/api/v1/projects/{env['project_a'].id}")).status_code == 404
+        assert (await client.get("/api/v1/projects")).json()["items"] == []
+        assert (await client.get(f"/api/v1/tasks/{env['task_a'].id}")).status_code == 404
+
+
+async def test_share_link_idor_across_projects(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        link = await _create_link(client, env["project_a"].id)
+        # Same workspace owner, different project: the link must not resolve.
+        assert (
+            await client.get(f"/api/v1/projects/{env['project_b'].id}/share-links/{link['id']}")
+        ).status_code == 404
+        assert (
+            await client.delete(f"/api/v1/projects/{env['project_b'].id}/share-links/{link['id']}")
+        ).status_code == 404
+        assert (await client.get(f"/api/v1/projects/{env['project_b'].id}/share-links")).json()[
+            "items"
+        ] == []
+
+
+async def test_expired_problem_matches_unknown_and_secrets_are_hashed(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        expired = await _create_link(
+            client,
+            env["project_a"].id,
+            expires_at=(utcnow() - timedelta(minutes=1)).isoformat(),
+            password="stored password 42",
+        )
+        expired_read = await client.get(f"{PUBLIC}/{expired['token']}")
+        unknown = await client.get(f"{PUBLIC}/{'y' * 43}")
+        assert expired_read.status_code == unknown.status_code == 404
+        assert error_identity(expired_read.json()) == error_identity(unknown.json())
+    row = await db_session.get(ShareLink, expired["id"])
+    assert row is not None
+    assert row.token_hash != expired["token"]
+    assert len(row.token_hash) == 64
+    assert row.password_hash is not None and row.password_hash.startswith("$argon2")
+    assert "stored password 42" not in row.password_hash
+
+
+async def test_board_task_and_workspace_targets_become_unavailable(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        board = await client.post(
+            f"/api/v1/projects/{env['project_a'].id}/boards", json={"name": "Client board"}
+        )
+        assert board.status_code == 201, board.text
+        board_id = board.json()["id"]
+        board_link = await _create_link(
+            client, env["project_a"].id, scope="board", board_id=board_id
+        )
+        assert (await client.get(f"{PUBLIC}/{board_link['token']}")).status_code == 200
+        assert (
+            await client.delete(f"/api/v1/projects/{env['project_a'].id}/boards/{board_id}")
+        ).status_code == 204
+        assert (await client.get(f"{PUBLIC}/{board_link['token']}")).status_code == 404
+
+        task_link = await _create_link(
+            client, env["project_a"].id, scope="task", task_id=env["task_a"].id
+        )
+        assert (await client.delete(f"/api/v1/tasks/{env['task_a'].id}")).status_code == 204
+        assert (await client.get(f"{PUBLIC}/{task_link['token']}")).status_code == 404
+
+        project_link = await _create_link(client, env["project_a"].id)
+        assert (await client.delete(f"/api/v1/workspaces/{env['workspace'].id}")).status_code == 204
+        assert (await client.get(f"{PUBLIC}/{project_link['token']}")).status_code == 404
+
+
+async def test_production_password_throttle_is_ten_per_five_minutes(
+    authed_client, db_session, app
+) -> None:
+    env = await _env(db_session)
+    # The real wiring, not a substituted object: reads and password attempts
+    # are separate bounded limiters with the documented budgets.
+    assert app.state.share_access_throttle.limit == 60
+    assert app.state.share_access_throttle.window_seconds == 60.0
+    assert app.state.share_password_throttle.limit == 10
+    assert app.state.share_password_throttle.window_seconds == 300.0
+    async with authed_client(env["owner"]) as client:
+        link = await _create_link(client, env["project_a"].id, password="throttle password 42")
+        for _ in range(10):
+            attempt = await client.post(
+                f"{PUBLIC}/{link['token']}/unlock", json={"password": "wrong password"}
+            )
+            assert attempt.status_code == 403
+        blocked = await client.post(
+            f"{PUBLIC}/{link['token']}/unlock", json={"password": "throttle password 42"}
+        )
+        assert blocked.status_code == 429
+        assert blocked.json()["code"] == "rate_limited"
+        # The read limiter is untouched by the exhausted password budget.
+        read = await client.get(f"{PUBLIC}/{link['token']}")
+        assert read.status_code == 401
+
+
+async def test_guest_cannot_reach_admin_settings_audit_or_other_workspace(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    other_workspace = await create_workspace(db_session, name="Other")
+    other_project, _b, _t, _d, _dn = await create_seeded_project(
+        db_session, other_workspace, name="Other project", key_prefix="OTH"
+    )
+    async with authed_client(env["guest"]) as client:
+        assert (await client.get("/api/v1/settings")).status_code == 403
+        assert (await client.get("/api/v1/admin/security-events")).status_code == 403
+        assert (await client.get("/api/v1/admin/users")).status_code == 403
+        assert (
+            await client.get(f"/api/v1/workspaces/{env['workspace'].id}/members")
+        ).status_code == 403
+        assert (
+            await client.get(f"/api/v1/workspaces/{env['workspace'].id}/guests")
+        ).status_code == 403
+        assert (await client.get(f"/api/v1/workspaces/{other_workspace.id}")).status_code == 404
+        assert (await client.get(f"/api/v1/projects/{other_project.id}")).status_code == 404
+        # Personal account credentials stay the user's own: the token list is
+        # self-only and cannot name workspace/admin resources.
+        tokens = await client.get("/api/v1/auth/tokens")
+        assert tokens.status_code == 200
+        assert tokens.json()["items"] == []
+
+
+async def test_guest_inbox_is_project_scoped(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        assigned = await client.patch(
+            f"/api/v1/tasks/{env['task_a'].id}",
+            json={"assignee_id": env["guest"].id, "version": 1},
+        )
+        assert assigned.status_code == 200, assigned.text
+    async with authed_client(env["guest"]) as client:
+        inbox = await client.get("/api/v1/inbox")
+        assert inbox.status_code == 200, inbox.text
+        items = inbox.json()["items"]
+        assert items
+        assert {item["project_id"] for item in items} == {env["project_a"].id}
+
+
+async def test_guest_cannot_become_template_owner_or_delete(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        template = await client.post(
+            f"/api/v1/workspaces/{env['workspace'].id}/project-templates",
+            json={"project_id": env["project_a"].id, "name": "Client template"},
+        )
+        assert template.status_code == 201, template.text
+        escalated = await client.post(
+            f"/api/v1/workspaces/{env['workspace'].id}/project-templates/"
+            f"{template.json()['id']}/instantiate",
+            json={"name": "Guest project", "owner_id": env["guest"].id},
+        )
+        assert escalated.status_code == 422, escalated.text
+        assert escalated.json()["code"] == "guest_role_limited"
+    # Even a legacy raw owner row (as the old template path could create) is
+    # capped for authorization: no delete, no admin.
+    row = await db_session.get(ProjectMember, (env["project_a"].id, env["guest"].id))
+    assert row is not None
+    row.role = "owner"
+    await db_session.commit()
+    async with authed_client(env["guest"]) as client:
+        read = await client.get(f"/api/v1/projects/{env['project_a'].id}")
+        assert read.status_code == 200
+        assert read.json()["role"] == "commenter"
+        assert (await client.delete(f"/api/v1/projects/{env['project_a'].id}")).status_code == 403
+    async with authed_client(env["owner"]) as client:
+        assert (await client.delete(f"/api/v1/projects/{env['project_a'].id}")).status_code == 204
+
+
+async def test_share_link_metadata_is_admin_only(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        link = await _create_link(client, env["project_a"].id)
+    for actor in (env["viewer"], env["guest"]):
+        async with authed_client(actor) as client:
+            assert (
+                await client.get(f"/api/v1/projects/{env['project_a'].id}/share-links")
+            ).status_code == 403
+            assert (
+                await client.get(f"/api/v1/projects/{env['project_a'].id}/share-links/{link['id']}")
+            ).status_code == 403
+
+
+async def test_guest_cannot_read_form_submissions(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        form = await client.post(
+            f"/api/v1/projects/{env['project_a'].id}/forms",
+            json={
+                "name": "Intake",
+                "fields": [{"kind": "title", "label": "Title", "is_required": True}],
+            },
+        )
+        assert form.status_code == 201, form.text
+        form_id = form.json()["id"]
+    async with authed_client(env["viewer"]) as client:
+        assert (
+            await client.get(f"/api/v1/projects/{env['project_a'].id}/forms/{form_id}/submissions")
+        ).status_code == 200
+    async with authed_client(env["guest"]) as client:
+        assert (
+            await client.get(f"/api/v1/projects/{env['project_a'].id}/forms/{form_id}/submissions")
+        ).status_code == 403
+
+
+async def test_guest_grant_changes_member_updated_at(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        before = (
+            await client.get(f"/api/v1/workspaces/{env['workspace'].id}/guests/{env['guest'].id}")
+        ).json()["updated_at"]
+        granted = await client.put(
+            f"/api/v1/workspaces/{env['workspace'].id}/guests/{env['guest'].id}"
+            f"/projects/{env['project_b'].id}",
+            params={"access": "comment"},
+        )
+        assert granted.status_code == 200, granted.text
+        after = (
+            await client.get(f"/api/v1/workspaces/{env['workspace'].id}/guests/{env['guest'].id}")
+        ).json()["updated_at"]
+        assert after != before

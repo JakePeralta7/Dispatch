@@ -9985,7 +9985,7 @@
         "type": "object"
       },
       "PublicShareRead": {
-        "description": "Everything one public link may reveal, and nothing else.\n\n``scope`` selects which section is populated: ``project`` fills\n``boards`` + ``tasks``, ``board`` fills ``board`` + ``statuses`` +\n``tasks``, ``task`` fills ``task``.",
+        "description": "Everything one public link may reveal, and nothing else.\n\n``scope`` selects which section is populated: ``project`` fills\n``tasks``, ``board`` fills ``board`` + ``statuses`` + ``tasks``,\n``task`` fills ``task``.",
         "properties": {
           "board": {
             "anyOf": [

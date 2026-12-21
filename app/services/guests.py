@@ -29,6 +29,7 @@ from app.models import (
     User,
     Workspace,
     WorkspaceMember,
+    utcnow,
 )
 from app.schemas.common import Items
 from app.schemas.workspaces import (
@@ -150,18 +151,25 @@ async def _validate_grants(db: AsyncSession, workspace: Workspace, grants: list)
 
 
 async def _replace_grants(
-    db: AsyncSession, workspace: Workspace, user_id: int, wanted: dict[int, str]
+    db: AsyncSession,
+    workspace: Workspace,
+    member: WorkspaceMember,
+    wanted: dict[int, str],
 ) -> None:
     """Set exactly the wanted grants for one guest inside this workspace."""
     project_ids = select(Project.id).where(Project.workspace_id == workspace.id)
     await db.execute(
         delete(ProjectMember).where(
-            ProjectMember.user_id == user_id,
+            ProjectMember.user_id == member.user_id,
             ProjectMember.project_id.in_(project_ids),
         )
     )
     for project_id, role in wanted.items():
-        db.add(ProjectMember(project_id=project_id, user_id=user_id, role=role))
+        db.add(ProjectMember(project_id=project_id, user_id=member.user_id, role=role))
+    # The grants live in another table, so the membership row's onupdate never
+    # fires: stamp it explicitly or GuestRead.updated_at (and the MCP
+    # expected_updated_at check built on it) cannot see grant changes.
+    member.updated_at = utcnow()
 
 
 async def list_guests(
@@ -295,7 +303,7 @@ async def invite_guest(
     if member is None:
         member = WorkspaceMember(workspace_id=workspace.id, user_id=invited.id, role=GUEST_ROLE)
         db.add(member)
-    await _replace_grants(db, workspace, invited.id, wanted)
+    await _replace_grants(db, workspace, member, wanted)
     await security_audit.record_security_event(
         db,
         security_audit.GUEST_INVITE,
@@ -327,7 +335,7 @@ async def update_guest(
     if guest_user is None:
         raise not_found("Guest")
     wanted = await _validate_grants(db, workspace, payload.project_grants)
-    await _replace_grants(db, workspace, user_id, wanted)
+    await _replace_grants(db, workspace, member, wanted)
     await security_audit.record_security_event(
         db,
         security_audit.GUEST_UPDATE,
@@ -364,6 +372,7 @@ async def grant_project(
         db.add(ProjectMember(project_id=project.id, user_id=user_id, role=role))
     else:
         existing.role = role
+    member.updated_at = utcnow()
     await security_audit.record_security_event(
         db,
         security_audit.GUEST_UPDATE,
@@ -382,13 +391,14 @@ async def revoke_project(
 ) -> None:
     """Remove one project grant from a guest (workspace admin+, idempotent)."""
     workspace, _role = await require_workspace_role(db, user, workspace_id, "admin")
-    await _guest_membership(db, workspace, user_id)
+    member = await _guest_membership(db, workspace, user_id)
     project = await db.get(Project, project_id)
     if project is None or project.workspace_id != workspace.id:
         raise not_found("Project")
     existing = await db.get(ProjectMember, (project.id, user_id))
     if existing is not None:
         await db.delete(existing)
+        member.updated_at = utcnow()
         await security_audit.record_security_event(
             db,
             security_audit.GUEST_UPDATE,
