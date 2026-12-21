@@ -137,21 +137,6 @@ class Operations:
     TASK_TEMPLATES_INSTANTIATE = "task_templates.instantiate"
     TASK_TEMPLATES_LIST = "task_templates.list"
     TASK_TEMPLATES_UPDATE = "task_templates.update"
-    PROJECTS_OVERVIEW_GET = "mcp.projects.overview.get"
-    PROJECTS_OVERVIEW_UPDATE = "mcp.projects.overview.update"
-    PROJECTS_OVERVIEW_RESOURCES_ADD = "mcp.projects.overview.resources.add"
-    PROJECTS_OVERVIEW_RESOURCES_UPDATE = "mcp.projects.overview.resources.update"
-    PROJECTS_OVERVIEW_RESOURCES_DELETE = "mcp.projects.overview.resources.delete"
-    PROJECTS_OVERVIEW_RESOURCES_REORDER = "mcp.projects.overview.resources.reorder"
-    PROJECTS_STATUS_UPDATES_LIST = "mcp.projects.status_updates.list"
-    PROJECTS_STATUS_UPDATES_CREATE = "mcp.projects.status_updates.create"
-    PROJECTS_STATUS_UPDATES_GET = "mcp.projects.status_updates.get"
-    PROJECTS_STATUS_UPDATES_UPDATE = "mcp.projects.status_updates.update"
-    PROJECTS_STATUS_UPDATES_DELETE = "mcp.projects.status_updates.delete"
-    PROJECTS_STATUS_UPDATES_COMMENTS_LIST = "mcp.projects.status_updates.comments.list"
-    PROJECTS_STATUS_UPDATES_COMMENTS_CREATE = "mcp.projects.status_updates.comments.create"
-    PROJECTS_STATUS_UPDATES_COMMENTS_UPDATE = "mcp.projects.status_updates.comments.update"
-    PROJECTS_STATUS_UPDATES_COMMENTS_DELETE = "mcp.projects.status_updates.comments.delete"
     WORKSPACES_CREATE = "mcp.workspaces.create"
     WORKSPACES_CUSTOM_FIELDS_CREATE = "mcp.workspaces.custom_fields.create"
     WORKSPACES_CUSTOM_FIELDS_DELETE = "mcp.workspaces.custom_fields.delete"
@@ -557,97 +542,6 @@ _EXTENSION_ROUTES: tuple[Route, ...] = (
     Route(Operations.INBOX_LIST, "GET", "/inbox", "inbox"),
     Route(Operations.INBOX_READ, "POST", "/inbox/read", "inbox"),
     Route(Operations.INBOX_READ_ALL, "POST", "/inbox/read-all", "inbox"),
-    # Project overview and status updates (EAB-98).
-    Route(
-        Operations.PROJECTS_OVERVIEW_GET,
-        "GET",
-        "/projects/{project_id}/overview",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_OVERVIEW_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/overview",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_OVERVIEW_RESOURCES_REORDER,
-        "PUT",
-        "/projects/{project_id}/overview/resources/order",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_OVERVIEW_RESOURCES_ADD,
-        "POST",
-        "/projects/{project_id}/overview/resources",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_OVERVIEW_RESOURCES_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/overview/resources/{resource_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_OVERVIEW_RESOURCES_DELETE,
-        "DELETE",
-        "/projects/{project_id}/overview/resources/{resource_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_LIST,
-        "GET",
-        "/projects/{project_id}/status-updates",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_CREATE,
-        "POST",
-        "/projects/{project_id}/status-updates",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_GET,
-        "GET",
-        "/projects/{project_id}/status-updates/{update_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/status-updates/{update_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_DELETE,
-        "DELETE",
-        "/projects/{project_id}/status-updates/{update_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_COMMENTS_LIST,
-        "GET",
-        "/projects/{project_id}/status-updates/{update_id}/comments",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_COMMENTS_CREATE,
-        "POST",
-        "/projects/{project_id}/status-updates/{update_id}/comments",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_COMMENTS_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/status-updates/{update_id}/comments/{comment_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_STATUS_UPDATES_COMMENTS_DELETE,
-        "DELETE",
-        "/projects/{project_id}/status-updates/{update_id}/comments/{comment_id}",
-        "projects",
-    ),
 )
 
 

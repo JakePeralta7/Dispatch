@@ -29,6 +29,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -64,7 +65,7 @@ def do_get_project_overview(client: DispatchClient, project_id: int) -> dict[str
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_project_overview(project_id: ProjectId) -> dict[str, Any]:
+def get_project_overview(project_id: ProjectId, *, detail: Detail = "detailed") -> dict[str, Any]:
     """Get a project's overview: brief, key facts, resources and health chip."""
     return do_get_project_overview(runtime.get_client(), project_id)
 
@@ -80,7 +81,11 @@ def do_list_project_status_updates(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_project_status_updates(
-    project_id: ProjectId, page: Page = 1, limit: Limit = 50
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 50,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List a project's status-update history, newest first (paginated)."""
     return do_list_project_status_updates(runtime.get_client(), project_id, page, limit)
@@ -94,7 +99,9 @@ def do_get_project_status_update(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_project_status_update(project_id: ProjectId, update_id: StatusUpdateId) -> dict[str, Any]:
+def get_project_status_update(
+    project_id: ProjectId, update_id: StatusUpdateId, *, detail: Detail = "detailed"
+) -> dict[str, Any]:
     """Get one project status update by id (status-update object)."""
     return do_get_project_status_update(runtime.get_client(), project_id, update_id)
 
@@ -114,7 +121,12 @@ def do_list_status_update_comments(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_status_update_comments(
-    project_id: ProjectId, update_id: StatusUpdateId, page: Page = 1, limit: Limit = 50
+    project_id: ProjectId,
+    update_id: StatusUpdateId,
+    page: Page = 1,
+    limit: Limit = 50,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List the discussion on one status update, oldest first (paginated)."""
     return do_list_status_update_comments(runtime.get_client(), project_id, update_id, page, limit)

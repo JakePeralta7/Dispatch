@@ -37,9 +37,11 @@ LIST_ITEM_MODELS: dict[str, Any] = {
     "list_project_activity": dm.ActivityRead,
     "list_project_custom_fields": dm.ProjectCustomFieldRead,
     "list_project_members": dm.ProjectMemberRead,
+    "list_project_status_updates": dm.StatusUpdateRead,
     "list_project_templates": dm.ProjectTemplateRead,
     "list_projects": dm.ProjectRead,
     "list_saved_filters": dm.SavedFilterRead,
+    "list_status_update_comments": dm.CommentRead,
     "list_statuses": dm.StatusRead,
     "list_tags": dm.TagRead,
     "list_task_activity": dm.ActivityRead,
@@ -56,9 +58,13 @@ LIST_ITEM_MODELS: dict[str, Any] = {
 }
 
 CUSTOM_OUTPUTS: dict[str, Any] = {
+    "delete_project_resource": DeletedResult,
+    "delete_project_status_update": DeletedResult,
+    "delete_status_update_comment": DeletedResult,
     "export_dashboard_csv": DashboardCsvResult,
     "export_project": ExportProjectResult,
     "export_workspace": ExportWorkspaceResult,
+    "reorder_project_resources": dm.ItemsProjectResourceRead,
 }
 
 MODEL_OUTPUTS: dict[str, Any] = {
@@ -103,7 +109,12 @@ MODEL_OUTPUTS: dict[str, Any] = {
     "get_inbox_unread_count": dm.InboxUnreadCount,
     "get_me": dm.UserRead,
     "get_notification_preferences": dm.NotificationPreferenceRead,
+    "add_project_resource": dm.ProjectResourceRead,
+    "add_status_update_comment": dm.CommentRead,
+    "create_project_status_update": dm.StatusUpdateRead,
     "get_project": dm.ProjectRead,
+    "get_project_overview": dm.ProjectOverviewRead,
+    "get_project_status_update": dm.StatusUpdateRead,
     "get_project_dashboard": dm.DashboardDataRead,
     "get_project_template": dm.ProjectTemplateDetailRead,
     "get_saved_filter": dm.SavedFilterRead,
@@ -137,6 +148,10 @@ MODEL_OUTPUTS: dict[str, Any] = {
     "update_notification_preferences": dm.NotificationPreferenceRead,
     "update_project": dm.ProjectRead,
     "update_project_custom_field": dm.ProjectCustomFieldRead,
+    "update_project_overview": dm.ProjectOverviewRead,
+    "update_project_resource": dm.ProjectResourceRead,
+    "update_project_status_update": dm.StatusUpdateRead,
+    "update_status_update_comment": dm.CommentRead,
     "update_project_member": dm.ProjectMemberRead,
     "update_project_template": dm.ProjectTemplateRead,
     "update_saved_filter": dm.SavedFilterRead,
