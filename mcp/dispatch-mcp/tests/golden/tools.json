@@ -722,6 +722,54 @@
     },
     "title": "Create comment"
   },
+  "create_notification_mute": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Mute one project or task (exactly one id; returns the mute).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "anyOf": [
+            {
+              "description": "Project id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "description": "Task id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        }
+      },
+      "title": "create_notification_muteArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_notification_muteDictOutput",
+      "type": "object"
+    },
+    "title": "Create notification mute"
+  },
   "create_project": {
     "annotations": {
       "destructive_hint": false,
@@ -2101,6 +2149,86 @@
     },
     "title": "Delete comment"
   },
+  "delete_notification_mute": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a mute; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "mute_id": {
+          "description": "Notification mute id (from list_notification_mutes).",
+          "minimum": 1,
+          "title": "Mute Id",
+          "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        }
+      },
+      "required": [
+        "mute_id"
+      ],
+      "title": "delete_notification_muteArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete notification mute"
+  },
   "delete_project": {
     "annotations": {
       "destructive_hint": true,
@@ -3288,6 +3416,27 @@
     },
     "title": "Export workspace"
   },
+  "get_inbox_unread_count": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get the unread inbox count for the caller ({\"unread\": n}).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "get_inbox_unread_countArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_inbox_unread_countDictOutput",
+      "type": "object"
+    },
+    "title": "Get inbox unread count"
+  },
   "get_me": {
     "annotations": {
       "destructive_hint": false,
@@ -3308,6 +3457,27 @@
       "type": "object"
     },
     "title": "Get me"
+  },
+  "get_notification_preferences": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get the caller's notification routing settings (versioned object).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "get_notification_preferencesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_notification_preferencesDictOutput",
+      "type": "object"
+    },
+    "title": "Get notification preferences"
   },
   "get_project": {
     "annotations": {
@@ -4233,7 +4403,7 @@
       "open_world_hint": false,
       "read_only_hint": true
     },
-    "description": "List derived inbox entries, newest first (paginated ListResult).",
+    "description": "List inbox entries, newest first, filtered by type/project/task.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -4263,6 +4433,51 @@
           "minimum": 1,
           "title": "Page",
           "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "description": "Project id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "description": "Task id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "mention",
+                "comment",
+                "assignment",
+                "reminder",
+                "task"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Inbox filter group: mention, comment, assignment, reminder or task; omit for every entry.",
+          "title": "Type"
         },
         "unread_only": {
           "default": false,
@@ -4331,6 +4546,94 @@
       "type": "object"
     },
     "title": "List inbox"
+  },
+  "list_notification_mutes": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List the caller's muted projects/tasks (paginated ListResult).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        }
+      },
+      "title": "list_notification_mutesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List notification mutes"
   },
   "list_project_activity": {
     "annotations": {
@@ -7819,6 +8122,100 @@
       "type": "object"
     },
     "title": "Update comment"
+  },
+  "update_notification_preferences": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update routing settings (>=1 field); expected_version guards races.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "digest_cadence": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "immediate",
+                "daily",
+                "weekly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Digest Cadence"
+        },
+        "digest_hour": {
+          "anyOf": [
+            {
+              "maximum": 23,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Digest Hour"
+        },
+        "email_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Email Enabled"
+        },
+        "expected_version": {
+          "description": "The preference version you last read; a mismatch returns CONFLICT with the current state and writes nothing.",
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "in_app_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "In App Enabled"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Timezone"
+        }
+      },
+      "required": [
+        "expected_version"
+      ],
+      "title": "update_notification_preferencesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_notification_preferencesDictOutput",
+      "type": "object"
+    },
+    "title": "Update notification preferences"
   },
   "update_project": {
     "annotations": {

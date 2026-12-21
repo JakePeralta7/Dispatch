@@ -95,5 +95,7 @@ export function authRoutes(meHandler: StubHandler): Record<string, StubHandler> 
     },
     '/auth/me': meHandler,
     '/auth/oidc/config': () => ({ body: { enabled: false } }),
+    // AppShell polls the inbox badge on every authenticated screen.
+    '/inbox/unread-count': () => ({ body: { unread: 0 } }),
   };
 }

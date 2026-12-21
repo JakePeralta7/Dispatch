@@ -10,7 +10,7 @@ from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import paged_cursor, write
 from dispatch_mcp.results import ListResult
-from dispatch_mcp.schema import Limit, Page
+from dispatch_mcp.schema import InboxType, Limit, Page, ProjectId, TaskId
 
 BeforeId = Annotated[
     int,
@@ -28,15 +28,26 @@ def do_list_inbox(
     limit: int = 50,
     before_id: int | None = None,
     unread_only: bool = False,
+    project_id: int | None = None,
+    task_id: int | None = None,
+    type: str | None = None,
 ) -> ListResult:
     # GET /inbox paginates with a before_id cursor (id descending) plus a
     # limit the server caps at 200; paged_cursor walks it to the page.
-    params: dict[str, bool] | None = {"unread_only": True} if unread_only else None
+    params: dict[str, Any] = {}
+    if unread_only:
+        params["unread_only"] = True
+    if project_id is not None:
+        params["project_id"] = project_id
+    if task_id is not None:
+        params["task_id"] = task_id
+    if type is not None:
+        params["type"] = type
     return paged_cursor(
         client,
         "GET",
         "/inbox",
-        params=params,
+        params=params or None,
         page=page,
         limit=limit,
         cursor_param="before_id",
@@ -51,9 +62,14 @@ def list_inbox(
     limit: Limit = 50,
     before_id: BeforeId | None = None,
     unread_only: bool = False,
+    project_id: ProjectId | None = None,
+    task_id: TaskId | None = None,
+    type: InboxType = None,
 ) -> ListResult:
-    """List derived inbox entries, newest first (paginated ListResult)."""
-    return do_list_inbox(runtime.get_client(), page, limit, before_id, unread_only)
+    """List inbox entries, newest first, filtered by type/project/task."""
+    return do_list_inbox(
+        runtime.get_client(), page, limit, before_id, unread_only, project_id, task_id, type
+    )
 
 
 @runtime.dispatch_errors

@@ -29,6 +29,7 @@ from .plugins.builtin import (
 from .registry import OperationRegistry
 from .resources import (
     AuthResource,
+    NotificationsResource,
     ProjectsResource,
     Resources,
     SavedFiltersResource,
@@ -149,6 +150,10 @@ class DispatchClient:
     @property
     def auth(self) -> AuthResource:
         return self._resources.auth
+
+    @property
+    def notifications(self) -> NotificationsResource:
+        return self._resources.notifications
 
     @property
     def projects(self) -> ProjectsResource:

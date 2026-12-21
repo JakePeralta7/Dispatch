@@ -133,6 +133,16 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_timezone",
             "retention_webhook_delivery_days",
             "retention_webhook_delivery_max_per_subscription",
+            "email_enabled",
+            "smtp_host",
+            "smtp_port",
+            "smtp_security",
+            "smtp_username",
+            "smtp_password",
+            "smtp_from_address",
+            "smtp_from_name",
+            "smtp_timeout_seconds",
+            "public_base_url",
         }
         for field in fields.values():
             for key in (

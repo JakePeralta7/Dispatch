@@ -36,7 +36,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, a
 from app.config import Settings
 from app.metrics import refresh_scheduler_metrics
 from app.models import SchedulerJob, utcnow
+from app.services.email import handle_email_job, scan_email_outbox
+from app.services.notification_delivery import (
+    handle_digest_job,
+    scan_immediate_notifications,
+    scan_notification_digests,
+)
 from app.services.reminders import handle_reminder_job, scan_due_reminders
+from app.services.settings import reload_effective_settings
 
 logger = logging.getLogger("dispatch.scheduler")
 
@@ -49,7 +56,9 @@ SCHEDULER_LOCK_KEY_2 = 0x53434844  # "SCHD"
 #: A running job older than this is considered abandoned by a dead process.
 STALE_RUNNING_AFTER = timedelta(minutes=5)
 
-JobHandler = Callable[[AsyncSession, SchedulerJob], Awaitable[None]]
+#: A handler owns one job kind inside the scheduler's transaction; the
+#: effective settings snapshot is passed along so handlers never re-read env.
+JobHandler = Callable[[AsyncSession, SchedulerJob, Settings], Awaitable[None]]
 
 
 @dataclass(slots=True)
@@ -63,6 +72,8 @@ class SchedulerState:
 @dataclass(frozen=True, slots=True)
 class SchedulerTickResult:
     reminders_enqueued: int = 0
+    emails_enqueued: int = 0
+    digests_enqueued: int = 0
     jobs_claimed: int = 0
     jobs_succeeded: int = 0
     jobs_failed: int = 0
@@ -70,10 +81,12 @@ class SchedulerTickResult:
     reclaimed: int = 0
 
 
-#: Kind -> handler. Reminder delivery is the only kind in E09; future
-#: scheduled automation registers here instead of growing the loop.
+#: Kind -> handler. Reminder delivery is E09's kind; E06 adds outbound email
+#: and notification digests as ordinary durable jobs instead of a second loop.
 JOB_HANDLERS: dict[str, JobHandler] = {
     "task.reminder": handle_reminder_job,
+    "email.send": handle_email_job,
+    "notification.digest": handle_digest_job,
 }
 
 _WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"[:100]
@@ -182,7 +195,10 @@ def _backoff(attempts: int) -> timedelta:
 
 
 async def run_one_job(
-    session_factory: async_sessionmaker[AsyncSession], *, now: datetime
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    now: datetime,
+    settings: Settings | None = None,
 ) -> tuple[str, bool, bool] | None:
     """Claim and execute one job.
 
@@ -205,10 +221,11 @@ async def run_one_job(
         if job is None:  # pragma: no cover - claimed rows are not deleted
             return None
         handler = JOB_HANDLERS.get(job.kind)
+        resolved = settings if settings is not None else Settings()
         try:
             if handler is None:
                 raise RuntimeError(f"unknown scheduler job kind {job.kind!r}")
-            await handler(db, job)
+            await handler(db, job, resolved)
             job.status = "succeeded"
             job.attempts += 1
             job.last_error = None
@@ -261,14 +278,20 @@ async def run_scheduler_tick(
 ) -> SchedulerTickResult:
     """One bounded scheduler pass (safe to call from tests)."""
     moment = now if now is not None else utcnow()
-    reminders = 0
+    reminders = emails = digests = 0
     reclaimed = 0
     claimed = succeeded = failed = dead = 0
     async with session_factory() as db:
         reclaimed = await reclaim_stale_jobs(db, now=moment)
         reminders = await scan_due_reminders(db, settings, now=moment)
+        # E06 producers ride the same tick: enqueue outbound email and due
+        # digests as ordinary jobs so retries/dead letters stay in one place.
+        emails = await scan_email_outbox(db, settings, now=moment)
+        digests = await scan_notification_digests(db, settings, now=moment)
+        immediate = await scan_immediate_notifications(db, settings, now=moment)
+        emails += immediate
     for _ in range(settings.scheduler_batch_size):
-        outcome = await run_one_job(session_factory, now=moment)
+        outcome = await run_one_job(session_factory, now=moment, settings=settings)
         if outcome is None:
             break
         status, ok, is_dead = outcome
@@ -289,6 +312,8 @@ async def run_scheduler_tick(
     )
     return SchedulerTickResult(
         reminders_enqueued=reminders,
+        emails_enqueued=emails,
+        digests_enqueued=digests,
         jobs_claimed=claimed,
         jobs_succeeded=succeeded,
         jobs_failed=failed,
@@ -309,8 +334,9 @@ async def scheduler_loop(
     during a tick or sleep releases the lock in ``finally`` and re-raises so
     the lifespan's ``await task`` completes promptly.
     """
-    interval = settings.scheduler_interval_seconds
     while True:
+        settings = await _refresh_runtime_settings(session_factory, settings)
+        interval = settings.scheduler_interval_seconds
         try:
             connection = await acquire_leadership(engine)
         except asyncio.CancelledError:
@@ -331,6 +357,11 @@ async def scheduler_loop(
                 if not await leadership_held(connection):
                     logger.warning("scheduler leadership lost; reacquiring")
                     break
+                # Runtime settings (SMTP, intervals, batch size) are UI-owned:
+                # refresh every tick, not just on leadership acquisition, so an
+                # admin change applies on the next pass without a restart.
+                settings = await _refresh_runtime_settings(session_factory, settings)
+                interval = settings.scheduler_interval_seconds
                 try:
                     await run_scheduler_tick(session_factory, settings, state=state)
                 except asyncio.CancelledError:
@@ -342,6 +373,17 @@ async def scheduler_loop(
             state.leader = False
             await release_leadership(connection)
             logger.info("scheduler leadership released")
+
+
+async def _refresh_runtime_settings(
+    session_factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> Settings:
+    """Reload the effective settings snapshot, keeping the last good one."""
+    try:
+        return await reload_effective_settings(session_factory, settings)
+    except Exception:  # noqa: BLE001 - a settings read failure must not stop ticks
+        logger.exception("scheduler settings reload failed; using last snapshot")
+        return settings
 
 
 def start_scheduler_task(

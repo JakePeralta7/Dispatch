@@ -1,6 +1,6 @@
 import { Button, ErrorSummary, type ErrorSummaryItem, FirstRunShell, FormField } from '@ui';
 import { type FormEvent, useState } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { toErrorSummaryItems } from '../api/errors';
 import { useLogin, useMe, useOidcConfig, useSetupStatus } from '../api/hooks';
 import { validateNextPath } from '../lib/nextPath';
@@ -83,6 +83,11 @@ export function LoginPage() {
           Log in
         </Button>
       </form>
+      <p className="mt-2 text-center text-small text-fg-muted">
+        <Link className="underline" to="/forgot-password">
+          Forgot password?
+        </Link>
+      </p>
       {oidcConfig.data?.enabled ? (
         <div className="mt-4 space-y-2">
           <p className="text-center text-small text-fg-muted">or</p>

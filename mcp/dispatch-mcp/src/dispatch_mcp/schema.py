@@ -124,6 +124,16 @@ Page = Annotated[
     Field(description="1-based page number.", ge=1),
 ]
 
+InboxType = Annotated[
+    Literal["mention", "comment", "assignment", "reminder", "task"] | None,
+    Field(
+        description=(
+            "Inbox filter group: mention, comment, assignment, reminder or task; "
+            "omit for every entry."
+        )
+    ),
+]
+
 Limit = Annotated[
     int,
     Field(
@@ -264,6 +274,7 @@ __all__ = [
     "ExportDocument",
     "IdempotencyKey",
     "ImportSource",
+    "InboxType",
     "Limit",
     "Page",
     "ParentCommentId",

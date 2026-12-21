@@ -120,6 +120,8 @@ _REQUIRED_JSONB_COLUMNS = {
     ("task_template", "tag_names"),
     ("task_template", "subtasks"),
     ("template_instantiation", "response_body"),
+    ("email_outbox", "context"),
+    ("notification", "payload"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

@@ -18,6 +18,14 @@ CustomFieldType = Literal["text", "number", "date", "single_select", "multi_sele
 RecurrenceFrequency = Literal["daily", "weekly", "monthly", "yearly"]
 SchedulerJobStatus = Literal["pending", "running", "succeeded", "failed", "dead_letter"]
 ReminderKind = Literal["due_soon", "overdue"]
+#: Durable notification kinds (the email/digest half of E06; the in-app inbox
+#: stays derived from activity). Reminder kinds reuse the same names.
+NotificationType = Literal["mention", "assignment", "comment", "due_soon", "overdue", "task_update"]
+DigestCadence = Literal["off", "immediate", "daily", "weekly"]
+EmailOutboxStatus = Literal["pending", "sent", "failed", "dead_letter", "cancelled"]
+EmailActionPurpose = Literal["password_reset", "invitation"]
+#: In-app inbox filter groups (map to activity verbs / change keys).
+InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task"]
 
 SavedViewLayout = Literal["list", "board", "calendar"]
 SavedViewSharing = Literal["private", "project"]
@@ -70,3 +78,9 @@ WEBHOOK_EVENT_TYPES: tuple[WebhookEventType, ...] = get_args(WebhookEventType)
 #: explicit acknowledgement, ``block`` refuses the move.
 DependencyPolicy = Literal["off", "warn", "block"]
 DEPENDENCY_POLICIES: tuple[DependencyPolicy, ...] = get_args(DependencyPolicy)
+
+NOTIFICATION_TYPES: tuple[NotificationType, ...] = get_args(NotificationType)
+DIGEST_CADENCES: tuple[DigestCadence, ...] = get_args(DigestCadence)
+EMAIL_OUTBOX_STATUSES: tuple[EmailOutboxStatus, ...] = get_args(EmailOutboxStatus)
+EMAIL_ACTION_PURPOSES: tuple[EmailActionPurpose, ...] = get_args(EmailActionPurpose)
+INBOX_FILTER_TYPES: tuple[InboxFilterType, ...] = get_args(InboxFilterType)

@@ -4,6 +4,89 @@
  */
 
 export interface paths {
+    "/api/v1/admin/email/outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Outbox
+         * @description Newest-first outbox history with an optional status filter.
+         */
+        get: operations["list_outbox_api_v1_admin_email_outbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email/outbox/{outbox_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Outbox
+         * @description Requeue a failed/dead-letter message with a fresh attempt budget.
+         *
+         *     Stale ``email.send`` scheduler jobs for the row are removed so the next
+         *     scan can enqueue under a fresh idempotency key (attempt 0).
+         */
+        post: operations["retry_outbox_api_v1_admin_email_outbox__outbox_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Email Status
+         * @description Transport readiness plus outbox counts by state.
+         */
+        get: operations["email_status_api_v1_admin_email_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test
+         * @description Send a synchronous test message to prove the SMTP settings work.
+         */
+        post: operations["send_test_api_v1_admin_email_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/scheduler/jobs": {
         parameters: {
             query?: never;
@@ -97,6 +180,26 @@ export interface paths {
         head?: never;
         /** Patch User */
         patch: operations["patch_user_api_v1_admin_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Invitation
+         * @description Queue an invitation email for a passwordless user (admin only).
+         */
+        post: operations["send_invitation_api_v1_admin_users__user_id__invitation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/users/{user_id}/reset-password": {
@@ -194,6 +297,26 @@ export interface paths {
         get: operations["get_csrf_api_v1_auth_csrf_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/invitation/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Invitation
+         * @description Set the first password for an invited (passwordless) account.
+         */
+        post: operations["accept_invitation_api_v1_auth_invitation_accept_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -314,6 +437,46 @@ export interface paths {
         get: operations["oidc_login_api_v1_auth_oidc_login_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Password Reset
+         * @description Redeem a reset token, set the password and revoke every session.
+         */
+        post: operations["confirm_password_reset_api_v1_auth_password_reset_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Password Reset
+         * @description Queue a reset email for an existing account; always the same answer.
+         */
+        post: operations["request_password_reset_api_v1_auth_password_reset_request_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -518,6 +681,11 @@ export interface paths {
         /**
          * List Inbox
          * @description Derived inbox entries, newest first, ``before_id`` cursor pagination.
+         *
+         *     Filters: ``unread_only``, ``project_id``, ``task_id`` and the ``type``
+         *     group (mention/comment/assignment/reminder/task). A user who turned
+         *     in-app notifications off gets an empty inbox; muted projects/tasks are
+         *     excluded by the shared derived conditions.
          */
         get: operations["list_inbox_api_v1_inbox_get"];
         put?: never;
@@ -559,9 +727,141 @@ export interface paths {
         put?: never;
         /**
          * Mark All Read
-         * @description Mark every currently-matching entry read (single INSERT..SELECT).
+         * @description Mark the currently-matching entries read (single INSERT..SELECT).
+         *
+         *     Accepts the same ``project_id``/``task_id``/``type`` filters as the list,
+         *     so "Mark all read" while a filter is active never clears the rest of the
+         *     inbox.
          */
         post: operations["mark_all_read_api_v1_inbox_read_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inbox Unread Count
+         * @description Unread inbox entries for the nav badge (same visibility as the list).
+         */
+        get: operations["inbox_unread_count_api_v1_inbox_unread_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notification Mutes
+         * @description The caller's muted projects and tasks, oldest first.
+         */
+        get: operations["list_notification_mutes_api_v1_notification_mutes_get"];
+        put?: never;
+        /**
+         * Create Notification Mute
+         * @description Mute one visible project or task (invisible targets are 404).
+         */
+        post: operations["create_notification_mute_api_v1_notification_mutes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-mutes/{mute_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Notification Mute
+         * @description Remove one of the caller's mutes (someone else's is 404).
+         */
+        delete: operations["delete_notification_mute_api_v1_notification_mutes__mute_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Notification Preferences
+         * @description Effective routing settings (defaults when never saved).
+         */
+        get: operations["read_notification_preferences_api_v1_notification_preferences_get"];
+        /**
+         * Update Notification Preferences
+         * @description Versioned update; a stale expected_version is 409 preference_conflict.
+         */
+        put: operations["update_notification_preferences_api_v1_notification_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-unsubscribe-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Unsubscribe Token
+         * @description Mint a footer token for the caller (only its hash is persisted).
+         */
+        post: operations["create_unsubscribe_token_api_v1_notification_unsubscribe_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unsubscribe
+         * @description Disable optional notification email from a footer token (idempotent).
+         */
+        post: operations["unsubscribe_api_v1_notifications_unsubscribe_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2090,6 +2390,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActionStatus
+         * @description Uniform, non-enumerating outcome of an email action.
+         */
+        ActionStatus: {
+            /** Status */
+            status: string;
+        };
         /** ActivityRead */
         ActivityRead: {
             actor: components["schemas"]["UserRef"] | null;
@@ -2691,6 +2999,91 @@ export interface components {
             value?: unknown;
         };
         /**
+         * EmailOutboxRead
+         * @description One outbox row; rendered bodies are omitted from list views.
+         */
+        EmailOutboxRead: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Idempotency Key */
+            idempotency_key: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Max Attempts */
+            max_attempts: number;
+            /**
+             * Next Attempt At
+             * Format: date-time
+             */
+            next_attempt_at: string;
+            /** Sent At */
+            sent_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "sent" | "failed" | "dead_letter" | "cancelled";
+            /** Subject */
+            subject: string;
+            /** Template Key */
+            template_key: string;
+            /** Template Version */
+            template_version: number;
+            /** To Address */
+            to_address: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** User Id */
+            user_id: number | null;
+        };
+        /**
+         * EmailStatusRead
+         * @description Transport configuration booleans plus bounded outbox counts.
+         */
+        EmailStatusRead: {
+            /** Cancelled */
+            cancelled: number;
+            /** Configured */
+            configured: boolean;
+            /** Dead Letter */
+            dead_letter: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Failed */
+            failed: number;
+            /** From Address */
+            from_address: string;
+            /** Pending */
+            pending: number;
+            /** Sent */
+            sent: number;
+        };
+        /**
+         * EmailTestCreate
+         * @description Optional recipient; defaults to the calling admin's own address.
+         */
+        EmailTestCreate: {
+            /** To Address */
+            to_address?: string | null;
+        };
+        /** EmailTestResult */
+        EmailTestResult: {
+            /** Sent */
+            sent: boolean;
+            /** To Address */
+            to_address: string;
+        };
+        /**
          * ErrorResponse
          * @description Canonical error body: RFC 9457 problem details + Dispatch extensions.
          *
@@ -2889,6 +3282,34 @@ export interface components {
             /** Marked */
             marked: number;
         };
+        /**
+         * InboxUnreadCount
+         * @description Unread derived-inbox entries for the nav badge.
+         */
+        InboxUnreadCount: {
+            /** Unread */
+            unread: number;
+        };
+        /** InvitationAccept */
+        InvitationAccept: {
+            /** Password */
+            password: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * InvitationSendResult
+         * @description Admin feedback for a queued invitation email.
+         */
+        InvitationSendResult: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Sent */
+            sent: boolean;
+        };
         /** Items[ActivityRead] */
         Items_ActivityRead_: {
             /** Items */
@@ -2919,10 +3340,20 @@ export interface components {
             /** Items */
             items: components["schemas"]["CustomFieldRead"][];
         };
+        /** Items[EmailOutboxRead] */
+        Items_EmailOutboxRead_: {
+            /** Items */
+            items: components["schemas"]["EmailOutboxRead"][];
+        };
         /** Items[InboxEntryRead] */
         Items_InboxEntryRead_: {
             /** Items */
             items: components["schemas"]["InboxEntryRead"][];
+        };
+        /** Items[NotificationMuteRead] */
+        Items_NotificationMuteRead_: {
+            /** Items */
+            items: components["schemas"]["NotificationMuteRead"][];
         };
         /** Items[ProjectCustomFieldRead] */
         Items_ProjectCustomFieldRead_: {
@@ -3007,12 +3438,99 @@ export interface components {
             username: string;
         };
         /**
+         * NotificationMuteCreate
+         * @description Mute exactly one project or task.
+         */
+        NotificationMuteCreate: {
+            /** Project Id */
+            project_id?: number | null;
+            /** Task Id */
+            task_id?: number | null;
+        };
+        /**
+         * NotificationMuteRead
+         * @description A mute with joined display names (deleted targets cascade away).
+         */
+        NotificationMuteRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: number | null;
+            /** Project Name */
+            project_name: string | null;
+            /** Task Id */
+            task_id: number | null;
+            /** Task Key */
+            task_key: string | null;
+            /** Task Title */
+            task_title: string | null;
+        };
+        /**
+         * NotificationPreferenceRead
+         * @description Effective routing settings plus their optimistic version.
+         */
+        NotificationPreferenceRead: {
+            /**
+             * Digest Cadence
+             * @enum {string}
+             */
+            digest_cadence: "off" | "immediate" | "daily" | "weekly";
+            /** Digest Hour */
+            digest_hour: number;
+            /** Email Enabled */
+            email_enabled: boolean;
+            /** In App Enabled */
+            in_app_enabled: boolean;
+            /** Timezone */
+            timezone: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * NotificationPreferenceUpdate
+         * @description Versioned partial update; omitted fields are unchanged.
+         */
+        NotificationPreferenceUpdate: {
+            /** Digest Cadence */
+            digest_cadence?: ("off" | "immediate" | "daily" | "weekly") | null;
+            /** Digest Hour */
+            digest_hour?: number | null;
+            /** Email Enabled */
+            email_enabled?: boolean | null;
+            /** Expected Version */
+            expected_version: number;
+            /** In App Enabled */
+            in_app_enabled?: boolean | null;
+            /** Timezone */
+            timezone?: string | null;
+        };
+        /**
          * OidcConfigRead
          * @description Public single-sign-on probe for the login page (no sensitive data).
          */
         OidcConfigRead: {
             /** Enabled */
             enabled: boolean;
+        };
+        /** PasswordResetConfirm */
+        PasswordResetConfirm: {
+            /** New Password */
+            new_password: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * PasswordResetRequest
+         * @description Username or email; the response never reveals which one exists.
+         */
+        PasswordResetRequest: {
+            /** Username Or Email */
+            username_or_email: string;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -4652,6 +5170,30 @@ export interface components {
             /** Ticket */
             ticket: string;
         };
+        /**
+         * UnsubscribeCreate
+         * @description Footer token presented by the public unsubscribe page.
+         */
+        UnsubscribeCreate: {
+            /** Token */
+            token: string;
+        };
+        /**
+         * UnsubscribeResult
+         * @description Idempotent result; an unknown token is simply not unsubscribed.
+         */
+        UnsubscribeResult: {
+            /** Unsubscribed */
+            unsubscribed: boolean;
+        };
+        /**
+         * UnsubscribeTokenRead
+         * @description A freshly minted unsubscribe bearer token (shown once).
+         */
+        UnsubscribeTokenRead: {
+            /** Token */
+            token: string;
+        };
         /** UserRead */
         UserRead: {
             /**
@@ -4946,6 +5488,168 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_outbox_api_v1_admin_email_outbox_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_EmailOutboxRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_outbox_api_v1_admin_email_outbox__outbox_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outbox_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailOutboxRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    email_status_api_v1_admin_email_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailStatusRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_test_api_v1_admin_email_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTestResult"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_scheduler_jobs_api_v1_admin_scheduler_jobs_get: {
         parameters: {
             query?: {
@@ -5191,6 +5895,46 @@ export interface operations {
             };
         };
     };
+    send_invitation_api_v1_admin_users__user_id__invitation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationSendResult"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     reset_password_api_v1_admin_users__user_id__reset_password_post: {
         parameters: {
             query?: never;
@@ -5371,6 +6115,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CsrfRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_invitation_api_v1_auth_invitation_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionStatus"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -5607,6 +6393,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_password_reset_api_v1_auth_password_reset_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionStatus"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    request_password_reset_api_v1_auth_password_reset_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionStatus"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -6058,6 +6928,9 @@ export interface operations {
                 limit?: number;
                 before_id?: number | null;
                 unread_only?: boolean;
+                project_id?: number | null;
+                task_id?: number | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task") | null;
             };
             header?: never;
             path?: never;
@@ -6138,7 +7011,11 @@ export interface operations {
     };
     mark_all_read_api_v1_inbox_read_all_post: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: number | null;
+                task_id?: number | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6152,6 +7029,322 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxMarkResult"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    inbox_unread_count_api_v1_inbox_unread_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxUnreadCount"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_notification_mutes_api_v1_notification_mutes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_NotificationMuteRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_notification_mute_api_v1_notification_mutes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationMuteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationMuteRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_notification_mute_api_v1_notification_mutes__mute_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mute_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_notification_preferences_api_v1_notification_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferenceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_notification_preferences_api_v1_notification_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferenceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferenceRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_unsubscribe_token_api_v1_notification_unsubscribe_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeTokenRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unsubscribe_api_v1_notifications_unsubscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeResult"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

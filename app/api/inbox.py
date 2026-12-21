@@ -23,6 +23,7 @@ from app.api.deps import Caller, DbSession
 from app.models import (
     ActivityEvent,
     InboxRead,
+    NotificationMute,
     Project,
     Task,
     TaskAssignee,
@@ -32,8 +33,11 @@ from app.models import (
 )
 from app.schemas.common import Items
 from app.schemas.inbox import InboxEntryRead, InboxMarkRead, InboxMarkResult
+from app.schemas.notifications import InboxUnreadCount
 from app.schemas.users import user_ref
 from app.services.authz import visible_project_id_select
+from app.services.notifications import get_preference_row
+from app.vocabularies import InboxFilterType
 
 router = APIRouter(tags=["inbox"])
 
@@ -60,6 +64,12 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
         ActivityEvent.verb == "comment.mentioned",
         ActivityEvent.changes["mentioned_user_ids"].contains([user_id]),
     )
+    muted_projects = select(NotificationMute.project_id).where(
+        NotificationMute.user_id == user_id, NotificationMute.project_id.is_not(None)
+    )
+    muted_tasks = select(NotificationMute.task_id).where(
+        NotificationMute.user_id == user_id, NotificationMute.task_id.is_not(None)
+    )
     return [
         ActivityEvent.task_id.is_not(None),
         or_(ActivityEvent.actor_id.is_(None), ActivityEvent.actor_id != user_id),  # noqa: E712
@@ -74,7 +84,34 @@ def _derived_conditions(user_id: int, visible_ids: Select[int]) -> list[Any]:
         Project.deleted_at.is_(None),
         Task.deleted_at.is_(None),
         ~parent_deleted,
+        # Muted projects/tasks are hidden from the inbox and its badge.
+        Task.project_id.not_in(muted_projects),
+        Task.id.not_in(muted_tasks),
     ]
+
+
+def _type_condition(filter_type: InboxFilterType) -> Any:
+    """Map an inbox filter group to its activity predicate."""
+    if filter_type == "mention":
+        return ActivityEvent.verb == "comment.mentioned"
+    if filter_type == "comment":
+        return ActivityEvent.verb.like("comment.%")
+    if filter_type == "assignment":
+        # Primary patch, multi-assignee plan, or the assignee subresource.
+        return or_(
+            ActivityEvent.verb.in_(
+                (
+                    "task.assignee_added",
+                    "task.assignee_removed",
+                    "task.assignee_primary_changed",
+                )
+            ),
+            ActivityEvent.changes.has_key("assignee_id"),  # noqa: W601 - JSONB key test
+            ActivityEvent.changes.has_key("assignee_ids"),  # noqa: W601 - JSONB key test
+        )
+    if filter_type == "reminder":
+        return ActivityEvent.verb.in_(("task.due_soon", "task.overdue"))
+    return ActivityEvent.verb.like("task.%")
 
 
 def _derived_activity_ids(user_id: int, visible_ids: Select[int]) -> Select[int]:
@@ -93,9 +130,21 @@ async def list_inbox(
     limit: int = Query(default=_DEFAULT_LIMIT, ge=1),
     before_id: int | None = None,
     unread_only: bool = False,
+    project_id: int | None = Query(default=None, ge=1),
+    task_id: int | None = Query(default=None, ge=1),
+    type: InboxFilterType | None = None,  # noqa: A002 - public query-param name
 ) -> Items[InboxEntryRead]:
-    """Derived inbox entries, newest first, ``before_id`` cursor pagination."""
+    """Derived inbox entries, newest first, ``before_id`` cursor pagination.
+
+    Filters: ``unread_only``, ``project_id``, ``task_id`` and the ``type``
+    group (mention/comment/assignment/reminder/task). A user who turned
+    in-app notifications off gets an empty inbox; muted projects/tasks are
+    excluded by the shared derived conditions.
+    """
     user_id = current.user.id
+    preference = await get_preference_row(db, user_id)
+    if preference is not None and not preference.in_app_enabled:
+        return Items(items=[])
     read_ids = select(InboxRead.activity_id).where(InboxRead.user_id == user_id)
     stmt = (
         select(
@@ -120,6 +169,12 @@ async def list_inbox(
         stmt = stmt.where(ActivityEvent.id < before_id)
     if unread_only:
         stmt = stmt.where(ActivityEvent.id.not_in(read_ids))
+    if project_id is not None:
+        stmt = stmt.where(Task.project_id == project_id)
+    if task_id is not None:
+        stmt = stmt.where(Task.id == task_id)
+    if type is not None:
+        stmt = stmt.where(_type_condition(type))
     stmt = stmt.order_by(ActivityEvent.id.desc()).limit(min(limit, _MAX_LIMIT))
     rows = (await db.execute(stmt)).all()
     items: list[InboxEntryRead] = []
@@ -143,6 +198,21 @@ async def list_inbox(
             )
         )
     return Items(items=items)
+
+
+@router.get("/inbox/unread-count", response_model=InboxUnreadCount)
+async def inbox_unread_count(db: DbSession, current: Caller) -> InboxUnreadCount:
+    """Unread inbox entries for the nav badge (same visibility as the list)."""
+    user_id = current.user.id
+    preference = await get_preference_row(db, user_id)
+    if preference is not None and not preference.in_app_enabled:
+        return InboxUnreadCount(unread=0)
+    read_ids = select(InboxRead.activity_id).where(InboxRead.user_id == user_id)
+    matching = _derived_activity_ids(user_id, visible_project_id_select(current.user)).where(
+        ActivityEvent.id.not_in(read_ids)
+    )
+    unread = await db.scalar(select(func.count()).select_from(matching.subquery()))
+    return InboxUnreadCount(unread=int(unread or 0))
 
 
 async def _insert_reads(db: AsyncSession, user_id: int, activity_ids: Select[int]) -> int:
@@ -177,8 +247,25 @@ async def mark_read(payload: InboxMarkRead, db: DbSession, current: Caller) -> I
 
 
 @router.post("/inbox/read-all", response_model=InboxMarkResult)
-async def mark_all_read(db: DbSession, current: Caller) -> InboxMarkResult:
-    """Mark every currently-matching entry read (single INSERT..SELECT)."""
+async def mark_all_read(
+    db: DbSession,
+    current: Caller,
+    project_id: int | None = Query(default=None, ge=1),
+    task_id: int | None = Query(default=None, ge=1),
+    type: InboxFilterType | None = None,  # noqa: A002 - public query-param name
+) -> InboxMarkResult:
+    """Mark the currently-matching entries read (single INSERT..SELECT).
+
+    Accepts the same ``project_id``/``task_id``/``type`` filters as the list,
+    so "Mark all read" while a filter is active never clears the rest of the
+    inbox.
+    """
     matching = _derived_activity_ids(current.user.id, visible_project_id_select(current.user))
+    if project_id is not None:
+        matching = matching.where(Task.project_id == project_id)
+    if task_id is not None:
+        matching = matching.where(Task.id == task_id)
+    if type is not None:
+        matching = matching.where(_type_condition(type))
     marked = await _insert_reads(db, current.user.id, matching)
     return InboxMarkResult(marked=marked)

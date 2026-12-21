@@ -34,6 +34,7 @@ from app.models import (
     Workspace,
     utcnow,
 )
+from app.services.notifications import notify_task_event, task_key
 from app.vocabularies import ReminderKind
 
 #: Upper bound of reminder jobs one scan may enqueue.
@@ -177,7 +178,9 @@ async def scan_due_reminders(
     return inserted
 
 
-async def handle_reminder_job(db: AsyncSession, job: SchedulerJob) -> None:
+async def handle_reminder_job(
+    db: AsyncSession, job: SchedulerJob, settings: Settings | None = None
+) -> None:
     """Deliver one reminder as a system activity row, guarded by its ledger.
 
     The task may have been deleted, completed or rescheduled since the job
@@ -222,3 +225,24 @@ async def handle_reminder_job(db: AsyncSession, job: SchedulerJob) -> None:
     reminder = await db.get(TaskReminder, reminder_id)
     if reminder is not None:
         reminder.activity_id = activity.id
+    project = await db.get(Project, task.project_id)
+    if project is not None:
+        # The durable notification feeds email/digests; the derived inbox
+        # keeps surfacing the same activity row, unchanged.
+        key = task_key(project, task)
+        title = (
+            f"{key} is due {due_date.isoformat()}"
+            if kind == "due_soon"
+            else f"{key} was due {due_date.isoformat()}"
+        )
+        await notify_task_event(
+            db,
+            task=task,
+            project=project,
+            actor=None,
+            type=kind,
+            title=title,
+            body=task.title,
+            activity_id=activity.id,
+            payload={"due_date": due_date.isoformat()},
+        )

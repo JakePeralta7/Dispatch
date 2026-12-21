@@ -134,7 +134,7 @@ async def test_defaults_and_snapshot_shape(db_session: AsyncSession) -> None:
     assert snapshot.values["trusted_proxies"] == []
     assert snapshot.values["attachment_max_bytes"] == 25 * 1024 * 1024
     assert snapshot.values["retention_enabled"] is True
-    assert snapshot.secret_configured == {"oidc_client_secret": False}
+    assert snapshot.secret_configured == {"oidc_client_secret": False, "smtp_password": False}
     assert "oidc_client_secret" not in snapshot.values
 
 
@@ -213,7 +213,10 @@ async def test_secret_set_keep_clear_and_ciphertext_at_rest(
             settings_key=SETTINGS_KEY,
         )
     assert set_result.revision == 1
-    assert set_result.snapshot.secret_configured == {"oidc_client_secret": True}
+    assert set_result.snapshot.secret_configured == {
+        "oidc_client_secret": True,
+        "smtp_password": False,
+    }
     assert "very-secret-value-1" not in repr(set_result)
     assert "very-secret-value-1" not in "\n".join(r.getMessage() for r in caplog.records)
 
@@ -232,7 +235,10 @@ async def test_secret_set_keep_clear_and_ciphertext_at_rest(
         settings_key=SETTINGS_KEY,
     )
     assert keep_blank.revision == 2
-    assert keep_blank.snapshot.secret_configured == {"oidc_client_secret": True}
+    assert keep_blank.snapshot.secret_configured == {
+        "oidc_client_secret": True,
+        "smtp_password": False,
+    }
     kept = await get_secret_row(db_session, "oidc_client_secret")
     assert kept is not None
     assert decrypt_secret(kept.ciphertext, SETTINGS_KEY) == "very-secret-value-1"
@@ -246,7 +252,7 @@ async def test_secret_set_keep_clear_and_ciphertext_at_rest(
         settings_key=SETTINGS_KEY,
     )
     assert other.revision == 3
-    assert other.snapshot.secret_configured == {"oidc_client_secret": True}
+    assert other.snapshot.secret_configured == {"oidc_client_secret": True, "smtp_password": False}
     assert (await list_secret_rows(db_session))["oidc_client_secret"] == kept.ciphertext
 
     # Non-empty replaces.
@@ -271,7 +277,10 @@ async def test_secret_set_keep_clear_and_ciphertext_at_rest(
         settings_key=SETTINGS_KEY,
     )
     assert cleared.revision == 5
-    assert cleared.snapshot.secret_configured == {"oidc_client_secret": False}
+    assert cleared.snapshot.secret_configured == {
+        "oidc_client_secret": False,
+        "smtp_password": False,
+    }
     assert await get_secret_row(db_session, "oidc_client_secret") is None
 
 
@@ -330,7 +339,10 @@ async def test_secret_write_requires_settings_key_and_rejects_non_string(
         settings_key=SecretStr(""),
     )
     assert cleared.revision == 3
-    assert cleared.snapshot.secret_configured == {"oidc_client_secret": False}
+    assert cleared.snapshot.secret_configured == {
+        "oidc_client_secret": False,
+        "smtp_password": False,
+    }
     assert await get_secret_row(db_session, "oidc_client_secret") is None
 
 
@@ -441,7 +453,7 @@ async def test_legacy_env_import_once_encrypts_and_logs_names_only(
         assert snapshot.values["attachment_max_bytes"] == 4096
         assert snapshot.values["retention_enabled"] is False
         assert snapshot.values["trusted_proxies"] == ["127.0.0.1", "10.0.0.0/8"]
-        assert snapshot.secret_configured == {"oidc_client_secret": True}
+        assert snapshot.secret_configured == {"oidc_client_secret": True, "smtp_password": False}
         row = await get_secret_row(db, "oidc_client_secret")
         assert row is not None
         assert "legacy-secret-value" not in row.ciphertext
@@ -506,7 +518,7 @@ async def test_legacy_env_import_missing_key_skips_secret_without_leaking(
         snapshot = await get_settings_snapshot(db)
         assert snapshot.values["cookie_secure"] is True
         assert snapshot.values["oidc_enabled"] is True
-        assert snapshot.secret_configured == {"oidc_client_secret": False}
+        assert snapshot.secret_configured == {"oidc_client_secret": False, "smtp_password": False}
         assert await list_secret_rows(db) == {}
 
 

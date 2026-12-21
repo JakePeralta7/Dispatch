@@ -29,6 +29,7 @@ from app.models import Project, ProjectMember, Task, TaskAssignee, User, Workspa
 from app.schemas.tasks import TaskAssigneeRead, TaskCreate
 from app.schemas.users import user_ref
 from app.services.authz import project_role_from
+from app.services.notifications import notify_assignees
 from app.services.tasks.activity import _record, publish_activity_row
 from app.services.tasks.core import (
     _eligible_user,
@@ -393,6 +394,14 @@ async def add_task_assignee(db: AsyncSession, user: User, task_id: int, user_id:
         actor_id=user.id,
         verb="task.assignee_added",
         changes={"user_id": user_id, "primary_id": primary},
+    )
+    await notify_assignees(
+        db,
+        task=task,
+        project=project,
+        actor=user,
+        user_ids=[user_id],
+        activity_id=row.id,
     )
     await db.commit()
     await publish_activity_row(db, row)

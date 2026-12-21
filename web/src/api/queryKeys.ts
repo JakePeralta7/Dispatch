@@ -68,6 +68,15 @@ export const taskTemplateDetailQueryKey = (workspaceId: number, templateId: numb
 export const searchQueryKey = (q: string) => ['search', q] as const;
 export const savedFiltersQueryKey = ['saved-filters'] as const;
 export const inboxQueryKey = ['inbox'] as const;
+/** Prefix matching every filtered inbox list (invalidation only). */
+export const inboxListQueryKey = (filters = '') =>
+  filters === '' ? inboxQueryKey : (['inbox', filters] as const);
+export const inboxUnreadCountQueryKey = ['inbox-unread-count'] as const;
+export const notificationPreferencesQueryKey = ['notification-preferences'] as const;
+export const notificationMutesQueryKey = ['notification-mutes'] as const;
+export const emailStatusQueryKey = ['email-status'] as const;
+export const emailOutboxQueryKey = (filters = '') =>
+  filters === '' ? (['email-outbox'] as const) : (['email-outbox', filters] as const);
 export const apiTokensQueryKey = ['api-tokens'] as const;
 export const settingsQueryKey = ['settings'] as const;
 export const schedulerStatusQueryKey = ['scheduler-status'] as const;

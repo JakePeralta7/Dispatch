@@ -80,7 +80,11 @@ from sqlalchemy.orm import aliased
 from app.config import Settings
 from app.models import (
     ActivityEvent,
+    EmailActionToken,
+    EmailOutbox,
     InboxRead,
+    Notification,
+    NotificationUnsubscribeToken,
     SchedulerJob,
     Session,
     TaskIdempotency,
@@ -93,8 +97,11 @@ logger = logging.getLogger("dispatch.retention")
 
 __all__ = [
     "RetentionResult",
+    "purge_delivered_notifications",
+    "purge_expired_email_tokens",
     "purge_expired_idempotency",
     "purge_expired_template_instantiations",
+    "purge_finished_email_outbox",
     "purge_finished_scheduler_jobs",
     "purge_expired_sessions",
     "purge_old_activity",
@@ -116,6 +123,9 @@ class RetentionResult:
     template_instantiations_deleted: int = 0
     scheduler_jobs_deleted: int = 0
     webhook_deliveries_deleted: int = 0
+    notifications_deleted: int = 0
+    email_outbox_deleted: int = 0
+    email_tokens_deleted: int = 0
 
 
 def _check_bounds(batch_size: int, max_per_run: int) -> None:
@@ -430,6 +440,26 @@ async def run_retention_sweep(
             batch_size=batch_size,
             max_per_run=max_per_run,
         )
+        notifications_deleted = await purge_delivered_notifications(
+            db,
+            now=moment,
+            retention_days=retention_days,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
+        email_outbox_deleted = await purge_finished_email_outbox(
+            db,
+            now=moment,
+            retention_days=retention_days,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
+        email_tokens_deleted = await purge_expired_email_tokens(
+            db,
+            now=moment,
+            batch_size=batch_size,
+            max_per_run=max_per_run,
+        )
     result = RetentionResult(
         activity_deleted=activity_deleted,
         inbox_read_deleted=receipts_deleted,
@@ -438,6 +468,9 @@ async def run_retention_sweep(
         template_instantiations_deleted=template_instantiations_deleted,
         scheduler_jobs_deleted=scheduler_jobs_deleted,
         webhook_deliveries_deleted=webhook_deliveries_deleted,
+        notifications_deleted=notifications_deleted,
+        email_outbox_deleted=email_outbox_deleted,
+        email_tokens_deleted=email_tokens_deleted,
     )
     if (
         activity_deleted
@@ -447,11 +480,15 @@ async def run_retention_sweep(
         or template_instantiations_deleted
         or scheduler_jobs_deleted
         or webhook_deliveries_deleted
+        or notifications_deleted
+        or email_outbox_deleted
+        or email_tokens_deleted
     ):
         logger.info(
             "retention sweep deleted activity=%s inbox_read=%s sessions=%s "
             "idempotency=%s template_instantiations=%s scheduler_jobs=%s "
-            "webhook_deliveries=%s",
+            "webhook_deliveries=%s notifications=%s email_outbox=%s "
+            "email_tokens=%s",
             result.activity_deleted,
             result.inbox_read_deleted,
             result.sessions_deleted,
@@ -459,6 +496,9 @@ async def run_retention_sweep(
             result.template_instantiations_deleted,
             result.scheduler_jobs_deleted,
             result.webhook_deliveries_deleted,
+            result.notifications_deleted,
+            result.email_outbox_deleted,
+            result.email_tokens_deleted,
         )
     return result
 
@@ -517,6 +557,136 @@ def start_retention_task(
         ),
         name="retention-sweep",
     )
+
+
+async def purge_delivered_notifications(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete notification rows past the horizon (delivered or not).
+
+    The durable record exists to feed email/digests; once it is older than the
+    activity horizon it is history (the activity row's own sweep is separate).
+    Batched and bounded like every sweep; ``retention_days <= 0`` retains.
+    """
+    if retention_days <= 0:
+        return 0
+    _check_bounds(batch_size, max_per_run)
+    cutoff = now - timedelta(days=retention_days)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        ids = list(
+            (
+                await db.scalars(
+                    select(Notification.id)
+                    .where(Notification.created_at < cutoff)
+                    .order_by(Notification.id)
+                    .limit(take)
+                )
+            ).all()
+        )
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(Notification).where(Notification.id.in_(ids), Notification.created_at < cutoff)
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total
+
+
+async def purge_finished_email_outbox(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    retention_days: int,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete sent/cancelled outbox rows past the horizon.
+
+    Failed and dead-letter rows stay for admin inspection/retry, mirroring the
+    scheduler-job sweep. Batched and bounded; ``retention_days <= 0`` retains.
+    """
+    if retention_days <= 0:
+        return 0
+    _check_bounds(batch_size, max_per_run)
+    cutoff = now - timedelta(days=retention_days)
+    deleted_total = 0
+    while deleted_total < max_per_run:
+        take = min(batch_size, max_per_run - deleted_total)
+        ids = list(
+            (
+                await db.scalars(
+                    select(EmailOutbox.id)
+                    .where(
+                        EmailOutbox.status.in_(("sent", "cancelled")),
+                        EmailOutbox.updated_at < cutoff,
+                    )
+                    .order_by(EmailOutbox.id)
+                    .limit(take)
+                )
+            ).all()
+        )
+        if not ids:
+            break
+        deleted = await db.execute(
+            delete(EmailOutbox).where(
+                EmailOutbox.id.in_(ids),
+                EmailOutbox.status.in_(("sent", "cancelled")),
+                EmailOutbox.updated_at < cutoff,
+            )
+        )
+        await db.commit()
+        batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+        deleted_total += batch_deleted
+        if batch_deleted < take:
+            break
+    return deleted_total
+
+
+async def purge_expired_email_tokens(
+    db: AsyncSession,
+    *,
+    now: datetime,
+    batch_size: int,
+    max_per_run: int,
+) -> int:
+    """Delete expired unsubscribe and action tokens (own expiry is the horizon)."""
+    _check_bounds(batch_size, max_per_run)
+    deleted_total = 0
+    for model in (NotificationUnsubscribeToken, EmailActionToken):
+        while deleted_total < max_per_run:
+            take = min(batch_size, max_per_run - deleted_total)
+            ids = list(
+                (
+                    await db.scalars(
+                        select(model.id)
+                        .where(model.expires_at <= now)
+                        .order_by(model.id)
+                        .limit(take)
+                    )
+                ).all()
+            )
+            if not ids:
+                break
+            deleted = await db.execute(
+                delete(model).where(model.id.in_(ids), model.expires_at <= now)
+            )
+            await db.commit()
+            batch_deleted = int(getattr(deleted, "rowcount", 0) or 0)
+            deleted_total += batch_deleted
+            if batch_deleted < take:
+                break
+    return deleted_total
 
 
 async def purge_finished_scheduler_jobs(

@@ -184,6 +184,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "custom_fields",
         "retention",
         "scheduler",
+        "email",
     )
     assert tuple(field.key for field in FIELDS) == (
         "log_level",
@@ -211,6 +212,16 @@ def test_section_and_field_metadata_snapshot() -> None:
         "reminder_due_soon_minutes",
         "reminder_overdue_enabled",
         "reminder_timezone",
+        "email_enabled",
+        "smtp_host",
+        "smtp_port",
+        "smtp_security",
+        "smtp_username",
+        "smtp_password",
+        "smtp_from_address",
+        "smtp_from_name",
+        "smtp_timeout_seconds",
+        "public_base_url",
     )
     assert {field.key: field.type for field in FIELDS} == {
         "log_level": "enum",
@@ -238,8 +249,18 @@ def test_section_and_field_metadata_snapshot() -> None:
         "reminder_timezone": "string",
         "retention_webhook_delivery_days": "integer",
         "retention_webhook_delivery_max_per_subscription": "integer",
+        "email_enabled": "boolean",
+        "smtp_host": "string",
+        "smtp_port": "integer",
+        "smtp_security": "enum",
+        "smtp_username": "string",
+        "smtp_password": "string",
+        "smtp_from_address": "string",
+        "smtp_from_name": "string",
+        "smtp_timeout_seconds": "integer",
+        "public_base_url": "string",
     }
-    assert SECRET_KEYS == ("oidc_client_secret",)
+    assert SECRET_KEYS == ("oidc_client_secret", "smtp_password")
     assert sorted(READ_ONLY_SETTING_KEYS) == [
         "attachment_dir",
         "backup_dir",
@@ -255,6 +276,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "oidc_client_secret_configured",
         "pg_dump_bin",
         "settings_key",
+        "smtp_password_configured",
         "storage_backend",
     ]
     assert set(FIELD_BY_KEY) == {field.key for field in FIELDS}
