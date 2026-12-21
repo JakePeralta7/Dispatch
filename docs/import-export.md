@@ -206,9 +206,16 @@ the export stream:
   single assignee unchanged; on import every entry is matched to the target
   workspace and the primary falls back to the first matched entry when the
   archived primary cannot be mapped.
+- Task approvals are archived as an additive `approval` object
+  (`state`, `policy`, `round`, requester/decider ids, decision note and
+  approver votes). The archive's `users` list includes approval participants;
+  on import each approver is matched to the target workspace and unmapped
+  approvers are dropped with a warning (an approval with no mapped approver is
+  not restored).
 
 The CSV export (`key,title,status,priority,assignee,due,created,updated,
-parent_key,assignee_username`, BOM-prefixed, formula-injection neutralised)
+parent_key,assignee_username,approval_state,approval_approvers`, BOM-prefixed,
+formula-injection neutralised)
 carries only the primary assignee (the JSON archive round-trips the full set)
 and round-trips through the generic CSV importer: `key` becomes `task_key`,
 `parent_key` reconnects subtasks, and `assignee_username` (appended, so older

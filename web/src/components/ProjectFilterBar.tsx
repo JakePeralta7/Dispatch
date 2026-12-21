@@ -17,6 +17,8 @@ import {
   useWorkspaceTags,
 } from '../api/hooks';
 import {
+  APPROVAL_STATES,
+  type ApprovalState,
   criteriaFromFilters,
   defaultSortDirection,
   EMPTY_FILTERS,
@@ -410,6 +412,8 @@ export function ProjectFilterBar({
     Number(value.watcherId !== null) +
     Number(value.completed !== null) +
     Number(value.milestone !== null) +
+    value.approvalStates.length +
+    Number(value.approverId !== null) +
     value.customFieldFilters.length +
     value.customFieldEmpty.length;
   const clearFilters = () => onChange({ ...EMPTY_FILTERS });
@@ -604,6 +608,38 @@ export function ProjectFilterBar({
                 { value: '', label: 'Anyone' },
                 { value: 'me', label: 'Tasks I watch' },
               ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-approval"
+              label="Approval"
+              value={value.approvalStates[0] ?? ''}
+              onChange={(next) =>
+                set({
+                  approvalStates: next === '' ? [] : [next as ApprovalState],
+                })
+              }
+              options={[
+                { value: '', label: 'Any approval' },
+                ...APPROVAL_STATES.map((state) => ({
+                  value: state,
+                  label: state.replaceAll('_', ' '),
+                })),
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-approver"
+              label="Approver"
+              value={value.approverId === null ? '' : String(value.approverId)}
+              onChange={(next) =>
+                set({
+                  approverId: next === '' ? null : next === 'me' ? 'me' : Number(next),
+                })
+              }
+              options={memberOptions}
             />
           </div>
           {(

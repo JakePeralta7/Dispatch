@@ -40,7 +40,12 @@ from app.services.authz import (
     visible_project_id_select,
 )
 from app.services.task_queries import normalize_sort
-from app.vocabularies import DUE_FILTERS, TASK_GROUP_FIELDS, TASK_PRIORITIES
+from app.vocabularies import (
+    APPROVAL_STATES,
+    DUE_FILTERS,
+    TASK_GROUP_FIELDS,
+    TASK_PRIORITIES,
+)
 
 _CATEGORY_VALUES = TASK_CATEGORIES
 _CRITERIA_KEYS = frozenset(
@@ -63,6 +68,9 @@ _CRITERIA_KEYS = frozenset(
         "completed",
         # EAB94 milestone filter.
         "is_milestone",
+        # EAB103 approval filters.
+        "approval_state",
+        "approver_id",
         # EAB82 custom-field filters.
         "custom_field_id",
         "custom_field_value",
@@ -71,7 +79,7 @@ _CRITERIA_KEYS = frozenset(
     }
 )
 _DATE_KEYS = frozenset({"due_before", "due_after", "start_before", "start_after"})
-_USER_FILTER_KEYS = frozenset({"assignee_id", "created_by", "watcher"})
+_USER_FILTER_KEYS = frozenset({"assignee_id", "created_by", "watcher", "approver_id"})
 _CUSTOM_SORT = re.compile(r"^[1-9]\d*:(asc|desc)$")
 _GROUP_BY = re.compile(r"^field:[1-9]\d*$")
 #: Keep in sync with web/src/features/saved-views.ts BASE_LIST_COLUMNS:
@@ -140,6 +148,14 @@ def validate_criteria(raw: Any) -> dict[str, object]:
                 not isinstance(item, str) or item not in TASK_PRIORITIES for item in value
             ):
                 raise _invalid("priority must be a list of none, low, medium, high, urgent.")
+            normalized[key] = list(value)
+        elif key == "approval_state":
+            if not isinstance(value, list) or any(
+                not isinstance(item, str) or item not in APPROVAL_STATES for item in value
+            ):
+                raise _invalid(
+                    "approval_state must be a list of " + ", ".join(APPROVAL_STATES) + "."
+                )
             normalized[key] = list(value)
         elif key in _DATE_KEYS:
             normalized[key] = _iso_date(value, key)

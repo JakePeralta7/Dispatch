@@ -59,6 +59,8 @@ from app.models import (
     ProjectTaskSequence,
     Tag,
     Task,
+    TaskApproval,
+    TaskApprovalApprover,
     TaskAssignee,
     TaskRelation,
     TaskStatus,
@@ -75,6 +77,8 @@ from app.schemas.export import (
     FORMAT_MAJOR,
     ExportAttachmentRead,
     ExportCommentRead,
+    ExportTaskApprovalApproverRead,
+    ExportTaskApprovalRead,
     ExportTaskRead,
     ExportUserRead,
     ImportCounts,
@@ -175,6 +179,12 @@ class TaskPlan:
     assignee_ids: list[int]
     watcher_ids: list[int]
     tags: list[Tag]
+    approval: ExportTaskApprovalRead | None = None
+    approval_approvers: list[tuple[int, ExportTaskApprovalApproverRead]] = field(
+        default_factory=list
+    )
+    approval_requested_by_id: int | None = None
+    approval_decided_by_id: int | None = None
     parent: TaskPlan | None = None
     row: Task | None = None
 
@@ -1039,6 +1049,33 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
                 watcher_ids.append(target_id)
         plan.watcher_count += len(watcher_ids)
 
+        approval = task.approval
+        approval_approvers: list[tuple[int, ExportTaskApprovalApproverRead]] = []
+        approval_requested_by_id: int | None = None
+        approval_decided_by_id: int | None = None
+        if approval is not None:
+            for approval_entry in approval.approvers:
+                target_id = resolver.resolve(approval_entry.user_id)
+                if target_id is None:
+                    plan.warn(
+                        "approval_approver_dropped",
+                        f"Task {key}: approver {resolver.label(approval_entry.user_id)} is "
+                        "not a member of the target workspace; the reference was dropped.",
+                    )
+                elif target_id not in [user_id for user_id, _ in approval_approvers]:
+                    approval_approvers.append((target_id, approval_entry))
+            if approval.requested_by_id is not None:
+                approval_requested_by_id = resolver.resolve(approval.requested_by_id)
+            if approval.decided_by_id is not None:
+                approval_decided_by_id = resolver.resolve(approval.decided_by_id)
+            if not approval_approvers:
+                plan.warn(
+                    "approval_dropped",
+                    f"Task {key}: no approver could be mapped to the target workspace; "
+                    "the approval was not restored.",
+                )
+                approval = None
+
         tags: list[Tag] = []
         for tag in task.tags:
             target = plan.tag_by_source_id.get(tag.id)
@@ -1057,6 +1094,10 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
             assignee_ids=assignee_ids,
             watcher_ids=watcher_ids,
             tags=tags,
+            approval=approval,
+            approval_approvers=approval_approvers,
+            approval_requested_by_id=approval_requested_by_id,
+            approval_decided_by_id=approval_decided_by_id,
         )
         plan.tasks.append(task_plan)
         plan.task_by_source_id[task.id] = task_plan
@@ -1580,6 +1621,30 @@ async def _apply_import(
                 db.add(TaskTag(task_id=task.row.id, tag_id=tag.id))
         for user_id in task.watcher_ids:
             db.add(TaskWatcher(task_id=task.row.id, user_id=user_id))
+        if task.approval is not None and task.approval_approvers:
+            approval_row = TaskApproval(
+                task_id=task.row.id,
+                state=task.approval.state,
+                policy=task.approval.policy,
+                round=max(1, task.approval.round),
+                requested_by_id=task.approval_requested_by_id,
+                requested_at=task.approval.requested_at,
+                decided_by_id=task.approval_decided_by_id,
+                decided_at=task.approval.decided_at,
+                decision_note=task.approval.decision_note,
+            )
+            db.add(approval_row)
+            await db.flush()
+            for user_id, source_entry in task.approval_approvers:
+                db.add(
+                    TaskApprovalApprover(
+                        approval_id=approval_row.id,
+                        user_id=user_id,
+                        decision=source_entry.decision,
+                        decided_at=source_entry.decided_at,
+                        decision_note=source_entry.decision_note,
+                    )
+                )
     for relation in plan.relations:
         assert relation.task.row is not None and relation.other.row is not None
         db.add(

@@ -15,6 +15,8 @@ import {
 } from '../../lib/offline/writes';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client';
 import {
+  approvalsPrefixQueryKey,
+  approvalsQueryKey,
   boardColumnsQueryKey,
   myTasksQueryKey,
   projectTasksQueryKey,
@@ -25,6 +27,11 @@ import {
 } from '../queryKeys';
 import type {
   ActivityRead,
+  ApprovalCancelPayload,
+  ApprovalDecisionPayload,
+  ApprovalListItemRead,
+  ApprovalListState,
+  ApprovalRequestPayload,
   BulkTaskOperationPayload,
   BulkTaskResult,
   Items,
@@ -34,6 +41,7 @@ import type {
   RelationRead,
   TagCreatePayload,
   TagRead,
+  TaskApprovalRead,
   TaskCreatePayload,
   TaskDetailRead,
   TaskKeyRead,
@@ -472,5 +480,102 @@ export function useDeleteTaskRelation(projectId: number) {
       invalidateTaskDetails(queryClient);
       invalidateProjectTaskQueries(queryClient, projectId);
     },
+  });
+}
+
+// --- approvals (EAB-103) ----------------------------------------------------
+
+export interface ApprovalListFilters {
+  workspaceId?: number;
+  projectId?: number;
+  state?: ApprovalListState;
+  approverId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+function approvalListQuery(filters: ApprovalListFilters): string {
+  const params = new URLSearchParams();
+  if (filters.workspaceId !== undefined) params.set('workspace_id', String(filters.workspaceId));
+  if (filters.projectId !== undefined) params.set('project_id', String(filters.projectId));
+  if (filters.state !== undefined) params.set('state', filters.state);
+  if (filters.approverId !== undefined) params.set('approver_id', filters.approverId);
+  if (filters.limit !== undefined) params.set('limit', String(filters.limit));
+  if (filters.offset !== undefined) params.set('offset', String(filters.offset));
+  return params.toString();
+}
+
+/** Approval requests across visible projects (GET /approvals). */
+export function useApprovals(filters: ApprovalListFilters = {}) {
+  const query = approvalListQuery(filters);
+  return useQuery({
+    queryKey: approvalsQueryKey(query),
+    queryFn: ({ signal }) =>
+      apiGet<Items<ApprovalListItemRead>>('/approvals' + (query === '' ? '' : '?' + query), {
+        signal,
+      }),
+  });
+}
+
+function invalidateApprovals(
+  queryClient: ReturnType<typeof useQueryClient>,
+  projectId: number,
+): void {
+  invalidateTaskDetails(queryClient);
+  invalidateProjectTaskQueries(queryClient, projectId);
+  void queryClient.invalidateQueries({ queryKey: approvalsPrefixQueryKey });
+}
+
+/** Open (or re-open) approval on a task; expected_version is the task's. */
+export function useRequestTaskApproval(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      payload,
+    }: {
+      taskId: number;
+      payload: ApprovalRequestPayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<TaskApprovalRead>('/tasks/' + taskId + '/approval/request', payload);
+    },
+    // Refresh after a conflict too: the panel's next action needs the
+    // server's current version, not the stale one that just 409'd.
+    onSettled: () => invalidateApprovals(queryClient, projectId),
+  });
+}
+
+/** Approve, request changes or reject; admins may override. */
+export function useDecideTaskApproval(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      payload,
+    }: {
+      taskId: number;
+      payload: ApprovalDecisionPayload;
+    }) => {
+      await primeCsrf();
+      return apiPost<TaskApprovalRead>('/tasks/' + taskId + '/approval/decide', payload);
+    },
+    // Refresh after a conflict too: the panel's next action needs the
+    // server's current version, not the stale one that just 409'd.
+    onSettled: () => invalidateApprovals(queryClient, projectId),
+  });
+}
+
+/** Cancel a pending request (requester, creator or admin). */
+export function useCancelTaskApproval(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ taskId, payload }: { taskId: number; payload: ApprovalCancelPayload }) => {
+      await primeCsrf();
+      return apiPost<TaskApprovalRead>('/tasks/' + taskId + '/approval/cancel', payload);
+    },
+    // Refresh after a conflict too: the panel's next action needs the
+    // server's current version, not the stale one that just 409'd.
+    onSettled: () => invalidateApprovals(queryClient, projectId),
   });
 }

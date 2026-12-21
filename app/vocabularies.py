@@ -20,15 +20,40 @@ SchedulerJobStatus = Literal["pending", "running", "succeeded", "failed", "dead_
 ReminderKind = Literal["due_soon", "overdue"]
 #: Durable notification kinds (the email/digest half of E06; the in-app inbox
 #: stays derived from activity). Reminder kinds reuse the same names.
-NotificationType = Literal["mention", "assignment", "comment", "due_soon", "overdue", "task_update"]
+NotificationType = Literal[
+    "mention",
+    "assignment",
+    "comment",
+    "due_soon",
+    "overdue",
+    "task_update",
+    "approval_requested",
+    "approval_decided",
+]
 DigestCadence = Literal["off", "immediate", "daily", "weekly"]
 EmailOutboxStatus = Literal["pending", "sent", "failed", "dead_letter", "cancelled"]
 EmailActionPurpose = Literal["password_reset", "invitation"]
 #: In-app inbox filter groups (map to activity verbs / change keys).
-InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task"]
+InboxFilterType = Literal["mention", "comment", "assignment", "reminder", "task", "approval"]
 
 SavedViewLayout = Literal["list", "board", "calendar", "timeline"]
 SavedViewSharing = Literal["private", "project"]
+
+#: Approval state exposed by the API. not_required means the task has no
+#: approval row; the stored row states are the rest (see APPROVAL_ROW_STATES).
+ApprovalState = Literal[
+    "not_required",
+    "pending",
+    "approved",
+    "changes_requested",
+    "rejected",
+    "cancelled",
+]
+ApprovalRowState = Literal["pending", "approved", "changes_requested", "rejected", "cancelled"]
+#: any: one approval decides; all: every approver must approve.
+ApprovalPolicy = Literal["any", "all"]
+#: One approver's vote; pending until they decide.
+ApprovalDecision = Literal["pending", "approved", "changes_requested", "rejected"]
 
 #: Dashboard sharing scope: private (owner), project (its members) or the
 #: whole workspace.
@@ -107,6 +132,10 @@ DUE_FILTERS: tuple[DueFilter, ...] = get_args(DueFilter)
 CUSTOM_FIELD_TYPES: tuple[CustomFieldType, ...] = get_args(CustomFieldType)
 SAVED_VIEW_LAYOUTS: tuple[SavedViewLayout, ...] = get_args(SavedViewLayout)
 SAVED_VIEW_SHARINGS: tuple[SavedViewSharing, ...] = get_args(SavedViewSharing)
+APPROVAL_STATES: tuple[ApprovalState, ...] = get_args(ApprovalState)
+APPROVAL_ROW_STATES: tuple[ApprovalRowState, ...] = get_args(ApprovalRowState)
+APPROVAL_POLICIES: tuple[ApprovalPolicy, ...] = get_args(ApprovalPolicy)
+APPROVAL_DECISIONS: tuple[ApprovalDecision, ...] = get_args(ApprovalDecision)
 DASHBOARD_SHARINGS: tuple[DashboardSharing, ...] = get_args(DashboardSharing)
 DASHBOARD_WIDGET_KINDS: tuple[DashboardWidgetKind, ...] = get_args(DashboardWidgetKind)
 DASHBOARD_COUNT_GROUPS: tuple[DashboardCountGroup, ...] = get_args(DashboardCountGroup)
@@ -151,6 +180,9 @@ WebhookEventType = Literal[
     "status.created",
     "status.updated",
     "status.deleted",
+    "task.approval_requested",
+    "task.approval_decided",
+    "task.approval_cancelled",
     "webhook.test",
     # Automation rules (EAB-91) record their own activity verbs, so
     # subscribers can receive rule firings and failures like any other event.

@@ -30,8 +30,18 @@ from sqlalchemy import String, case, exists, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.errors import validation_error
-from app.models import Project, Task, TaskAssignee, TaskStatus, TaskTag, TaskWatcher, User
-from app.vocabularies import DUE_FILTERS, TASK_CATEGORIES, TASK_GROUP_FIELDS
+from app.models import (
+    Project,
+    Task,
+    TaskApproval,
+    TaskApprovalApprover,
+    TaskAssignee,
+    TaskStatus,
+    TaskTag,
+    TaskWatcher,
+    User,
+)
+from app.vocabularies import APPROVAL_STATES, DUE_FILTERS, TASK_CATEGORIES, TASK_GROUP_FIELDS
 
 #: Severity order for sorting by priority (the CHECK constraint is the domain).
 _PRIORITY_RANK: dict[str, int] = {"none": 0, "low": 1, "medium": 2, "high": 3, "urgent": 4}
@@ -197,6 +207,8 @@ def apply_task_list_filters(
     watcher: str | None = None,
     completed: bool | None = None,
     is_milestone: bool | None = None,
+    approval_state: list[str] | None = None,
+    approver_id: str | None = None,
 ) -> Any:
     """AND every requested list filter onto *stmt* (already project-scoped)."""
     if status_id:
@@ -283,4 +295,44 @@ def apply_task_list_filters(
         )
     if is_milestone is not None:
         stmt = stmt.where(Task.is_milestone.is_(is_milestone))
+    if approval_state:
+        # Any-of over the requested states; not_required is the absence of an
+        # approval row, every other value is that row's state.
+        conditions = []
+        for value in approval_state:
+            if value not in APPROVAL_STATES:
+                raise validation_error(
+                    "validation_error",
+                    "Request validation failed.",
+                    "approval_state",
+                    "Use one of " + ", ".join(APPROVAL_STATES) + ".",
+                )
+            if value == "not_required":
+                conditions.append(~exists(select(1).where(TaskApproval.task_id == Task.id)))
+            else:
+                conditions.append(
+                    exists(
+                        select(1).where(
+                            TaskApproval.task_id == Task.id,
+                            TaskApproval.state == value,
+                        )
+                    )
+                )
+        stmt = stmt.where(or_(*conditions))
+    if approver_id is not None:
+        wanted = parse_user_filter(approver_id, "approver_id", user_id)
+        stmt = stmt.where(
+            exists(
+                select(1)
+                .select_from(TaskApprovalApprover)
+                .join(
+                    TaskApproval,
+                    TaskApproval.id == TaskApprovalApprover.approval_id,
+                )
+                .where(
+                    TaskApproval.task_id == Task.id,
+                    TaskApprovalApprover.user_id == wanted,
+                )
+            )
+        )
     return stmt

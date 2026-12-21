@@ -219,6 +219,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Approvals
+         * @description Approvals across visible projects, newest request first.
+         *
+         *     Defaults to pending requests; ``approver_id=me`` narrows to requests where
+         *     the caller is an approver. Invisible workspaces/projects are 404.
+         */
+        get: operations["list_approvals_api_v1_approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attachments/{attachment_id}": {
         parameters: {
             query?: never;
@@ -2131,6 +2154,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Approval
+         * @description Current approval, approver decisions and history for one task (viewer+).
+         */
+        get: operations["get_task_approval_api_v1_tasks__task_id__approval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/approval/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Task Approval
+         * @description Cancel a pending request (requester, task creator or project admin+).
+         */
+        post: operations["cancel_task_approval_api_v1_tasks__task_id__approval_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/approval/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Task Approval
+         * @description Approve, request changes or reject (listed approver or project admin+).
+         *
+         *     The multi-approver policy is any (one approval decides) or all (every
+         *     approver must approve); any rejection rejects and any change request asks
+         *     for changes. Approval never moves the task status.
+         */
+        post: operations["decide_task_approval_api_v1_tasks__task_id__approval_decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/approval/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Task Approval
+         * @description Request approval from one or more project members (member+).
+         *
+         *     Re-requesting is allowed after a terminal state (it starts a new round);
+         *     a still-pending request is 409 ``approval_pending``. The payload's
+         *     ``expected_version`` must match the task version.
+         */
+        post: operations["request_task_approval_api_v1_tasks__task_id__approval_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/assignees/{user_id}": {
         parameters: {
             query?: never;
@@ -3030,6 +3141,143 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ApprovalApproverRead */
+        ApprovalApproverRead: {
+            /** Decided At */
+            decided_at: string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "pending" | "approved" | "changes_requested" | "rejected";
+            /** Decision Note */
+            decision_note: string | null;
+            user: components["schemas"]["UserRef"];
+        };
+        /**
+         * ApprovalCancel
+         * @description Cancel a pending approval request.
+         */
+        ApprovalCancel: {
+            /** Expected Version */
+            expected_version: number;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * ApprovalDecisionCreate
+         * @description Record one approver decision (or an admin override).
+         */
+        ApprovalDecisionCreate: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "changes_requested" | "rejected";
+            /** Expected Version */
+            expected_version: number;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * ApprovalHistoryRead
+         * @description One immutable approval activity entry, newest first.
+         */
+        ApprovalHistoryRead: {
+            /** Action */
+            action: string;
+            actor: components["schemas"]["UserRef"] | null;
+            /** Approver Ids */
+            approver_ids?: number[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string | null;
+            /** Policy */
+            policy: ("any" | "all") | null;
+            /** State */
+            state: ("not_required" | "pending" | "approved" | "changes_requested" | "rejected" | "cancelled") | null;
+        };
+        /**
+         * ApprovalListItemRead
+         * @description One row of the workspace / My Approvals pending list.
+         */
+        ApprovalListItemRead: {
+            /** Approvers */
+            approvers?: components["schemas"]["ApprovalApproverRead"][];
+            /** Decided At */
+            decided_at: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /** My Decision */
+            my_decision?: ("pending" | "approved" | "changes_requested" | "rejected") | null;
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "any" | "all";
+            /** Priority */
+            priority: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Key */
+            project_key: string;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            requested_by: components["schemas"]["UserRef"] | null;
+            /** Round */
+            round: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_required" | "pending" | "approved" | "changes_requested" | "rejected" | "cancelled";
+            /** Task Id */
+            task_id: number;
+            /** Task Key */
+            task_key: string;
+            /** Task Title */
+            task_title: string;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * ApprovalRequestCreate
+         * @description Open (or re-open) approval on a task.
+         */
+        ApprovalRequestCreate: {
+            /** Approver Ids */
+            approver_ids: number[];
+            /**
+             * Expected Version
+             * @description The task's current version; stale values are 409 version_conflict.
+             */
+            expected_version: number;
+            /**
+             * Note
+             * @description Message for the approvers (also the request note).
+             */
+            note?: string | null;
+            /**
+             * Policy
+             * @description any: one approval decides; all: every approver must approve.
+             * @default any
+             * @enum {string}
+             */
+            policy: "any" | "all";
         };
         /** AttachmentRead */
         AttachmentRead: {
@@ -4396,6 +4644,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["ApiTokenRead"][];
         };
+        /** Items[ApprovalListItemRead] */
+        Items_ApprovalListItemRead_: {
+            /** Items */
+            items: components["schemas"]["ApprovalListItemRead"][];
+        };
         /** Items[AttachmentRead] */
         Items_AttachmentRead_: {
             /** Items */
@@ -5591,6 +5844,52 @@ export interface components {
             workspace_id: number;
         };
         /**
+         * TaskApprovalRead
+         * @description Current approval of one task plus its history and caller affordances.
+         */
+        TaskApprovalRead: {
+            /** Approvers */
+            approvers?: components["schemas"]["ApprovalApproverRead"][];
+            /**
+             * Can Cancel
+             * @default false
+             */
+            can_cancel: boolean;
+            /**
+             * Can Decide
+             * @default false
+             */
+            can_decide: boolean;
+            /** Decided At */
+            decided_at?: string | null;
+            decided_by?: components["schemas"]["UserRef"] | null;
+            /** Decision Note */
+            decision_note?: string | null;
+            /** History */
+            history?: components["schemas"]["ApprovalHistoryRead"][];
+            /** My Decision */
+            my_decision?: ("pending" | "approved" | "changes_requested" | "rejected") | null;
+            /** Policy */
+            policy?: ("any" | "all") | null;
+            /** Requested At */
+            requested_at?: string | null;
+            requested_by?: components["schemas"]["UserRef"] | null;
+            /**
+             * Round
+             * @default 0
+             */
+            round: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_required" | "pending" | "approved" | "changes_requested" | "rejected" | "cancelled";
+            /** Task Id */
+            task_id: number;
+            /** Version */
+            version: number;
+        };
+        /**
          * TaskAssigneeRead
          * @description One assigned user; exactly one entry is primary when the list is non-empty.
          */
@@ -5657,6 +5956,20 @@ export interface components {
         };
         /** TaskDetailRead */
         TaskDetailRead: {
+            approval: components["schemas"]["TaskApprovalRead"];
+            /** Approval Approver Ids */
+            approval_approver_ids?: number[];
+            /**
+             * Approval Pending
+             * @default false
+             */
+            approval_pending: boolean;
+            /**
+             * Approval State
+             * @default not_required
+             * @enum {string}
+             */
+            approval_state: "not_required" | "pending" | "approved" | "changes_requested" | "rejected" | "cancelled";
             assignee: components["schemas"]["UserRef"] | null;
             /** Assignee Id */
             assignee_id: number | null;
@@ -5719,6 +6032,8 @@ export interface components {
             is_milestone: boolean;
             /** Key */
             key: string;
+            /** My Approval Decision */
+            my_approval_decision?: ("pending" | "approved" | "changes_requested" | "rejected") | null;
             /** Parent Task Id */
             parent_task_id: number | null;
             /** Position Key */
@@ -5842,6 +6157,19 @@ export interface components {
         };
         /** TaskRead */
         TaskRead: {
+            /** Approval Approver Ids */
+            approval_approver_ids?: number[];
+            /**
+             * Approval Pending
+             * @default false
+             */
+            approval_pending: boolean;
+            /**
+             * Approval State
+             * @default not_required
+             * @enum {string}
+             */
+            approval_state: "not_required" | "pending" | "approved" | "changes_requested" | "rejected" | "cancelled";
             assignee: components["schemas"]["UserRef"] | null;
             /** Assignee Id */
             assignee_id: number | null;
@@ -5904,6 +6232,8 @@ export interface components {
             is_milestone: boolean;
             /** Key */
             key: string;
+            /** My Approval Decision */
+            my_approval_decision?: ("pending" | "approved" | "changes_requested" | "rejected") | null;
             /** Parent Task Id */
             parent_task_id: number | null;
             /** Position Key */
@@ -6458,7 +6788,7 @@ export interface components {
         /** WebhookSubscriptionCreate */
         WebhookSubscriptionCreate: {
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /**
              * Is Active
              * @default true
@@ -6480,7 +6810,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -6502,7 +6832,7 @@ export interface components {
         /** WebhookSubscriptionPatch */
         WebhookSubscriptionPatch: {
             /** Event Types */
-            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
+            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Url */
@@ -6518,7 +6848,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -7139,6 +7469,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_approvals_api_v1_approvals_get: {
+        parameters: {
+            query?: {
+                workspace_id?: number | null;
+                project_id?: number | null;
+                state?: "pending" | "approved" | "changes_requested" | "rejected" | "cancelled" | "all";
+                /** @description User id or 'me'; 'me' is the My Approvals view. */
+                approver_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_ApprovalListItemRead_"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */
@@ -8856,7 +9232,7 @@ export interface operations {
                 unread_only?: boolean;
                 project_id?: number | null;
                 task_id?: number | null;
-                type?: ("mention" | "comment" | "assignment" | "reminder" | "task") | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task" | "approval") | null;
             };
             header?: never;
             path?: never;
@@ -8940,7 +9316,7 @@ export interface operations {
             query?: {
                 project_id?: number | null;
                 task_id?: number | null;
-                type?: ("mention" | "comment" | "assignment" | "reminder" | "task") | null;
+                type?: ("mention" | "comment" | "assignment" | "reminder" | "task" | "approval") | null;
             };
             header?: never;
             path?: never;
@@ -10757,6 +11133,8 @@ export interface operations {
                 watcher?: string | null;
                 completed?: boolean | null;
                 is_milestone?: boolean | null;
+                approval_state?: ("not_required" | "pending" | "approved" | "changes_requested" | "rejected" | "cancelled")[] | null;
+                approver_id?: string | null;
                 sort?: string | null;
                 group_by?: string | null;
                 custom_field_id?: number[];
@@ -12028,6 +12406,178 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Items_ActivityRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_task_approval_api_v1_tasks__task_id__approval_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskApprovalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_task_approval_api_v1_tasks__task_id__approval_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalCancel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskApprovalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_task_approval_api_v1_tasks__task_id__approval_decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalDecisionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskApprovalRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    request_task_approval_api_v1_tasks__task_id__approval_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskApprovalRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

@@ -238,6 +238,8 @@ Read tools (all `READ_ONLY`):
 | `list_statuses` | `GET /projects/{project_id}/statuses` |
 | `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`, custom-field `custom_field_id`/`custom_field_value`/`custom_field_empty`/`custom_sort`; `page` maps to `offset`) |
 | `get_task` | `GET /tasks/{task_id}` (TaskDetail) |
+| `get_task_approval` | `GET /tasks/{task_id}/approval` (state, approver votes, history) |
+| `list_approvals` | `GET /approvals` (`state`, `approver_me`/`approver_id`, `project_id`, `workspace_id`; offset pagination) |
 | `get_task_by_key` | `GET /projects/{project_id}/tasks/key/{key}` |
 | `get_task_recurrence` | `GET /tasks/{task_id}/recurrence` |
 | `list_task_activity` | `GET /tasks/{task_id}/activity` (`after_id` cursor walked to the page) |
@@ -319,6 +321,9 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `add_task_assignee` | `PUT /tasks/{id}/assignees/{user_id}` |
 | `remove_task_assignee` | `DELETE /tasks/{id}/assignees/{user_id} (destructive, confirm=true)` |
 | `set_primary_assignee` | `POST /tasks/{id}/assignees/{user_id}/primary` |
+| `request_task_approval` | `POST /tasks/{id}/approval/request` (`approver_ids`, `version`, `policy`, `note`) |
+| `decide_task_approval` | `POST /tasks/{id}/approval/decide` (`decision`, `version`, `note`) |
+| `cancel_task_approval` | `POST /tasks/{id}/approval/cancel` (`version`, `note`) |
 | `create_task_relation` | `POST /tasks/{id}/relations` |
 | `delete_task_relation` | `DELETE /tasks/{id}/relations/{relation_id} (destructive, confirm=true)` |
 | `set_task_recurrence` | `PUT /tasks/{id}/recurrence` (RRULE subset or structured parts; `version` defaults to current) |

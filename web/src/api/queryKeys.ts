@@ -37,6 +37,11 @@ export const taskCommentsQueryKey = (taskId: number, resolved?: boolean) =>
     ? (['task-comments', taskId] as const)
     : (['task-comments', taskId, resolved] as const);
 export const taskActivityQueryKey = (taskId: number) => ['task-activity', taskId] as const;
+/** One approvals list page; the empty filters string is the default view. */
+export const approvalsQueryKey = (filters = '') =>
+  filters === '' ? (['approvals'] as const) : (['approvals', filters] as const);
+/** Prefix matching every approvals list (invalidation only). */
+export const approvalsPrefixQueryKey = ['approvals'] as const;
 export const taskRecurrenceQueryKey = (taskId: number) => ['task-recurrence', taskId] as const;
 export const taskAttachmentsQueryKey = (taskId: number) => ['task-attachments', taskId] as const;
 export const workspaceTagsQueryKey = (workspaceId: number) =>

@@ -1,7 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { TaskRead } from '../../api/hooks';
-import { AssigneeChip, assigneeNames, BlockedBadge, MilestoneBadge } from './taskBits';
+import {
+  ApprovalBadge,
+  AssigneeChip,
+  assigneeNames,
+  BlockedBadge,
+  MilestoneBadge,
+} from './taskBits';
 
 const STATUS = {
   id: 10,
@@ -20,6 +26,10 @@ function makeTask(overrides: Partial<TaskRead> = {}): TaskRead {
     task_number: 1,
     project_id: 1,
     workspace_id: 1,
+    approval_state: 'not_required',
+    approval_pending: false,
+    approval_approver_ids: [],
+    my_approval_decision: null,
     board_id: 7,
     parent_task_id: null,
     title: 'Task',
@@ -106,5 +116,26 @@ describe('assignee display', () => {
     expect(assigneeNames(task)).toBe('Legacy User');
     render(<AssigneeChip task={task} />);
     expect(screen.getByRole('img', { name: 'Assigned to Legacy User' })).toBeInTheDocument();
+  });
+});
+
+describe('ApprovalBadge', () => {
+  it('renders nothing without an approval and a state badge otherwise', () => {
+    const { container, rerender } = render(<ApprovalBadge task={makeTask()} />);
+    expect(container).toBeEmptyDOMElement();
+
+    rerender(
+      <ApprovalBadge task={makeTask({ approval_state: 'pending', approval_pending: true })} />,
+    );
+    expect(screen.getByText('Approval pending')).toBeInTheDocument();
+
+    rerender(<ApprovalBadge task={makeTask({ approval_state: 'changes_requested' })} />);
+    expect(screen.getByText('Changes requested')).toBeInTheDocument();
+
+    rerender(<ApprovalBadge task={makeTask({ approval_state: 'rejected' })} />);
+    expect(screen.getByText('Approval rejected')).toBeInTheDocument();
+
+    rerender(<ApprovalBadge task={makeTask({ approval_state: 'approved' })} />);
+    expect(screen.getByText('Approved')).toBeInTheDocument();
   });
 });

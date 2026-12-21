@@ -33,6 +33,22 @@ import { type DueFilter, isDueFilter, isStatusCategory, isTaskPriority } from '.
 
 export type { DueFilter } from './task-vocabulary';
 
+export type ApprovalState =
+  'not_required' | 'pending' | 'approved' | 'changes_requested' | 'rejected' | 'cancelled';
+
+export const APPROVAL_STATES: readonly ApprovalState[] = [
+  'not_required',
+  'pending',
+  'approved',
+  'changes_requested',
+  'rejected',
+  'cancelled',
+];
+
+export function isApprovalState(value: unknown): value is ApprovalState {
+  return typeof value === 'string' && (APPROVAL_STATES as readonly string[]).includes(value);
+}
+
 export interface TaskFilterCriteria {
   status_ids?: number[];
   status_category?: StatusCategory;
@@ -50,6 +66,8 @@ export interface TaskFilterCriteria {
   watcher?: number | 'me';
   completed?: boolean;
   is_milestone?: boolean;
+  approval_state?: ApprovalState[];
+  approver_id?: number | 'me';
   custom_field_id?: number[];
   custom_field_value?: string[];
   custom_field_empty?: number[];
@@ -78,6 +96,8 @@ export interface ProjectTaskFilters {
   watcherId: number | 'me' | null;
   completed: boolean | null;
   milestone: boolean | null;
+  approvalStates: ApprovalState[];
+  approverId: number | 'me' | null;
   customFieldFilters: CustomFieldFilter[];
   customFieldEmpty: number[];
   /** "<field_id>:asc|desc" for the server-side field sort. */
@@ -100,6 +120,8 @@ export const EMPTY_FILTERS: ProjectTaskFilters = {
   watcherId: null,
   completed: null,
   milestone: null,
+  approvalStates: [],
+  approverId: null,
   customFieldFilters: [],
   customFieldEmpty: [],
   customSort: null,
@@ -190,8 +212,8 @@ function parsePriorityList(values: readonly string[]): TaskPriority[] {
 
 /** A single-value id-or-'me' field (assignee, creator, watcher). */
 function userIdField(
-  criteriaKey: 'assignee_id' | 'created_by' | 'watcher',
-  field: 'assigneeId' | 'createdById' | 'watcherId',
+  criteriaKey: 'assignee_id' | 'created_by' | 'watcher' | 'approver_id',
+  field: 'assigneeId' | 'createdById' | 'watcherId' | 'approverId',
   param: string,
 ): FilterFieldSpec {
   return {
@@ -297,6 +319,25 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
   dateField('start_after', 'startAfter'),
   userIdField('created_by', 'createdById', 'created_by'),
   userIdField('watcher', 'watcherId', 'watcher'),
+  {
+    criteriaKey: 'approval_state',
+    field: 'approvalStates',
+    param: 'approval_state',
+    multi: true,
+    toCriteria: (value) =>
+      Array.isArray(value) && value.length > 0 ? [...(value as ApprovalState[])] : undefined,
+    fromCriteria: (raw) => (Array.isArray(raw) ? raw.filter(isApprovalState) : []),
+    fromParams: (values) => {
+      const seen = new Set<ApprovalState>();
+      return values.filter((value): value is ApprovalState => {
+        if (!isApprovalState(value) || seen.has(value)) return false;
+        seen.add(value);
+        return true;
+      });
+    },
+    toParams: (value) => (Array.isArray(value) ? (value as ApprovalState[]).map(String) : []),
+  },
+  userIdField('approver_id', 'approverId', 'approver_id'),
   {
     criteriaKey: 'completed',
     field: 'completed',
@@ -444,6 +485,8 @@ export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
     filters.watcherId === null &&
     filters.completed === null &&
     filters.milestone === null &&
+    filters.approvalStates.length === 0 &&
+    filters.approverId === null &&
     filters.customFieldFilters.length === 0 &&
     filters.customFieldEmpty.length === 0 &&
     filters.customSort === null
@@ -468,6 +511,8 @@ export function filtersEqual(a: ProjectTaskFilters, b: ProjectTaskFilters): bool
     a.watcherId === b.watcherId &&
     a.completed === b.completed &&
     a.milestone === b.milestone &&
+    a.approvalStates.join(',') === b.approvalStates.join(',') &&
+    a.approverId === b.approverId &&
     a.customFieldFilters.length === b.customFieldFilters.length &&
     a.customFieldFilters.every(
       (pair, index) =>
@@ -595,6 +640,16 @@ export function taskMatchesFilters(
     }
   }
   if (filters.priority.length > 0 && !filters.priority.includes(task.priority)) return false;
+  if (
+    filters.approvalStates.length > 0 &&
+    !filters.approvalStates.includes(task.approval_state ?? 'not_required')
+  ) {
+    return false;
+  }
+  if (filters.approverId !== null) {
+    const wanted = filters.approverId === 'me' ? meId : filters.approverId;
+    if (wanted === null || !(task.approval_approver_ids ?? []).includes(wanted)) return false;
+  }
   // Inclusive bounds exclude unset dates, mirroring the SQL comparisons.
   if (filters.dueBefore !== '' && (task.due_date === null || task.due_date > filters.dueBefore)) {
     return false;

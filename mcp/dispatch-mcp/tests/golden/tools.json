@@ -546,6 +546,57 @@
     },
     "title": "Bulk update tasks"
   },
+  "cancel_task_approval": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Cancel a pending approval (requester, creator or admin).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional note recorded with the action.",
+          "title": "Note"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "description": "The task's current version; a stale value is a conflict.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "version"
+      ],
+      "title": "cancel_task_approvalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "cancel_task_approvalDictOutput",
+      "type": "object"
+    },
+    "title": "Cancel task approval"
+  },
   "clear_default_dashboard": {
     "annotations": {
       "destructive_hint": false,
@@ -2385,6 +2436,67 @@
       "type": "object"
     },
     "title": "Create workspace custom field"
+  },
+  "decide_task_approval": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Approve, request changes or reject (approver or project admin).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "enum": [
+            "approved",
+            "changes_requested",
+            "rejected"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional note recorded with the action.",
+          "title": "Note"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "description": "The task's current version; a stale value is a conflict.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "decision",
+        "version"
+      ],
+      "title": "decide_task_approvalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "decide_task_approvalDictOutput",
+      "type": "object"
+    },
+    "title": "Decide task approval"
   },
   "delete_attachment": {
     "annotations": {
@@ -4750,6 +4862,37 @@
     },
     "title": "Get task"
   },
+  "get_task_approval": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get a task's approval state, approver votes and history.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "title": "get_task_approvalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_task_approvalDictOutput",
+      "type": "object"
+    },
+    "title": "Get task approval"
+  },
   "get_task_by_key": {
     "annotations": {
       "destructive_hint": false,
@@ -5476,6 +5619,151 @@
       "type": "object"
     },
     "title": "Instantiate task template"
+  },
+  "list_approvals": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List approvals across visible projects (approver_me = My Approvals).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "approver_id": {
+          "anyOf": [
+            {
+              "description": "User id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approver Id"
+        },
+        "approver_me": {
+          "default": false,
+          "title": "Approver Me",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "description": "Project id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "state": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected",
+            "cancelled",
+            "all"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "description": "Workspace id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Workspace Id"
+        }
+      },
+      "title": "list_approvalsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List approvals"
   },
   "list_automation_rules": {
     "annotations": {
@@ -9008,6 +9296,79 @@
       "type": "object"
     },
     "title": "Replay webhook delivery"
+  },
+  "request_task_approval": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Request approval from project members (version is the task's).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "approver_ids": {
+          "description": "Project member user ids who must sign off.",
+          "items": {
+            "description": "User id.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Approver Ids",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional note recorded with the action.",
+          "title": "Note"
+        },
+        "policy": {
+          "default": "any",
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "version": {
+          "description": "The task's current version; a stale value is a conflict.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "approver_ids",
+        "version"
+      ],
+      "title": "request_task_approvalArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "request_task_approvalDictOutput",
+      "type": "object"
+    },
+    "title": "Request task approval"
   },
   "resolve_comment": {
     "annotations": {

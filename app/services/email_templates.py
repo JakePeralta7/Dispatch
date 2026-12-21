@@ -111,6 +111,28 @@ _TEMPLATES: dict[str, tuple[EmailTemplate, ...]] = {
             ),
         ),
     ),
+    "approval_requested": (
+        EmailTemplate(
+            key="approval_requested",
+            version=1,
+            subject="{actor_name} requested your approval on {task_key}",
+            text=(
+                "You have a pending approval on {task_key}: {task_title}\n\n"
+                "Open the task: {task_url}\n"
+            ),
+        ),
+    ),
+    "approval_decided": (
+        EmailTemplate(
+            key="approval_decided",
+            version=1,
+            subject="{actor_name} decided the approval on {task_key}",
+            text=(
+                "The approval on {task_key} is now {approval_state}: {task_title}\n\n"
+                "Open the task: {task_url}\n"
+            ),
+        ),
+    ),
     "digest": (
         EmailTemplate(
             key="digest",

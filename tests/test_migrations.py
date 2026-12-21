@@ -135,6 +135,12 @@ _REQUIRED_JSONB_COLUMNS = {
     ("template_instantiation", "response_body"),
     ("email_outbox", "context"),
     ("notification", "payload"),
+    # Automation rules (EAB-91) merged with JSONB columns the inventory
+    # predated; the schema equality check above is the real contract.
+    ("automation_rule", "trigger_config"),
+    ("automation_rule", "conditions"),
+    ("automation_rule", "actions"),
+    ("automation_run", "actions"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

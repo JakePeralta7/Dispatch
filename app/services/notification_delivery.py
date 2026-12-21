@@ -121,6 +121,8 @@ def render_notification_email(
         "comment",
         "due_soon",
         "overdue",
+        "approval_requested",
+        "approval_decided",
     }:
         return None
     context: dict[str, object] = dict(notification.payload or {})

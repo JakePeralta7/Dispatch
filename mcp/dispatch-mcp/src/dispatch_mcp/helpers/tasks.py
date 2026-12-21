@@ -49,6 +49,27 @@ StatusCategory = Literal["todo", "in_progress", "done"]
 DueFilter = Literal["overdue", "today", "week", "none"]
 TaskPriority = Literal["none", "low", "medium", "high", "urgent"]
 RelationKind = Literal["blocks", "related"]
+ApprovalPolicy = Literal["any", "all"]
+ApprovalDecisionKind = Literal["approved", "changes_requested", "rejected"]
+ApprovalListState = Literal[
+    "pending", "approved", "changes_requested", "rejected", "cancelled", "all"
+]
+ApproverIds = Annotated[
+    list[UserId],
+    Field(
+        min_length=1,
+        max_length=50,
+        description="Project member user ids who must sign off.",
+    ),
+]
+ApprovalVersion = Annotated[
+    int,
+    Field(ge=1, description="The task's current version; a stale value is a conflict."),
+]
+ApprovalNote = Annotated[
+    str | None,
+    Field(max_length=2000, description="Optional note recorded with the action."),
+]
 TaskSort = Literal[
     "status:asc",
     "status:desc",
@@ -351,6 +372,39 @@ def list_tasks(
 def get_task(task_id: TaskId) -> dict[str, Any]:
     """Get one task by id, with subtasks/watchers/tags/relations (TaskDetail)."""
     return do_get_task(runtime.get_client(), task_id)
+
+
+@runtime.tool(annotations=runtime.READ_ONLY)
+def get_task_approval(task_id: TaskId) -> dict[str, Any]:
+    """Get a task's approval state, approver votes and history."""
+    return one(runtime.get_client(), "GET", f"/tasks/{task_id}/approval")
+
+
+@runtime.tool(annotations=runtime.READ_ONLY)
+def list_approvals(
+    state: ApprovalListState = "pending",
+    approver_me: bool = False,
+    approver_id: UserId | None = None,
+    project_id: ProjectId | None = None,
+    workspace_id: WorkspaceId | None = None,
+    page: Page = 1,
+    limit: Limit = 50,
+) -> ListResult:
+    """List approvals across visible projects (approver_me = My Approvals)."""
+    if approver_me and approver_id is not None:
+        raise ValueError("approver_id and approver_me are mutually exclusive")
+    params: dict[str, Any] = {"state": state}
+    if approver_me:
+        params["approver_id"] = "me"
+    elif approver_id is not None:
+        params["approver_id"] = str(approver_id)
+    if project_id is not None:
+        params["project_id"] = project_id
+    if workspace_id is not None:
+        params["workspace_id"] = workspace_id
+    return paged_offset(
+        runtime.get_client(), "GET", "/approvals", params=params, page=page, limit=limit
+    )
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
@@ -1496,6 +1550,94 @@ def _register_delete_attachment() -> None:
         )
 
 
+@runtime.dispatch_errors
+def do_request_task_approval(
+    client: DispatchClient,
+    task_id: int,
+    approver_ids: list[int],
+    version: int,
+    policy: ApprovalPolicy = "any",
+    note: str | None = None,
+) -> dict[str, Any]:
+    return write(
+        client,
+        "POST",
+        f"/tasks/{task_id}/approval/request",
+        json={
+            "approver_ids": approver_ids,
+            "policy": policy,
+            "note": note,
+            "expected_version": version,
+        },
+    )
+
+
+@runtime.dispatch_errors
+def do_decide_task_approval(
+    client: DispatchClient,
+    task_id: int,
+    decision: ApprovalDecisionKind,
+    version: int,
+    note: str | None = None,
+) -> dict[str, Any]:
+    return write(
+        client,
+        "POST",
+        f"/tasks/{task_id}/approval/decide",
+        json={"decision": decision, "note": note, "expected_version": version},
+    )
+
+
+@runtime.dispatch_errors
+def do_cancel_task_approval(
+    client: DispatchClient, task_id: int, version: int, note: str | None = None
+) -> dict[str, Any]:
+    return write(
+        client,
+        "POST",
+        f"/tasks/{task_id}/approval/cancel",
+        json={"note": note, "expected_version": version},
+    )
+
+
+def _register_request_task_approval() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def request_task_approval(
+        task_id: TaskId,
+        approver_ids: ApproverIds,
+        version: ApprovalVersion,
+        policy: ApprovalPolicy = "any",
+        note: ApprovalNote = None,
+    ) -> dict[str, Any]:
+        """Request approval from project members (version is the task's)."""
+        return do_request_task_approval(
+            runtime.get_client(), task_id, approver_ids, version, policy, note
+        )
+
+
+def _register_decide_task_approval() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def decide_task_approval(
+        task_id: TaskId,
+        decision: ApprovalDecisionKind,
+        version: ApprovalVersion,
+        note: ApprovalNote = None,
+    ) -> dict[str, Any]:
+        """Approve, request changes or reject (approver or project admin)."""
+        return do_decide_task_approval(runtime.get_client(), task_id, decision, version, note)
+
+
+def _register_cancel_task_approval() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def cancel_task_approval(
+        task_id: TaskId,
+        version: ApprovalVersion,
+        note: ApprovalNote = None,
+    ) -> dict[str, Any]:
+        """Cancel a pending approval (requester, creator or admin)."""
+        return do_cancel_task_approval(runtime.get_client(), task_id, version, note)
+
+
 _WRITE_REGISTRARS = (
     _register_bulk_delete_tasks,
     _register_bulk_update_tasks,
@@ -1517,6 +1659,9 @@ _WRITE_REGISTRARS = (
     _register_set_task_recurrence,
     _register_delete_task_recurrence,
     _register_delete_attachment,
+    _register_request_task_approval,
+    _register_decide_task_approval,
+    _register_cancel_task_approval,
 )
 
 
@@ -1537,6 +1682,8 @@ __all__ = [
     "do_create_task",
     "do_create_task_relation",
     "do_delete_attachment",
+    "do_cancel_task_approval",
+    "do_decide_task_approval",
     "do_delete_task",
     "do_delete_task_recurrence",
     "do_delete_task_relation",
@@ -1553,13 +1700,16 @@ __all__ = [
     "do_remove_task_assignee",
     "do_remove_task_tag",
     "do_remove_task_watcher",
+    "do_request_task_approval",
     "do_restore_task",
     "do_set_primary_assignee",
     "do_set_task_recurrence",
     "do_update_task",
     "get_task",
+    "get_task_approval",
     "get_task_by_key",
     "get_task_recurrence",
+    "list_approvals",
     "list_project_activity",
     "list_tags",
     "list_task_activity",

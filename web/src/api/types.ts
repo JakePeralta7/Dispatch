@@ -100,6 +100,18 @@ export type BulkTaskItemResult = Schemas['BulkTaskItemResult'];
 export type BulkTaskUndo = Schemas['BulkTaskUndo'];
 export type WorkspaceRead = Schemas['WorkspaceRead'];
 
+// --- approvals (EAB-103) ----------------------------------------------------
+
+export type TaskApprovalRead = Schemas['TaskApprovalRead'];
+export type ApprovalApproverRead = Schemas['ApprovalApproverRead'];
+export type ApprovalHistoryRead = Schemas['ApprovalHistoryRead'];
+export type ApprovalListItemRead = Schemas['ApprovalListItemRead'];
+export type ApprovalRequestPayload = Schemas['ApprovalRequestCreate'];
+export type ApprovalDecisionPayload = Schemas['ApprovalDecisionCreate'];
+export type ApprovalCancelPayload = Schemas['ApprovalCancel'];
+export type ApprovalListState =
+  'pending' | 'approved' | 'changes_requested' | 'rejected' | 'cancelled' | 'all';
+
 // --- custom fields ----------------------------------------------------------
 
 export type CustomFieldOption = Schemas['CustomFieldOption'];

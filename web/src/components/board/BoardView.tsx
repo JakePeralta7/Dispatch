@@ -52,6 +52,7 @@ import {
   toColumnTaskIds,
 } from '../../features/board/board';
 import {
+  ApprovalBadge,
   AssigneeChip,
   AttachmentCount,
   BlockedBadge,
@@ -201,6 +202,7 @@ function TaskCardBody({
         <div className="flex items-center gap-1">
           <MilestoneBadge task={task} />
           <BlockedBadge task={task} />
+          <ApprovalBadge task={task} />
           <PriorityBadge priority={task.priority} />
           {showMenu ? (
             <TaskCardMenu

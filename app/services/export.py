@@ -30,6 +30,8 @@ from app.models import (
     ProjectTemplate,
     Tag,
     Task,
+    TaskApproval,
+    TaskApprovalApprover,
     TaskAssignee,
     TaskRelation,
     TaskStatus,
@@ -47,6 +49,8 @@ from app.schemas.export import (
     ExportAttachmentRead,
     ExportCommentReactionRead,
     ExportCommentRead,
+    ExportTaskApprovalApproverRead,
+    ExportTaskApprovalRead,
     ExportTaskAssigneeRead,
     ExportTaskRead,
     ExportUserRead,
@@ -57,6 +61,7 @@ from app.schemas.statuses import status_read, status_summary
 from app.schemas.tasks import RelationRead, TaskPriority, tag_read
 from app.services.authz import require_project_role
 from app.services.tasks import not_orphan_condition, resolved_relation
+from app.vocabularies import ApprovalDecision, ApprovalPolicy, ApprovalRowState
 
 _CSV_FIELDS = (
     "key",
@@ -72,6 +77,10 @@ _CSV_FIELDS = (
     # consumers keep their column positions; the importer prefers it over the
     # display name in ``assignee``.
     "assignee_username",
+    # Approval columns are appended for the same compatibility reason; the
+    # CSV is lossy by design (state + approver usernames only).
+    "approval_state",
+    "approval_approvers",
 )
 
 
@@ -134,6 +143,43 @@ async def _export_tasks(
         for task_id, user_id, is_primary in assignee_rows:
             assignees_by_task[int(task_id)].append(
                 ExportTaskAssigneeRead(user_id=int(user_id), is_primary=bool(is_primary))
+            )
+
+    approvals_by_task: dict[int, ExportTaskApprovalRead] = {}
+    if task_ids:
+        approval_rows = (
+            await db.execute(
+                select(TaskApproval, TaskApprovalApprover)
+                .outerjoin(
+                    TaskApprovalApprover,
+                    TaskApprovalApprover.approval_id == TaskApproval.id,
+                )
+                .where(TaskApproval.task_id.in_(task_ids))
+                .order_by(TaskApproval.task_id, TaskApprovalApprover.user_id)
+            )
+        ).all()
+        approvers_by_task: dict[int, list[ExportTaskApprovalApproverRead]] = {}
+        for approval, approver in approval_rows:
+            approvers = approvers_by_task.setdefault(approval.task_id, [])
+            if approver is not None:
+                approvers.append(
+                    ExportTaskApprovalApproverRead(
+                        user_id=approver.user_id,
+                        decision=cast(ApprovalDecision, str(approver.decision)),
+                        decided_at=approver.decided_at,
+                        decision_note=approver.decision_note,
+                    )
+                )
+            approvals_by_task[approval.task_id] = ExportTaskApprovalRead(
+                state=cast(ApprovalRowState, str(approval.state)),
+                policy=cast(ApprovalPolicy, str(approval.policy)),
+                round=approval.round,
+                requested_by_id=approval.requested_by_id,
+                requested_at=approval.requested_at,
+                decided_by_id=approval.decided_by_id,
+                decided_at=approval.decided_at,
+                decision_note=approval.decision_note,
+                approvers=approvers,
             )
 
     watchers_by_task: dict[int, list[int]] = {task_id: [] for task_id in task_ids}
@@ -237,6 +283,7 @@ async def _export_tasks(
                 version=task.version,
                 custom_fields=task.custom_fields,
                 is_milestone=task.is_milestone,
+                approval=approvals_by_task.get(task.id),
                 attachment_count=len(attachments),
                 tags=[tag_read(tag) for tag in tags_by_task.get(task.id, [])],
                 watcher_ids=watchers_by_task.get(task.id, []),
@@ -321,7 +368,8 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
             for comment in comment_rows
         ]
     # Only users the snapshot actually references: assignees, creators,
-    # watchers, comment authors and attachment uploaders. Identity fields
+    # watchers, approval participants, comment authors and attachment
+    # uploaders. Identity fields
     # only -- User rows also carry password_hash/oidc_subject, which the
     # ExportUserRead projection never copies.
     referenced_user_ids: set[int] = set()
@@ -332,6 +380,12 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
         referenced_user_ids.add(task.creator_id)
         referenced_user_ids.update(task.watcher_ids)
         referenced_user_ids.update(attachment.uploaded_by for attachment in task.attachments)
+        if task.approval is not None:
+            referenced_user_ids.update(entry.user_id for entry in task.approval.approvers)
+            if task.approval.requested_by_id is not None:
+                referenced_user_ids.add(task.approval.requested_by_id)
+            if task.approval.decided_by_id is not None:
+                referenced_user_ids.add(task.approval.decided_by_id)
     for comment in comments:
         referenced_user_ids.add(comment.author_id)
         if comment.resolved_by_id is not None:
@@ -413,6 +467,18 @@ def render_csv(rows: Sequence[ExportTaskRead], assignees: Mapping[int, tuple[str
                     "updated": _iso(row.updated_at),
                     "parent_key": parent.key if parent is not None else "",
                     "assignee_username": username,
+                    "approval_state": row.approval.state if row.approval is not None else "",
+                    "approval_approvers": (
+                        ";".join(
+                            sorted(
+                                assignees[entry.user_id][1]
+                                for entry in row.approval.approvers
+                                if entry.user_id in assignees
+                            )
+                        )
+                        if row.approval is not None
+                        else ""
+                    ),
                 }.items()
             }
         )
@@ -426,8 +492,15 @@ def _iso(value: datetime) -> str:
 async def assignee_identities(
     db: AsyncSession, rows: Sequence[ExportTaskRead]
 ) -> dict[int, tuple[str, str]]:
-    """``(display name, username)`` for every assignee referenced by *rows*."""
+    """``(display name, username)`` for every user referenced by *rows*.
+
+    Assignees and approval approvers share the map: both are user references
+    a re-import may need to resolve by username.
+    """
     assignee_ids = {row.assignee_id for row in rows if row.assignee_id is not None}
+    for row in rows:
+        if row.approval is not None:
+            assignee_ids.update(entry.user_id for entry in row.approval.approvers)
     identities: dict[int, tuple[str, str]] = {}
     if assignee_ids:
         users = (await db.scalars(select(User).where(User.id.in_(assignee_ids)))).all()

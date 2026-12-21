@@ -22,6 +22,7 @@ const TYPE_OPTIONS = [
   { value: 'comment', label: 'Comments' },
   { value: 'assignment', label: 'Assignments' },
   { value: 'reminder', label: 'Reminders' },
+  { value: 'approval', label: 'Approvals' },
   { value: 'task', label: 'Task changes' },
 ] as const;
 

@@ -33,6 +33,7 @@ READ_TOOLS = {
     "get_project_template",
     "get_saved_filter",
     "get_task",
+    "get_task_approval",
     "get_task_by_key",
     "get_task_recurrence",
     "get_task_template",
@@ -46,6 +47,7 @@ READ_TOOLS = {
     "get_project_dashboard",
     "list_automation_rules",
     "list_automation_runs",
+    "list_approvals",
     "list_boards",
     "list_dashboards",
     "list_inbox",
@@ -80,6 +82,9 @@ WRITE_TOOLS = {
     "add_task_watcher",
     "add_workspace_member",
     "archive_project",
+    "cancel_task_approval",
+    "decide_task_approval",
+    "request_task_approval",
     "bulk_delete_tasks",
     "bulk_update_tasks",
     "create_automation_rule",
@@ -242,8 +247,8 @@ def _tools():
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # Merged main plus EAB-91's automation read/write tools (dry_run is read).
-    assert len(READ_TOOLS) == 51
-    assert len(WRITE_TOOLS) == 95
+    assert len(READ_TOOLS) == 53
+    assert len(WRITE_TOOLS) == 98
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -280,7 +285,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 146
+    assert len(names) == 151
     assert helpers.writes_registered() is True
 
 

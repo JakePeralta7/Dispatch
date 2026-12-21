@@ -34,7 +34,7 @@ from app.schemas.tasks import (
     TaskRead,
 )
 from app.services import tasks as task_service
-from app.vocabularies import TaskPriority
+from app.vocabularies import ApprovalState, TaskPriority
 
 __all__ = ["router"]
 
@@ -135,6 +135,8 @@ async def list_tasks(
     watcher: str | None = None,
     completed: bool | None = None,
     is_milestone: bool | None = None,
+    approval_state: list[ApprovalState] | None = Query(default=None),
+    approver_id: str | None = None,
     sort: str | None = None,
     group_by: str | None = None,
     field_query: Annotated[TaskFieldQuery, Query()] = TaskFieldQuery(),
@@ -173,6 +175,8 @@ async def list_tasks(
         watcher=watcher,
         completed=completed,
         is_milestone=is_milestone,
+        approval_state=list(approval_state) if approval_state else None,
+        approver_id=approver_id,
         sort=sort,
         group_by=group_by,
         field_query=field_query,

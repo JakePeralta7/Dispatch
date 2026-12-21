@@ -15,6 +15,7 @@ import {
 } from '../../features/saved-views';
 import { formatDateTime, isOverdueDate } from '../../features/shared/dates';
 import {
+  ApprovalBadge,
   AssigneeChip,
   assigneeNames,
   BlockedBadge,
@@ -107,6 +108,7 @@ export function TaskListView({
         <span className="flex flex-wrap gap-1">
           <MilestoneBadge task={task} />
           <BlockedBadge task={task} />
+          <ApprovalBadge task={task} />
         </span>
       ),
     },
@@ -219,6 +221,7 @@ export function TaskListView({
         <Badge variant="neutral">{task.status.name}</Badge>
         <MilestoneBadge task={task} />
         <BlockedBadge task={task} />
+        <ApprovalBadge task={task} />
         <PriorityBadge priority={task.priority} />
       </span>
       <span className="text-fg">{task.title}</span>

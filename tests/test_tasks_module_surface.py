@@ -41,7 +41,7 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 # raised to their merged actual sizes.
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 111,
-    "activity.py": 95,
+    "activity.py": 96,
     "assignees.py": 462,
     "bulk.py": 695,
     "core.py": 155,
@@ -50,7 +50,8 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "materialize.py": 346,
     "mutations.py": 540,
     "positions.py": 194,
-    "reads.py": 467,
+    # EAB-103 adds the approval summary + detail wiring to the read model.
+    "reads.py": 480,
     "taxonomy.py": 290,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.

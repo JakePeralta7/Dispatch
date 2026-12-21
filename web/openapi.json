@@ -480,6 +480,406 @@
         "title": "ApiTokenRead",
         "type": "object"
       },
+      "ApprovalApproverRead": {
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision": {
+            "enum": [
+              "pending",
+              "approved",
+              "changes_requested",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
+          }
+        },
+        "required": [
+          "user",
+          "decision",
+          "decided_at",
+          "decision_note"
+        ],
+        "title": "ApprovalApproverRead",
+        "type": "object"
+      },
+      "ApprovalCancel": {
+        "description": "Cancel a pending approval request.",
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ApprovalCancel",
+        "type": "object"
+      },
+      "ApprovalDecisionCreate": {
+        "description": "Record one approver decision (or an admin override).",
+        "properties": {
+          "decision": {
+            "enum": [
+              "approved",
+              "changes_requested",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "decision",
+          "expected_version"
+        ],
+        "title": "ApprovalDecisionCreate",
+        "type": "object"
+      },
+      "ApprovalHistoryRead": {
+        "description": "One immutable approval activity entry, newest first.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approver_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Approver Ids",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "any",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_required",
+                  "pending",
+                  "approved",
+                  "changes_requested",
+                  "rejected",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "state",
+          "actor",
+          "note",
+          "policy",
+          "created_at"
+        ],
+        "title": "ApprovalHistoryRead",
+        "type": "object"
+      },
+      "ApprovalListItemRead": {
+        "description": "One row of the workspace / My Approvals pending list.",
+        "properties": {
+          "approvers": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalApproverRead"
+            },
+            "title": "Approvers",
+            "type": "array"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "my_decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved",
+                  "changes_requested",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Decision"
+          },
+          "policy": {
+            "enum": [
+              "any",
+              "all"
+            ],
+            "title": "Policy",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_key": {
+            "title": "Project Key",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "not_required",
+              "pending",
+              "approved",
+              "changes_requested",
+              "rejected",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "task_key": {
+            "title": "Task Key",
+            "type": "string"
+          },
+          "task_title": {
+            "title": "Task Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "task_key",
+          "task_title",
+          "project_id",
+          "project_name",
+          "project_key",
+          "workspace_id",
+          "state",
+          "policy",
+          "round",
+          "requested_by",
+          "requested_at",
+          "decided_at",
+          "due_date",
+          "priority",
+          "version"
+        ],
+        "title": "ApprovalListItemRead",
+        "type": "object"
+      },
+      "ApprovalRequestCreate": {
+        "description": "Open (or re-open) approval on a task.",
+        "properties": {
+          "approver_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Approver Ids",
+            "type": "array"
+          },
+          "expected_version": {
+            "description": "The task's current version; stale values are 409 version_conflict.",
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Message for the approvers (also the request note).",
+            "title": "Note"
+          },
+          "policy": {
+            "default": "any",
+            "description": "any: one approval decides; all: every approver must approve.",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "title": "Policy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approver_ids",
+          "expected_version"
+        ],
+        "title": "ApprovalRequestCreate",
+        "type": "object"
+      },
       "AttachmentRead": {
         "properties": {
           "comment_id": {
@@ -4491,6 +4891,22 @@
         "title": "Items[ApiTokenRead]",
         "type": "object"
       },
+      "Items_ApprovalListItemRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalListItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[ApprovalListItemRead]",
+        "type": "object"
+      },
       "Items_AttachmentRead_": {
         "properties": {
           "items": {
@@ -7800,6 +8216,154 @@
         "title": "TagRead",
         "type": "object"
       },
+      "TaskApprovalRead": {
+        "description": "Current approval of one task plus its history and caller affordances.",
+        "properties": {
+          "approvers": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalApproverRead"
+            },
+            "title": "Approvers",
+            "type": "array"
+          },
+          "can_cancel": {
+            "default": false,
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "can_decide": {
+            "default": false,
+            "title": "Can Decide",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalHistoryRead"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "my_decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved",
+                  "changes_requested",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Decision"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "any",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "round": {
+            "default": 0,
+            "title": "Round",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "not_required",
+              "pending",
+              "approved",
+              "changes_requested",
+              "rejected",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "state",
+          "version"
+        ],
+        "title": "TaskApprovalRead",
+        "type": "object"
+      },
       "TaskAssigneeRead": {
         "description": "One assigned user; exactly one entry is primary when the list is non-empty.",
         "properties": {
@@ -8053,6 +8617,34 @@
       },
       "TaskDetailRead": {
         "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/TaskApprovalRead"
+          },
+          "approval_approver_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Approval Approver Ids",
+            "type": "array"
+          },
+          "approval_pending": {
+            "default": false,
+            "title": "Approval Pending",
+            "type": "boolean"
+          },
+          "approval_state": {
+            "default": "not_required",
+            "enum": [
+              "not_required",
+              "pending",
+              "approved",
+              "changes_requested",
+              "rejected",
+              "cancelled"
+            ],
+            "title": "Approval State",
+            "type": "string"
+          },
           "assignee": {
             "anyOf": [
               {
@@ -8216,6 +8808,23 @@
           "key": {
             "title": "Key",
             "type": "string"
+          },
+          "my_approval_decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved",
+                  "changes_requested",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Approval Decision"
           },
           "parent_task_id": {
             "anyOf": [
@@ -8390,7 +8999,8 @@
           "watcher_ids",
           "watchers",
           "tags",
-          "relations"
+          "relations",
+          "approval"
         ],
         "title": "TaskDetailRead",
         "type": "object"
@@ -8700,6 +9310,31 @@
       },
       "TaskRead": {
         "properties": {
+          "approval_approver_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Approval Approver Ids",
+            "type": "array"
+          },
+          "approval_pending": {
+            "default": false,
+            "title": "Approval Pending",
+            "type": "boolean"
+          },
+          "approval_state": {
+            "default": "not_required",
+            "enum": [
+              "not_required",
+              "pending",
+              "approved",
+              "changes_requested",
+              "rejected",
+              "cancelled"
+            ],
+            "title": "Approval State",
+            "type": "string"
+          },
           "assignee": {
             "anyOf": [
               {
@@ -8863,6 +9498,23 @@
           "key": {
             "title": "Key",
             "type": "string"
+          },
+          "my_approval_decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved",
+                  "changes_requested",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Approval Decision"
           },
           "parent_task_id": {
             "anyOf": [
@@ -10509,13 +11161,16 @@
                 "status.created",
                 "status.updated",
                 "status.deleted",
+                "task.approval_requested",
+                "task.approval_decided",
+                "task.approval_cancelled",
                 "webhook.test",
                 "automation.rule_fired",
                 "automation.rule_failed"
               ],
               "type": "string"
             },
-            "maxItems": 22,
+            "maxItems": 25,
             "minItems": 1,
             "title": "Event Types",
             "type": "array"
@@ -10580,6 +11235,9 @@
                 "status.created",
                 "status.updated",
                 "status.deleted",
+                "task.approval_requested",
+                "task.approval_decided",
+                "task.approval_cancelled",
                 "webhook.test",
                 "automation.rule_fired",
                 "automation.rule_failed"
@@ -10660,13 +11318,16 @@
                     "status.created",
                     "status.updated",
                     "status.deleted",
+                    "task.approval_requested",
+                    "task.approval_decided",
+                    "task.approval_cancelled",
                     "webhook.test",
                     "automation.rule_fired",
                     "automation.rule_failed"
                   ],
                   "type": "string"
                 },
-                "maxItems": 22,
+                "maxItems": 25,
                 "minItems": 1,
                 "type": "array"
               },
@@ -10744,6 +11405,9 @@
                 "status.created",
                 "status.updated",
                 "status.deleted",
+                "task.approval_requested",
+                "task.approval_decided",
+                "task.approval_cancelled",
                 "webhook.test",
                 "automation.rule_fired",
                 "automation.rule_failed"
@@ -11838,6 +12502,143 @@
         "summary": "Reset Password",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/approvals": {
+      "get": {
+        "description": "Approvals across visible projects, newest request first.\n\nDefaults to pending requests; ``approver_id=me`` narrows to requests where\nthe caller is an approver. Invisible workspaces/projects are 404.",
+        "operationId": "list_approvals_api_v1_approvals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "pending",
+              "enum": [
+                "pending",
+                "approved",
+                "changes_requested",
+                "rejected",
+                "cancelled",
+                "all"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "description": "User id or 'me'; 'me' is the My Approvals view.",
+            "in": "query",
+            "name": "approver_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "User id or 'me'; 'me' is the My Approvals view.",
+              "title": "Approver Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_ApprovalListItemRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Approvals",
+        "tags": [
+          "approvals"
         ]
       }
     },
@@ -14199,7 +15000,8 @@
                     "comment",
                     "assignment",
                     "reminder",
-                    "task"
+                    "task",
+                    "approval"
                   ],
                   "type": "string"
                 },
@@ -14352,7 +15154,8 @@
                     "comment",
                     "assignment",
                     "reminder",
-                    "task"
+                    "task",
+                    "approval"
                   ],
                   "type": "string"
                 },
@@ -17194,6 +17997,49 @@
           },
           {
             "in": "query",
+            "name": "approval_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "not_required",
+                      "pending",
+                      "approved",
+                      "changes_requested",
+                      "rejected",
+                      "cancelled"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approver_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
@@ -19188,6 +20034,248 @@
         "summary": "List Task Activity",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/approval": {
+      "get": {
+        "description": "Current approval, approver decisions and history for one task (viewer+).",
+        "operationId": "get_task_approval_api_v1_tasks__task_id__approval_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskApprovalRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Task Approval",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/approval/cancel": {
+      "post": {
+        "description": "Cancel a pending request (requester, task creator or project admin+).",
+        "operationId": "cancel_task_approval_api_v1_tasks__task_id__approval_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCancel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskApprovalRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Cancel Task Approval",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/approval/decide": {
+      "post": {
+        "description": "Approve, request changes or reject (listed approver or project admin+).\n\nThe multi-approver policy is any (one approval decides) or all (every\napprover must approve); any rejection rejects and any change request asks\nfor changes. Approval never moves the task status.",
+        "operationId": "decide_task_approval_api_v1_tasks__task_id__approval_decide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecisionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskApprovalRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Decide Task Approval",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/approval/request": {
+      "post": {
+        "description": "Request approval from one or more project members (member+).\n\nRe-requesting is allowed after a terminal state (it starts a new round);\na still-pending request is 409 ``approval_pending``. The payload's\n``expected_version`` must match the task version.",
+        "operationId": "request_task_approval_api_v1_tasks__task_id__approval_request_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskApprovalRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Request Task Approval",
+        "tags": [
+          "approvals"
         ]
       }
     },

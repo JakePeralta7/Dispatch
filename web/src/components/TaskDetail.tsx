@@ -212,6 +212,7 @@ export function TaskDetail({
               readOnly={readOnly}
               drafts={drafts}
               patchDetail={patchDetail}
+              members={members}
             />
 
             <TaskAttachments

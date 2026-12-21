@@ -37,6 +37,7 @@ from app.schemas.tasks import (
     task_read,
 )
 from app.schemas.users import user_ref
+from app.services.approval_queries import approval_summaries, load_approval
 from app.services.authz import (
     get_accessible_project,
     require_project_role,
@@ -162,6 +163,7 @@ async def _build_reads(
     watching = await _watching_ids(db, user.id, [task.id for task in tasks])
     field_values = await task_values_map(db, [task.id for task in tasks])
     dependencies = await _dependency_maps(db, [task.id for task in tasks], project.id)
+    approvals = await approval_summaries(db, user.id, [task.id for task in tasks])
     reads: list[TaskRead] = []
     for task in tasks:
         status = statuses.get(task.status_id)
@@ -169,6 +171,7 @@ async def _build_reads(
             status = await _validate_status(db, project, task.status_id)
         total, done = counts.get(task.id, (0, 0))
         dependency = dependencies.get(task.id) or DependencySummary(False, 0, 0, [], [])
+        approval = approvals[task.id]
         reads.append(
             task_read(
                 task,
@@ -181,6 +184,10 @@ async def _build_reads(
                 attachment_count=attachment_counts.get(task.id, 0),
                 tag_ids=tag_ids.get(task.id, []),
                 watching=task.id in watching,
+                approval_state=approval.state,
+                approval_pending=approval.pending,
+                approval_approver_ids=approval.approver_ids,
+                my_approval_decision=approval.my_decision,
                 custom_field_values=field_values.get(task.id, []),
                 is_blocked=dependency.is_blocked,
                 blocked_by_count=dependency.blocked_by_count,
@@ -262,6 +269,8 @@ async def list_tasks(
     watcher: str | None = None,
     completed: bool | None = None,
     is_milestone: bool | None = None,
+    approval_state: list[str] | None = None,
+    approver_id: str | None = None,
     sort: str | None = None,
     group_by: str | None = None,
     field_query: TaskFieldQuery | None = None,
@@ -308,6 +317,8 @@ async def list_tasks(
         watcher=watcher,
         completed=completed,
         is_milestone=is_milestone,
+        approval_state=approval_state,
+        approver_id=approver_id,
     )
     stmt = await apply_grouping(db, project.id, stmt, group_by)
     query = field_query or TaskFieldQuery()
@@ -405,8 +416,9 @@ async def get_board_columns(
 
 async def get_task(db: AsyncSession, user: User, task_id: int) -> TaskDetailRead:
     """Task detail (viewer+): subtasks, watchers, tags and resolved relations."""
-    task, project, _ = await resolve_task(db, user, task_id)
+    task, project, role = await resolve_task(db, user, task_id)
     main = await _build_read(db, user, project, task)
+    approval = await load_approval(db, task, user=user, role=role)
 
     subtasks = list(
         (
@@ -464,4 +476,5 @@ async def get_task(db: AsyncSession, user: User, task_id: int) -> TaskDetailRead
         watchers=[user_ref(user) for _, user in watcher_pairs],
         tags=[tag_read(tag) for tag in tag_rows],
         relations=relations,
+        approval=approval,
     )
