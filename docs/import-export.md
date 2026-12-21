@@ -111,6 +111,10 @@ run says so and a real import answers `422 import_invalid` without writing.
 
 The Dispatch CSV export additionally appends `assignee_username` (see
 "Archive compatibility"); it is not part of the external source formats.
+Milestones and the project dependency policy travel only in the versioned
+JSON archive (the CSV export is a flat task table and drops both); importing
+an archive normalises a milestone without a due date by dropping the flag
+with a warning, and skips dependency edges that would close a cycle.
 
 Limitations that follow from the source exports, not from Dispatch:
 

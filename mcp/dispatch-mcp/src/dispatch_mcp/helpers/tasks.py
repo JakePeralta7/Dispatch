@@ -97,6 +97,23 @@ CustomFieldValues = Annotated[
         )
     ),
 ]
+MilestoneFlag = Annotated[
+    bool | None,
+    Field(description="Milestone flag; true requires a due date."),
+]
+MilestoneFilter = Annotated[
+    bool | None,
+    Field(description="Filter by milestone flag (true = only milestones)."),
+]
+AcknowledgeBlockers = Annotated[
+    bool,
+    Field(
+        description=(
+            "Resend after a 409 task_blocked_warning to start the blocked task "
+            "anyway (warn policy only; block still refuses)."
+        )
+    ),
+]
 
 
 @runtime.dispatch_errors
@@ -288,7 +305,7 @@ def list_tasks(
     watcher_id: UserId | None = None,
     watcher_me: bool = False,
     completed: bool | None = None,
-    is_milestone: bool | None = None,
+    is_milestone: MilestoneFilter = None,
     sort: TaskSort | None = None,
     custom_field_id: list[CustomFieldId] | None = None,
     custom_field_value: list[str] | None = None,
@@ -1066,7 +1083,7 @@ def _register_create_task() -> None:
         reminder_lead_minutes: int | None = None,
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
-        is_milestone: bool | None = None,
+        is_milestone: MilestoneFlag = None,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         idempotency_key: IdempotencyKey = None,
@@ -1111,8 +1128,8 @@ def _register_update_task() -> None:
         custom_fields: dict[str, Any] | None = None,
         custom_field_values: CustomFieldValues = None,
         status_id: StatusId | None = None,
-        is_milestone: bool | None = None,
-        acknowledge_blockers: bool = False,
+        is_milestone: MilestoneFlag = None,
+        acknowledge_blockers: AcknowledgeBlockers = False,
         after_task_id: TaskId | None = None,
         before_task_id: TaskId | None = None,
         version: int | None = None,
@@ -1150,7 +1167,7 @@ def _register_move_task() -> None:
         status_id: StatusId,
         before_task_id: TaskId | None = None,
         after_task_id: TaskId | None = None,
-        acknowledge_blockers: bool = False,
+        acknowledge_blockers: AcknowledgeBlockers = False,
         version: int | None = None,
     ) -> dict[str, Any]:
         """Move a task; ``version`` defaults to current when omitted."""

@@ -10,15 +10,16 @@ import { ApiError } from '../../api/client';
 import type { TaskPatchPayload } from '../../api/hooks';
 
 interface BlockedRetry {
+  taskId: number;
   partial: TaskPatchPayload;
   message: string;
 }
 
 export interface TaskPatchErrorsOptions {
-  /** Run one patch with the given error callback (wired to the mutation). */
-  patch: (payload: TaskPatchPayload, onError: (error: unknown) => void) => void;
-  /** Current task version at retry time (undefined while the detail loads). */
-  version: () => number | undefined;
+  /** Run one patch for *taskId*; the promise settles when the request does. */
+  patch: (taskId: number, payload: TaskPatchPayload) => Promise<unknown>;
+  /** Version to resend with a retry (the item's own, else the open task's). */
+  version: (partial: TaskPatchPayload) => number | undefined;
 }
 
 export function useTaskPatchErrors({ patch, version }: TaskPatchErrorsOptions) {
@@ -28,13 +29,19 @@ export function useTaskPatchErrors({ patch, version }: TaskPatchErrorsOptions) {
 
   const clearConflict = () => setConflictMessage(null);
 
-  const handleError = (error: unknown, fallback: string, partial?: TaskPatchPayload) => {
+  const handleError = (
+    error: unknown,
+    fallback: string,
+    partial?: TaskPatchPayload,
+    taskId?: number,
+  ) => {
     if (
       error instanceof ApiError &&
       error.code === 'task_blocked_warning' &&
-      partial !== undefined
+      partial !== undefined &&
+      taskId !== undefined
     ) {
-      setBlockedRetry({ partial, message: error.message });
+      setBlockedRetry({ taskId, partial, message: error.message });
       return;
     }
     if (error instanceof ApiError && error.code === 'task_blocked') {
@@ -53,14 +60,19 @@ export function useTaskPatchErrors({ patch, version }: TaskPatchErrorsOptions) {
 
   const retryBlocked = () => {
     const pending = blockedRetry;
-    const currentVersion = version();
+    const currentVersion = pending === null ? undefined : version(pending.partial);
     if (pending === null || currentVersion === undefined) return;
     setBlockedRetry(null);
     setRetrying(true);
-    patch({ ...pending.partial, acknowledge_blockers: true, version: currentVersion }, (error) => {
-      setRetrying(false);
-      handleError(error, 'Could not save the task.');
-    });
+    // Reset on BOTH outcomes: a successful acknowledgement used to leave
+    // retrying=true, which disabled Cancel in the next blocked dialog.
+    void patch(pending.taskId, {
+      ...pending.partial,
+      acknowledge_blockers: true,
+      version: currentVersion,
+    })
+      .catch((error) => handleError(error, 'Could not save the task.'))
+      .finally(() => setRetrying(false));
   };
 
   const blockedDialog =
@@ -79,7 +91,10 @@ export function useTaskPatchErrors({ patch, version }: TaskPatchErrorsOptions) {
             variant="secondary"
             className="touch-target"
             disabled={retrying}
-            onClick={() => setBlockedRetry(null)}
+            onClick={() => {
+              setBlockedRetry(null);
+              setRetrying(false);
+            }}
           >
             Cancel
           </Button>

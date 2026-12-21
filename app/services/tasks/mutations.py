@@ -492,6 +492,7 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
         position_key=position_key,
         version=1,
         custom_fields=copy.deepcopy(source.custom_fields),
+        is_milestone=source.is_milestone,
     )
     stamp_initial_completed_at(task, status, current=source.completed_at)
     db.add(task)

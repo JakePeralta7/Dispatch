@@ -602,9 +602,7 @@ async def test_import_preserves_milestones_and_dependency_policy(authed_client, 
         report = response.json()
     assert report["project"]["dependency_enforcement"] == "block"
     imported = await db_session.scalar(
-        select(Task).where(
-            Task.project_id == report["project"]["id"], Task.title == "Parent task"
-        )
+        select(Task).where(Task.project_id == report["project"]["id"], Task.title == "Parent task")
     )
     assert imported is not None
     assert imported.is_milestone is True
@@ -749,7 +747,9 @@ async def test_mutual_blocks_relations_import_without_conflict(authed_client, db
         )
         response = await _do_import(client, env["workspace"].id, archive)
         assert response.status_code == 200, response.text
-        project_id = response.json()["project"]["id"]
+        report = response.json()
+        project_id = report["project"]["id"]
+    assert "relation_cycle_skipped" in [warning["code"] for warning in report["warnings"]]
     tasks = {
         task.title: task
         for task in (
@@ -763,9 +763,9 @@ async def test_mutual_blocks_relations_import_without_conflict(authed_client, db
             )
         )
     ).all()
+    # One direction survives: the reverse edge would close a live cycle.
     assert {(row.task_id, row.related_task_id) for row in relations} == {
         (tasks["Parent task"].id, tasks["Other task"].id),
-        (tasks["Other task"].id, tasks["Parent task"].id),
     }
 
 
@@ -1118,3 +1118,49 @@ async def test_project_imported_activity_is_published_after_commit(
     assert [row.verb for row in published] == ["project.imported"]
     assert published[0].project_id == project_id
     assert await db_session.get(Project, project_id) is not None
+
+
+async def test_import_normalizes_a_milestone_without_a_due_date(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        source = archive["tasks"][0]
+        source["is_milestone"] = True
+        source["due_date"] = None
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        report = response.json()
+    assert "milestone_due_date_missing" in [warning["code"] for warning in report["warnings"]]
+    imported = await db_session.scalar(
+        select(Task).where(
+            Task.project_id == report["project"]["id"], Task.title == source["title"]
+        )
+    )
+    assert imported is not None
+    assert imported.is_milestone is False
+
+
+async def test_import_skips_cyclic_dependency_edges(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        seeded = await _seed_content(client, env)
+        archive = await _export(client, env["project"].id)
+        parent = next(task for task in archive["tasks"] if task["id"] == seeded["parent"]["id"])
+        other = next(task for task in archive["tasks"] if task["id"] == seeded["other"]["id"])
+        # The seeded relation is parent -> other; adding the reverse closes a
+        # cycle that pre-EAB-94 archives could legitimately contain.
+        other["relations"].append(
+            {
+                "id": 9999,
+                "direction": "blocks",
+                "other_task_id": parent["id"],
+                "other_key": parent["key"],
+                "other_title": parent["title"],
+            }
+        )
+        response = await _do_import(client, env["workspace"].id, archive)
+        assert response.status_code == 200, response.text
+        report = response.json()
+    assert "relation_cycle_skipped" in [warning["code"] for warning in report["warnings"]]
+    assert report["counts"]["relations"] == 1

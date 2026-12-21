@@ -222,6 +222,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+- Dependencies and milestones follow-ups (EAB-94): saved filters accept the
+  `is_milestone` criterion the web milestone filter emits; the blocked-start
+  dialog resets after an acknowledged retry (a second blocked start is not
+  stuck); duplicating a milestone keeps the flag; deleting an already-done
+  blocker no longer emits a spurious `task.unblocked` notice; reciprocal
+  concurrent `blocks` requests serialise on the task rows instead of both
+  committing a live cycle; the cycle walk ignores soft-deleted tasks; and
+  project import drops a milestone flag without a due date (with a warning)
+  and skips cyclic dependency edges from legacy archives. The default
+  `warn` policy means older clients now get a 409 when starting a blocked
+  task until they resend `acknowledge_blockers=true`.
 
 - Webhook retention now prunes replay chains bottom-up and never deletes a delivery that still has replay children, so a pending replay is never swept away with its original (the size cap is best-effort for such anchored groups; the age horizon bounds them).
 - Webhook retention wedge: replay deliveries now cascade with their original (`replay_of_id ON DELETE CASCADE`) instead of `SET NULL` colliding on the outbox dedupe index, so pruning an original with multiple replays succeeds; a supporting partial index covers the retention age predicate. Outbox inserts use `ON CONFLICT DO NOTHING` (no N+1 pre-check, no whole-batch rollback on a concurrent double publish). Project and workspace deletion remove orphaned webhook subscriptions, and `project.deleted` is no longer advertised as a webhook event (it cannot be delivered).

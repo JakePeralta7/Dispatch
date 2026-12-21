@@ -80,29 +80,30 @@ export function TaskDetail({
   const patchTask = usePatchTask(projectId);
   const drafts = useTaskDrafts(detail);
   const errors = useTaskPatchErrors({
-    patch: (payload, onError) => {
-      if (detail === undefined) return;
-      patchTask.mutate({ taskId: detail.id, payload }, { onError });
-    },
-    version: () => detail?.version,
+    patch: (taskId, payload) => patchTask.mutateAsync({ taskId, payload }),
+    version: (partial) => (typeof partial.version === 'number' ? partial.version : detail?.version),
   });
-
   const patchDetail = (partial: TaskPatchPayload, callbacks?: { onSuccess?: () => void }) => {
     if (detail === undefined) return;
     patchTask.mutate(
       { taskId: detail.id, payload: { ...partial, version: detail.version } },
       {
         onSuccess: () => callbacks?.onSuccess?.(),
-        onError: (error) => errors.handleError(error, 'Could not save the task.', partial),
+        onError: (error) =>
+          errors.handleError(error, 'Could not save the task.', partial, detail.id),
       },
     );
   };
-
   const patchSubtask = (variables: PatchTaskVariables) =>
     patchTask.mutate(variables, {
-      onError: (error) => errors.handleError(error, 'Could not update the subtask.'),
+      onError: (error) =>
+        errors.handleError(
+          error,
+          'Could not update the subtask.',
+          variables.payload,
+          variables.taskId,
+        ),
     });
-
   const saveDescription = () => {
     if (detail === undefined || !drafts.descriptionDirty) return;
     drafts.setDescriptionSaving(true);

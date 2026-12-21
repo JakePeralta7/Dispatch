@@ -87,8 +87,8 @@ export function BlockedBadge({ task }: { task: TaskRead }) {
   if (!task.is_blocked) return null;
   const label =
     task.blocked_by_count === 1
-      ? '1 blocking dependency'
-      : `${task.blocked_by_count} blocking dependencies`;
+      ? '1 dependency relation'
+      : `${task.blocked_by_count} dependency relations`;
   return (
     <Badge variant="warning" title={label}>
       <Lock size={12} aria-hidden="true" />

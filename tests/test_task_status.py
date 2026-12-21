@@ -179,13 +179,22 @@ def test_tasks_package_defines_no_completed_at_helper() -> None:
         assert "_completed_at" not in names, path
 
 
+def _called_names(node: ast.AST) -> set[str]:
+    return {
+        call.func.id
+        for call in ast.walk(node)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+    }
+
+
 def test_both_task_entry_points_share_the_transition() -> None:
     tree = ast.parse((TASKS_PACKAGE / "mutations.py").read_text(encoding="utf-8"))
     functions = {node.name: node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)}
     for name in ("update_task", "move_task"):
-        calls = {
-            call.func.id
-            for call in ast.walk(functions[name])
-            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-        }
-        assert "apply_status_transition" in calls, name
+        assert "_transition_with_dependencies" in _called_names(functions[name]), name
+
+
+def test_the_shared_transition_applies_the_status_owner() -> None:
+    tree = ast.parse((TASKS_PACKAGE / "dependencies.py").read_text(encoding="utf-8"))
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)}
+    assert "apply_status_transition" in _called_names(functions["_transition_with_dependencies"])

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+
+from app.errors import AppError
 from app.models import TaskRelation
+from app.schemas.tasks import RelationCreate
+from app.services import tasks as task_service
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -306,3 +311,73 @@ async def test_milestone_crud_filter_and_export(authed_client, db_session) -> No
         assert exported[regular["id"]]["is_milestone"] is True
         assert exported[milestone["id"]]["is_milestone"] is False
         assert archive["project"]["dependency_enforcement"] == "warn"
+
+
+async def test_deleting_a_done_blocker_does_not_notify(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        blocker = await _create(client, env, "Already done")
+        blocked = await _create(client, env, "Blocked")
+        await _complete(client, blocker, env["done"].id)
+        # A done blocker never blocked anything; the later delete must stay
+        # silent instead of emitting a spurious unblock notice.
+        assert (await _block(client, blocker, blocked)).status_code == 201
+        assert (await client.delete(f"/api/v1/tasks/{blocker['id']}")).status_code == 204
+        activity = (await client.get(f"/api/v1/tasks/{blocked['id']}/activity")).json()["items"]
+        assert [entry["verb"] for entry in activity].count("task.unblocked") == 0
+
+
+async def test_duplicate_keeps_the_milestone_flag(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        milestone = await _create(client, env, "Launch", is_milestone=True, due_date="2026-12-31")
+        copied = await client.post(f"/api/v1/tasks/{milestone['id']}/duplicate")
+        assert copied.status_code == 201, copied.text
+        assert copied.json()["is_milestone"] is True
+        assert copied.json()["due_date"] == "2026-12-31"
+
+
+async def test_cycle_check_ignores_soft_deleted_tasks(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        first = await _create(client, env, "First")
+        middle = await _create(client, env, "Middle")
+        last = await _create(client, env, "Last")
+        assert (await _block(client, first, middle)).status_code == 201
+        assert (await _block(client, middle, last)).status_code == 201
+        assert (await client.delete(f"/api/v1/tasks/{middle['id']}")).status_code == 204
+        # first -> middle -> last is not a live path any more, so the reverse
+        # edge last -> first is not a cycle.
+        allowed = await _block(client, last, first)
+        assert allowed.status_code == 201, allowed.text
+
+
+async def test_reciprocal_concurrent_blocks_serialise(
+    authed_client, db_session, session_factory
+) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["owner"]) as client:
+        first = await _create(client, env, "First")
+        second = await _create(client, env, "Second")
+
+    async def link(session, task_id: int, related_id: int):
+        return await task_service.create_relation(
+            session,
+            env["owner"],
+            task_id,
+            RelationCreate(related_task_id=related_id, relation="blocks"),
+        )
+
+    async with session_factory() as left, session_factory() as right:
+        results = await asyncio.gather(
+            link(left, first["id"], second["id"]),
+            link(right, second["id"], first["id"]),
+            return_exceptions=True,
+        )
+    failures = [item for item in results if isinstance(item, AppError)]
+    succeeded = [item for item in results if not isinstance(item, BaseException)]
+    assert len(succeeded) == 1, results
+    assert len(failures) == 1, results
+    assert failures[0].code == "dependency_cycle"
+    rows = (await db_session.execute(TaskRelation.__table__.select())).all()
+    assert len(rows) == 1

@@ -32,6 +32,7 @@ from app.activity import record_activity
 from app.errors import AppError
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import Project, Task, TaskRelation, TaskStatus
+from app.services.task_status import apply_status_transition
 from app.services.tasks.core import not_orphan_condition
 
 BLOCKS = "blocks"
@@ -129,12 +130,15 @@ async def _would_create_cycle(db: AsyncSession, blocker_id: int, blocked_id: int
     found = await db.scalar(
         text(
             "WITH RECURSIVE reach(id) AS ("
-            "  SELECT related_task_id FROM task_relation"
-            "  WHERE task_id = :start AND relation = 'blocks'"
+            "  SELECT relation.related_task_id FROM task_relation AS relation"
+            "  JOIN task ON task.id = relation.task_id"
+            "  WHERE relation.task_id = :start AND relation.relation = 'blocks'"
+            "  AND task.deleted_at IS NULL"
             "  UNION"
             "  SELECT relation.related_task_id FROM task_relation AS relation"
             "  JOIN reach ON relation.task_id = reach.id"
-            "  WHERE relation.relation = 'blocks'"
+            "  JOIN task ON task.id = relation.task_id"
+            "  WHERE relation.relation = 'blocks' AND task.deleted_at IS NULL"
             ") SELECT 1 FROM reach WHERE id = :target LIMIT 1"
         ),
         {"start": blocked_id, "target": blocker_id},
@@ -167,7 +171,6 @@ async def _enforce_blocked_transition(
     db: AsyncSession,
     project: Project,
     task: Task,
-    target_status: TaskStatus,
     *,
     acknowledge: bool,
 ) -> None:
@@ -205,24 +208,41 @@ async def _record_unblocked(
     )
 
 
-async def _notify_unblocked_by(
-    db: AsyncSession, blocker_id: int, *, actor_id: int | None
-) -> list[ActivityEventRow]:
-    """Notify every task still blocked by *blocker_id* that just became free.
+async def _blocked_snapshot(db: AsyncSession, blocker_id: int) -> set[int]:
+    """Blocked task ids behind *blocker_id* that are blocked right now.
 
-    Called after the blocker entered a done status (or was deleted): the
-    blocker now counts as finished, so any blocked task with no other
-    unfinished blocker gets one ``task.unblocked`` activity row.
+    The candidate rows are locked in id order for the rest of the
+    transaction: concurrent completions of two different blockers of the
+    same task then serialise, so exactly one of them observes "blocked
+    before" and emits the unblock event instead of both seeing the other
+    blocker as unfinished and emitting none.
     """
-    blocked_ids = (
+    candidate_ids = (
         await db.scalars(
             select(TaskRelation.related_task_id)
             .where(TaskRelation.task_id == blocker_id, TaskRelation.relation == BLOCKS)
             .order_by(TaskRelation.related_task_id)
         )
     ).all()
+    if not candidate_ids:
+        return set()
+    locked_ids = (
+        await db.scalars(
+            select(Task.id)
+            .where(Task.id.in_([int(value) for value in candidate_ids]), Task.deleted_at.is_(None))
+            .order_by(Task.id)
+            .with_for_update()
+        )
+    ).all()
+    return {int(task_id) for task_id in locked_ids if await _is_blocked(db, int(task_id))}
+
+
+async def _notify_unblocked(
+    db: AsyncSession, blocked_ids: set[int], *, actor_id: int | None
+) -> list[ActivityEventRow]:
+    """Record one ``task.unblocked`` row for each now-free task in *blocked_ids*."""
     rows: list[ActivityEventRow] = []
-    for blocked_id in dict.fromkeys(int(value) for value in blocked_ids):
+    for blocked_id in sorted(blocked_ids):
         blocked = await db.get(Task, blocked_id)
         if blocked is None or blocked.deleted_at is not None:
             continue
@@ -230,3 +250,33 @@ async def _notify_unblocked_by(
         if row is not None:
             rows.append(row)
     return rows
+
+
+async def _transition_with_dependencies(
+    db: AsyncSession,
+    project: Project,
+    task: Task,
+    current_status: TaskStatus,
+    target_status: TaskStatus,
+    *,
+    new_position: str | None = None,
+    acknowledge: bool = False,
+    actor_id: int | None,
+) -> list[ActivityEventRow]:
+    """Apply one status transition with the dependency policy and unblock hooks.
+
+    The single entry point for every status writer (PATCH/move today; bulk
+    operations and recurrence materialisation call it too once merged):
+    it enforces the project policy when the task enters an in-progress
+    status and records the unblock notices when it enters done. Returns the
+    unblock activity rows for the caller to publish after commit.
+    """
+    if target_status.category == "in_progress" and current_status.category != "in_progress":
+        await _enforce_blocked_transition(db, project, task, acknowledge=acknowledge)
+    snapshot: set[int] = set()
+    if current_status.category != "done" and target_status.category == "done":
+        snapshot = await _blocked_snapshot(db, task.id)
+    apply_status_transition(task, current_status, target_status, new_position=new_position)
+    if not snapshot:
+        return []
+    return await _notify_unblocked(db, snapshot, actor_id=actor_id)

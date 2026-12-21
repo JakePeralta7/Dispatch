@@ -962,6 +962,11 @@ def _plan_tasks(plan: ImportPlan, resolver: _UserResolver, caller_id: int) -> No
                 "invalid_task_version",
                 f"Task {key} has a version outside the supported range.",
             )
+        if task.is_milestone and task.due_date is None:
+            plan.warn(
+                "milestone_due_date_missing",
+                f"Task {key}: milestones require a due date; the milestone flag was dropped.",
+            )
 
         status = _task_status(plan, task)
         if status is None:
@@ -1310,8 +1315,24 @@ def _plan_attachments(plan: ImportPlan, resolver: _UserResolver, caller_id: int)
         )
 
 
+def _reaches(edges: dict[int, set[int]], start: int, target: int) -> bool:
+    """Whether *target* is reachable from *start* (iterative, cycle-safe)."""
+    stack = [start]
+    seen: set[int] = set()
+    while stack:
+        node = stack.pop()
+        if node == target:
+            return True
+        if node in seen:
+            continue
+        seen.add(node)
+        stack.extend(edges.get(node, ()))
+    return False
+
+
 def _plan_relations(plan: ImportPlan) -> None:
     seen: set[tuple[int, int, str]] = set()
+    blocks_edges: dict[int, set[int]] = {}
     for task in plan.tasks:
         for relation in task.source.relations:
             other = plan.task_by_source_id.get(relation.other_task_id)
@@ -1352,10 +1373,21 @@ def _plan_relations(plan: ImportPlan) -> None:
                 # Store the canonical direction (blocker -> blocked), not the
                 # direction the archive happened to list first: a "blocked_by"
                 # entry on the blocked task must not be stored as "blocks".
+                # Pre-EAB-94 archives could contain cycles; keep the imported
+                # graph acyclic by skipping (and warning about) a closing edge.
+                blocker, blocked = canonical[0], canonical[1]
+                if _reaches(blocks_edges, blocked, blocker):
+                    plan.warn(
+                        "relation_cycle_skipped",
+                        f"Relation {blocker} -> {blocked} would create a dependency cycle; "
+                        "it was skipped.",
+                    )
+                    continue
+                blocks_edges.setdefault(blocker, set()).add(blocked)
                 plan.relations.append(
                     RelationPlan(
-                        task=plan.task_by_source_id[canonical[0]],
-                        other=plan.task_by_source_id[canonical[1]],
+                        task=plan.task_by_source_id[blocker],
+                        other=plan.task_by_source_id[blocked],
                         relation="blocks",
                     )
                 )
@@ -1492,7 +1524,10 @@ async def _apply_import(
             position_key=task.position_key,
             version=max(1, task.source.version),
             custom_fields=task.source.custom_fields,
-            is_milestone=task.source.is_milestone,
+            # The API invariant: a milestone always has a due date. The plan
+            # warns and the flag is dropped for a legacy/foreign archive that
+            # violates it, so the imported row stays patchable.
+            is_milestone=task.source.is_milestone and task.source.due_date is not None,
             created_at=task.source.created_at,
             updated_at=task.source.updated_at,
         )

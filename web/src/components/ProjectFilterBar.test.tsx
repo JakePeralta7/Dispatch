@@ -58,7 +58,7 @@ const SAVED: SavedFilterRead = {
   id: 3,
   name: 'My overload',
   project_id: 1,
-  criteria: { assignee_id: 'me', status_ids: [10], q: 'login' },
+  criteria: { assignee_id: 'me', status_ids: [10], q: 'login', is_milestone: true },
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
@@ -95,6 +95,7 @@ describe('ProjectFilterBar saved filters', () => {
       statusIds: [10],
       assigneeId: 'me',
       q: 'login',
+      milestone: true,
       customFieldFilters: [],
       customFieldEmpty: [],
       customSort: null,
@@ -124,6 +125,8 @@ describe('ProjectFilterBar saved filters', () => {
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, priority: ['high'] });
     fireEvent.change(screen.getByLabelText('Completion'), { target: { value: 'true' } });
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, completed: true });
+    fireEvent.change(screen.getByLabelText('Milestone'), { target: { value: 'true' } });
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, milestone: true });
     fireEvent.change(screen.getByLabelText('Creator'), { target: { value: '9' } });
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTERS, createdById: 9 });
     fireEvent.change(screen.getByLabelText('Due on/after'), {

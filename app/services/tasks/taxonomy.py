@@ -33,13 +33,14 @@ from app.services.tasks.activity import (
 )
 from app.services.tasks.core import (
     _eligible_user,
+    _lock_task,
     _parent_deleted,
     _require_role,
     resolve_task,
 )
 from app.services.tasks.dependencies import (
-    _is_blocked,
-    _record_unblocked,
+    _blocked_snapshot,
+    _notify_unblocked,
     _would_create_cycle,
 )
 from app.services.tasks.reads import resolved_relation
@@ -177,7 +178,7 @@ async def remove_watcher(db: AsyncSession, user: User, task_id: int, user_id: in
 async def create_relation(
     db: AsyncSession, user: User, task_id: int, payload: RelationCreate
 ) -> RelationRead:
-    """Link two tasks in one project (member+); cycles allowed in v1."""
+    """Link two live tasks in one project (member+); ``blocks`` rejects cycles."""
     task, project, role = await resolve_task(db, user, task_id)
     _require_role(role, "member")
     if payload.related_task_id == task.id:
@@ -198,6 +199,20 @@ async def create_relation(
         or related.deleted_at is not None
         or await _parent_deleted(db, related)
     ):
+        raise validation_error(
+            "invalid_related_task",
+            "That task does not belong to this project.",
+            "related_task_id",
+            "Use a live task from this project.",
+        )
+    # Serialise reciprocal requests: both rows are locked in id order before
+    # the reachability check, so two concurrent "A blocks B" / "B blocks A"
+    # calls cannot both pass check-then-insert and commit a live cycle.
+    for lock_id in sorted((task.id, related.id)):
+        await _lock_task(db, lock_id)
+    if task.deleted_at is not None:
+        raise not_found("Task")
+    if related.deleted_at is not None:
         raise validation_error(
             "invalid_related_task",
             "That task does not belong to this project.",
@@ -255,9 +270,10 @@ async def delete_relation(db: AsyncSession, user: User, task_id: int, relation_i
     other_task_id = row.related_task_id if row.task_id == task.id else row.task_id
     relation_kind = row.relation
     # Removing the last unfinished blocker is an unblock event for the task
-    # on the blocked side (row.related_task_id), whichever side asked.
-    blocked_id = row.related_task_id
-    was_blocked = relation_kind == "blocks" and await _is_blocked(db, blocked_id)
+    # on the blocked side (row.related_task_id), whichever side asked. The
+    # snapshot locks the blocked rows and only keeps tasks blocked right now,
+    # so removing an already-satisfied relation stays silent.
+    snapshot = await _blocked_snapshot(db, row.task_id) if relation_kind == "blocks" else set()
     await db.delete(row)
     activity_row = await _record(
         db,
@@ -266,13 +282,9 @@ async def delete_relation(db: AsyncSession, user: User, task_id: int, relation_i
         verb="task.relation_removed",
         changes={"related_task_id": other_task_id, "relation": relation_kind},
     )
-    unblocked_row = None
-    if was_blocked and not await _is_blocked(db, blocked_id):
-        blocked = await db.get(Task, blocked_id)
-        if blocked is not None and blocked.deleted_at is None:
-            unblocked_row = await _record_unblocked(db, blocked, actor_id=user.id)
+    unblocked_rows = await _notify_unblocked(db, snapshot, actor_id=user.id)
     await db.commit()
     await publish_activity_row(db, activity_row)
-    if unblocked_row is not None:
-        await publish_activity_row(db, unblocked_row)
+    for unblocked in unblocked_rows:
+        await publish_activity_row(db, unblocked)
     return None

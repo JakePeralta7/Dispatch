@@ -26,6 +26,6 @@ describe('dependency badges', () => {
     expect(screen.queryByText('Blocked')).toBeNull();
     rerender(<BlockedBadge task={makeTask({ is_blocked: true, blocked_by_count: 2 })} />);
     expect(screen.getByText('Blocked')).toBeInTheDocument();
-    expect(screen.getByTitle('2 blocking dependencies')).toBeInTheDocument();
+    expect(screen.getByTitle('2 dependency relations')).toBeInTheDocument();
   });
 });

@@ -169,7 +169,7 @@ function parseIsoDate(raw: string | null): string {
   return raw !== null && isIsoDate(raw) ? raw : '';
 }
 
-function parseCompleted(raw: string | null): boolean | null {
+function parseBoolean(raw: string | null): boolean | null {
   if (raw === 'true') return true;
   if (raw === 'false') return false;
   return null;
@@ -304,7 +304,7 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
     multi: false,
     toCriteria: (value) => value ?? undefined,
     fromCriteria: (raw) => (typeof raw === 'boolean' ? raw : null),
-    fromParams: (values) => parseCompleted(values[0] ?? null),
+    fromParams: (values) => parseBoolean(values[0] ?? null),
     toParams: (value) => (value === null ? [] : [String(value)]),
   },
   {
@@ -314,7 +314,7 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
     multi: false,
     toCriteria: (value) => value ?? undefined,
     fromCriteria: (raw) => (typeof raw === 'boolean' ? raw : null),
-    fromParams: (values) => parseCompleted(values[0] ?? null),
+    fromParams: (values) => parseBoolean(values[0] ?? null),
     toParams: (value) => (value === null ? [] : [String(value)]),
   },
 ];

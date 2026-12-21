@@ -1696,6 +1696,7 @@ async def instantiate_task_template(
         parent_task_id=payload.parent_task_id,
         start_date=payload.start_date,
         due_date=payload.due_date,
+        is_milestone=payload.is_milestone,
         estimate=template.estimate,
         custom_field_values=cast(Any, values),
     )

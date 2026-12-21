@@ -1065,6 +1065,7 @@
               "type": "null"
             }
           ],
+          "description": "Milestone flag; true requires a due date.",
           "title": "Is Milestone"
         },
         "parent_task_id": {
@@ -5522,6 +5523,7 @@
               "type": "null"
             }
           ],
+          "description": "Filter by milestone flag (true = only milestones).",
           "title": "Is Milestone"
         },
         "limit": {
@@ -6335,6 +6337,7 @@
       "properties": {
         "acknowledge_blockers": {
           "default": false,
+          "description": "Resend after a 409 task_blocked_warning to start the blocked task anyway (warn policy only; block still refuses).",
           "title": "Acknowledge Blockers",
           "type": "boolean"
         },
@@ -8019,6 +8022,7 @@
       "properties": {
         "acknowledge_blockers": {
           "default": false,
+          "description": "Resend after a 409 task_blocked_warning to start the blocked task anyway (warn policy only; block still refuses).",
           "title": "Acknowledge Blockers",
           "type": "boolean"
         },
@@ -8146,6 +8150,7 @@
               "type": "null"
             }
           ],
+          "description": "Milestone flag; true requires a due date.",
           "title": "Is Milestone"
         },
         "priority": {
