@@ -31,6 +31,7 @@ from dispatch_mcp.schema import (
     Confirm,
     CustomFieldId,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -94,7 +95,7 @@ def do_list_workspace_custom_fields(
     workspace_id: int,
     include_archived: bool = False,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     # GET /workspaces/{id}/custom-fields is unpaginated server-side.
     params = {"include_archived": True} if include_archived else None
@@ -117,7 +118,7 @@ def do_get_workspace_custom_field(
 
 @runtime.dispatch_errors
 def do_list_project_custom_fields(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /projects/{id}/custom-fields returns the enabled fields in display order.
     return paged_all(client, "GET", f"/projects/{project_id}/custom-fields", page=page, limit=limit)
@@ -128,9 +129,11 @@ def list_workspace_custom_fields(
     workspace_id: WorkspaceId,
     include_archived: bool = False,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a workspace's custom-field library (paginated ListResult)."""
+    """List workspace custom field definitions. Not project fields; list_project_custom_fields."""
     return do_list_workspace_custom_fields(
         runtime.get_client(), workspace_id, include_archived, page, limit
     )
@@ -138,7 +141,10 @@ def list_workspace_custom_fields(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def get_workspace_custom_field(
-    workspace_id: WorkspaceId, field_id: CustomFieldId
+    workspace_id: WorkspaceId,
+    field_id: CustomFieldId,
+    *,
+    detail: Detail = "detailed",
 ) -> dict[str, Any]:
     """Get one workspace custom-field definition by id (definition object)."""
     return do_get_workspace_custom_field(runtime.get_client(), workspace_id, field_id)
@@ -146,9 +152,13 @@ def get_workspace_custom_field(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_project_custom_fields(
-    project_id: ProjectId, page: Page = 1, limit: Limit = 50
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a project's enabled custom fields in display order (paginated ListResult)."""
+    """List project-enabled custom fields. Not workspace library; list_workspace_custom_fields."""
     return do_list_project_custom_fields(runtime.get_client(), project_id, page, limit)
 
 

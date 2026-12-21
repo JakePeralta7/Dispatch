@@ -17,6 +17,18 @@ substring rather than the whole tool payload. The eval set was not re-run
 against a live instance in the EAB-106 change: it needs a seeded Dispatch
 server and a token.
 
+## Tool selection and context (EAB-107 / M2)
+
+The surface now exposes `search_tools`/`get_tool_details`, defaults list
+limits to 20 with a next-page `hint`, supports `detail="concise"` on read
+tools, and can be narrowed with `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS`.
+The ten recorded read-only answers in `dispatch.xml` remain valid; the eval
+runner was not re-run in M2 because it needs a live seeded Dispatch instance.
+Structured error payloads (`code`, `fields`, `retryable`, `hint`) are
+covered by unit/contract tests instead. The EAB-91 automation tools (17
+tools, `automations` toolset) are included in the typed catalog, detail
+mode, scoping and discovery tests.
+
 ## Start the fixture
 
 Run Dispatch from the Dispatch repo root (`docker compose up -d`) and use a

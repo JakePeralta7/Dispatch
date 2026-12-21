@@ -30,6 +30,7 @@ from dispatch_mcp.schema import (
     Confirm,
     CustomFieldId,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -143,7 +144,7 @@ def do_list_tasks(
     client: DispatchClient,
     project_id: int,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     *,
     status_id: list[int] | None = None,
     status_category: StatusCategory | None = None,
@@ -254,7 +255,7 @@ def do_get_task_by_key(client: DispatchClient, project_id: int, key: str) -> dic
 
 @runtime.dispatch_errors
 def do_list_task_activity(
-    client: DispatchClient, task_id: int, page: int = 1, limit: int = 50, after_id: int = 0
+    client: DispatchClient, task_id: int, page: int = 1, limit: int = 20, after_id: int = 0
 ) -> ListResult:
     # Activity paginates with an after_id cursor (id ascending), not
     # offset; paged_cursor walks the cursor up to the requested page.
@@ -272,7 +273,7 @@ def do_list_task_activity(
 
 @runtime.dispatch_errors
 def do_list_project_activity(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50, after_id: int = 0
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20, after_id: int = 0
 ) -> ListResult:
     return paged_cursor(
         client,
@@ -288,7 +289,7 @@ def do_list_project_activity(
 
 @runtime.dispatch_errors
 def do_list_tags(
-    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /workspaces/{id}/tags is unpaginated server-side.
     return paged_all(client, "GET", f"/workspaces/{workspace_id}/tags", page=page, limit=limit)
@@ -296,7 +297,7 @@ def do_list_tags(
 
 @runtime.dispatch_errors
 def do_list_task_attachments(
-    client: DispatchClient, task_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, task_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # Attachment metadata only (no download); unpaginated server-side.
     return paged_all(client, "GET", f"/tasks/{task_id}/attachments", page=page, limit=limit)
@@ -306,7 +307,7 @@ def do_list_task_attachments(
 def list_tasks(
     project_id: ProjectId,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
     *,
     status_id: list[StatusId] | None = None,
     status_category: StatusCategory | None = None,
@@ -333,8 +334,9 @@ def list_tasks(
     custom_field_value: list[str] | None = None,
     custom_field_empty: list[CustomFieldId] | None = None,
     custom_sort: str | None = None,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a project's tasks with API filters (paginated ListResult)."""
+    """List a project's tasks with filters (paginated). Not cross-project search or one task."""
     return do_list_tasks(
         runtime.get_client(),
         project_id,
@@ -369,14 +371,22 @@ def list_tasks(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_task(task_id: TaskId) -> dict[str, Any]:
-    """Get one task by id, with subtasks/watchers/tags/relations (TaskDetail)."""
+def get_task(
+    task_id: TaskId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one task by id with subtasks/tags/relations. Not key lookup or listing."""
     return do_get_task(runtime.get_client(), task_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_task_approval(task_id: TaskId) -> dict[str, Any]:
-    """Get a task's approval state, approver votes and history."""
+def get_task_approval(
+    task_id: TaskId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get a task's approval state, votes and history. Not request/decide actions."""
     return one(runtime.get_client(), "GET", f"/tasks/{task_id}/approval")
 
 
@@ -388,9 +398,11 @@ def list_approvals(
     project_id: ProjectId | None = None,
     workspace_id: WorkspaceId | None = None,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List approvals across visible projects (approver_me = My Approvals)."""
+    """List approvals across visible projects. Not one task; use get_task_approval."""
     if approver_me and approver_id is not None:
         raise ValueError("approver_id and approver_me are mutually exclusive")
     params: dict[str, Any] = {"state": state}
@@ -408,36 +420,63 @@ def list_approvals(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_task_by_key(project_id: ProjectId, key: TaskKey) -> dict[str, Any]:
-    """Get a lite task summary by project id and key (e.g. DSP-123)."""
+def get_task_by_key(
+    project_id: ProjectId,
+    key: TaskKey,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Lite task lookup by project_id and key (DSP-123). Not full detail; use get_task."""
     return do_get_task_by_key(runtime.get_client(), project_id, key)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_task_activity(
-    task_id: TaskId, page: Page = 1, limit: Limit = 50, after_id: AfterId = 0
+    task_id: TaskId,
+    page: Page = 1,
+    limit: Limit = 20,
+    after_id: AfterId = 0,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List one task's activity, oldest first (paginated ListResult)."""
+    """List one task's activity, oldest first. Not project history; use list_project_activity."""
     return do_list_task_activity(runtime.get_client(), task_id, page, limit, after_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_project_activity(
-    project_id: ProjectId, page: Page = 1, limit: Limit = 50, after_id: AfterId = 0
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    after_id: AfterId = 0,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a project's activity, oldest first (paginated ListResult)."""
+    """List project activity, oldest first. Not task history; use list_task_activity."""
     return do_list_project_activity(runtime.get_client(), project_id, page, limit, after_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_tags(workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a workspace's tags (paginated ListResult; sliced client-side)."""
+def list_tags(
+    workspace_id: WorkspaceId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List workspace tags (paginated). Not custom fields; use list_workspace_custom_fields."""
     return do_list_tags(runtime.get_client(), workspace_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_task_attachments(task_id: TaskId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a task's attachment metadata (paginated ListResult; no download)."""
+def list_task_attachments(
+    task_id: TaskId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List task attachment metadata (no download). Not comments; use list_task_comments."""
     return do_list_task_attachments(runtime.get_client(), task_id, page, limit)
 
 
@@ -463,7 +502,11 @@ def _custom_field_value_rows(values: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_task_recurrence(task_id: TaskId) -> dict[str, Any]:
+def get_task_recurrence(
+    task_id: TaskId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
     """Get a task's recurrence rule (404 when it has none)."""
     return do_get_task_recurrence(runtime.get_client(), task_id)
 
@@ -1219,7 +1262,7 @@ def _register_create_task() -> None:
         before_task_id: TaskId | None = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Create a task (returns task; custom_field_values maps field id to value)."""
+        """Create a task (custom_field_values map). Not templates; see instantiate_task_template."""
         return do_create_task(
             runtime.get_client(),
             project_id,
@@ -1268,7 +1311,7 @@ def _register_update_task() -> None:
         version: int | None = None,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Patch a task (>=1 field; custom_field_values maps field id to value)."""
+        """Patch task fields (>=1; omitted unchanged). For moves use move_task."""
         return do_update_task(
             runtime.get_client(),
             task_id,
@@ -1304,7 +1347,7 @@ def _register_move_task() -> None:
         acknowledge_blockers: AcknowledgeBlockers = False,
         version: int | None = None,
     ) -> dict[str, Any]:
-        """Move a task; ``version`` defaults to current when omitted."""
+        """Move a task to a status/position. Not field edits; use update_task."""
         return do_move_task(
             runtime.get_client(),
             task_id,
@@ -1326,7 +1369,7 @@ def _register_restore_task() -> None:
 def _register_duplicate_task() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def duplicate_task(task_id: TaskId, idempotency_key: IdempotencyKey = None) -> dict[str, Any]:
-        """Duplicate a task's fields into a new task (returns new task)."""
+        """Duplicate a task as a new task. Not templates; use instantiate_task_template."""
         return do_duplicate_task(runtime.get_client(), task_id, idempotency_key)
 
 
@@ -1357,7 +1400,7 @@ def _register_bulk_update_tasks() -> None:
         expected_version: int | None = None,
         acknowledge_blockers: bool = False,
     ) -> dict[str, Any]:
-        """Update many tasks at once; returns per-item success/conflict/error results."""
+        """Update many tasks at once (per-item results). Not single edit; use update_task."""
         return do_bulk_update_tasks(
             runtime.get_client(),
             project_id,
@@ -1383,7 +1426,7 @@ def _register_bulk_delete_tasks() -> None:
         dry_run: DestructiveDryRun = False,
         plan_token: PlanToken = None,
     ) -> dict[str, Any]:
-        """Soft-delete many tasks; dry_run previews, confirm=true applies."""
+        """Soft-delete many tasks (dry_run previews; confirm=true). Not delete_task."""
         return do_bulk_delete_tasks(
             runtime.get_client(), project_id, task_ids, confirm, dry_run, plan_token
         )
@@ -1609,7 +1652,7 @@ def _register_request_task_approval() -> None:
         policy: ApprovalPolicy = "any",
         note: ApprovalNote = None,
     ) -> dict[str, Any]:
-        """Request approval from project members (version is the task's)."""
+        """Request approval from project members (task version). Not decide/cancel."""
         return do_request_task_approval(
             runtime.get_client(), task_id, approver_ids, version, policy, note
         )
@@ -1623,7 +1666,7 @@ def _register_decide_task_approval() -> None:
         version: ApprovalVersion,
         note: ApprovalNote = None,
     ) -> dict[str, Any]:
-        """Approve, request changes or reject (approver or project admin)."""
+        """Record a decision (approve/request changes/reject). Not request/cancel."""
         return do_decide_task_approval(runtime.get_client(), task_id, decision, version, note)
 
 
@@ -1634,7 +1677,7 @@ def _register_cancel_task_approval() -> None:
         version: ApprovalVersion,
         note: ApprovalNote = None,
     ) -> dict[str, Any]:
-        """Cancel a pending approval (requester, creator or admin)."""
+        """Cancel a pending approval (requester, creator or admin). Not decide."""
         return do_cancel_task_approval(runtime.get_client(), task_id, version, note)
 
 

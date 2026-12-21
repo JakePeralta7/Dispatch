@@ -104,7 +104,7 @@ class FakeClient:
         *,
         params: dict[str, Any] | None = None,
         page: int = 1,
-        limit: int = 50,
+        limit: int = 20,
         items_key: str | None = None,
     ) -> ListResult:
         return _client_list_page(

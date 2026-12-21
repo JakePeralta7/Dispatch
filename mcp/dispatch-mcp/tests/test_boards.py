@@ -39,7 +39,7 @@ class TestListBoards:
         assert result["has_more"] is False
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/projects/11/boards")
-        assert call.params == {"offset": 0, "limit": 51}
+        assert call.params == {"offset": 0, "limit": 21}
 
     def test_pagination_sends_offset_and_probe_limit(self):
         client = FakeClient([make_response({"items": BOARDS})])
@@ -58,7 +58,7 @@ class TestListStatuses:
         assert result["total_count"] is None
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/projects/11/statuses")
-        assert call.params == {"offset": 0, "limit": 51}
+        assert call.params == {"offset": 0, "limit": 21}
 
 
 class TestCreateBoard:

@@ -155,7 +155,7 @@ def list_page(
     *,
     params: dict[str, Any] | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     items_key: str | None = None,
 ) -> ListResult:
     """Fetch one page plus a probe row and return the standard envelope.
@@ -485,7 +485,7 @@ class DispatchClient:
         *,
         params: dict[str, Any] | None = None,
         page: int = 1,
-        limit: int = 50,
+        limit: int = 20,
         items_key: str | None = None,
     ) -> ListResult:
         """Fetch one page and return the standard ListResult envelope."""

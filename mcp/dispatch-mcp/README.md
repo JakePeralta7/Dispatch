@@ -2,8 +2,8 @@
 
 An MCP server (stdio) for the Dispatch REST API. Connect your AI assistant
 to a Dispatch instance to work with workspaces, projects, boards, statuses,
-tasks, comments, tags, search, the inbox and saved views (filters, layouts,
-sharing) through natural
+tasks, comments, tags, search, the inbox, saved views (filters, layouts,
+sharing), automations, dashboards, templates and webhooks through natural
 language.
 
 Single Python package, one HTTP client created at startup, configuration via
@@ -41,11 +41,22 @@ Python client, pinned from this monorepo).
 | `DISPATCH_API_TOKEN`  | yes      | —       | API token, sent as a Bearer header                       |
 | `DISPATCH_TIMEOUT`    | no       | `30`    | HTTP request timeout, seconds                            |
 | `DISPATCH_READ_ONLY`  | no       | `true`  | `true` (the default) does not register any write tool; set `false` to enable writes |
-| `DISPATCH_MAX_ROWS`   | no       | `100`   | Hard cap on rows returned by a paginated list tool       |
+| `DISPATCH_MAX_ROWS`   | no       | `100`   | Hard cap on rows returned by a paginated list tool (list default limit is 20) |
+| `DISPATCH_TOOLSETS`   | no       | all     | Comma-separated domain toolset allow-list (see "Tool selection and context"); `all` or unset = every toolset |
+| `DISPATCH_TOOLS`      | no       | all     | Comma-separated exact tool-name allow-list; combined with `DISPATCH_TOOLSETS` by intersection; discovery meta-tools stay available |
 
 Missing `DISPATCH_URL`/`DISPATCH_API_TOKEN` or an invalid value aborts
 startup with a clear error naming the variable. Booleans accept
-`true/false/1/0/yes/no/on/off` (case-insensitive).
+`true/false/1/0/yes/no/on/off` (case-insensitive). Unknown toolsets/tool
+names in `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS` abort startup listing the
+valid values.
+
+Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
+`tasks`, `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
+`inbox`, `notifications`, `dashboards`, `automations`, `webhooks`, `export`. A narrowed
+scope is reflected in `tools/list`, `tools/call` (out-of-scope names are
+unknown), and `search_tools`/`get_tool_details` (they only see exposed
+tools).
 `.env.example` is the canonical list.
 
 Mint a token in the Dispatch UI (`POST /auth/tokens`); it is sent as
@@ -137,6 +148,36 @@ Dispatch port (verified against `/api/v1/healthz` from `mcp-gateway-net`);
 container DNS names such as `dispatch-app-1` do not resolve there unless
 the Dispatch app container is attached to `mcp-gateway-net`.
 
+## Tool selection and context
+
+- **Discovery meta-tools (always read-only and always exposed):**
+  `search_tools(query, toolset?, limit=10)` searches the exposed tool catalog
+  by keyword/toolset and returns compact summaries (name, title, toolset,
+  description, annotations); `get_tool_details(name)` returns one exposed
+  tool's full description, annotations, input schema and output schema.
+  Hidden/filtered tools behave as unknown (`NOT_FOUND`) and are never
+  advertised.
+- **Concise/detailed output:** every read tool except the verbatim exports
+  and discovery meta-tools accepts `detail="detailed"` (default, full API object) or
+  `detail="concise"` (drops rich-text duplicates such as `description_json`/
+  `body_json`, nested collections and empty/null fields while keeping ids,
+  keys, titles, statuses, dates and counts). Concise list rows are compacted
+  individually; the pagination envelope keys stay intact.
+- **Bounded lists and pagination hints:** paginated list tools default to
+  `limit=20` (clamped to `DISPATCH_MAX_ROWS`, default cap 100). When
+  `has_more` is true the envelope adds a `hint` naming the next `page` and
+  the cap, and suggests `detail="concise"` for scanning.
+- **Typed output schemas:** every tool publishes a real `outputSchema` built
+  from the shared Dispatch wire models (or typed envelopes for lists,
+  deletes, dry runs, exports and meta-tools); concise-capable read tools
+  publish optional fields rather than required ones.
+- **Actionable structured errors:** see "Result shapes" below.
+- **Context resources and prompts:** static read-only guides are exposed as
+  resources `dispatch://guides/tools`, `dispatch://guides/workflows` and
+  `dispatch://guides/errors`; user-invoked prompts `triage_inbox` and
+  `project_review` describe read-first sequences. They contain no user data
+  or secrets.
+
 ## Result shapes
 
 All requests are scoped to `{DISPATCH_URL}/api/v1`. Paginated list tools
@@ -147,13 +188,14 @@ accept `page`/`limit` and return a uniform envelope:
   "items": [{"id": 1, "name": "Ops"}],
   "total_count": null,
   "returned_count": 1,
-  "has_more": false,
-  "next_page": null,
-  "query_id": "abc123def456"
+  "has_more": true,
+  "next_page": 2,
+  "query_id": "abc123def456",
+  "hint": "More rows available: call again with page=2 (limit defaults to 20 and is capped at 100), or narrow the filters. Use detail='concise' for compact rows."
 }
 ```
 
-`limit` defaults to 50 and is clamped to `DISPATCH_MAX_ROWS`. When the
+`limit` defaults to 20 and is clamped to `DISPATCH_MAX_ROWS`. When the
 Dispatch endpoint honours `page`/`limit`, the helper fetches one extra
 probe row; `total_count` is `null` when the server omits a total (most
 Dispatch list endpoints return only an `Items[...]` envelope). The
@@ -218,12 +260,24 @@ preserved in the message: `code`, `detail` (or `title`), and the `errors`
 array grouped into a `fields` view. Driver messages are redacted
 before they reach the model; API tokens are never logged.
 
+On the wire an error result (`isError: true`) also carries machine-readable
+`structuredContent`: `code`, `message`, `retryable`, `hint`, and when
+available `fields`, `retry_after_seconds` (for 429 responses) and
+`query_id` (the correlation ID). For example a validation error returns
+`fields: {"title": ["Field required"]}`; a rate limit returns
+`retryable: true` with the parsed `Retry-After` seconds when present.
+Argument-validation failures and out-of-scope/unknown tool calls use the
+same shape.
+
 ## Tools
 
-Read tools (all `READ_ONLY`):
+Read tools (all `READ_ONLY`; discovery meta-tools stay available in every
+mode and toolset scope):
 
 | Tool | Dispatch route |
 | ---- | -------------- |
+| `search_tools` | Tool discovery over the exposed catalog (no Dispatch route) |
+| `get_tool_details` | Full definition/schema for one exposed tool (no Dispatch route) |
 | `get_me` | `GET /auth/me` |
 | `list_workspaces` | `GET /workspaces` |
 | `get_workspace` | `GET /workspaces/{id}` |
@@ -394,6 +448,12 @@ raise `DISPATCH_MAX_ROWS` and re-export first. Large imports can exceed the
 default `DISPATCH_TIMEOUT` (30s); raise it for big archives. The import
 endpoint has no idempotency key, so a timed-out request may still have
 committed -- check the workspace before retrying.
+
+Read tools default to `detail="detailed"`; pass `detail="concise"` for
+compact list rows/objects (heavy rich-text JSON, nested collections and
+empty fields omitted; ids/keys/dates/counts kept). Paginated list tools
+default to `limit=20`, add a `hint` when `has_more` is true, and clamp
+`limit` to `DISPATCH_MAX_ROWS`.
 
 Endpoint pagination is not uniform, so list tools map `page`/`limit`
 onto whatever each endpoint accepts: task, comment, workspace, member,

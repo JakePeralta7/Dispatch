@@ -14,7 +14,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from dispatch_mcp import runtime
+from dispatch_mcp import runtime, toolsets
 from dispatch_mcp._version import __version__
 from dispatch_mcp.client import DispatchClient, create_transport
 
@@ -36,6 +36,8 @@ class Settings:
     timeout: float = _DEFAULT_TIMEOUT
     read_only: bool = True
     max_rows: int = _DEFAULT_MAX_ROWS
+    toolsets: tuple[str, ...] | None = None
+    tools: tuple[str, ...] | None = None
 
 
 def env_bool(name: str, env: Mapping[str, str], default: bool) -> bool:
@@ -89,6 +91,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         else _DEFAULT_MAX_ROWS
     )
 
+    toolset_filter = toolsets.parse_toolset_filter(env.get("DISPATCH_TOOLSETS"))
+    tool_filter = toolsets.parse_tool_filter(env.get("DISPATCH_TOOLS"))
+
     return Settings(
         url=url.rstrip("/"),
         api_token=api_token,
@@ -97,6 +102,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         # writes require an explicit DISPATCH_READ_ONLY=false.
         read_only=env_bool("DISPATCH_READ_ONLY", env, True),
         max_rows=max_rows,
+        toolsets=toolset_filter,
+        tools=tool_filter,
     )
 
 
@@ -110,13 +117,20 @@ def create_client(settings: Settings) -> DispatchClient:
     )
 
 
-def register_helpers(read_only: bool) -> None:
+def register_helpers(
+    read_only: bool,
+    *,
+    toolset_filter: tuple[str, ...] | None = None,
+    tool_filter: tuple[str, ...] | None = None,
+) -> None:
     """Apply runtime flags and register write tools unless read-only.
 
     Read tools register when dispatch_mcp.helpers is imported. This function
     is deliberately separate from module import so DISPATCH_READ_ONLY takes
-    effect before any write tool reaches the MCP registry.
+    effect before any write tool reaches the MCP registry. Toolset/tool
+    filters hide out-of-scope tools from tools/list and tools/call.
     """
+    runtime.configure_tool_scope(toolset_filter, tool_filter)
     runtime.set_read_only(read_only)
     if not read_only:
         from dispatch_mcp import helpers
@@ -142,7 +156,11 @@ def main() -> None:
     _configure_logging()
 
     runtime.set_client(create_client(settings))
-    register_helpers(settings.read_only)
+    register_helpers(
+        settings.read_only,
+        toolset_filter=settings.toolsets,
+        tool_filter=settings.tools,
+    )
 
     logger.info(
         "server_start",
@@ -151,6 +169,8 @@ def main() -> None:
             "version": __version__,
             "read_only": settings.read_only,
             "max_rows": settings.max_rows,
+            "toolsets": list(settings.toolsets) if settings.toolsets else ["all"],
+            "tools": list(settings.tools) if settings.tools else ["all"],
         },
     )
     runtime.mcp.run(transport="stdio")

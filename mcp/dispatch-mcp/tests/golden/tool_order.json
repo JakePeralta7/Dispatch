@@ -20,6 +20,8 @@
   "export_project",
   "export_workspace",
   "list_inbox",
+  "search_tools",
+  "get_tool_details",
   "get_notification_preferences",
   "list_notification_mutes",
   "get_inbox_unread_count",

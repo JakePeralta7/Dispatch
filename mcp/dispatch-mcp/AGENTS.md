@@ -40,6 +40,22 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `require_confirm`, `ensure_writes_allowed`, the log-safe argument/error
   helpers, and the `dispatch_errors` decorator. Helpers import this module;
   it imports no helpers, so there is no cycle.
+- `src/dispatch_mcp/toolsets.py` — the tool -> domain-toolset catalog
+  (`core`, `workspaces`, `projects`, `boards`, `statuses`, `tasks`,
+  `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
+  `inbox`, `notifications`, `dashboards`, `automations`, `webhooks`,
+  `export`), plus
+  `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS` parsing and scope checks.
+- `src/dispatch_mcp/outputs.py` — maps every tool to a typed output schema
+  (shared `dispatch_client.models` wire models, typed list envelopes,
+  dry-run/delete envelopes and composed export TypedDicts). Concise-capable
+  read tools drop root `required` because concise omits fields.
+- `src/dispatch_mcp/context.py` — static read-only MCP resources
+  (`dispatch://guides/{tools,workflows,errors}`) and user prompts
+  (`triage_inbox`, `project_review`). No user data or secrets.
+- `src/dispatch_mcp/helpers/meta.py` — `search_tools` and
+  `get_tool_details` over the exposed tool catalog (`untrusted=False`:
+  definitions are static server content, not user data).
 - `src/dispatch_mcp/trust.py` — untrusted-content delimiting
   (`<untrusted-dispatch-content>`): the `tool()` wrapper fences plain-text
   content fields (`title`/`task_title`/`other_title`, `description_text`,
@@ -108,7 +124,10 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   Dispatch repo) — the page/limit probe in `list_page` relies on the server
   honouring `limit`.
 - Paginated list tools request `limit + 1` rows and return `items`,
-  `total_count`, `returned_count`, `has_more`, `next_page`, `query_id`.
+  `total_count`, `returned_count`, `has_more`, `next_page`, `query_id`
+  and (when `has_more`) a `hint` pointing at the next page/cap/concise
+  mode. Default list limit is `DEFAULT_LIST_LIMIT = 20`; cap stays
+  `DISPATCH_MAX_ROWS` (default 100).
 - Errors are the canonical RFC 9457 problem envelope
   (`application/problem+json`): `code`, `detail` (message), optional `title`,
   `errors` (`[{field, code, detail}]`) and `request_id`. The shared client
@@ -125,9 +144,17 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 
 - Register every tool with `@runtime.tool(annotations=...)`, never
   `runtime.mcp.tool` directly: the wrapper adds the human `title`, the strict
-  input schema (`additionalProperties: false`) and the untrusted-content
-  fencing. Pass `untrusted=False` only for verbatim data exports that must
-  round-trip (`export_project`).
+  input schema (`additionalProperties: false`), the typed output schema from
+  `outputs.py` and the untrusted-content fencing. Pass `untrusted=False` only
+  for verbatim data exports that must round-trip (`export_project`) and
+  static server-authored meta-tool definitions.
+- Read tools take `detail: Detail = "detailed"`; when the caller passes
+  `detail="concise"` the wrapper compacts the result (`results.compact_result`)
+  before fencing. Export tools and discovery meta-tools are excluded.
+- Tool definitions live in the catalog (`toolsets.TOOL_TOOLSET`); update it
+  (and README/test sets) whenever you add or rename a tool. The runtime
+  `_DispatchMCPServer` filters `tools/list` and `tools/call` by the
+  configured scope and returns structured tool errors (see below).
 - Annotations must be honest: `READ_ONLY` for reads,
   `WRITE_SAFE`/`WRITE_SAFE_IDEMPOTENT` for non-destructive writes,
   `WRITE_DESTRUCTIVE`/`WRITE_DESTRUCTIVE_IDEMPOTENT` for deletes and similar.
@@ -145,7 +172,8 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   process-local).
 - Free-form update payloads use explicit keyword arguments, not `**kwargs`
   (which the SDK renders as one unusable string parameter).
-- Tool docstrings are one line; parameter descriptions come from `schema.py`.
+- Tool docstrings are one line (confusable pairs include purpose, when not
+  to use and the related tool); parameter descriptions come from `schema.py`.
 - Never log API tokens or request bodies. `runtime._safe_args` redacts by
   parameter name (`token`, `password`, `content`, `body`, `data`);
   add sensitive names to `runtime._SENSITIVE_KEY` if you introduce one.
@@ -163,6 +191,12 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   `INTERNAL_ERROR`. HTTP status maps to this table: 400 INVALID_INPUT,
   401 AUTH_FAILED, 403 FORBIDDEN, 404 NOT_FOUND, 409 CONFLICT,
   422 INVALID_INPUT, 429 RATE_LIMITED, else HTTP_ERROR.
+- `DispatchMcpError` also carries `fields`, `hint`, `retryable`,
+  `retry_after_seconds` and `query_id`. The server's `_handle_call_tool`
+  returns `CallToolResult(is_error=True, structuredContent={code, message,
+  retryable, hint, fields?, retry_after_seconds?, query_id?})`; direct
+  `mcp.call_tool` still raises the coded error. Keep direct helper tests
+  asserting messages/codes.
 - The decorator sets and resets the correlation ID, logs safe arguments, and
   redacts credentials from messages. A plain `RuntimeError` reaches the
   model as a generic "Error executing tool <name>", so never raise one from
@@ -175,7 +209,12 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Required: `DISPATCH_URL` + `DISPATCH_API_TOKEN`. Optional:
   `DISPATCH_TIMEOUT` (default `30`), `DISPATCH_READ_ONLY` (default
   `true`; writes require an explicit `false`), `DISPATCH_MAX_ROWS`
-  (default `100`).
+  (default `100`), `DISPATCH_TOOLSETS` (comma-separated toolset allow-list,
+  `all`/unset = all), `DISPATCH_TOOLS` (comma-separated exact tool names,
+  intersected with toolsets; meta-tools stay available). Unknown entries abort
+  startup with the valid choices. `server.register_helpers` takes optional
+  `toolset_filter`/`tool_filter` keywords and applies them via
+  `runtime.configure_tool_scope`.
 - Booleans accept `true/false/1/0/yes/no/on/off` (case-insensitive); invalid
   values abort startup naming the variable.
 
@@ -198,6 +237,10 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   All files are deterministic (sorted keys, no timestamps).
   Regenerate the two tool files only after an intentional tool-surface
   change: `python tests/test_golden_parity.py`.
+- `tests/test_m2_context.py` covers M2: default limits/pagination hints,
+  concise/detailed projection, typed output schemas, toolset/tool filters,
+  meta discovery tools, structured error details, wire error results,
+  resources and prompts.
 - `tests/test_hardening.py` covers the M1 safety behavior (dry-run previews
   for every destructive tool, plan-token apply/conflict, trust fencing,
   expected_updated_at, version-conflict state, idempotency replay);

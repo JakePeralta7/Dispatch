@@ -22,6 +22,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -55,7 +56,7 @@ EventTypes = Annotated[
 
 @runtime.dispatch_errors
 def do_list_webhooks(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /projects/{project_id}/webhooks is unpaginated server-side.
     return paged_all(client, "GET", f"/projects/{project_id}/webhooks", page=page, limit=limit)
@@ -213,7 +214,7 @@ def do_list_webhook_deliveries(
     project_id: int,
     webhook_id: int,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     return paged_offset(
         client,
@@ -250,14 +251,25 @@ def do_replay_webhook_delivery(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_webhooks(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's outbound webhook subscriptions (project admin+)."""
+def list_webhooks(
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List project webhooks (admin+). Not deliveries; use list_webhook_deliveries."""
     return do_list_webhooks(runtime.get_client(), project_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_webhook(project_id: ProjectId, webhook_id: WebhookId) -> dict[str, object]:
-    """Get one webhook subscription (never includes its signing secret)."""
+def get_webhook(
+    project_id: ProjectId,
+    webhook_id: WebhookId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, object]:
+    """Get webhook config (no secret). Not deliveries; use get_webhook_delivery."""
     return do_get_webhook(runtime.get_client(), project_id, webhook_id)
 
 
@@ -266,17 +278,23 @@ def list_webhook_deliveries(
     project_id: ProjectId,
     webhook_id: WebhookId,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a subscription's delivery log, newest first (project admin+)."""
+    """List a webhook's deliveries, newest first (admin+). Not config; use get_webhook."""
     return do_list_webhook_deliveries(runtime.get_client(), project_id, webhook_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def get_webhook_delivery(
-    project_id: ProjectId, webhook_id: WebhookId, delivery_id: DeliveryId
+    project_id: ProjectId,
+    webhook_id: WebhookId,
+    delivery_id: DeliveryId,
+    *,
+    detail: Detail = "detailed",
 ) -> dict[str, object]:
-    """Get one delivery with its stored JSON payload and response metadata."""
+    """Get one webhook delivery with payload/response. Not config; use get_webhook."""
     return do_get_webhook_delivery(runtime.get_client(), project_id, webhook_id, delivery_id)
 
 

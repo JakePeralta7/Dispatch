@@ -71,7 +71,7 @@ def paged(
     *,
     params: dict[str, Any] | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     items_key: str | None = None,
 ) -> ListResult:
     """Fetch one page and return the standard pagination envelope."""
@@ -104,7 +104,7 @@ def paged_all(
     *,
     params: dict[str, Any] | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     """Fetch a whole unpaginated list and slice one page out of it locally.
 
@@ -135,7 +135,7 @@ def paged_offset(
     *,
     params: dict[str, Any] | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     """Fetch one offset/limit page and return the standard envelope.
 
@@ -165,7 +165,7 @@ def paged_cursor(
     *,
     params: dict[str, Any] | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     cursor_param: str,
     cursor_start: int | None = None,
     descending: bool = False,

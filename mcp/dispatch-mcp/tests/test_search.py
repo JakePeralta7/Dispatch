@@ -64,7 +64,7 @@ class TestSearch:
         )
         assert client.calls[0].params == {
             "q": "fix",
-            "limit": 51,
+            "limit": 21,
             "project_id": [1, 2],
             "status_id": [9],
             "assignee_id": "me",

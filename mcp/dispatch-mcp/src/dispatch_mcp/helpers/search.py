@@ -8,7 +8,7 @@ from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient, validate_page
 from dispatch_mcp.helpers._shared import _rows
 from dispatch_mcp.results import ListResult, list_result
-from dispatch_mcp.schema import Limit, Page, ProjectId, StatusId, UserId
+from dispatch_mcp.schema import Detail, Limit, Page, ProjectId, StatusId, UserId
 
 SearchType = Literal["task", "subtask"]
 
@@ -18,7 +18,7 @@ def do_search(
     client: DispatchClient,
     q: str,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     *,
     project_id: list[int] | None = None,
     status_id: list[int] | None = None,
@@ -77,15 +77,16 @@ def do_search(
 def search(
     q: str,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
     *,
     project_id: list[ProjectId] | None = None,
     status_id: list[StatusId] | None = None,
     assignee_id: UserId | None = None,
     assignee_me: bool = False,
     search_type: SearchType | None = None,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """Search visible tasks by key/title/description/comments (paginated)."""
+    """Search visible tasks by keyword across projects. Not list_tasks or get_task."""
     return do_search(
         runtime.get_client(),
         q,
