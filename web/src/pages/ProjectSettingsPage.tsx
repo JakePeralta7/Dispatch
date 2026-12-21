@@ -1,10 +1,12 @@
 import { Badge, Breadcrumbs, Button, ErrorState, PageLayout, Skeleton } from '@ui';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useProject, useWorkspaces } from '../api/hooks';
 import { BoardsSection } from '../components/project-settings/BoardsSection';
 import { ProjectDetailsSection } from '../components/project-settings/ProjectDetailsSection';
 import { ProjectMembersSection } from '../components/project-settings/ProjectMembersSection';
 import { StatusesSection } from '../components/project-settings/StatusesSection';
+import { SaveProjectTemplateDialog } from '../components/templates/SaveProjectTemplateDialog';
 import { roleLabel } from '../features/admin/roles';
 
 function parseId(raw: string | undefined): number | null {
@@ -24,6 +26,7 @@ export function ProjectSettingsPage() {
   const projectId = parseId(params.projectId);
   const project = useProject(projectId);
   const workspaces = useWorkspaces(projectId !== null);
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
 
   if (projectId === null) {
     return (
@@ -83,11 +86,22 @@ export function ProjectSettingsPage() {
         />
       }
       actions={
-        workspaceRole !== undefined ? (
-          <Button asChild variant="secondary" className="touch-target">
-            <Link to={`/workspaces/${data.workspace_id}/settings`}>Workspace settings</Link>
-          </Button>
-        ) : undefined
+        <div className="flex flex-wrap gap-2">
+          {data.role !== 'viewer' ? (
+            <Button
+              type="button"
+              className="touch-target"
+              onClick={() => setSaveTemplateOpen(true)}
+            >
+              Save as template
+            </Button>
+          ) : null}
+          {workspaceRole !== undefined ? (
+            <Button asChild variant="secondary" className="touch-target">
+              <Link to={`/workspaces/${data.workspace_id}/settings`}>Workspace settings</Link>
+            </Button>
+          ) : null}
+        </div>
       }
     >
       <div className="space-y-6">
@@ -96,6 +110,14 @@ export function ProjectSettingsPage() {
         <StatusesSection project={data} />
         <BoardsSection project={data} />
       </div>
+      {saveTemplateOpen ? (
+        <SaveProjectTemplateDialog
+          workspaceId={data.workspace_id}
+          projectId={data.id}
+          projectName={data.name}
+          onClose={() => setSaveTemplateOpen(false)}
+        />
+      ) : null}
     </PageLayout>
   );
 }

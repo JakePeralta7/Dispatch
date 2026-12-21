@@ -38,6 +38,9 @@ const AdminUsersPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
+const TemplatesPage = lazy(() =>
+  import('./pages/TemplatesPage').then((module) => ({ default: module.TemplatesPage })),
+);
 const AdminSchedulerPage = lazy(() =>
   import('./pages/AdminSchedulerPage').then((module) => ({
     default: module.AdminSchedulerPage,
@@ -101,6 +104,10 @@ export function AppRoutes() {
                 element={withSuspense(<WorkspaceSettingsPage />)}
               />
               <Route path="projects/:projectId/webhooks" element={withSuspense(<WebhooksPage />)} />
+              <Route
+                path="workspaces/:workspaceId/templates"
+                element={withSuspense(<TemplatesPage />)}
+              />
               <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
               <Route path="inbox" element={withSuspense(<InboxPage />)} />
               <Route path="search" element={withSuspense(<SearchPage />)} />

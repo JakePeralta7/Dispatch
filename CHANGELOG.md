@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Project and task templates (E13/EAB-93, migration `0011`): a
+  workspace-scoped project-template library that snapshots statuses, boards,
+  custom-field definitions/enablement, tasks, subtasks, tags and
+  blocks/related relations with dates stored as offsets from the earliest
+  source date; instantiation shifts dates from a chosen start date (calendar
+  days or business days with `skip_weekends`), allocates a unique project
+  slug and key prefix, applies an explicit assignee policy (drop/owner/
+  caller/preserve) and is replayable with an `Idempotency-Key`. Task
+  templates store default fields, subtasks, custom-field values and tag
+  names and are applied through the New task picker or their own instantiate
+  endpoint. The API, OpenAPI/TypeScript types, Python client, `dispatch-mcp`
+  tools and the web template library/dialogs are updated together.
 - Comment collaboration (E05, migration `0007`): one-level replies,
   resolve/unresolve with actor and timestamp plus a thread filter, emoji
   reactions, `@username` mentions resolved against project/workspace members

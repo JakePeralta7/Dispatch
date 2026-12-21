@@ -2312,6 +2312,22 @@
         "title": "Items[ProjectRead]",
         "type": "object"
       },
+      "Items_ProjectTemplateRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTemplateRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[ProjectTemplateRead]",
+        "type": "object"
+      },
       "Items_SavedFilterRead_": {
         "properties": {
           "items": {
@@ -2390,6 +2406,22 @@
           "items"
         ],
         "title": "Items[TaskRead]",
+        "type": "object"
+      },
+      "Items_TaskTemplateRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskTemplateRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[TaskTemplateRead]",
         "type": "object"
       },
       "Items_UserRead_": {
@@ -2916,6 +2948,461 @@
           "role"
         ],
         "title": "ProjectRead",
+        "type": "object"
+      },
+      "ProjectTemplateCreate": {
+        "description": "Save an existing project as a template.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "name"
+        ],
+        "title": "ProjectTemplateCreate",
+        "type": "object"
+      },
+      "ProjectTemplateDetailRead": {
+        "properties": {
+          "board_count": {
+            "title": "Board Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "field_count": {
+            "title": "Field Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_archived": {
+            "title": "Is Archived",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "relation_count": {
+            "title": "Relation Count",
+            "type": "integer"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/ProjectTemplateSnapshot"
+          },
+          "status_count": {
+            "title": "Status Count",
+            "type": "integer"
+          },
+          "subtask_count": {
+            "title": "Subtask Count",
+            "type": "integer"
+          },
+          "task_count": {
+            "title": "Task Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "description",
+          "is_archived",
+          "created_by_id",
+          "status_count",
+          "board_count",
+          "field_count",
+          "task_count",
+          "subtask_count",
+          "relation_count",
+          "created_at",
+          "updated_at",
+          "snapshot"
+        ],
+        "title": "ProjectTemplateDetailRead",
+        "type": "object"
+      },
+      "ProjectTemplateInstantiate": {
+        "description": "Instantiation options: identity, schedule and assignee handling.",
+        "properties": {
+          "assignee_policy": {
+            "default": "drop",
+            "enum": [
+              "drop",
+              "owner",
+              "caller",
+              "preserve"
+            ],
+            "title": "Assignee Policy",
+            "type": "string"
+          },
+          "key_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Prefix"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "skip_weekends": {
+            "default": false,
+            "title": "Skip Weekends",
+            "type": "boolean"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "title": "ProjectTemplateInstantiate",
+        "type": "object"
+      },
+      "ProjectTemplateInstantiateRead": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/TemplateInstantiateCounts"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectRead"
+          },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "task_keys": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Task Keys",
+            "type": "object"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ImportMessage"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "counts"
+        ],
+        "title": "ProjectTemplateInstantiateRead",
+        "type": "object"
+      },
+      "ProjectTemplatePatch": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Archived"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "ProjectTemplatePatch",
+        "type": "object"
+      },
+      "ProjectTemplateRead": {
+        "description": "Library-row summary (counts come from the snapshot).",
+        "properties": {
+          "board_count": {
+            "title": "Board Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "field_count": {
+            "title": "Field Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_archived": {
+            "title": "Is Archived",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "relation_count": {
+            "title": "Relation Count",
+            "type": "integer"
+          },
+          "status_count": {
+            "title": "Status Count",
+            "type": "integer"
+          },
+          "subtask_count": {
+            "title": "Subtask Count",
+            "type": "integer"
+          },
+          "task_count": {
+            "title": "Task Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "description",
+          "is_archived",
+          "created_by_id",
+          "status_count",
+          "board_count",
+          "field_count",
+          "task_count",
+          "subtask_count",
+          "relation_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProjectTemplateRead",
+        "type": "object"
+      },
+      "ProjectTemplateSnapshot": {
+        "description": "The self-contained project snapshot stored on a template row.",
+        "properties": {
+          "boards": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateBoard"
+            },
+            "title": "Boards",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "format_version": {
+            "default": "1.0.0",
+            "title": "Format Version",
+            "type": "string"
+          },
+          "project_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Description"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateRelation"
+            },
+            "title": "Relations",
+            "type": "array"
+          },
+          "source_project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Project Id"
+          },
+          "source_project_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Project Key"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateStatus"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateTask"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "statuses",
+          "boards"
+        ],
+        "title": "ProjectTemplateSnapshot",
         "type": "object"
       },
       "ReadinessChecks": {
@@ -5322,6 +5809,977 @@
           "updated_at"
         ],
         "title": "TaskRead",
+        "type": "object"
+      },
+      "TaskTemplateCreate": {
+        "properties": {
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "description_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Json"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "default": "none",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskTemplateSubtask"
+            },
+            "title": "Subtasks",
+            "type": "array"
+          },
+          "tag_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Names",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "TaskTemplateCreate",
+        "type": "object"
+      },
+      "TaskTemplateInstantiate": {
+        "description": "Overrides applied on top of the stored task definition.",
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "parent_task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Task Id"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "TaskTemplateInstantiate",
+        "type": "object"
+      },
+      "TaskTemplateInstantiateRead": {
+        "properties": {
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "subtask_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Subtask Ids",
+            "type": "array"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskRead"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ImportMessage"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "title": "TaskTemplateInstantiateRead",
+        "type": "object"
+      },
+      "TaskTemplatePatch": {
+        "properties": {
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "description_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Json"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "is_archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Archived"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name"
+          },
+          "subtasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskTemplateSubtask"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtasks"
+          },
+          "tag_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Names"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "TaskTemplatePatch",
+        "type": "object"
+      },
+      "TaskTemplateRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "description_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Json"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_archived": {
+            "title": "Is Archived",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskTemplateSubtask"
+            },
+            "title": "Subtasks",
+            "type": "array"
+          },
+          "tag_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Names",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "description",
+          "title",
+          "description_json",
+          "priority",
+          "estimate",
+          "status_name",
+          "custom_fields",
+          "tag_names",
+          "subtasks",
+          "is_archived",
+          "created_by_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TaskTemplateRead",
+        "type": "object"
+      },
+      "TaskTemplateSubtask": {
+        "properties": {
+          "description_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Json"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "priority": {
+            "default": "none",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "TaskTemplateSubtask",
+        "type": "object"
+      },
+      "TemplateAssignee": {
+        "description": "The source assignee plus the project role they held in the snapshot.",
+        "properties": {
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "owner",
+                  "admin",
+                  "member",
+                  "viewer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "TemplateAssignee",
+        "type": "object"
+      },
+      "TemplateBoard": {
+        "properties": {
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "is_default"
+        ],
+        "title": "TemplateBoard",
+        "type": "object"
+      },
+      "TemplateField": {
+        "description": "A custom-field definition plus its project enablement settings.",
+        "properties": {
+          "default_value": {
+            "title": "Default Value"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "field_type": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "single_select",
+              "multi_select",
+              "checkbox"
+            ],
+            "title": "Field Type",
+            "type": "string"
+          },
+          "is_required": {
+            "default": false,
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateFieldOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "position": {
+            "default": 0,
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "field_type"
+        ],
+        "title": "TemplateField",
+        "type": "object"
+      },
+      "TemplateFieldOption": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "TemplateFieldOption",
+        "type": "object"
+      },
+      "TemplateInstantiateCounts": {
+        "properties": {
+          "assignees": {
+            "default": 0,
+            "title": "Assignees",
+            "type": "integer"
+          },
+          "boards": {
+            "default": 0,
+            "title": "Boards",
+            "type": "integer"
+          },
+          "fields": {
+            "default": 0,
+            "title": "Fields",
+            "type": "integer"
+          },
+          "relations": {
+            "default": 0,
+            "title": "Relations",
+            "type": "integer"
+          },
+          "statuses": {
+            "default": 0,
+            "title": "Statuses",
+            "type": "integer"
+          },
+          "subtasks": {
+            "default": 0,
+            "title": "Subtasks",
+            "type": "integer"
+          },
+          "tags_created": {
+            "default": 0,
+            "title": "Tags Created",
+            "type": "integer"
+          },
+          "tags_reused": {
+            "default": 0,
+            "title": "Tags Reused",
+            "type": "integer"
+          },
+          "tasks": {
+            "default": 0,
+            "title": "Tasks",
+            "type": "integer"
+          }
+        },
+        "title": "TemplateInstantiateCounts",
+        "type": "object"
+      },
+      "TemplateRelation": {
+        "description": "A relation between two task refs (blocks stored blocker -> blocked).",
+        "properties": {
+          "other_ref": {
+            "title": "Other Ref",
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "blocks",
+              "related"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "task_ref": {
+            "title": "Task Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_ref",
+          "other_ref",
+          "relation"
+        ],
+        "title": "TemplateRelation",
+        "type": "object"
+      },
+      "TemplateStatus": {
+        "properties": {
+          "category": {
+            "enum": [
+              "todo",
+              "in_progress",
+              "done"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "wip_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wip Limit"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "is_default",
+          "position"
+        ],
+        "title": "TemplateStatus",
+        "type": "object"
+      },
+      "TemplateTask": {
+        "description": "One task snapshot: refs, names and relative date offsets.",
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateAssignee"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "board": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "description_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Json"
+          },
+          "due_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Offset"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "parent_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Ref"
+          },
+          "position": {
+            "default": 0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "priority": {
+            "default": "none",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "start_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Offset"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "title",
+          "status"
+        ],
+        "title": "TemplateTask",
         "type": "object"
       },
       "TicketRead": {
@@ -9402,6 +10860,106 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/task-templates/{template_id}/instantiate": {
+      "post": {
+        "description": "Create a task (and its subtasks) from a task template (project member+).",
+        "operationId": "instantiate_task_template_api_v1_projects__project_id__task_templates__template_id__instantiate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional client-generated key (1-255 characters) making this instantiate replayable: a retry with the same key and body returns the original result instead of creating a second project or task. Scoped per caller and endpoint; retained for 7 days.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional client-generated key (1-255 characters) making this instantiate replayable: a retry with the same key and body returns the original result instead of creating a second project or task. Scoped per caller and endpoint; retained for 7 days.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskTemplateInstantiate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTemplateInstantiateRead"
+                }
+              }
+            },
+            "description": "The task and its subtasks were created, or -- when Idempotency-Key was supplied and already completed -- the stored response is replayed.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when this response replays a stored result.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The Idempotency-Key is malformed (idempotency_key_invalid)."
+          },
+          "409": {
+            "description": "The template is archived, or a request with this Idempotency-Key is still in progress."
+          },
+          "422": {
+            "description": "Validation failed, or the Idempotency-Key was already used with a different body (idempotency_key_reused)."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Instantiate Task Template",
+        "tags": [
+          "templates"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/tasks": {
       "get": {
         "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, and ``sort=field:direction`` with a stable\ntask-id tiebreak. Custom-field filters pair ``custom_field_id`` with\n``custom_field_value``, ``custom_field_empty`` matches missing values and\n``custom_sort=<field_id>:asc|desc`` orders by one field. The default order\nis unchanged.",
@@ -13414,6 +14972,417 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/project-templates": {
+      "get": {
+        "description": "List the workspace project-template library (workspace viewer+).",
+        "operationId": "list_project_templates_api_v1_workspaces__workspace_id__project_templates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Include archived templates in the listing.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include archived templates in the listing.",
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_ProjectTemplateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Project Templates",
+        "tags": [
+          "templates"
+        ]
+      },
+      "post": {
+        "description": "Save a visible project as a template (project member+).",
+        "operationId": "create_project_template_api_v1_workspaces__workspace_id__project_templates_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Create Project Template",
+        "tags": [
+          "templates"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/project-templates/{template_id}": {
+      "delete": {
+        "description": "Delete a project template (workspace admin+).",
+        "operationId": "delete_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Delete Project Template",
+        "tags": [
+          "templates"
+        ]
+      },
+      "get": {
+        "description": "Read one project template with its snapshot (workspace viewer+).",
+        "operationId": "get_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplateDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Project Template",
+        "tags": [
+          "templates"
+        ]
+      },
+      "patch": {
+        "description": "Rename/describe/archive a project template (workspace admin+).",
+        "operationId": "update_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTemplatePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Project Template",
+        "tags": [
+          "templates"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/project-templates/{template_id}/instantiate": {
+      "post": {
+        "description": "Create a project from a template (workspace member+).\n\nDates shift from ``start_date`` (today when omitted); ``skip_weekends``\ncounts business days; assignees follow ``assignee_policy``.",
+        "operationId": "instantiate_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__instantiate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional client-generated key (1-255 characters) making this instantiate replayable: a retry with the same key and body returns the original result instead of creating a second project or task. Scoped per caller and endpoint; retained for 7 days.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional client-generated key (1-255 characters) making this instantiate replayable: a retry with the same key and body returns the original result instead of creating a second project or task. Scoped per caller and endpoint; retained for 7 days.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTemplateInstantiate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplateInstantiateRead"
+                }
+              }
+            },
+            "description": "The project was created, or -- when Idempotency-Key was supplied and already completed -- the stored response is replayed.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when this response replays a stored result.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The Idempotency-Key is malformed (idempotency_key_invalid)."
+          },
+          "409": {
+            "description": "The template is archived, or a request with this Idempotency-Key is still in progress."
+          },
+          "422": {
+            "description": "Validation failed (invalid owner/key prefix), or the Idempotency-Key was already used with a different body (idempotency_key_reused)."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Instantiate Project Template",
+        "tags": [
+          "templates"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/projects": {
       "get": {
         "description": "Projects visible in one workspace (membership-scoped for non-admins).",
@@ -13639,6 +15608,317 @@
         "summary": "Create Tag",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/task-templates": {
+      "get": {
+        "description": "List the workspace task-template library (workspace viewer+).",
+        "operationId": "list_task_templates_api_v1_workspaces__workspace_id__task_templates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Include archived templates in the listing.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include archived templates in the listing.",
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_TaskTemplateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Task Templates",
+        "tags": [
+          "templates"
+        ]
+      },
+      "post": {
+        "description": "Create a reusable task definition (workspace member+).",
+        "operationId": "create_task_template_api_v1_workspaces__workspace_id__task_templates_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskTemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Create Task Template",
+        "tags": [
+          "templates"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/task-templates/{template_id}": {
+      "delete": {
+        "description": "Delete a task template (workspace admin+).",
+        "operationId": "delete_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Delete Task Template",
+        "tags": [
+          "templates"
+        ]
+      },
+      "get": {
+        "description": "Read one task template (workspace viewer+).",
+        "operationId": "get_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Task Template",
+        "tags": [
+          "templates"
+        ]
+      },
+      "patch": {
+        "description": "Edit a task template (workspace admin+); explicit null clears.",
+        "operationId": "update_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskTemplatePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Task Template",
+        "tags": [
+          "templates"
         ]
       }
     },

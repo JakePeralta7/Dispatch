@@ -82,13 +82,19 @@ export function HomePage() {
             </h2>
             <ul className="flex flex-wrap gap-2">
               {workspaceItems.map((workspace) => (
-                <li key={workspace.id}>
+                <li key={workspace.id} className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/workspaces/${workspace.id}/settings`}
                     className="focus-ring inline-flex items-center gap-2 rounded-control border border-border bg-bg-surface px-3 py-2 text-small text-fg hover:bg-bg-muted"
                   >
                     {workspace.name}
                     <Badge variant="neutral">{roleLabel(workspace.role)}</Badge>
+                  </Link>
+                  <Link
+                    to={`/workspaces/${workspace.id}/templates`}
+                    className="focus-ring inline-flex items-center rounded-control border border-border bg-bg-surface px-3 py-2 text-small text-fg-muted hover:bg-bg-muted hover:text-fg"
+                  >
+                    Templates
                   </Link>
                 </li>
               ))}

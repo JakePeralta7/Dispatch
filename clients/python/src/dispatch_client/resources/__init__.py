@@ -16,6 +16,7 @@ from .auth import AuthResource
 from .projects import ProjectsResource
 from .statuses import StatusesResource
 from .tasks import TasksResource
+from .templates import TemplatesResource
 
 __all__ = [
     "AuthResource",
@@ -23,6 +24,7 @@ __all__ = [
     "Resources",
     "StatusesResource",
     "TasksResource",
+    "TemplatesResource",
     "typed_operation_ids",
 ]
 
@@ -35,11 +37,18 @@ class Resources:
         self.projects = ProjectsResource(execute)
         self.statuses = StatusesResource(execute)
         self.tasks = TasksResource(execute)
+        self.templates = TemplatesResource(execute)
 
 
 def typed_operation_ids() -> frozenset[str]:
     """Every operation id referenced by a typed resource method."""
-    classes = (AuthResource, ProjectsResource, StatusesResource, TasksResource)
+    classes = (
+        AuthResource,
+        ProjectsResource,
+        StatusesResource,
+        TasksResource,
+        TemplatesResource,
+    )
     return frozenset(
         operation_id for resource in classes for operation_id in resource.operation_ids
     )

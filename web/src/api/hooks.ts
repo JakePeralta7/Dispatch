@@ -19,6 +19,7 @@ export { invalidateProjectTaskQueries } from './hooks/invalidation';
 export * from './hooks/savedFilters';
 export * from './hooks/search';
 export * from './hooks/tasks';
+export * from './hooks/templates';
 export * from './hooks/tokens';
 export * from './hooks/webhooks';
 export * from './hooks/workspaces';
@@ -36,6 +37,7 @@ export type {
   AdminUserPatchPayload,
   ApiTokenCreatedRead,
   ApiTokenRead,
+  AssigneePolicy,
   AttachmentRead,
   BoardCreatePayload,
   BoardPatchPayload,
@@ -69,6 +71,12 @@ export type {
   ProjectMemberRead,
   ProjectPatchPayload,
   ProjectRead,
+  ProjectTemplateCreatePayload,
+  ProjectTemplateDetailRead,
+  ProjectTemplateInstantiatePayload,
+  ProjectTemplateInstantiateRead,
+  ProjectTemplatePatchPayload,
+  ProjectTemplateRead,
   RelationCreatePayload,
   RelationDirection,
   RelationRead,
@@ -95,6 +103,12 @@ export type {
   TaskPatchPayload,
   TaskPriority,
   TaskRead,
+  TaskTemplateCreatePayload,
+  TaskTemplateInstantiatePayload,
+  TaskTemplateInstantiateRead,
+  TaskTemplatePatchPayload,
+  TaskTemplateRead,
+  TaskTemplateSubtask,
   User,
   UserRef,
   WebhookDeliveryDetail,

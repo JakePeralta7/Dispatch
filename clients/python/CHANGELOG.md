@@ -9,6 +9,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ### Added
 
+- Template operations (`project_templates.list/create/get/update/delete/
+  instantiate` and `task_templates.list/create/get/update/delete/instantiate`)
+  with a typed `templates` resource, generated wire models and registry
+  coverage; both instantiate operations declare optional `Idempotency-Key`
+  support with header replay semantics.
 - Recurrence operations (`tasks.get_recurrence`, `tasks.set_recurrence`,
   `tasks.delete_recurrence`) with typed resource methods, generated wire
   models and registry coverage.

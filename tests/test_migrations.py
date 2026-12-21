@@ -106,6 +106,12 @@ _REQUIRED_JSONB_COLUMNS = {
     ("task_recurrence", "month_days"),
     ("webhook_subscription", "event_types"),
     ("webhook_delivery", "payload"),
+    ("project_template", "snapshot"),
+    ("task_template", "description_json"),
+    ("task_template", "custom_fields"),
+    ("task_template", "tag_names"),
+    ("task_template", "subtasks"),
+    ("template_instantiation", "response_body"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

@@ -43,6 +43,11 @@ Compose file on your own machine.
 - **Import/export** - project JSON archive import (dry run, user mapping)
   and CSV/JSON export, importers for Asana/Monday/Trello/Jira exports, and a
   streaming workspace/instance NDJSON export; see `docs/import-export.md`.
+- **Templates** - save a project as a reusable workspace template
+  (statuses, boards, fields, tasks, subtasks, tags, relations and relative
+  dates) and instantiate it with a new name, start date and owner,
+  weekend-aware date shifting and an assignee policy; task templates
+  prefill repeated tasks and their subtasks. See `docs/templates.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
 - **Outbound webhooks** — project-scoped subscriptions to task, comment,

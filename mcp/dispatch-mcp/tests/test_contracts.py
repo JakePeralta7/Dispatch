@@ -23,10 +23,12 @@ READ_TOOLS = {
     "export_workspace",
     "get_me",
     "get_project",
+    "get_project_template",
     "get_saved_filter",
     "get_task",
     "get_task_by_key",
     "get_task_recurrence",
+    "get_task_template",
     "get_webhook",
     "get_webhook_delivery",
     "get_workspace",
@@ -36,6 +38,7 @@ READ_TOOLS = {
     "list_project_activity",
     "list_project_custom_fields",
     "list_project_members",
+    "list_project_templates",
     "list_projects",
     "list_saved_filters",
     "list_statuses",
@@ -43,6 +46,7 @@ READ_TOOLS = {
     "list_task_activity",
     "list_task_attachments",
     "list_task_comments",
+    "list_task_templates",
     "list_tasks",
     "list_webhook_deliveries",
     "list_webhooks",
@@ -64,10 +68,12 @@ WRITE_TOOLS = {
     "create_board",
     "create_comment",
     "create_project",
+    "create_project_template",
     "create_saved_filter",
     "create_status",
     "create_task",
     "create_task_relation",
+    "create_task_template",
     "create_webhook",
     "create_workspace",
     "create_workspace_custom_field",
@@ -75,11 +81,13 @@ WRITE_TOOLS = {
     "delete_board",
     "delete_comment",
     "delete_project",
+    "delete_project_template",
     "delete_saved_filter",
     "delete_status",
     "delete_task",
     "delete_task_recurrence",
     "delete_task_relation",
+    "delete_task_template",
     "delete_webhook",
     "delete_workspace",
     "delete_workspace_custom_field",
@@ -88,6 +96,8 @@ WRITE_TOOLS = {
     "enable_project_custom_field",
     "import_project",
     "import_tasks",
+    "instantiate_project_template",
+    "instantiate_task_template",
     "mark_all_inbox_read",
     "mark_inbox_read",
     "move_task",
@@ -108,9 +118,11 @@ WRITE_TOOLS = {
     "update_project",
     "update_project_custom_field",
     "update_project_member",
+    "update_project_template",
     "update_saved_filter",
     "update_status",
     "update_task",
+    "update_task_template",
     "update_webhook",
     "update_workspace",
     "update_workspace_custom_field",
@@ -126,11 +138,13 @@ DESTRUCTIVE_TOOLS = {
     "delete_board",
     "delete_comment",
     "delete_project",
+    "delete_project_template",
     "delete_saved_filter",
     "delete_status",
     "delete_task",
     "delete_task_recurrence",
     "delete_task_relation",
+    "delete_task_template",
     "delete_webhook",
     "delete_workspace",
     "delete_workspace_custom_field",
@@ -149,11 +163,13 @@ DESTRUCTIVE_ARGS = {
     "delete_board": {"project_id": 11, "board_id": 22},
     "delete_comment": {"comment_id": 7},
     "delete_project": {"project_id": 11},
+    "delete_project_template": {"workspace_id": 7, "template_id": 2},
     "delete_saved_filter": {"filter_id": 3},
     "delete_status": {"project_id": 11, "status_id": 31},
     "delete_task": {"task_id": 5},
     "delete_task_recurrence": {"task_id": 5},
     "delete_task_relation": {"task_id": 5, "relation_id": 1},
+    "delete_task_template": {"workspace_id": 7, "template_id": 2},
     "delete_webhook": {"project_id": 11, "webhook_id": 4},
     "delete_workspace": {"workspace_id": 7},
     "delete_workspace_custom_field": {"workspace_id": 7, "field_id": 4},
@@ -172,9 +188,9 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    assert len(READ_TOOLS) == 31
-    # 56 on main + the six webhook write tools.
-    assert len(WRITE_TOOLS) == 62
+    assert len(READ_TOOLS) == 35
+    # 56 on main + six webhook + eight template write tools.
+    assert len(WRITE_TOOLS) == 70
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -211,7 +227,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 93
+    assert len(names) == 105
     assert helpers.writes_registered() is True
 
 

@@ -35,6 +35,7 @@ EXPECTED_TABLES = {
     "project_custom_field",
     "project_member",
     "project_task_sequence",
+    "project_template",
     "saved_filter",
     "scheduler_job",
     "session",
@@ -49,7 +50,9 @@ EXPECTED_TABLES = {
     "task_reminder",
     "task_status",
     "task_tag",
+    "task_template",
     "task_watcher",
+    "template_instantiation",
     "user",
     "webhook_delivery",
     "webhook_subscription",
@@ -74,6 +77,12 @@ _EXPECTED_JSONB_COLUMNS = {
     ("task_recurrence", "weekdays"),
     ("webhook_subscription", "event_types"),
     ("webhook_delivery", "payload"),
+    ("project_template", "snapshot"),
+    ("task_template", "description_json"),
+    ("task_template", "custom_fields"),
+    ("task_template", "tag_names"),
+    ("task_template", "subtasks"),
+    ("template_instantiation", "response_body"),
 }
 
 
@@ -83,9 +92,9 @@ def test_metadata_has_every_brief_table() -> None:
 
 def test_every_table_has_utc_timestamps() -> None:
     for name, table in Base.metadata.tables.items():
-        # task_idempotency is an append-once replay ledger: its contract
-        # fixes the columns to created_at only (no updated_at).
-        if name == "task_idempotency":
+        # The idempotency ledgers are append-once: their contract fixes the
+        # columns to created_at only (no updated_at).
+        if name in {"task_idempotency", "template_instantiation"}:
             assert "created_at" in table.c and "updated_at" not in table.c
             assert isinstance(table.c.created_at.type, DateTime)
             assert table.c.created_at.type.timezone is True

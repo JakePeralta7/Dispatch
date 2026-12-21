@@ -115,6 +115,24 @@ export type TaskCustomFieldValueRead = Schemas['TaskCustomFieldValueRead'];
 export type ProjectCreatePayload = Schemas['ProjectCreate'];
 export type WorkspaceCreatePayload = Schemas['WorkspaceCreate'];
 
+// --- templates --------------------------------------------------------------
+
+export type ProjectTemplateRead = Schemas['ProjectTemplateRead'];
+export type ProjectTemplateDetailRead = Schemas['ProjectTemplateDetailRead'];
+export type ProjectTemplateCreatePayload = Schemas['ProjectTemplateCreate'];
+export type ProjectTemplatePatchPayload = Schemas['ProjectTemplatePatch'];
+export type ProjectTemplateInstantiatePayload = Schemas['ProjectTemplateInstantiate'];
+export type ProjectTemplateInstantiateRead = Schemas['ProjectTemplateInstantiateRead'];
+export type ProjectTemplateSnapshot = Schemas['ProjectTemplateSnapshot'];
+export type TaskTemplateRead = Schemas['TaskTemplateRead'];
+export type TaskTemplateCreatePayload = Schemas['TaskTemplateCreate'];
+export type TaskTemplatePatchPayload = Schemas['TaskTemplatePatch'];
+export type TaskTemplateInstantiatePayload = Schemas['TaskTemplateInstantiate'];
+export type TaskTemplateInstantiateRead = Schemas['TaskTemplateInstantiateRead'];
+export type TaskTemplateSubtask = Schemas['TaskTemplateSubtask'];
+export type TemplateInstantiateCounts = Schemas['TemplateInstantiateCounts'];
+export type AssigneePolicy = ProjectTemplateInstantiatePayload['assignee_policy'];
+
 // --- workspace & project administration (E01) --------------------------------
 
 /** Membership role scale shared by workspaces and projects. */

@@ -926,6 +926,26 @@ export interface paths {
         patch: operations["update_status_api_v1_projects__project_id__statuses__status_id__patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/task-templates/{template_id}/instantiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Instantiate Task Template
+         * @description Create a task (and its subtasks) from a task template (project member+).
+         */
+        post: operations["instantiate_task_template_api_v1_projects__project_id__task_templates__template_id__instantiate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/tasks": {
         parameters: {
             query?: never;
@@ -1787,6 +1807,81 @@ export interface paths {
         patch: operations["update_workspace_member_api_v1_workspaces__workspace_id__members__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/project-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Templates
+         * @description List the workspace project-template library (workspace viewer+).
+         */
+        get: operations["list_project_templates_api_v1_workspaces__workspace_id__project_templates_get"];
+        put?: never;
+        /**
+         * Create Project Template
+         * @description Save a visible project as a template (project member+).
+         */
+        post: operations["create_project_template_api_v1_workspaces__workspace_id__project_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/project-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Template
+         * @description Read one project template with its snapshot (workspace viewer+).
+         */
+        get: operations["get_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project Template
+         * @description Delete a project template (workspace admin+).
+         */
+        delete: operations["delete_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Project Template
+         * @description Rename/describe/archive a project template (workspace admin+).
+         */
+        patch: operations["update_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/project-templates/{template_id}/instantiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Instantiate Project Template
+         * @description Create a project from a template (workspace member+).
+         *
+         *     Dates shift from ``start_date`` (today when omitted); ``skip_weekends``
+         *     counts business days; assignees follow ``assignee_policy``.
+         */
+        post: operations["instantiate_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__instantiate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects": {
         parameters: {
             query?: never;
@@ -1833,6 +1928,58 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/task-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Templates
+         * @description List the workspace task-template library (workspace viewer+).
+         */
+        get: operations["list_task_templates_api_v1_workspaces__workspace_id__task_templates_get"];
+        put?: never;
+        /**
+         * Create Task Template
+         * @description Create a reusable task definition (workspace member+).
+         */
+        post: operations["create_task_template_api_v1_workspaces__workspace_id__task_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/task-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Template
+         * @description Read one task template (workspace viewer+).
+         */
+        get: operations["get_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Task Template
+         * @description Delete a task template (workspace admin+).
+         */
+        delete: operations["delete_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Task Template
+         * @description Edit a task template (workspace admin+); explicit null clears.
+         */
+        patch: operations["update_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__patch"];
         trace?: never;
     };
     "/api/v1/ws/tickets": {
@@ -2706,6 +2853,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectRead"][];
         };
+        /** Items[ProjectTemplateRead] */
+        Items_ProjectTemplateRead_: {
+            /** Items */
+            items: components["schemas"]["ProjectTemplateRead"][];
+        };
         /** Items[SavedFilterRead] */
         Items_SavedFilterRead_: {
             /** Items */
@@ -2730,6 +2882,11 @@ export interface components {
         Items_TaskRead_: {
             /** Items */
             items: components["schemas"]["TaskRead"][];
+        };
+        /** Items[TaskTemplateRead] */
+        Items_TaskTemplateRead_: {
+            /** Items */
+            items: components["schemas"]["TaskTemplateRead"][];
         };
         /** Items[UserRead] */
         Items_UserRead_: {
@@ -2937,6 +3094,173 @@ export interface components {
             updated_at: string;
             /** Workspace Id */
             workspace_id: number;
+        };
+        /**
+         * ProjectTemplateCreate
+         * @description Save an existing project as a template.
+         */
+        ProjectTemplateCreate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: number;
+        };
+        /** ProjectTemplateDetailRead */
+        ProjectTemplateDetailRead: {
+            /** Board Count */
+            board_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Description */
+            description: string | null;
+            /** Field Count */
+            field_count: number;
+            /** Id */
+            id: number;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Name */
+            name: string;
+            /** Relation Count */
+            relation_count: number;
+            snapshot: components["schemas"]["ProjectTemplateSnapshot"];
+            /** Status Count */
+            status_count: number;
+            /** Subtask Count */
+            subtask_count: number;
+            /** Task Count */
+            task_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * ProjectTemplateInstantiate
+         * @description Instantiation options: identity, schedule and assignee handling.
+         */
+        ProjectTemplateInstantiate: {
+            /**
+             * Assignee Policy
+             * @default drop
+             * @enum {string}
+             */
+            assignee_policy: "drop" | "owner" | "caller" | "preserve";
+            /** Key Prefix */
+            key_prefix?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Owner Id */
+            owner_id?: number | null;
+            /**
+             * Skip Weekends
+             * @default false
+             */
+            skip_weekends: boolean;
+            /** Start Date */
+            start_date?: string | null;
+        };
+        /** ProjectTemplateInstantiateRead */
+        ProjectTemplateInstantiateRead: {
+            counts: components["schemas"]["TemplateInstantiateCounts"];
+            project: components["schemas"]["ProjectRead"];
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /** Task Keys */
+            task_keys?: {
+                [key: string]: string;
+            };
+            /** Warnings */
+            warnings?: components["schemas"]["ImportMessage"][];
+        };
+        /** ProjectTemplatePatch */
+        ProjectTemplatePatch: {
+            /** Description */
+            description?: string | null;
+            /** Is Archived */
+            is_archived?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * ProjectTemplateRead
+         * @description Library-row summary (counts come from the snapshot).
+         */
+        ProjectTemplateRead: {
+            /** Board Count */
+            board_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Description */
+            description: string | null;
+            /** Field Count */
+            field_count: number;
+            /** Id */
+            id: number;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Name */
+            name: string;
+            /** Relation Count */
+            relation_count: number;
+            /** Status Count */
+            status_count: number;
+            /** Subtask Count */
+            subtask_count: number;
+            /** Task Count */
+            task_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * ProjectTemplateSnapshot
+         * @description The self-contained project snapshot stored on a template row.
+         */
+        ProjectTemplateSnapshot: {
+            /** Boards */
+            boards: components["schemas"]["TemplateBoard"][];
+            /** Fields */
+            fields?: components["schemas"]["TemplateField"][];
+            /**
+             * Format Version
+             * @default 1.0.0
+             */
+            format_version: string;
+            /** Project Description */
+            project_description?: string | null;
+            /** Relations */
+            relations?: components["schemas"]["TemplateRelation"][];
+            /** Source Project Id */
+            source_project_id?: number | null;
+            /** Source Project Key */
+            source_project_key?: string | null;
+            /** Statuses */
+            statuses: components["schemas"]["TemplateStatus"][];
+            /** Tasks */
+            tasks?: components["schemas"]["TemplateTask"][];
         };
         /**
          * ReadinessChecks
@@ -3739,6 +4063,344 @@ export interface components {
             watching: boolean;
             /** Workspace Id */
             workspace_id: number;
+        };
+        /** TaskTemplateCreate */
+        TaskTemplateCreate: {
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            } | null;
+            /** Description */
+            description?: string | null;
+            /** Description Json */
+            description_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Estimate */
+            estimate?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @default none
+             * @enum {string}
+             */
+            priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Status Name */
+            status_name?: string | null;
+            /** Subtasks */
+            subtasks?: components["schemas"]["TaskTemplateSubtask"][];
+            /** Tag Names */
+            tag_names?: string[];
+            /** Title */
+            title: string;
+        };
+        /**
+         * TaskTemplateInstantiate
+         * @description Overrides applied on top of the stored task definition.
+         */
+        TaskTemplateInstantiate: {
+            /** Assignee Id */
+            assignee_id?: number | null;
+            /** Board Id */
+            board_id?: number | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Parent Task Id */
+            parent_task_id?: number | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Status Id */
+            status_id?: number | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** TaskTemplateInstantiateRead */
+        TaskTemplateInstantiateRead: {
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /** Subtask Ids */
+            subtask_ids?: number[];
+            task: components["schemas"]["TaskRead"];
+            /** Warnings */
+            warnings?: components["schemas"]["ImportMessage"][];
+        };
+        /** TaskTemplatePatch */
+        TaskTemplatePatch: {
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            } | null;
+            /** Description */
+            description?: string | null;
+            /** Description Json */
+            description_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Estimate */
+            estimate?: number | null;
+            /** Is Archived */
+            is_archived?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Priority */
+            priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
+            /** Status Name */
+            status_name?: string | null;
+            /** Subtasks */
+            subtasks?: components["schemas"]["TaskTemplateSubtask"][] | null;
+            /** Tag Names */
+            tag_names?: string[] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** TaskTemplateRead */
+        TaskTemplateRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Custom Fields */
+            custom_fields: {
+                [key: string]: unknown;
+            } | null;
+            /** Description */
+            description: string | null;
+            /** Description Json */
+            description_json: {
+                [key: string]: unknown;
+            } | null;
+            /** Estimate */
+            estimate: number | null;
+            /** Id */
+            id: number;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Status Name */
+            status_name: string | null;
+            /** Subtasks */
+            subtasks: components["schemas"]["TaskTemplateSubtask"][];
+            /** Tag Names */
+            tag_names: string[];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** TaskTemplateSubtask */
+        TaskTemplateSubtask: {
+            /** Description Json */
+            description_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Estimate */
+            estimate?: number | null;
+            /**
+             * Priority
+             * @default none
+             * @enum {string}
+             */
+            priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Title */
+            title: string;
+        };
+        /**
+         * TemplateAssignee
+         * @description The source assignee plus the project role they held in the snapshot.
+         */
+        TemplateAssignee: {
+            /** Role */
+            role?: ("owner" | "admin" | "member" | "viewer") | null;
+            /** User Id */
+            user_id: number;
+        };
+        /** TemplateBoard */
+        TemplateBoard: {
+            /** Is Default */
+            is_default: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TemplateField
+         * @description A custom-field definition plus its project enablement settings.
+         */
+        TemplateField: {
+            /** Default Value */
+            default_value?: unknown;
+            /** Description */
+            description?: string | null;
+            /**
+             * Field Type
+             * @enum {string}
+             */
+            field_type: "text" | "number" | "date" | "single_select" | "multi_select" | "checkbox";
+            /**
+             * Is Required
+             * @default false
+             */
+            is_required: boolean;
+            /** Name */
+            name: string;
+            /** Options */
+            options?: components["schemas"]["TemplateFieldOption"][];
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+        };
+        /** TemplateFieldOption */
+        TemplateFieldOption: {
+            /** Color */
+            color?: string | null;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** TemplateInstantiateCounts */
+        TemplateInstantiateCounts: {
+            /**
+             * Assignees
+             * @default 0
+             */
+            assignees: number;
+            /**
+             * Boards
+             * @default 0
+             */
+            boards: number;
+            /**
+             * Fields
+             * @default 0
+             */
+            fields: number;
+            /**
+             * Relations
+             * @default 0
+             */
+            relations: number;
+            /**
+             * Statuses
+             * @default 0
+             */
+            statuses: number;
+            /**
+             * Subtasks
+             * @default 0
+             */
+            subtasks: number;
+            /**
+             * Tags Created
+             * @default 0
+             */
+            tags_created: number;
+            /**
+             * Tags Reused
+             * @default 0
+             */
+            tags_reused: number;
+            /**
+             * Tasks
+             * @default 0
+             */
+            tasks: number;
+        };
+        /**
+         * TemplateRelation
+         * @description A relation between two task refs (blocks stored blocker -> blocked).
+         */
+        TemplateRelation: {
+            /** Other Ref */
+            other_ref: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "blocks" | "related";
+            /** Task Ref */
+            task_ref: string;
+        };
+        /** TemplateStatus */
+        TemplateStatus: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "todo" | "in_progress" | "done";
+            /** Color */
+            color?: string | null;
+            /** Is Default */
+            is_default: boolean;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Wip Limit */
+            wip_limit?: number | null;
+        };
+        /**
+         * TemplateTask
+         * @description One task snapshot: refs, names and relative date offsets.
+         */
+        TemplateTask: {
+            assignee?: components["schemas"]["TemplateAssignee"] | null;
+            /** Board */
+            board?: string | null;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Description Json */
+            description_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Due Offset */
+            due_offset?: number | null;
+            /** Estimate */
+            estimate?: number | null;
+            /** Parent Ref */
+            parent_ref?: string | null;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+            /**
+             * Priority
+             * @default none
+             * @enum {string}
+             */
+            priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Ref */
+            ref: string;
+            /** Start Offset */
+            start_offset?: number | null;
+            /** Status */
+            status: string;
+            /** Tags */
+            tags?: string[];
+            /** Title */
+            title: string;
         };
         /** TicketRead */
         TicketRead: {
@@ -6318,6 +6980,68 @@ export interface operations {
             };
         };
     };
+    instantiate_task_template_api_v1_projects__project_id__task_templates__template_id__instantiate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated key (1-255 characters) making this instantiate replayable: a retry with the same key and body returns the original result instead of creating a second project or task. Scoped per caller and endpoint; retained for 7 days. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                project_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskTemplateInstantiate"];
+            };
+        };
+        responses: {
+            /** @description The task and its subtasks were created, or -- when Idempotency-Key was supplied and already completed -- the stored response is replayed. */
+            201: {
+                headers: {
+                    /** @description `true` when this response replays a stored result. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTemplateInstantiateRead"];
+                };
+            };
+            /** @description The Idempotency-Key is malformed (idempotency_key_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is archived, or a request with this Idempotency-Key is still in progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed, or the Idempotency-Key was already used with a different body (idempotency_key_reused). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_tasks_api_v1_projects__project_id__tasks_get: {
         parameters: {
             query?: {
@@ -8838,6 +9562,280 @@ export interface operations {
             };
         };
     };
+    list_project_templates_api_v1_workspaces__workspace_id__project_templates_get: {
+        parameters: {
+            query?: {
+                /** @description Include archived templates in the listing. */
+                include_archived?: boolean;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_ProjectTemplateRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_project_template_api_v1_workspaces__workspace_id__project_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTemplateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTemplateDetailRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectTemplatePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTemplateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    instantiate_project_template_api_v1_workspaces__workspace_id__project_templates__template_id__instantiate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated key (1-255 characters) making this instantiate replayable: a retry with the same key and body returns the original result instead of creating a second project or task. Scoped per caller and endpoint; retained for 7 days. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectTemplateInstantiate"];
+            };
+        };
+        responses: {
+            /** @description The project was created, or -- when Idempotency-Key was supplied and already completed -- the stored response is replayed. */
+            201: {
+                headers: {
+                    /** @description `true` when this response replays a stored result. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTemplateInstantiateRead"];
+                };
+            };
+            /** @description The Idempotency-Key is malformed (idempotency_key_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is archived, or a request with this Idempotency-Key is still in progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed (invalid owner/key prefix), or the Idempotency-Key was already used with a different body (idempotency_key_reused). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_workspace_projects_api_v1_workspaces__workspace_id__projects_get: {
         parameters: {
             query?: never;
@@ -8984,6 +9982,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_task_templates_api_v1_workspaces__workspace_id__task_templates_get: {
+        parameters: {
+            query?: {
+                /** @description Include archived templates in the listing. */
+                include_archived?: boolean;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_TaskTemplateRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_task_template_api_v1_workspaces__workspace_id__task_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTemplateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTemplateRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskTemplatePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTemplateRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

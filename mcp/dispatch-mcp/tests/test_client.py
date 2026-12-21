@@ -64,6 +64,7 @@ def _task_read_payload() -> dict:
         title="Fix",
         updated_at="2026-01-01T00:00:00Z",
         version=1,
+        reminder_lead_minutes=None,
         watching=False,
         workspace_id=7,
     ).model_dump(mode="json")
