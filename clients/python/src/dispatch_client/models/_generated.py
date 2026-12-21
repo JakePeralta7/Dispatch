@@ -159,6 +159,10 @@ class AddTagIds(RootModel[list[int]]):
     root: Annotated[list[int], Field(max_length=100, title="Add Tag Ids")]
 
 
+class Assignees(RootModel[list[int]]):
+    root: Annotated[list[int], Field(max_length=100, title="Assignees")]
+
+
 class Priority(StrEnum):
     none = "none"
     low = "low"
@@ -174,6 +178,7 @@ class RemoveTagIds(RootModel[list[int]]):
 class BulkTaskUpdateFields(BaseModel):
     add_tag_ids: Annotated[AddTagIds | None, Field(title="Add Tag Ids")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
+    assignees: Annotated[Assignees | None, Field(title="Assignees")] = None
     due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
     remove_tag_ids: Annotated[RemoveTagIds | None, Field(title="Remove Tag Ids")] = None
@@ -767,7 +772,7 @@ class TagRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
-class Assignees(RootModel[list[int]]):
+class Assignees1(RootModel[list[int]]):
     root: Annotated[
         list[int],
         Field(
@@ -790,7 +795,7 @@ class TaskCreate(BaseModel):
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
     assignees: Annotated[
-        Assignees | None,
+        Assignees1 | None,
         Field(description="Full set; assignee_id stays primary and joins it.", title="Assignees"),
     ] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
@@ -834,7 +839,7 @@ class TaskMove(BaseModel):
     version: Annotated[int | None, Field(title="Version")] = None
 
 
-class Assignees1(RootModel[list[int]]):
+class Assignees2(RootModel[list[int]]):
     root: Annotated[
         list[int],
         Field(
@@ -854,7 +859,7 @@ class TaskPatch(BaseModel):
     after_task_id: Annotated[int | None, Field(title="After Task Id")] = None
     assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
     assignees: Annotated[
-        Assignees1 | None,
+        Assignees2 | None,
         Field(description="Replace the set; assignee_id picks the primary.", title="Assignees"),
     ] = None
     before_task_id: Annotated[int | None, Field(title="Before Task Id")] = None
@@ -951,6 +956,7 @@ class TemplateTask(BaseModel):
     assignee: TemplateAssignee | None = None
     board: Annotated[str | None, Field(title="Board")] = None
     board_ref: Annotated[str | None, Field(title="Board Ref")] = None
+    co_assignees: Annotated[list[TemplateAssignee] | None, Field(title="Co Assignees")] = None
     custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     due_offset: Annotated[int | None, Field(title="Due Offset")] = None

@@ -50,6 +50,7 @@ function makeTask(overrides: Partial<TaskRead> = {}): TaskRead {
     is_blocked: false,
     blocked_by_count: 0,
     blocks_count: 0,
+    reminder_lead_minutes: null,
     ...overrides,
   };
 }

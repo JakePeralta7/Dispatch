@@ -2476,6 +2476,8 @@ export interface components {
             add_tag_ids?: number[] | null;
             /** Assignee Id */
             assignee_id?: number | null;
+            /** Assignees */
+            assignees?: number[] | null;
             /** Due Date */
             due_date?: string | null;
             /** Priority */
@@ -4519,6 +4521,8 @@ export interface components {
             board?: string | null;
             /** Board Ref */
             board_ref?: string | null;
+            /** Co Assignees */
+            co_assignees?: components["schemas"]["TemplateAssignee"][];
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;

@@ -48,6 +48,7 @@ from app.services.recurrence_rules import (
 )
 from app.services.task_status import stamp_initial_completed_at
 from app.services.tasks.activity import _record, publish_activity_row
+from app.services.tasks.assignees import _copy_task_assignees
 from app.services.tasks.dependencies import _record_unblocked
 from app.services.tasks.positions import (
     _allocate_task_number,
@@ -174,6 +175,9 @@ async def materialize_next_occurrence(
     stamp_initial_completed_at(successor, status)
     db.add(successor)
     await db.flush()
+    # The successor keeps the series' full assignee set (and primary marker),
+    # not just the legacy assignee_id column.
+    await _copy_task_assignees(db, task.id, successor.id)
 
     occurrence_at = datetime.combine(next_day, OCCURRENCE_TIME, tzinfo=zone)
     db.add(

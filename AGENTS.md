@@ -67,7 +67,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   and a malformed key is 400 `idempotency_key_invalid`. Without the header
   nothing changes.
 
-- Multiple assignees (E17, migration `0010`): `task_assignee` holds the
+- Multiple assignees (E17, migration `0014`): `task_assignee` holds the
   full set with exactly one primary row when non-empty. `Task.assignee_id`
   stays the API-compatible primary and must mirror that row. PATCH
   `assignees[]` replaces the set; `assignee_id` selects the primary, and

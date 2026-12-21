@@ -62,7 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   streaming workspace/instance NDJSON export with tasks, comments, attachment
   metadata and activity; MCP `import_tasks` and `export_workspace` tools; see
   `docs/import-export.md` for the fidelity table.
-- Multiple assignees (E17, migration `0010`): a `task_assignee` join table
+- Multiple assignees (E17, migration `0014`): a `task_assignee` join table
   backfilled from `assignee_id` with one primary marker per task;
   `assignee_id`/`assignee` stay the primary assignee for backward compatibility
   while `assignees[]` returns the full set; PATCH set semantics plus

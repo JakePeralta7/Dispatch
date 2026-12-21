@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 
+from sqlalchemy import delete
 from sqlalchemy.exc import OperationalError
 
-from app.models import Tag
+from app.models import ProjectMember, Tag
 from app.services.tasks import bulk as bulk_module
 from tests.api_helpers import (
     add_project_member,
@@ -215,7 +216,11 @@ async def test_bulk_update_assignee_and_dates_can_be_cleared(authed_client, db_s
         assert body["outcome"] == "success"
         assert body["task"]["assignee_id"] == env["assignee"].id
         assert body["task"]["start_date"] == "2026-12-01"
-        assert body["undo"]["fields"] == {"assignee_id": None, "start_date": None}
+        assert body["undo"]["fields"] == {
+            "assignee_id": None,
+            "assignees": [],
+            "start_date": None,
+        }
 
         cleared = await _bulk(
             client,
@@ -572,6 +577,7 @@ def test_bulk_update_fields_openapi_schema_is_fully_typed() -> None:
     assert set(schema.get("properties") or {}) == {
         "status_id",
         "assignee_id",
+        "assignees",
         "priority",
         "due_date",
         "start_date",
@@ -928,3 +934,171 @@ async def test_bulk_completion_and_delete_emit_unblock_notices(authed_client, db
         assert removed.json()["results"][0]["outcome"] == "success"
         entries = await _activity(client, other_blocked["id"])
         assert [entry["verb"] for entry in entries].count("task.unblocked") == 1
+
+
+async def test_bulk_assignee_undo_restores_the_full_set(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkUndo", prefix="BUN")
+    async with authed_client(env["owner"]) as client:
+        task = await _create(client, env, "Collaborate")
+        changed = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {
+                    "assignees": [env["assignee"].id, env["member"].id],
+                    "assignee_id": env["assignee"].id,
+                },
+                "items": [{"task_id": task["id"]}],
+            },
+        )
+        assert changed.status_code == 200, changed.text
+        result = changed.json()["results"][0]
+        assert result["outcome"] == "success"
+        assert result["task"]["assignee_id"] == env["assignee"].id
+        assert {entry["user"]["id"] for entry in result["task"]["assignees"]} == {
+            env["assignee"].id,
+            env["member"].id,
+        }
+        undo = result["undo"]
+        assert undo["fields"]["assignees"] == []
+        assert undo["fields"]["assignee_id"] is None
+
+        reverted = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "items": [
+                    {
+                        "task_id": undo["task_id"],
+                        "expected_version": undo["expected_version"],
+                        "fields": undo["fields"],
+                    }
+                ],
+            },
+        )
+        reverted_task = reverted.json()["results"][0]["task"]
+        assert reverted_task["assignee_id"] is None
+        assert reverted_task["assignees"] == []
+
+
+async def test_bulk_assignee_preserves_non_member_and_rejects_new_ones(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="BulkKeep", prefix="BKP")
+    async with authed_client(env["owner"]) as client:
+        task = await _create(client, env, "Kept", assignee_id=env["assignee"].id)
+
+    await db_session.execute(
+        delete(ProjectMember).where(
+            ProjectMember.project_id == env["project"].id,
+            ProjectMember.user_id == env["assignee"].id,
+        )
+    )
+    await db_session.commit()
+
+    async with authed_client(env["owner"]) as client:
+        kept = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {
+                    "assignees": [env["assignee"].id, env["member"].id],
+                    "assignee_id": env["member"].id,
+                },
+                "items": [{"task_id": task["id"], "expected_version": task["version"]}],
+            },
+        )
+        assert kept.status_code == 200, kept.text
+        kept_task = kept.json()["results"][0]["task"]
+        assert kept_task["assignee_id"] == env["member"].id
+        assert {entry["user"]["id"] for entry in kept_task["assignees"]} == {
+            env["assignee"].id,
+            env["member"].id,
+        }
+
+        rejected = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"assignees": [env["assignee"].id, env["outsider"].id]},
+                "items": [{"task_id": task["id"], "expected_version": kept_task["version"]}],
+            },
+        )
+        assert rejected.status_code == 200, rejected.text
+        item = rejected.json()["results"][0]
+        assert item["outcome"] == "error"
+        assert item["code"] == "not_project_member"
+
+
+async def test_bulk_delete_and_restore_keep_assignees(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkDelete", prefix="BDL")
+    async with authed_client(env["owner"]) as client:
+        task = await _create(
+            client,
+            env,
+            "Deleted with collaborators",
+            assignees=[env["assignee"].id, env["member"].id],
+            assignee_id=env["member"].id,
+        )
+        deleted = await _bulk(
+            client,
+            env,
+            {"operation": "delete", "items": [{"task_id": task["id"]}]},
+        )
+        assert deleted.status_code == 200, deleted.text
+        undo = deleted.json()["results"][0]["undo"]
+        assert undo["operation"] == "restore"
+        assert (await client.get(f"/api/v1/tasks/{task['id']}")).status_code == 404
+
+        restored = await _bulk(
+            client,
+            env,
+            {
+                "operation": "restore",
+                "items": [{"task_id": undo["task_id"]}],
+            },
+        )
+        assert restored.status_code == 200, restored.text
+        restored_task = restored.json()["results"][0]["task"]
+        assert restored_task["assignee_id"] == env["member"].id
+        assert {entry["user"]["id"] for entry in restored_task["assignees"]} == {
+            env["assignee"].id,
+            env["member"].id,
+        }
+
+
+async def test_bulk_assignee_on_milestone_and_blocked_task_keeps_state(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session, name="BulkDeps", prefix="BDP")
+    async with authed_client(env["owner"]) as client:
+        blocker = await _create(client, env, "Blocker")
+        blocked = await _create(
+            client, env, "Blocked milestone", due_date="2026-12-31", is_milestone=True
+        )
+        relation = await client.post(
+            f"/api/v1/tasks/{blocker['id']}/relations",
+            json={"related_task_id": blocked["id"], "relation": "blocks"},
+        )
+        assert relation.status_code == 201, relation.text
+
+        updated = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"assignee_id": env["assignee"].id},
+                "items": [{"task_id": blocked["id"], "expected_version": blocked["version"]}],
+            },
+        )
+        assert updated.status_code == 200, updated.text
+        body = updated.json()["results"][0]
+        assert body["outcome"] == "success"
+        assert body["task"]["is_milestone"] is True
+        assert body["task"]["is_blocked"] is True
+        assert body["task"]["assignee_id"] == env["assignee"].id
+        assert [entry["user"]["id"] for entry in body["task"]["assignees"]] == [env["assignee"].id]

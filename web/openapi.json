@@ -1202,6 +1202,21 @@
             ],
             "title": "Assignee Id"
           },
+          "assignees": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignees"
+          },
           "due_date": {
             "anyOf": [
               {
@@ -6946,6 +6961,13 @@
               }
             ],
             "title": "Board Ref"
+          },
+          "co_assignees": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateAssignee"
+            },
+            "title": "Co Assignees",
+            "type": "array"
           },
           "custom_fields": {
             "additionalProperties": true,

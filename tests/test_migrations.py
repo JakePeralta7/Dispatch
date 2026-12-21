@@ -982,7 +982,7 @@ async def test_custom_field_backfill_sanitizes_edge_values(
 async def test_task_assignee_backfill_primary_uniqueness_and_downgrade(
     empty_database: AsyncEngine, database_url: str
 ) -> None:
-    """0010 backfills assignee_id as the primary row and downgrades cleanly."""
+    """0014 backfills assignee_id as the primary row and downgrades cleanly."""
     engine = empty_database
     cfg = alembic_config(database_url)
     await _run_alembic(engine, cfg, command.upgrade, BASELINE_REVISION)
@@ -1046,7 +1046,7 @@ async def test_task_assignee_backfill_primary_uniqueness_and_downgrade(
 
     # Downgrade drops only the join table; the primary assignment survives.
     try:
-        await _run_alembic(engine, cfg, command.downgrade, "0009")
+        await _run_alembic(engine, cfg, command.downgrade, "0013")
         async with engine.connect() as conn:
             assert (
                 await conn.execute(text("SELECT to_regclass('task_assignee')"))

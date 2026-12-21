@@ -222,6 +222,8 @@ class BulkTaskUpdateFields(BaseModel):
 
     status_id: int | None = None
     assignee_id: int | None = None
+    # Full set replacement; assignee_id (when also sent) selects the primary.
+    assignees: Annotated[list[int], Field(max_length=100)] | None = None
     priority: TaskPriority | None = None
     due_date: date | None = None
     start_date: date | None = None

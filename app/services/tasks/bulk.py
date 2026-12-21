@@ -59,6 +59,10 @@ from app.schemas.tasks import (
 )
 from app.services.authz import has_role, require_project_role
 from app.services.tasks.activity import _record, publish_activity_row
+from app.services.tasks.assignees import (
+    _plan_patch_assignees,
+    _write_task_assignees,
+)
 from app.services.tasks.core import (
     _eligible_user,
     _lock_task,
@@ -174,7 +178,9 @@ async def _validate_base_fields(
         raise validation_error(
             "validation_error", "Request validation failed.", "priority", "Input should be a string"
         )
-    if "assignee_id" in data and data["assignee_id"] is not None:
+    # The full-set path validates per item (it must preserve assignees who
+    # lost access); a lone assignee_id keeps the request-level check.
+    if "assignee_id" in data and data["assignee_id"] is not None and "assignees" not in data:
         await _eligible_user(db, project, int(data["assignee_id"]), "assignee_id")
     for tag_id in (data.get("add_tag_ids") or []) + (data.get("remove_tag_ids") or []):
         tag = await db.get(Tag, int(tag_id))
@@ -235,15 +241,32 @@ async def _apply_update_item(
         record("status_id", task.status_id, target_status.id)
         undo.status_id = current_status.id
 
-    if "assignee_id" in data:
-        new_assignee_id: int | None = None
-        if data["assignee_id"] is not None:
-            assignee = await _eligible_user(db, project, int(data["assignee_id"]), "assignee_id")
-            new_assignee_id = assignee.id
-        if new_assignee_id != task.assignee_id:
-            record("assignee_id", task.assignee_id, new_assignee_id)
-            undo.assignee_id = task.assignee_id
-            task.assignee_id = new_assignee_id
+    assignee_plan = await _plan_patch_assignees(db, project, task, data)
+    if assignee_plan is not None:
+        membership_changed = list(assignee_plan.wanted.user_ids) != list(assignee_plan.old_ids)
+        primary_changed = assignee_plan.wanted.primary_id != assignee_plan.old_primary
+        if membership_changed:
+            record(
+                "assignee_ids",
+                list(assignee_plan.old_ids),
+                list(assignee_plan.wanted.user_ids),
+            )
+        if primary_changed:
+            record(
+                "assignee_id",
+                assignee_plan.old_primary,
+                assignee_plan.wanted.primary_id,
+            )
+        if membership_changed or primary_changed:
+            # Undo restores the whole set and its primary: a lone assignee_id
+            # could not put co-assignees back after a clear.
+            undo.assignees = list(assignee_plan.old_ids)
+            undo.assignee_id = (
+                assignee_plan.old_primary
+                if assignee_plan.old_primary in assignee_plan.old_ids
+                else (assignee_plan.old_ids[0] if assignee_plan.old_ids else None)
+            )
+            await _write_task_assignees(db, task, assignee_plan.wanted)
 
     if "priority" in data:
         if data["priority"] is None:

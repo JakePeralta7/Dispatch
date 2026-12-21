@@ -88,6 +88,58 @@
     },
     "title": "Add project member"
   },
+  "add_task_assignee": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Add an assignee to a task (idempotent).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "user_id"
+      ],
+      "title": "add_task_assigneeArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for writes that return no JSON body.",
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "success": {
+          "title": "Success",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "success",
+        "status"
+      ],
+      "title": "SuccessResult",
+      "type": "object"
+    },
+    "title": "Add task assignee"
+  },
   "add_task_tag": {
     "annotations": {
       "destructive_hint": false,
@@ -961,6 +1013,23 @@
             }
           ],
           "title": "Assignee Id"
+        },
+        "assignees": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "User id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Assignee user ids; assignee_id (when in the set) is the primary.",
+          "title": "Assignees"
         },
         "before_task_id": {
           "anyOf": [
@@ -6560,6 +6629,93 @@
     },
     "title": "Remove project member"
   },
+  "remove_task_assignee": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Remove an assignee (idempotent); dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "user_id"
+      ],
+      "title": "remove_task_assigneeArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Remove task assignee"
+  },
   "remove_task_tag": {
     "annotations": {
       "destructive_hint": true,
@@ -7151,6 +7307,58 @@
       "type": "object"
     },
     "title": "Search"
+  },
+  "set_primary_assignee": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Mark an assignee as primary (mirrors the task's assignee_id).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "description": "Task id.",
+          "minimum": 1,
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "user_id"
+      ],
+      "title": "set_primary_assigneeArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for writes that return no JSON body.",
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "success": {
+          "title": "Success",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "success",
+        "status"
+      ],
+      "title": "SuccessResult",
+      "type": "object"
+    },
+    "title": "Set primary assignee"
   },
   "set_task_recurrence": {
     "annotations": {
@@ -8056,6 +8264,23 @@
             }
           ],
           "title": "Assignee Id"
+        },
+        "assignees": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "User id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Assignee user ids; assignee_id (when in the set) is the primary.",
+          "title": "Assignees"
         },
         "before_task_id": {
           "anyOf": [

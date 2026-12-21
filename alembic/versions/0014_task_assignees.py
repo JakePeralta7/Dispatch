@@ -9,8 +9,8 @@ Backfill: every non-null ``task.assignee_id`` becomes one primary row. The
 legacy column is deliberately not rewritten, so downgrade (dropping the table)
 loses only co-assignee rows, never the primary assignment.
 
-Revision ID: 0010
-Revises: 0009
+Revision ID: 0014
+Revises: 0013
 Create Date: 2026-12-21 00:00:00.000000
 
 """
@@ -23,8 +23,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0010"
-down_revision: str | None = "0009"
+revision: str = "0014"
+down_revision: str | None = "0013"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
