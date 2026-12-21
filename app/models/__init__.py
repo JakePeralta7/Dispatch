@@ -68,6 +68,7 @@ from app.models.task import (
     TaskWatcher,
 )
 from app.models.templates import ProjectTemplate, TaskTemplate, TemplateInstantiation
+from app.models.time_tracking import MAX_ENTRY_SECONDS, TimeEntry, Timesheet, monday_of
 from app.models.webhooks import WebhookDelivery, WebhookSubscription
 from app.models.workspace import (
     Board,
@@ -146,6 +147,10 @@ __all__ = [
     "TaskTemplate",
     "TaskWatcher",
     "TemplateInstantiation",
+    "TimeEntry",
+    "Timesheet",
+    "MAX_ENTRY_SECONDS",
+    "monday_of",
     "TimestampMixin",
     "User",
     "UserMfa",

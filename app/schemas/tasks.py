@@ -75,6 +75,8 @@ class TaskRead(BaseModel):
     subtask_total: int
     subtask_done: int
     attachment_count: int
+    #: Completed time tracked on this task across all users (seconds).
+    time_tracked_seconds: int = 0
     tag_ids: list[int]
     watching: bool
     #: Compact approval summary (EAB-103) so list/board rows can badge and
@@ -346,6 +348,7 @@ def task_read(
     subtask_total: int = 0,
     subtask_done: int = 0,
     attachment_count: int = 0,
+    time_tracked_seconds: int = 0,
     tag_ids: list[int] | None = None,
     watching: bool = False,
     approval_state: ApprovalState = "not_required",
@@ -395,6 +398,7 @@ def task_read(
         subtask_total=subtask_total,
         subtask_done=subtask_done,
         attachment_count=attachment_count,
+        time_tracked_seconds=time_tracked_seconds,
         tag_ids=list(tag_ids) if tag_ids is not None else [],
         watching=watching,
         approval_state=approval_state,

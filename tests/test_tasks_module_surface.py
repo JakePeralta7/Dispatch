@@ -50,8 +50,10 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "materialize.py": 346,
     "mutations.py": 553,
     "positions.py": 194,
-    # EAB-103 adds the approval summary + detail wiring to the read model.
-    "reads.py": 480,
+    # EAB-103 adds the approval summary + detail wiring to the read model;
+    # EAB-101 adds the batched task_time_totals call plus the additive
+    # time_tracked_seconds argument to task_reads (3 lines actual).
+    "reads.py": 483,
     "taxonomy.py": 290,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.

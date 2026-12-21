@@ -157,3 +157,23 @@ export const strategyMapPrefixQueryKey = ['strategy-map'] as const;
 export const strategyMapQueryKey = (workspaceId: number) => ['strategy-map', workspaceId] as const;
 export const goalTaskOptionsQueryKey = (projectId: number) =>
   ['goal-task-options', projectId] as const;
+
+// --- time tracking & timesheets (EAB-101) --------------------------------------
+/** Prefix matching every time entry list (invalidation only). */
+export const timeEntriesPrefixQueryKey = ['time-entries'] as const;
+export const timeEntriesQueryKey = (filters = '') =>
+  filters === '' ? (['time-entries'] as const) : (['time-entries', filters] as const);
+export const taskTimePrefixQueryKey = ['task-time'] as const;
+export const taskTimeEntriesQueryKey = (taskId: number, limit: number) =>
+  ['task-time', 'entries', taskId, limit] as const;
+export const taskTimeSummaryQueryKey = (taskId: number) =>
+  ['task-time', 'summary', taskId] as const;
+export const runningTimerQueryKey = ['running-timer'] as const;
+export const timesheetsPrefixQueryKey = ['timesheets'] as const;
+export const timesheetsQueryKey = (workspaceId: number, filters = '') =>
+  filters === ''
+    ? (['timesheets', workspaceId] as const)
+    : (['timesheets', workspaceId, filters] as const);
+export const timesheetDetailPrefixQueryKey = ['timesheet'] as const;
+export const timesheetQueryKey = (workspaceId: number, userId: number, weekStart: string) =>
+  ['timesheet', workspaceId, userId, weekStart] as const;

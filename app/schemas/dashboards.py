@@ -156,6 +156,15 @@ class OverdueData(BaseModel):
     tasks: list[OverdueTask]
 
 
+class TimeRow(BaseModel):
+    """Tracked time per group (user or project) over readable entries."""
+
+    key: str | None
+    label: str
+    total_seconds: int
+    entry_count: int
+
+
 class WorkloadRow(BaseModel):
     """Per-person load over open tasks; null user_id is the unassigned row."""
 
@@ -189,6 +198,7 @@ class WidgetDataRead(BaseModel):
     goal: GoalSummaryRead | None = None
     #: kind=portfolio: the targeted portfolio summary (null when gone/invisible).
     portfolio: PortfolioRead | None = None
+    time: list[TimeRow] = Field(default_factory=list)
 
 
 class DashboardDataRead(BaseModel):

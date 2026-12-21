@@ -44,7 +44,7 @@ def assert_invalid(registry: OperationRegistry, fragment: str) -> None:
 def test_default_registry_is_valid() -> None:
     registry = default_registry()
     registry.validate()
-    assert len(registry) == len(OPERATIONS) == 119
+    assert len(registry) == len(OPERATIONS) == 136
 
 
 def test_default_operation_ids() -> None:
@@ -168,6 +168,23 @@ def test_default_operation_ids() -> None:
         "portfolios.delete",
         "portfolios.projects.link",
         "portfolios.projects.unlink",
+        "time_entries.list",
+        "time_entries.get",
+        "time_entries.create",
+        "time_entries.update",
+        "time_entries.delete",
+        "time_entries.stop",
+        "time_entries.list_task",
+        "time_entries.task_summary",
+        "timers.start",
+        "timers.current",
+        "timers.stop",
+        "timesheets.list",
+        "timesheets.get",
+        "timesheets.submit",
+        "timesheets.withdraw",
+        "timesheets.approve",
+        "timesheets.reject",
     )
 
 
@@ -214,6 +231,7 @@ def test_every_operation_declares_a_response_model_except_documented_204() -> No
         "goals.tasks.unlink",
         "portfolios.delete",
         "portfolios.projects.unlink",
+        "time_entries.delete",
     }
     for operation in default_registry():
         if operation.id in documented_204:
@@ -413,7 +431,7 @@ def test_cli_check_prints_the_table_and_validates(capsys: pytest.CaptureFixture[
     assert main(["--check"]) == 0
     out = capsys.readouterr()
     assert "tasks.create" in out.out
-    assert "registry OK: 119 operations" in out.out
+    assert "registry OK: 136 operations" in out.out
     assert out.err == ""
 
 

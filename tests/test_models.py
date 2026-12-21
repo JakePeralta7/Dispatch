@@ -81,6 +81,8 @@ EXPECTED_TABLES = {
     "task_template",
     "task_watcher",
     "template_instantiation",
+    "time_entry",
+    "timesheet",
     "user",
     "user_mfa",
     "webhook_delivery",

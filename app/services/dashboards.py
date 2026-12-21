@@ -55,6 +55,7 @@ from app.models import (
     TaskAssignee,
     TaskCustomFieldValue,
     TaskStatus,
+    TimeEntry,
     User,
     utcnow,
 )
@@ -76,6 +77,7 @@ from app.schemas.dashboards import (
     DashboardWidgetRead,
     OverdueData,
     OverdueTask,
+    TimeRow,
     WidgetDataRead,
     WorkloadRow,
     dashboard_detail_read,
@@ -84,6 +86,7 @@ from app.schemas.dashboards import (
 )
 from app.services import goals as goal_service
 from app.services.authz import (
+    admin_project_id_select,
     get_accessible_project,
     get_accessible_workspace,
     has_role,
@@ -93,7 +96,7 @@ from app.services.authz import (
     visible_project_ids,
     workspace_role_for,
 )
-from app.vocabularies import DASHBOARD_COUNT_GROUPS, DASHBOARD_INTERVALS
+from app.vocabularies import DASHBOARD_COUNT_GROUPS, DASHBOARD_INTERVALS, DASHBOARD_TIME_GROUPS
 
 #: Priority severity, most urgent first (buckets keep this order).
 _PRIORITY_ORDER: tuple[str, ...] = ("urgent", "high", "medium", "low", "none")
@@ -272,6 +275,17 @@ def validate_widget_config(kind: str, raw: dict[str, object] | None) -> dict[str
         if type(portfolio_id) is not int or portfolio_id < 1:
             raise _invalid("config.portfolio_id", "A portfolio widget needs a portfolio_id.")
         return {"portfolio_id": portfolio_id}
+    if kind == "time":
+        unknown = set(config) - {"group_by"}
+        if unknown:
+            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
+        group = config.get("group_by", "user")
+        if group not in DASHBOARD_TIME_GROUPS:
+            raise _invalid(
+                "config.group_by",
+                "Use one of " + ", ".join(DASHBOARD_TIME_GROUPS) + ".",
+            )
+        return {"group_by": group}
     raise _invalid("kind", "Unsupported widget kind.")
 
 
@@ -285,6 +299,7 @@ _DEFAULT_TITLES: dict[str, str] = {
     "workload": "Workload by assignee",
     "goal": "Goal progress",
     "portfolio": "Portfolio health",
+    "time": "Tracked time",
 }
 
 
@@ -1203,6 +1218,101 @@ async def _workload_widget(
     return sum(item.open_tasks for item in workload), workload
 
 
+# --- tracked-time widget -------------------------------------------------------
+
+
+async def _time_widget(
+    db: AsyncSession,
+    scope: Select[int],
+    filters: DashboardFilters,
+    config: dict[str, object],
+    user: User,
+) -> tuple[int, list[TimeRow]]:
+    """Tracked time from entries the caller may read (own + admin+ projects).
+
+    Non-admin members only ever see their own entries aggregated, so a shared
+    dashboard can never expose another user's private time detail.
+    """
+    conditions = [
+        TimeEntry.project_id.in_(scope),
+        Task.deleted_at.is_(None),
+        TimeEntry.duration_seconds.is_not(None),
+        or_(
+            TimeEntry.user_id == user.id,
+            TimeEntry.project_id.in_(admin_project_id_select(user)),
+        ),
+    ]
+    if not filters.include_subtasks:
+        conditions.append(Task.parent_task_id.is_(None))
+    if filters.status_ids:
+        conditions.append(Task.status_id.in_(filters.status_ids))
+    if filters.priority:
+        conditions.append(Task.priority.in_(filters.priority))
+    if filters.assignee_ids:
+        conditions.append(
+            Task.id.in_(
+                select(TaskAssignee.task_id).where(TaskAssignee.user_id.in_(filters.assignee_ids))
+            )
+        )
+    if filters.date_from is not None:
+        conditions.append(TimeEntry.work_date >= filters.date_from)
+    if filters.date_to is not None:
+        conditions.append(TimeEntry.work_date <= filters.date_to)
+    group = str(config.get("group_by", "user"))
+    if group == "project":
+        rows = await db.execute(
+            select(
+                TimeEntry.project_id,
+                Project.name,
+                func.coalesce(func.sum(TimeEntry.duration_seconds), 0),
+                func.count(TimeEntry.id),
+            )
+            .select_from(TimeEntry)
+            .join(Task, Task.id == TimeEntry.task_id)
+            .join(Project, Project.id == TimeEntry.project_id)
+            .where(*conditions)
+            .group_by(TimeEntry.project_id, Project.name)
+            .order_by(func.coalesce(func.sum(TimeEntry.duration_seconds), 0).desc(), Project.name)
+        )
+        result = [
+            TimeRow(
+                key=str(project_id),
+                label=str(name),
+                total_seconds=int(seconds or 0),
+                entry_count=int(count),
+            )
+            for project_id, name, seconds, count in rows.all()
+        ]
+    else:
+        rows = await db.execute(
+            select(
+                TimeEntry.user_id,
+                User.display_name,
+                func.coalesce(func.sum(TimeEntry.duration_seconds), 0),
+                func.count(TimeEntry.id),
+            )
+            .select_from(TimeEntry)
+            .join(Task, Task.id == TimeEntry.task_id)
+            .join(User, User.id == TimeEntry.user_id)
+            .where(*conditions)
+            .group_by(TimeEntry.user_id, User.display_name)
+            .order_by(
+                func.coalesce(func.sum(TimeEntry.duration_seconds), 0).desc(),
+                User.display_name,
+            )
+        )
+        result = [
+            TimeRow(
+                key=str(user_id),
+                label=str(name),
+                total_seconds=int(seconds or 0),
+                entry_count=int(count),
+            )
+            for user_id, name, seconds, count in rows.all()
+        ]
+    return sum(row.total_seconds for row in result), result
+
+
 # --- widget dispatch -----------------------------------------------------------
 
 
@@ -1213,6 +1323,7 @@ async def _widget_data(
     widget: DashboardWidget,
     scope: Select[int],
     filters: DashboardFilters,
+    user: User,
 ) -> WidgetDataRead:
     """Evaluate one widget; every branch is bounded by the query budget."""
     kind = str(widget.kind)
@@ -1270,6 +1381,8 @@ async def _widget_data(
         )
         result.portfolio = portfolio
         result.total = portfolio.completion_percent if portfolio is not None else None
+    elif kind == "time":
+        result.total, result.time = await _time_widget(db, scope, filters, config, user)
     return result
 
 
@@ -1329,11 +1442,12 @@ _DEFAULT_WIDGET_SPECS: tuple[tuple[str, dict[str, object]], ...] = (
     ("completion", {"interval": "day", "window_days": 30}),
     ("overdue", {"mode": "overdue", "horizon_days": 7, "limit": 10}),
     ("workload", {"include_estimate": True}),
+    ("time", {"group_by": "user"}),
 )
 
 
 async def project_dashboard(db: AsyncSession, user: User, project_id: int) -> DashboardDataRead:
-    """The built-in project dashboard: six widgets over exactly one project.
+    """The built-in project dashboard: seven widgets over exactly one project.
 
     Ephemeral by design: it is the project's default report, not a saved
     dashboard. Visibility is the normal project rule (404 invisible).
@@ -1421,6 +1535,19 @@ def render_widget_csv(widget: WidgetDataRead) -> str:
             for task in widget.overdue.tasks
         )
         return _csv(rows)
+    if widget.kind == "time":
+        return _csv(
+            [("Group", "Total seconds", "Hours", "Entries")]
+            + [
+                (
+                    row.label,
+                    row.total_seconds,
+                    f"{row.total_seconds / 3600:.2f}",
+                    row.entry_count,
+                )
+                for row in widget.time
+            ]
+        )
     if widget.kind == "workload":
         return _csv(
             [

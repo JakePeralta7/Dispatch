@@ -122,6 +122,29 @@ PortfolioId = Annotated[
     Field(description="Portfolio id.", ge=1),
 ]
 
+TimeEntryId = Annotated[
+    int,
+    Field(description="Time entry id.", ge=1),
+]
+
+WeekStart = Annotated[
+    str,
+    Field(
+        description="Timesheet week start date (a Monday, YYYY-MM-DD).",
+        pattern=r"^\d{4}-\d{2}-\d{2}$",
+    ),
+]
+
+DurationSeconds = Annotated[
+    int,
+    Field(description="Duration in seconds (1-86400, max 24 hours).", ge=1, le=86400),
+]
+
+TimeEntryVersion = Annotated[
+    int,
+    Field(description="Expected time entry or timesheet version; stale fails CONFLICT.", ge=1),
+]
+
 DateString = Annotated[
     str,
     Field(description="Calendar date as YYYY-MM-DD.", pattern=r"^\d{4}-\d{2}-\d{2}$"),
@@ -330,6 +353,10 @@ __all__ = [
     "TaskId",
     "TemplateId",
     "TaskKey",
+    "TimeEntryId",
+    "TimeEntryVersion",
+    "DurationSeconds",
+    "WeekStart",
     "UserId",
     "UserMap",
     "WorkspaceId",

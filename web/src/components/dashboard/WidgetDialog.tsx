@@ -23,6 +23,9 @@ import {
   INTERVALS,
   OVERDUE_MODES,
   type OverdueMode,
+  TIME_GROUP_LABELS,
+  TIME_GROUPS,
+  type TimeGroup,
   WIDGET_KIND_LABELS,
   WIDGET_KINDS,
 } from '../../features/dashboards';
@@ -63,6 +66,9 @@ export function WidgetDialog({
   const [includeEstimate, setIncludeEstimate] = useState(
     config.include_estimate === undefined ? true : config.include_estimate === true,
   );
+  const [timeGroup, setTimeGroup] = useState<TimeGroup>(
+    (config.group_by as TimeGroup | undefined) ?? 'user',
+  );
   const [goalId, setGoalId] = useState(config.goal_id === undefined ? '' : String(config.goal_id));
   const [portfolioId, setPortfolioId] = useState(
     config.portfolio_id === undefined ? '' : String(config.portfolio_id),
@@ -98,6 +104,7 @@ export function WidgetDialog({
       return { mode, horizon_days: Number(horizonDays), limit: Number(limit) };
     }
     if (kind === 'workload') return { include_estimate: includeEstimate };
+    if (kind === 'time') return { group_by: timeGroup };
     if (kind === 'goal') return { goal_id: Number(goalId) };
     return { portfolio_id: Number(portfolioId) };
   };
@@ -239,6 +246,15 @@ export function WidgetDialog({
             />
             Sum task estimates per assignee
           </label>
+        ) : null}
+        {kind === 'time' ? (
+          <SelectField
+            id="widget-time-group"
+            label="Group by"
+            value={timeGroup}
+            onChange={(value) => setTimeGroup(value as TimeGroup)}
+            options={TIME_GROUPS.map((value) => ({ value, label: TIME_GROUP_LABELS[value] }))}
+          />
         ) : null}
         {kind === 'goal' ? (
           <>

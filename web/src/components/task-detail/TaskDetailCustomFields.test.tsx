@@ -103,6 +103,7 @@ const DETAIL: TaskDetailRead = {
   subtask_done: 0,
   subtasks: [],
   attachment_count: 0,
+  time_tracked_seconds: 0,
   tag_ids: [],
   tags: [],
   watcher_ids: [],

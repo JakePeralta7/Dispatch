@@ -23,6 +23,7 @@ from .saved_filters import SavedFiltersResource
 from .statuses import StatusesResource
 from .tasks import TasksResource
 from .templates import TemplatesResource
+from .time_tracking import TimeTrackingResource
 
 __all__ = [
     "AuthResource",
@@ -38,6 +39,7 @@ __all__ = [
     "StatusesResource",
     "TasksResource",
     "TemplatesResource",
+    "TimeTrackingResource",
     "typed_operation_ids",
 ]
 
@@ -58,6 +60,7 @@ class Resources:
         self.statuses = StatusesResource(execute)
         self.tasks = TasksResource(execute)
         self.templates = TemplatesResource(execute)
+        self.time_tracking = TimeTrackingResource(execute)
 
 
 def typed_operation_ids() -> frozenset[str]:
@@ -75,6 +78,7 @@ def typed_operation_ids() -> frozenset[str]:
         StatusesResource,
         TasksResource,
         TemplatesResource,
+        TimeTrackingResource,
     )
     return frozenset(
         operation_id for resource in classes for operation_id in resource.operation_ids

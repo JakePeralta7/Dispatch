@@ -57,6 +57,7 @@ from dispatch_client.resources import (
     StatusesResource,
     TasksResource,
     TemplatesResource,
+    TimeTrackingResource,
     typed_operation_ids,
 )
 from dispatch_client.retry import RetryPolicy
@@ -784,6 +785,7 @@ def test_resource_operation_ids_match_the_code() -> None:
         "saved_filters.py": SavedFiltersResource,
         "templates.py": TemplatesResource,
         "forms.py": FormsResource,
+        "time_tracking.py": TimeTrackingResource,
     }
     for filename, resource in classes.items():
         tree = ast.parse((base / filename).read_text(encoding="utf-8"))

@@ -29,6 +29,7 @@ from dispatch_mcp.helpers import (
     statuses,
     tasks,
     templates,
+    time_tracking,
     user,
     webhooks,
     workspaces,
@@ -54,6 +55,7 @@ _MODULES = (
     forms,
     dashboards,
     goals,
+    time_tracking,
     webhooks,
     automations,
 )

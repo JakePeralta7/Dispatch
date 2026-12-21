@@ -349,7 +349,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 195
+    assert len(names) == 213
     assert helpers.writes_registered() is True
 
 

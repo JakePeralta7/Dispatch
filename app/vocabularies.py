@@ -69,7 +69,14 @@ ApprovalDecision = Literal["pending", "approved", "changes_requested", "rejected
 DashboardSharing = Literal["private", "project", "workspace"]
 #: Extensible widget kinds; each kind owns a config validator in
 #: app.services.dashboards (add a literal + validator + UI renderer).
-DashboardWidgetKind = Literal["count", "completion", "overdue", "workload", "goal", "portfolio"]
+DashboardWidgetKind = Literal[
+    "count", "completion", "overdue", "workload", "goal", "portfolio", "time"
+]
+#: Grouping dimension of the tracked-time widget.
+DashboardTimeGroup = Literal["user", "project"]
+
+#: Timesheet status: draft is implicit until the first submit, then persisted.
+TimesheetStatus = Literal["draft", "submitted", "approved", "rejected"]
 #: Grouping dimension of a count widget (a custom field needs field_id).
 DashboardCountGroup = Literal["status", "assignee", "priority", "custom_field"]
 #: Completion-over-time bucket width.
@@ -158,6 +165,8 @@ APPROVAL_POLICIES: tuple[ApprovalPolicy, ...] = get_args(ApprovalPolicy)
 APPROVAL_DECISIONS: tuple[ApprovalDecision, ...] = get_args(ApprovalDecision)
 DASHBOARD_SHARINGS: tuple[DashboardSharing, ...] = get_args(DashboardSharing)
 DASHBOARD_WIDGET_KINDS: tuple[DashboardWidgetKind, ...] = get_args(DashboardWidgetKind)
+DASHBOARD_TIME_GROUPS: tuple[DashboardTimeGroup, ...] = get_args(DashboardTimeGroup)
+TIMESHEET_STATUSES: tuple[TimesheetStatus, ...] = get_args(TimesheetStatus)
 DASHBOARD_COUNT_GROUPS: tuple[DashboardCountGroup, ...] = get_args(DashboardCountGroup)
 DASHBOARD_INTERVALS: tuple[DashboardInterval, ...] = get_args(DashboardInterval)
 AUTOMATION_TRIGGERS: tuple[AutomationTrigger, ...] = get_args(AutomationTrigger)

@@ -53,6 +53,7 @@ from app.services.tasks.core import (
     resolve_task,
 )
 from app.services.tasks.dependencies import DependencySummary, _dependency_maps
+from app.services.time_totals import task_time_totals
 
 
 async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus]:
@@ -164,6 +165,7 @@ async def _build_reads(
     field_values = await task_values_map(db, [task.id for task in tasks])
     dependencies = await _dependency_maps(db, [task.id for task in tasks], project.id)
     approvals = await approval_summaries(db, user.id, [task.id for task in tasks])
+    time_totals = await task_time_totals(db, [task.id for task in tasks])
     reads: list[TaskRead] = []
     for task in tasks:
         status = statuses.get(task.status_id)
@@ -182,6 +184,7 @@ async def _build_reads(
                 subtask_total=total,
                 subtask_done=done,
                 attachment_count=attachment_counts.get(task.id, 0),
+                time_tracked_seconds=time_totals.get(task.id, 0),
                 tag_ids=tag_ids.get(task.id, []),
                 watching=task.id in watching,
                 approval_state=approval.state,

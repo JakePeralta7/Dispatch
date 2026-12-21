@@ -216,4 +216,24 @@ describe('WidgetChart', () => {
     expect(screen.queryByRole('columnheader', { name: 'Estimate' })).not.toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: 'Alice' })).toBeInTheDocument();
   });
+
+  it('renders tracked time rows with hours and entry counts', () => {
+    render(
+      <WidgetChart
+        widget={widget({
+          kind: 'time',
+          title: 'Tracked time',
+          total: 5400,
+          time: [
+            { key: '1', label: 'Alice', total_seconds: 3600, entry_count: 2 },
+            { key: '2', label: 'Bob', total_seconds: 1800, entry_count: 1 },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByRole('table', { name: /Tracked time/ })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Alice' })).toBeInTheDocument();
+    expect(screen.getByText('1.50h total')).toBeInTheDocument();
+    expect(screen.getAllByText('1.00h').length).toBeGreaterThan(0);
+  });
 });

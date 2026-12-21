@@ -768,6 +768,7 @@ async def test_project_dashboard_endpoint(authed_client, db_session) -> None:
             "completion",
             "overdue",
             "workload",
+            "time",
         ]
         assert body["widgets"][0]["total"] == 1
         exported = await client.get(f"/api/v1/projects/{project.id}/dashboard/export")

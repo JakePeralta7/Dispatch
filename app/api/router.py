@@ -37,6 +37,7 @@ from app.api import (
     statuses,
     tasks,
     templates,
+    time_tracking,
     tokens,
     webhooks,
     workspaces,
@@ -58,6 +59,7 @@ api_router.include_router(search.router)
 api_router.include_router(saved_filters.router)
 api_router.include_router(dashboards.router)
 api_router.include_router(goals.router)
+api_router.include_router(time_tracking.router)
 api_router.include_router(inbox.router)
 api_router.include_router(notifications.router)
 api_router.include_router(overview.router)

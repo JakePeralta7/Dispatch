@@ -86,6 +86,9 @@ const ResetPasswordPage = lazy(() =>
 const AcceptInvitationPage = lazy(() =>
   import('./pages/AccountEmailPages').then((module) => ({ default: module.AcceptInvitationPage })),
 );
+const TimesheetsPage = lazy(() =>
+  import('./pages/TimesheetsPage').then((module) => ({ default: module.TimesheetsPage })),
+);
 const DashboardsPage = lazy(() =>
   import('./pages/DashboardsPage').then((module) => ({ default: module.DashboardsPage })),
 );
@@ -175,6 +178,7 @@ export function AppRoutes() {
                 path="projects/:projectId/dashboard"
                 element={withSuspense(<ProjectDashboardPage />)}
               />
+              <Route path="timesheets" element={withSuspense(<TimesheetsPage />)} />
               <Route path="dashboards" element={withSuspense(<DashboardsPage />)} />
               <Route path="dashboards/:dashboardId" element={withSuspense(<DashboardPage />)} />
               <Route path="goals" element={withSuspense(<GoalsPage />)} />

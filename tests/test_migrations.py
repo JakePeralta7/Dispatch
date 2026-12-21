@@ -63,6 +63,13 @@ _REQUIRED_INDEXES = {
     "ix_portfolio_workspace_id",
     "ix_portfolio_owner_id",
     "ix_portfolio_project_project_id",
+    "ix_time_entry_task_id",
+    "ix_time_entry_project_work_date",
+    "ix_time_entry_user_work_date",
+    "ix_time_entry_workspace_user_work_date",
+    "uq_time_entry_running_user",
+    "ix_timesheet_workspace_week",
+    "ix_timesheet_workspace_status",
 }
 
 _REQUIRED_UNIQUE_CONSTRAINTS = {
@@ -78,6 +85,7 @@ _REQUIRED_UNIQUE_CONSTRAINTS = {
     "uq_attachment_storage_key",
     "uq_api_token_token_hash",
     "uq_task_idempotency_scope_key",
+    "uq_timesheet_user_week",
 }
 
 _REQUIRED_CHECK_CONSTRAINTS = {
@@ -101,6 +109,12 @@ _REQUIRED_CHECK_CONSTRAINTS = {
     "ck_goal_progress_mode",
     "ck_goal_progress_range",
     "ck_goal_parent_not_self",
+    "ck_time_entry_duration_range",
+    "ck_time_entry_state",
+    "ck_time_entry_version_positive",
+    "ck_timesheet_status",
+    "ck_timesheet_week_start_monday",
+    "ck_timesheet_version_positive",
 }
 
 # Composite/natural primary keys are part of the naming contract.
@@ -124,6 +138,8 @@ _REQUIRED_PRIMARY_KEYS = {
     "goal_project": ["goal_id", "project_id"],
     "goal_task": ["goal_id", "task_id"],
     "portfolio_project": ["portfolio_id", "project_id"],
+    "time_entry": ["id"],
+    "timesheet": ["id"],
 }
 
 _REQUIRED_JSONB_COLUMNS = {
