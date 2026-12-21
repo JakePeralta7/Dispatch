@@ -7,6 +7,7 @@ import type {
 } from '../api/types';
 import {
   applySavedViewToSearchParams,
+  BASE_LIST_COLUMNS,
   buildTaskGroupQuery,
   columnLabel,
   defaultVisibleColumns,
@@ -52,6 +53,12 @@ function makeTask(overrides: Partial<TaskRead> = {}): TaskRead {
     status_id: taskStatus.id,
     assignee: null,
     assignee_id: null,
+    assignees: [],
+    blocked_by_count: 0,
+    blocks_count: 0,
+    is_blocked: false,
+    is_milestone: false,
+    reminder_lead_minutes: null,
     creator_id: 1,
     due_date: null,
     start_date: null,
@@ -141,6 +148,11 @@ describe('view and column codecs', () => {
     expect(parseProjectView('list')).toBe('list');
     expect(parseProjectView('timeline')).toBeNull();
     expect(parseProjectView(null)).toBeNull();
+  });
+
+  it('round-trips every rendered base column through the URL codec', () => {
+    const ids = BASE_LIST_COLUMNS.map((column) => column.id);
+    expect(parseVisibleColumns(visibleColumnsParam(ids))).toEqual(ids);
   });
 
   it('validates and dedupes visible columns', () => {

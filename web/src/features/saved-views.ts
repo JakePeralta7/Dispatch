@@ -170,6 +170,7 @@ export const BASE_LIST_COLUMNS = [
   { id: 'key', label: 'Key' },
   { id: 'title', label: 'Title' },
   { id: 'status', label: 'Status' },
+  { id: 'flags', label: 'Flags' },
   { id: 'priority', label: 'Priority' },
   { id: 'assignee', label: 'Assignee' },
   { id: 'due_date', label: 'Due' },
@@ -179,10 +180,18 @@ export const BASE_LIST_COLUMNS = [
   { id: 'updated_at', label: 'Updated' },
 ] as const;
 
-export const DEFAULT_LIST_COLUMNS = ['key', 'title', 'status', 'priority', 'assignee', 'due_date'];
+export const DEFAULT_LIST_COLUMNS = [
+  'key',
+  'title',
+  'status',
+  'flags',
+  'priority',
+  'assignee',
+  'due_date',
+];
 
 const COLUMN_PATTERN =
-  /^(key|title|status|priority|assignee|due_date|start_date|estimate|created_at|updated_at|field:[1-9]\d*)$/;
+  /^(key|title|status|flags|priority|assignee|due_date|start_date|estimate|created_at|updated_at|field:[1-9]\d*)$/;
 
 /** Columns shown when the URL pins none: the defaults plus every enabled field. */
 export function defaultVisibleColumns(fields: readonly ProjectCustomFieldRead[]): string[] {

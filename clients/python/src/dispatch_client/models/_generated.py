@@ -588,29 +588,64 @@ class RelationRead(BaseModel):
     other_title: Annotated[str, Field(title="Other Title")]
 
 
+class Layout(StrEnum):
+    list = "list"
+    board = "board"
+    calendar = "calendar"
+
+
+class Sharing(StrEnum):
+    private = "private"
+    project = "project"
+
+
 class SavedFilterCreate(BaseModel):
     criteria: Annotated[dict[str, Any], Field(title="Criteria")]
+    group_by: Annotated[str | None, Field(title="Group By")] = None
+    layout: Annotated[Layout | None, Field(title="Layout")] = Layout.list
     name: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
     project_id: Annotated[int | None, Field(title="Project Id")] = None
+    sharing: Annotated[Sharing | None, Field(title="Sharing")] = Sharing.private
+    sort: Annotated[str | None, Field(title="Sort")] = None
+    visible_columns: Annotated[list[str] | None, Field(title="Visible Columns")] = None
 
 
 class Name5(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
 
 
+class Version(RootModel[int]):
+    root: Annotated[int, Field(ge=1, title="Version")]
+
+
 class SavedFilterPatch(BaseModel):
     criteria: Annotated[dict[str, Any] | None, Field(title="Criteria")] = None
+    group_by: Annotated[str | None, Field(title="Group By")] = None
+    layout: Annotated[Layout | None, Field(title="Layout")] = None
     name: Annotated[Name5 | None, Field(title="Name")] = None
     project_id: Annotated[int | None, Field(title="Project Id")] = None
+    sharing: Annotated[Sharing | None, Field(title="Sharing")] = None
+    sort: Annotated[str | None, Field(title="Sort")] = None
+    version: Annotated[Version | None, Field(title="Version")] = None
+    visible_columns: Annotated[list[str] | None, Field(title="Visible Columns")] = None
 
 
 class SavedFilterRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     criteria: Annotated[dict[str, Any], Field(title="Criteria")]
+    group_by: Annotated[str | None, Field(title="Group By")]
     id: Annotated[int, Field(title="Id")]
+    is_default: Annotated[bool, Field(title="Is Default")]
+    layout: Annotated[Layout, Field(title="Layout")]
     name: Annotated[str, Field(title="Name")]
+    owner_display_name: Annotated[str | None, Field(title="Owner Display Name")]
+    owner_id: Annotated[int, Field(title="Owner Id")]
     project_id: Annotated[int | None, Field(title="Project Id")]
+    sharing: Annotated[Sharing, Field(title="Sharing")]
+    sort: Annotated[str | None, Field(title="Sort")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    visible_columns: Annotated[list[str], Field(title="Visible Columns")]
 
 
 class Status1(StrEnum):

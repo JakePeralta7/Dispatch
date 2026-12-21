@@ -473,6 +473,7 @@ WEB_LIST_COLUMNS = [
     "key",
     "title",
     "status",
+    "flags",
     "priority",
     "assignee",
     "due_date",

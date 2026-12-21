@@ -63,13 +63,13 @@ import { ProjectFilterBar } from '../components/ProjectFilterBar';
 import { TaskDetail } from '../components/TaskDetail';
 import { TaskDetailActions } from '../components/task-detail/TaskDetailActions';
 import type { TaskMovePayload } from '../features/board/board';
-import { anchorOrToday } from '../features/calendar';
 import {
   buildUndoPayload,
   bulkFailureDetail,
   bulkOutcomeMessage,
   failedTaskIds,
 } from '../features/bulk/bulk';
+import { anchorOrToday } from '../features/calendar';
 import {
   applyFiltersToSearchParams,
   buildTaskFilterQuery,
@@ -977,6 +977,7 @@ export function ProjectPage() {
             onDismissRescheduleError={() => setRescheduleError(null)}
           />
         )}
+      </div>
       {selectedTaskId !== null ? (
         <TaskDetail
           key={selectedTaskId}

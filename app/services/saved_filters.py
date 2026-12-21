@@ -77,8 +77,8 @@ _GROUP_BY = re.compile(r"^field:[1-9]\d*$")
 #: Keep in sync with web/src/features/saved-views.ts BASE_LIST_COLUMNS:
 #: every column the list can render is savable, in both directions.
 _COLUMN = re.compile(
-    r"^(key|title|status|priority|assignee|due_date|start_date|created_at|updated_at|estimate"
-    r"|field:[1-9]\d*)$"
+    r"^(key|title|status|flags|priority|assignee|due_date|start_date|created_at|updated_at"
+    r"|estimate|field:[1-9]\d*)$"
 )
 #: Most columns one view may pin.
 MAX_VISIBLE_COLUMNS = 50
