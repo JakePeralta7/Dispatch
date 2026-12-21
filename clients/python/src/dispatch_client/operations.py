@@ -1820,7 +1820,6 @@ OPERATIONS: tuple[Operation, ...] = (
         path_params=("workspace_id", "user_id"),
         summary="Clear a user's capacity override (204 No Content).",
     ),
-
 )
 
 

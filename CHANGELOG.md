@@ -120,7 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   updated together; dashboards gain `goal` and `portfolio` widget kinds and
   the web app adds lazy-loaded `/goals`, `/portfolios` and `/strategy` pages.
   See `docs/goals-portfolios.md`.
-- Workload & capacity planning (E20/EAB-100, migration `0019`): per-assignee
+- Workload & capacity planning (E20/EAB-100, migration `0026`): per-assignee
   workload reports for a project or workspace in calendar week/month buckets
   from open tasks with due dates and estimates (points or hours, configured
   per workspace), with a default weekly capacity and per-user overrides,

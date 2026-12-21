@@ -2519,13 +2519,93 @@ class Kind9(StrEnum):
     time = "time"
 
 
+class WorkloadCapacityPut(BaseModel):
+    version: Annotated[Version | None, Field(title="Version")] = None
+    weekly_capacity: Annotated[int, Field(ge=1, le=10000, title="Weekly Capacity")]
+
+
+class WorkloadCapacityRead(BaseModel):
+    display_name: Annotated[str, Field(title="Display Name")]
+    is_override: Annotated[bool, Field(title="Is Override")]
+    override_weekly_capacity: Annotated[int | None, Field(title="Override Weekly Capacity")]
+    updated_at: Annotated[AwareDatetime | None, Field(title="Updated At")]
+    user_id: Annotated[int, Field(title="User Id")]
+    username: Annotated[str, Field(title="Username")]
+    version: Annotated[int | None, Field(title="Version")]
+    weekly_capacity: Annotated[int, Field(title="Weekly Capacity")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class WorkloadFilters(BaseModel):
+    assignee_ids: Annotated[list[int] | None, Field(title="Assignee Ids")] = None
+    include_subtasks: Annotated[bool | None, Field(title="Include Subtasks")] = False
+    include_unassigned: Annotated[bool | None, Field(title="Include Unassigned")] = True
+    priority: Annotated[list[PriorityEnum] | None, Field(title="Priority")] = None
+    project_ids: Annotated[list[int] | None, Field(title="Project Ids")] = None
+    status_ids: Annotated[list[int] | None, Field(title="Status Ids")] = None
+    timezone: Annotated[str | None, Field(title="Timezone")] = "UTC"
+
+
+class EstimateUnit(StrEnum):
+    points = "points"
+    hours = "hours"
+
+
+class Granularity(StrEnum):
+    week = "week"
+    month = "month"
+
+
+class Scope(StrEnum):
+    project = "project"
+    workspace = "workspace"
+
+
 class WorkloadRow(BaseModel):
+    capacity_total: Annotated[int | None, Field(title="Capacity Total")] = None
     display_name: Annotated[str, Field(title="Display Name")]
     estimate_total: Annotated[int | None, Field(title="Estimate Total")]
     next_due_date: Annotated[date_aliased | None, Field(title="Next Due Date")]
     open_tasks: Annotated[int, Field(title="Open Tasks")]
+    over_capacity: Annotated[bool | None, Field(title="Over Capacity")] = False
     overdue_tasks: Annotated[int, Field(title="Overdue Tasks")]
     user_id: Annotated[int | None, Field(title="User Id")]
+    weekly_capacity: Annotated[int | None, Field(title="Weekly Capacity")] = None
+
+
+class DefaultWeeklyCapacity(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=10000, title="Default Weekly Capacity")]
+
+
+class WorkloadSettingPatch(BaseModel):
+    default_weekly_capacity: Annotated[
+        DefaultWeeklyCapacity | None, Field(title="Default Weekly Capacity")
+    ] = None
+    estimate_unit: Annotated[EstimateUnit | None, Field(title="Estimate Unit")] = None
+    version: Annotated[Version | None, Field(title="Version")] = None
+
+
+class WorkloadSettingRead(BaseModel):
+    default_weekly_capacity: Annotated[int, Field(title="Default Weekly Capacity")]
+    estimate_unit: Annotated[EstimateUnit, Field(title="Estimate Unit")]
+    updated_at: Annotated[AwareDatetime | None, Field(title="Updated At")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class WorkloadTaskRead(BaseModel):
+    assignee_ids: Annotated[list[int], Field(title="Assignee Ids")]
+    due_date: Annotated[date_aliased, Field(title="Due Date")]
+    estimate: Annotated[int | None, Field(title="Estimate")]
+    id: Annotated[int, Field(title="Id")]
+    key: Annotated[str, Field(title="Key")]
+    priority: Annotated[Priority, Field(title="Priority")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    project_name: Annotated[str, Field(title="Project Name")]
+    status_id: Annotated[int, Field(title="Status Id")]
+    status_name: Annotated[str, Field(title="Status Name")]
+    title: Annotated[str, Field(title="Title")]
+    version: Annotated[int, Field(title="Version")]
 
 
 class WorkspaceCreate(BaseModel):
@@ -2945,6 +3025,10 @@ class ItemsWebhookSubscriptionRead(BaseModel):
     items: Annotated[list[WebhookSubscriptionRead], Field(title="Items")]
 
 
+class ItemsWorkloadCapacityRead(BaseModel):
+    items: Annotated[list[WorkloadCapacityRead], Field(title="Items")]
+
+
 class ItemsWorkspaceMemberRead(BaseModel):
     items: Annotated[list[WorkspaceMemberRead], Field(title="Items")]
 
@@ -3222,6 +3306,32 @@ class WidgetDataRead(BaseModel):
     workload: Annotated[list[WorkloadRow] | None, Field(title="Workload")] = None
 
 
+class WorkloadBucketRead(BaseModel):
+    capacity: Annotated[int, Field(title="Capacity")]
+    end: Annotated[date_aliased, Field(title="End")]
+    estimate_total: Annotated[int, Field(title="Estimate Total")]
+    open_tasks: Annotated[int, Field(title="Open Tasks")]
+    over_capacity: Annotated[bool, Field(title="Over Capacity")]
+    overdue_tasks: Annotated[int, Field(title="Overdue Tasks")]
+    start: Annotated[date_aliased, Field(title="Start")]
+    tasks: Annotated[list[WorkloadTaskRead] | None, Field(title="Tasks")] = None
+    tasks_total: Annotated[int, Field(title="Tasks Total")]
+    tasks_truncated: Annotated[bool, Field(title="Tasks Truncated")]
+
+
+class WorkloadRowRead(BaseModel):
+    buckets: Annotated[list[WorkloadBucketRead], Field(title="Buckets")]
+    capacity_total: Annotated[int, Field(title="Capacity Total")]
+    display_name: Annotated[str, Field(title="Display Name")]
+    estimate_total: Annotated[int, Field(title="Estimate Total")]
+    is_override: Annotated[bool, Field(title="Is Override")]
+    open_tasks: Annotated[int, Field(title="Open Tasks")]
+    over_capacity: Annotated[bool, Field(title="Over Capacity")]
+    overdue_tasks: Annotated[int, Field(title="Overdue Tasks")]
+    user_id: Annotated[int | None, Field(title="User Id")]
+    weekly_capacity: Annotated[int | None, Field(title="Weekly Capacity")]
+
+
 class BoardColumnRead(BaseModel):
     status: StatusSummary
     task_count: Annotated[int, Field(title="Task Count")]
@@ -3366,6 +3476,24 @@ class TaskDetailRead(BaseModel):
     watcher_ids: Annotated[list[int], Field(title="Watcher Ids")]
     watchers: Annotated[list[UserRef], Field(title="Watchers")]
     watching: Annotated[bool, Field(title="Watching")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class WorkloadRead(BaseModel):
+    can_manage: Annotated[bool, Field(title="Can Manage")]
+    date_from: Annotated[date_aliased, Field(title="Date From")]
+    date_to: Annotated[date_aliased, Field(title="Date To")]
+    default_weekly_capacity: Annotated[int, Field(title="Default Weekly Capacity")]
+    estimate_total: Annotated[int, Field(title="Estimate Total")]
+    estimate_unit: Annotated[EstimateUnit, Field(title="Estimate Unit")]
+    filters: WorkloadFilters
+    generated_at: Annotated[AwareDatetime, Field(title="Generated At")]
+    granularity: Annotated[Granularity, Field(title="Granularity")]
+    open_tasks: Annotated[int, Field(title="Open Tasks")]
+    project_id: Annotated[int | None, Field(title="Project Id")]
+    rows: Annotated[list[WorkloadRowRead], Field(title="Rows")]
+    rows_truncated: Annotated[bool, Field(title="Rows Truncated")]
+    scope: Annotated[Scope, Field(title="Scope")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 

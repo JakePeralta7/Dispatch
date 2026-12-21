@@ -7318,6 +7318,22 @@
         "title": "Items[WebhookSubscriptionRead]",
         "type": "object"
       },
+      "Items_WorkloadCapacityRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadCapacityRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[WorkloadCapacityRead]",
+        "type": "object"
+      },
       "Items_WorkspaceMemberRead_": {
         "properties": {
           "items": {
@@ -15976,9 +15992,348 @@
         "title": "WidgetDataRead",
         "type": "object"
       },
-      "WorkloadRow": {
-        "description": "Per-person load over open tasks; null user_id is the unassigned row.",
+      "WorkloadBucketRead": {
         "properties": {
+          "capacity": {
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "estimate_total": {
+            "title": "Estimate Total",
+            "type": "integer"
+          },
+          "open_tasks": {
+            "title": "Open Tasks",
+            "type": "integer"
+          },
+          "over_capacity": {
+            "title": "Over Capacity",
+            "type": "boolean"
+          },
+          "overdue_tasks": {
+            "title": "Overdue Tasks",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadTaskRead"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "tasks_total": {
+            "title": "Tasks Total",
+            "type": "integer"
+          },
+          "tasks_truncated": {
+            "title": "Tasks Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "capacity",
+          "estimate_total",
+          "open_tasks",
+          "overdue_tasks",
+          "over_capacity",
+          "tasks_total",
+          "tasks_truncated"
+        ],
+        "title": "WorkloadBucketRead",
+        "type": "object"
+      },
+      "WorkloadCapacityPut": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "weekly_capacity": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Weekly Capacity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekly_capacity"
+        ],
+        "title": "WorkloadCapacityPut",
+        "type": "object"
+      },
+      "WorkloadCapacityRead": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "is_override": {
+            "title": "Is Override",
+            "type": "boolean"
+          },
+          "override_weekly_capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Weekly Capacity"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "weekly_capacity": {
+            "title": "Weekly Capacity",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "user_id",
+          "username",
+          "display_name",
+          "weekly_capacity",
+          "override_weekly_capacity",
+          "is_override",
+          "version",
+          "updated_at"
+        ],
+        "title": "WorkloadCapacityRead",
+        "type": "object"
+      },
+      "WorkloadFilters": {
+        "description": "Normalized workload filter scope (query parameters).",
+        "properties": {
+          "assignee_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Assignee Ids",
+            "type": "array"
+          },
+          "include_subtasks": {
+            "default": false,
+            "title": "Include Subtasks",
+            "type": "boolean"
+          },
+          "include_unassigned": {
+            "default": true,
+            "title": "Include Unassigned",
+            "type": "boolean"
+          },
+          "priority": {
+            "items": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "title": "Priority",
+            "type": "array"
+          },
+          "project_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "status_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Status Ids",
+            "type": "array"
+          },
+          "timezone": {
+            "default": "UTC",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "title": "WorkloadFilters",
+        "type": "object"
+      },
+      "WorkloadRead": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "default_weekly_capacity": {
+            "title": "Default Weekly Capacity",
+            "type": "integer"
+          },
+          "estimate_total": {
+            "title": "Estimate Total",
+            "type": "integer"
+          },
+          "estimate_unit": {
+            "enum": [
+              "points",
+              "hours"
+            ],
+            "title": "Estimate Unit",
+            "type": "string"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/WorkloadFilters"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "granularity": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "open_tasks": {
+            "title": "Open Tasks",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadRowRead"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "rows_truncated": {
+            "title": "Rows Truncated",
+            "type": "boolean"
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "workspace"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "workspace_id",
+          "project_id",
+          "granularity",
+          "date_from",
+          "date_to",
+          "estimate_unit",
+          "default_weekly_capacity",
+          "can_manage",
+          "filters",
+          "rows",
+          "rows_truncated",
+          "estimate_total",
+          "open_tasks",
+          "generated_at"
+        ],
+        "title": "WorkloadRead",
+        "type": "object"
+      },
+      "WorkloadRow": {
+        "description": "Per-person load over open tasks; null user_id is the unassigned row.\n\nCapacity fields (E20) mirror the workspace workload settings: the\neffective weekly capacity, the capacity projected over the widget's date\nrange (null when no full range is pinned), and whether the estimate total\nexceeds it. Unassigned rows carry null capacity and never flag over.",
+        "properties": {
+          "capacity_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Total"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -16010,6 +16365,11 @@
             "title": "Open Tasks",
             "type": "integer"
           },
+          "over_capacity": {
+            "default": false,
+            "title": "Over Capacity",
+            "type": "boolean"
+          },
           "overdue_tasks": {
             "title": "Overdue Tasks",
             "type": "integer"
@@ -16024,6 +16384,17 @@
               }
             ],
             "title": "User Id"
+          },
+          "weekly_capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Capacity"
           }
         },
         "required": [
@@ -16035,6 +16406,258 @@
           "next_due_date"
         ],
         "title": "WorkloadRow",
+        "type": "object"
+      },
+      "WorkloadRowRead": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadBucketRead"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "capacity_total": {
+            "title": "Capacity Total",
+            "type": "integer"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "estimate_total": {
+            "title": "Estimate Total",
+            "type": "integer"
+          },
+          "is_override": {
+            "title": "Is Override",
+            "type": "boolean"
+          },
+          "open_tasks": {
+            "title": "Open Tasks",
+            "type": "integer"
+          },
+          "over_capacity": {
+            "title": "Over Capacity",
+            "type": "boolean"
+          },
+          "overdue_tasks": {
+            "title": "Overdue Tasks",
+            "type": "integer"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "weekly_capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Capacity"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "weekly_capacity",
+          "capacity_total",
+          "estimate_total",
+          "open_tasks",
+          "overdue_tasks",
+          "over_capacity",
+          "is_override",
+          "buckets"
+        ],
+        "title": "WorkloadRowRead",
+        "type": "object"
+      },
+      "WorkloadSettingPatch": {
+        "properties": {
+          "default_weekly_capacity": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Weekly Capacity"
+          },
+          "estimate_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "points",
+                  "hours"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Unit"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "WorkloadSettingPatch",
+        "type": "object"
+      },
+      "WorkloadSettingRead": {
+        "properties": {
+          "default_weekly_capacity": {
+            "title": "Default Weekly Capacity",
+            "type": "integer"
+          },
+          "estimate_unit": {
+            "enum": [
+              "points",
+              "hours"
+            ],
+            "title": "Estimate Unit",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "estimate_unit",
+          "default_weekly_capacity",
+          "version",
+          "updated_at"
+        ],
+        "title": "WorkloadSettingRead",
+        "type": "object"
+      },
+      "WorkloadTaskRead": {
+        "properties": {
+          "assignee_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Assignee Ids",
+            "type": "array"
+          },
+          "due_date": {
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status_id": {
+            "title": "Status Id",
+            "type": "integer"
+          },
+          "status_name": {
+            "title": "Status Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "title",
+          "project_id",
+          "project_name",
+          "status_id",
+          "status_name",
+          "priority",
+          "due_date",
+          "estimate",
+          "version",
+          "assignee_ids"
+        ],
+        "title": "WorkloadTaskRead",
         "type": "object"
       },
       "WorkspaceCreate": {
@@ -26901,6 +27524,201 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/workload": {
+      "get": {
+        "description": "Per-assignee workload for one project (project-private visibility).",
+        "operationId": "project_workload_api_v1_projects__project_id__workload_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "urgent"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "week",
+              "enum": [
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_subtasks",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Subtasks",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_unassigned",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Unassigned",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timezone",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "title": "Timezone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Project Workload",
+        "tags": [
+          "workload"
+        ]
+      }
+    },
     "/api/v1/public/forms/{token}": {
       "get": {
         "description": "Sanitized form for a valid public token; anything else is 404.\n\nNo project, member, default or task detail is ever returned here.",
@@ -33457,6 +34275,529 @@
         "summary": "Withdraw Timesheet",
         "tags": [
           "time"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/workload": {
+      "get": {
+        "description": "Per-assignee workload over week/month buckets for a workspace.",
+        "operationId": "workspace_workload_api_v1_workspaces__workspace_id__workload_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "urgent"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "week",
+              "enum": [
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_subtasks",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Subtasks",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_unassigned",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Unassigned",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timezone",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "title": "Timezone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Workspace Workload",
+        "tags": [
+          "workload"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/workload/capacities": {
+      "get": {
+        "description": "Every active workspace member's effective weekly capacity.",
+        "operationId": "list_workload_capacities_api_v1_workspaces__workspace_id__workload_capacities_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_WorkloadCapacityRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Workload Capacities",
+        "tags": [
+          "workload"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/workload/capacities/{user_id}": {
+      "delete": {
+        "description": "Remove a capacity override (back to the workspace default).",
+        "operationId": "clear_workload_capacity_api_v1_workspaces__workspace_id__workload_capacities__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Clear Workload Capacity",
+        "tags": [
+          "workload"
+        ]
+      },
+      "put": {
+        "description": "Set one user's weekly capacity override (workspace admin+).",
+        "operationId": "set_workload_capacity_api_v1_workspaces__workspace_id__workload_capacities__user_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadCapacityPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadCapacityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Set Workload Capacity",
+        "tags": [
+          "workload"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/workload/settings": {
+      "get": {
+        "description": "Workspace workload settings (estimate unit + default weekly capacity).",
+        "operationId": "get_workload_settings_api_v1_workspaces__workspace_id__workload_settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadSettingRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Workload Settings",
+        "tags": [
+          "workload"
+        ]
+      },
+      "patch": {
+        "description": "Update workload settings (workspace admin+; stale version is a 409).",
+        "operationId": "update_workload_settings_api_v1_workspaces__workspace_id__workload_settings_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadSettingPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadSettingRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Workload Settings",
+        "tags": [
+          "workload"
         ]
       }
     },

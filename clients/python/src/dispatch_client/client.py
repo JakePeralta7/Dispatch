@@ -205,6 +205,7 @@ class DispatchClient:
     def time_tracking(self) -> TimeTrackingResource:
         return self._resources.time_tracking
 
+    @property
     def workload(self) -> WorkloadResource:
         return self._resources.workload
 

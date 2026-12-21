@@ -17,7 +17,7 @@ Estimates remain the task's unitless integer field; the workspace setting
 only labels whether those numbers mean points or hours. No conversion or
 currency/billing logic is performed.
 
-Migration `0019_workload_capacity` adds both tables and the partial task index
+Migration `0026_workload_capacity` adds both tables and the partial task index
 `ix_task_workspace_due_open` (open, non-deleted tasks by workspace and due
 date). No existing data is changed.
 

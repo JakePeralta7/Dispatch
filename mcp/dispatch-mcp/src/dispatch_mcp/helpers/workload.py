@@ -30,6 +30,7 @@ from dispatch_mcp.schema import (
     Confirm,
     DateString,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     Limit,
     Page,
@@ -219,6 +220,8 @@ def get_workspace_workload(
     include_subtasks: bool = False,
     include_unassigned: bool = True,
     timezone: WorkloadTimezone = "UTC",
+    *,
+    detail: Detail = "detailed",
 ) -> dict[str, Any]:
     """Per-assignee workload across visible projects in a workspace."""
     return do_get_workspace_workload(
@@ -249,6 +252,8 @@ def get_project_workload(
     include_subtasks: bool = False,
     include_unassigned: bool = True,
     timezone: WorkloadTimezone = "UTC",
+    *,
+    detail: Detail = "detailed",
 ) -> dict[str, Any]:
     """Per-assignee workload for one project (project-private)."""
     return do_get_project_workload(
@@ -267,14 +272,20 @@ def get_project_workload(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_workload_settings(workspace_id: WorkspaceId) -> dict[str, Any]:
+def get_workload_settings(
+    workspace_id: WorkspaceId, *, detail: Detail = "detailed"
+) -> dict[str, Any]:
     """Read workspace workload unit and default weekly capacity."""
     return do_get_workload_settings(runtime.get_client(), workspace_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_workload_capacities(
-    workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50
+    workspace_id: WorkspaceId,
+    page: Page = 1,
+    limit: Limit = 50,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List workspace members' effective weekly capacities (paginated)."""
     return do_list_workload_capacities(runtime.get_client(), workspace_id, page, limit)

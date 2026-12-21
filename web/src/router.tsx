@@ -112,7 +112,6 @@ const StrategyMapPage = lazy(() =>
 const WorkloadPage = lazy(() =>
   import('./pages/WorkloadPage').then((module) => ({ default: module.WorkloadPage })),
 );
-);
 
 /** Shared non-blocking fallback for every lazily loaded route. */
 function RouteFallback() {

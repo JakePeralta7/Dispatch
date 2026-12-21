@@ -29,7 +29,7 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `workload.update_settings`, `workload.list_capacities`,
   `workload.set_capacity`, `workload.clear_capacity`) with a typed
   `workload` resource, generated wire models and registry coverage
-  (62 operations).
+  (143 operations).
 - Dashboard operations (`dashboards.list/create/get/update/delete/
   set_default/clear_default/data/project` and `dashboards.widgets.create/
   update/delete/data`) with a typed `dashboards` resource, generated wire

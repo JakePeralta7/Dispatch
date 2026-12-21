@@ -170,7 +170,7 @@ class WorkloadRow(BaseModel):
 
     Capacity fields (E20) mirror the workspace workload settings: the
     effective weekly capacity, the capacity projected over the widget's date
-    range (one week when no range is pinned), and whether the estimate total
+    range (null when no full range is pinned), and whether the estimate total
     exceeds it. Unassigned rows carry null capacity and never flag over.
     """
 
