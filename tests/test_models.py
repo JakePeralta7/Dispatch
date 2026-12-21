@@ -34,6 +34,9 @@ EXPECTED_TABLES = {
     "custom_field",
     "email_action_token",
     "email_outbox",
+    "form",
+    "form_field",
+    "form_submission",
     "dashboard",
     "dashboard_default",
     "dashboard_widget",
@@ -113,6 +116,8 @@ _EXPECTED_JSONB_COLUMNS = {
     ("template_instantiation", "response_body"),
     ("email_outbox", "context"),
     ("notification", "payload"),
+    ("form", "default_tag_ids"),
+    ("form_submission", "values"),
     ("project_overview", "brief_json"),
     ("project_overview", "key_facts"),
     ("project_status_update", "body_json"),
@@ -126,9 +131,9 @@ def test_metadata_has_every_brief_table() -> None:
 
 def test_every_table_has_utc_timestamps() -> None:
     for name, table in Base.metadata.tables.items():
-        # The idempotency ledgers are append-once: their contract fixes the
-        # columns to created_at only (no updated_at).
-        if name in {"task_idempotency", "template_instantiation"}:
+        # The idempotency ledgers and intake history are append-once: their
+        # contract fixes the columns to created_at only (no updated_at).
+        if name in {"task_idempotency", "template_instantiation", "form_submission"}:
             assert "created_at" in table.c and "updated_at" not in table.c
             assert isinstance(table.c.created_at.type, DateTime)
             assert table.c.created_at.type.timezone is True

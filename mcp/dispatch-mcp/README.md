@@ -57,7 +57,7 @@ unknown `DISPATCH_TOOLS` entries abort with close/substring suggestions
 (run `search_tools` or see the tool tables below for valid names).
 
 Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
-`tasks`, `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
+`tasks`, `comments`, `custom_fields`, `templates`, `forms`, `saved_filters`, `search`,
 `inbox`, `notifications`, `dashboards`, `approvals`, `automations`, `webhooks`,
 `export`. A narrowed
 scope is reflected in `tools/list`, `tools/call` (out-of-scope names are
@@ -334,6 +334,10 @@ mode and toolset scope):
 | `list_project_custom_fields` | `GET /projects/{project_id}/custom-fields` (enabled fields in display order) |
 | `list_boards` | `GET /projects/{project_id}/boards` |
 | `list_statuses` | `GET /projects/{project_id}/statuses` |
+| `list_forms` | `GET /projects/{project_id}/forms` |
+| `get_form` | `GET /projects/{project_id}/forms/{form_id}` (ordered builder fields and defaults) |
+| `list_form_submissions` | `GET /projects/{project_id}/forms/{form_id}/submissions` (newest first; `page` maps to offset) |
+| `get_form_submission` | `GET /projects/{project_id}/forms/{form_id}/submissions/{submission_id}` (created-task link) |
 | `list_tasks` | `GET /projects/{project_id}/tasks` (filters: `status_id`, `status_category`, assignee, parent, `due`, `tag_id`, `q`, `priority`, date ranges, creator, watcher, `completed`, `sort`, custom-field `custom_field_id`/`custom_field_value`/`custom_field_empty`/`custom_sort`; `page` maps to `offset`) |
 | `get_task` | `GET /tasks/{task_id}` (TaskDetail) |
 | `get_task_approval` | `GET /tasks/{task_id}/approval` (state, approver votes, history) |
@@ -490,6 +494,12 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `update_task_template` | `PATCH /workspaces/{workspace_id}/task-templates/{template_id}` |
 | `delete_task_template` | `DELETE /workspaces/{workspace_id}/task-templates/{template_id}` (destructive, confirm=true) |
 | `instantiate_task_template` | `POST /projects/{project_id}/task-templates/{template_id}/instantiate` (optional `Idempotency-Key`) |
+| `create_form` | `POST /projects/{project_id}/forms` (the public token is returned once) |
+| `update_form` | `PATCH /projects/{project_id}/forms/{form_id}` (`fields` replaces the ordered list; `clear` nulls members) |
+| `delete_form` | `DELETE /projects/{project_id}/forms/{form_id} (destructive, confirm=true)` |
+| `regenerate_form_token` | `POST /projects/{project_id}/forms/{form_id}/token` (new token returned once) |
+| `revoke_form_token` | `DELETE /projects/{project_id}/forms/{form_id}/token` |
+| `submit_form` | `POST /projects/{project_id}/forms/{form_id}/submissions` (creates a task; optional base64 `attachments`) |
 
 `import_project` takes the export document itself as the `export_document`
 JSON object (no local file path, so it works when the server runs in a

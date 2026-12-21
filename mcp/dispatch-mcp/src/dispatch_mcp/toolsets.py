@@ -56,6 +56,17 @@ TOOL_TOOLSET: dict[str, str] = {
     "export_workspace": "export",
     "import_project": "export",
     "import_tasks": "export",
+    # forms
+    "create_form": "forms",
+    "delete_form": "forms",
+    "get_form": "forms",
+    "get_form_submission": "forms",
+    "list_form_submissions": "forms",
+    "list_forms": "forms",
+    "regenerate_form_token": "forms",
+    "revoke_form_token": "forms",
+    "submit_form": "forms",
+    "update_form": "forms",
     # inbox
     "get_inbox_unread_count": "inbox",
     "list_inbox": "inbox",

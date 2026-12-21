@@ -42,6 +42,7 @@ from app.realtime.tickets import TicketStore
 from app.retention import start_retention_task
 from app.scheduler import SchedulerState, start_scheduler_task
 from app.services.automation_engine import AutomationEventCollector
+from app.services.forms import FormSubmissionThrottle
 from app.services.settings import startup_load_settings
 from app.services.webhooks import WebhookOutbox
 from app.storage import build_storage_backend
@@ -342,6 +343,9 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     app.state.storage = build_storage_backend(resolved.storage_backend, resolved.attachment_dir)
     app.state.csrf_secret = new_csrf_secret()
     app.state.login_throttle = LoginThrottle()
+    # Public form intake throttle: in-process like the login throttle, bounded
+    # and single-replica by the same deployment contract.
+    app.state.form_submission_throttle = FormSubmissionThrottle()
 
     register_guards(app)
 

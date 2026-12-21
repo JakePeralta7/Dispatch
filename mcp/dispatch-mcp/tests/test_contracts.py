@@ -30,6 +30,8 @@ READ_TOOLS = {
     "get_inbox_unread_count",
     "get_me",
     "get_notification_preferences",
+    "get_form",
+    "get_form_submission",
     "get_project",
     "get_project_overview",
     "get_project_status_update",
@@ -53,6 +55,8 @@ READ_TOOLS = {
     "list_approvals",
     "list_boards",
     "list_dashboards",
+    "list_form_submissions",
+    "list_forms",
     "list_inbox",
     "list_notification_mutes",
     "list_project_activity",
@@ -98,6 +102,7 @@ WRITE_TOOLS = {
     "create_automation_rule",
     "create_board",
     "create_comment",
+    "create_form",
     "create_notification_mute",
     "create_dashboard",
     "create_dashboard_widget",
@@ -118,6 +123,7 @@ WRITE_TOOLS = {
     "delete_automation_rule",
     "delete_board",
     "delete_comment",
+    "delete_form",
     "delete_notification_mute",
     "delete_dashboard",
     "delete_dashboard_widget",
@@ -152,22 +158,26 @@ WRITE_TOOLS = {
     "remove_task_tag",
     "remove_task_watcher",
     "remove_workspace_member",
+    "regenerate_form_token",
     "remove_comment_reaction",
     "reorder_project_resources",
     "replay_webhook_delivery",
     "restore_task",
     "resolve_comment",
     "retry_automation_run",
+    "revoke_form_token",
     "rotate_webhook_secret",
     "run_automation_rule",
     "set_primary_assignee",
     "set_task_recurrence",
+    "submit_form",
     "test_webhook",
     "unresolve_comment",
     "update_automation_rule",
     "update_board",
     "update_workspace_automation_rule",
     "update_comment",
+    "update_form",
     "update_notification_preferences",
     "update_project",
     "update_project_custom_field",
@@ -201,6 +211,7 @@ DESTRUCTIVE_TOOLS = {
     "delete_automation_rule",
     "delete_board",
     "delete_comment",
+    "delete_form",
     "delete_notification_mute",
     "delete_dashboard",
     "delete_dashboard_widget",
@@ -235,6 +246,7 @@ DESTRUCTIVE_ARGS = {
     "delete_automation_rule": {"project_id": 11, "rule_id": 3},
     "delete_board": {"project_id": 11, "board_id": 22},
     "delete_comment": {"comment_id": 7},
+    "delete_form": {"project_id": 11, "form_id": 5},
     "delete_notification_mute": {"mute_id": 1},
     "delete_dashboard": {"dashboard_id": 5},
     "delete_dashboard_widget": {"dashboard_id": 5, "widget_id": 8},
@@ -271,9 +283,9 @@ def _tools():
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # Merged main (EAB-91 automations + EAB-103 approvals) plus EAB-107's two
     # read-only discovery meta-tools.
-    assert len(READ_TOOLS) == 59
-    assert len(WRITE_TOOLS) == 109
-    assert len(READ_TOOLS | WRITE_TOOLS) == 168
+    assert len(READ_TOOLS) == 63
+    assert len(WRITE_TOOLS) == 115
+    assert len(READ_TOOLS | WRITE_TOOLS) == 178
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -310,7 +322,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 168
+    assert len(names) == 178
     assert helpers.writes_registered() is True
 
 

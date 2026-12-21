@@ -97,6 +97,11 @@ TemplateId = Annotated[
     Field(description="Project or task template id.", ge=1),
 ]
 
+FormId = Annotated[
+    int,
+    Field(description="Intake form id within its project.", ge=1),
+]
+
 DashboardId = Annotated[
     int,
     Field(description="Dashboard id.", ge=1),

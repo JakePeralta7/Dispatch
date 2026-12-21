@@ -16,6 +16,7 @@ from app.api import (
     dashboards,
     email_admin,
     export,
+    forms,
     inbox,
     mfa,
     notifications,
@@ -49,6 +50,7 @@ api_router.include_router(boards.router)
 api_router.include_router(tasks.router)
 api_router.include_router(approvals.router)
 api_router.include_router(templates.router)
+api_router.include_router(forms.router)
 api_router.include_router(comments.router)
 api_router.include_router(attachments.router)
 api_router.include_router(search.router)

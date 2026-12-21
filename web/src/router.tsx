@@ -15,6 +15,12 @@ const ProjectPage = lazy(() =>
 const ProjectSettingsPage = lazy(() =>
   import('./pages/ProjectSettingsPage').then((module) => ({ default: module.ProjectSettingsPage })),
 );
+const ProjectFormsPage = lazy(() =>
+  import('./pages/ProjectFormsPage').then((module) => ({ default: module.ProjectFormsPage })),
+);
+const PublicFormPage = lazy(() =>
+  import('./pages/PublicFormPage').then((module) => ({ default: module.PublicFormPage })),
+);
 const WorkspaceSettingsPage = lazy(() =>
   import('./pages/WorkspaceSettingsPage').then((module) => ({
     default: module.WorkspaceSettingsPage,
@@ -136,6 +142,8 @@ export function AppRoutes() {
         <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
         <Route path="/reset-password" element={withSuspense(<ResetPasswordPage />)} />
         <Route path="/accept-invitation" element={withSuspense(<AcceptInvitationPage />)} />
+        {/* Capability link: the token authorizes the API calls; no shell or auth. */}
+        <Route path="/forms/:token" element={withSuspense(<PublicFormPage />)} />
         <Route element={<RequireSetup />}>
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
@@ -144,6 +152,10 @@ export function AppRoutes() {
               <Route
                 path="projects/:projectId/settings"
                 element={withSuspense(<ProjectSettingsPage />)}
+              />
+              <Route
+                path="projects/:projectId/forms"
+                element={withSuspense(<ProjectFormsPage />)}
               />
               <Route
                 path="workspaces/:workspaceId/settings"

@@ -2435,6 +2435,43 @@
         "title": "Body_import_project_api_v1_projects_import_post",
         "type": "object"
       },
+      "Body_submit_public_form_api_v1_public_forms__token__submissions_post": {
+        "properties": {
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional attachments (bounded by count and the instance size cap).",
+            "title": "Files"
+          },
+          "values": {
+            "description": "JSON array of {field_id, value} answers.",
+            "title": "Values",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "description": "Honeypot field; real submitters leave it empty.",
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "Body_submit_public_form_api_v1_public_forms__token__submissions_post",
+        "type": "object"
+      },
       "Body_upload_attachment_api_v1_tasks__task_id__attachments_post": {
         "properties": {
           "comment_id": {
@@ -4535,6 +4572,1181 @@
         "title": "FieldError",
         "type": "object"
       },
+      "FormAnswerInput": {
+        "description": "One answer to one builder field (field ids come from the form read).",
+        "properties": {
+          "field_id": {
+            "title": "Field Id",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field_id"
+        ],
+        "title": "FormAnswerInput",
+        "type": "object"
+      },
+      "FormAttachmentInput": {
+        "description": "One inline attachment on an internal submission (base64 bytes).\n\nThe JSON route keeps the typed client/MCP contract; the service decodes,\nenforces the instance size cap and stores the file with the task.",
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "data_base64": {
+            "minLength": 1,
+            "title": "Data Base64",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "data_base64"
+        ],
+        "title": "FormAttachmentInput",
+        "type": "object"
+      },
+      "FormCreate": {
+        "properties": {
+          "confirmation_message": {
+            "default": "Thanks! Your request was received.",
+            "maxLength": 2000,
+            "title": "Confirmation Message",
+            "type": "string"
+          },
+          "default_assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Assignee Id"
+          },
+          "default_description": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Description"
+          },
+          "default_due_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Due Days"
+          },
+          "default_priority": {
+            "default": "none",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Default Priority",
+            "type": "string"
+          },
+          "default_tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Default Tag Ids",
+            "type": "array"
+          },
+          "default_title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormFieldInput"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "submission_limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Limit"
+          }
+        },
+        "required": [
+          "name",
+          "fields"
+        ],
+        "title": "FormCreate",
+        "type": "object"
+      },
+      "FormCreated": {
+        "description": "Create response: the form plus the one-time public token.",
+        "properties": {
+          "confirmation_message": {
+            "title": "Confirmation Message",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "default_assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Assignee Id"
+          },
+          "default_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Description"
+          },
+          "default_due_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Due Days"
+          },
+          "default_priority": {
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Default Priority",
+            "type": "string"
+          },
+          "default_tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Default Tag Ids",
+            "type": "array"
+          },
+          "default_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormFieldRead"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "has_public_token": {
+            "title": "Has Public Token",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "public_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Path"
+          },
+          "public_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Token"
+          },
+          "public_token_last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Token Last Used At"
+          },
+          "public_token_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Token Prefix"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "submission_count": {
+            "title": "Submission Count",
+            "type": "integer"
+          },
+          "submission_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Limit"
+          },
+          "token_created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Created At"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "description",
+          "is_active",
+          "has_public_token",
+          "public_token_prefix",
+          "token_created_at",
+          "public_token_last_used_at",
+          "expires_at",
+          "submission_limit",
+          "submission_count",
+          "confirmation_message",
+          "redirect_url",
+          "default_title",
+          "default_description",
+          "default_priority",
+          "default_assignee_id",
+          "default_tag_ids",
+          "default_due_days",
+          "fields",
+          "created_by_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FormCreated",
+        "type": "object"
+      },
+      "FormFieldInput": {
+        "description": "One builder field: an existing id updates it, a new one is appended.\n\nThe position in the list is the display order; omitting an existing id\nfrom a submitted list deletes that field. Label defaults are resolved by\nthe service from the custom-field definition.",
+        "properties": {
+          "custom_field_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field Id"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "is_required": {
+            "default": false,
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "title",
+              "description",
+              "custom_field"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "FormFieldInput",
+        "type": "object"
+      },
+      "FormFieldRead": {
+        "properties": {
+          "custom_field_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field Id"
+          },
+          "field_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "number",
+                  "date",
+                  "single_select",
+                  "multi_select",
+                  "checkbox"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Type"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "title",
+              "description",
+              "custom_field"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "position_key": {
+            "title": "Position Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "custom_field_id",
+          "label",
+          "help_text",
+          "is_required",
+          "position_key"
+        ],
+        "title": "FormFieldRead",
+        "type": "object"
+      },
+      "FormPatch": {
+        "description": "Partial update; an explicit null clears a nullable member.\n\n``fields`` replaces the whole ordered list when supplied.",
+        "properties": {
+          "confirmation_message": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Message"
+          },
+          "default_assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Assignee Id"
+          },
+          "default_description": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Description"
+          },
+          "default_due_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Due Days"
+          },
+          "default_priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Priority"
+          },
+          "default_tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Tag Ids"
+          },
+          "default_title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FormFieldInput"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "submission_limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Limit"
+          }
+        },
+        "title": "FormPatch",
+        "type": "object"
+      },
+      "FormRead": {
+        "properties": {
+          "confirmation_message": {
+            "title": "Confirmation Message",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "default_assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Assignee Id"
+          },
+          "default_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Description"
+          },
+          "default_due_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Due Days"
+          },
+          "default_priority": {
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "title": "Default Priority",
+            "type": "string"
+          },
+          "default_tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Default Tag Ids",
+            "type": "array"
+          },
+          "default_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormFieldRead"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "has_public_token": {
+            "title": "Has Public Token",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "public_token_last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Token Last Used At"
+          },
+          "public_token_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Token Prefix"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "submission_count": {
+            "title": "Submission Count",
+            "type": "integer"
+          },
+          "submission_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Limit"
+          },
+          "token_created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Created At"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "description",
+          "is_active",
+          "has_public_token",
+          "public_token_prefix",
+          "token_created_at",
+          "public_token_last_used_at",
+          "expires_at",
+          "submission_limit",
+          "submission_count",
+          "confirmation_message",
+          "redirect_url",
+          "default_title",
+          "default_description",
+          "default_priority",
+          "default_assignee_id",
+          "default_tag_ids",
+          "default_due_days",
+          "fields",
+          "created_by_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FormRead",
+        "type": "object"
+      },
+      "FormSubmissionRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "form_id": {
+            "title": "Form Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "public",
+              "internal"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "spam"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "values": {
+            "additionalProperties": true,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "form_id",
+          "task_id",
+          "task_key",
+          "source",
+          "status",
+          "values",
+          "submitted_by_id",
+          "created_at"
+        ],
+        "title": "FormSubmissionRead",
+        "type": "object"
+      },
+      "FormSubmit": {
+        "description": "Internal submission body (authenticated project member).",
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/FormAttachmentInput"
+            },
+            "maxItems": 5,
+            "title": "Attachments",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/FormAnswerInput"
+            },
+            "maxItems": 100,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "title": "FormSubmit",
+        "type": "object"
+      },
+      "FormTokenRead": {
+        "description": "Regenerate response: the new token is returned exactly once.",
+        "properties": {
+          "public_path": {
+            "title": "Public Path",
+            "type": "string"
+          },
+          "public_token": {
+            "title": "Public Token",
+            "type": "string"
+          },
+          "token_created_at": {
+            "format": "date-time",
+            "title": "Token Created At",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_token",
+          "public_path",
+          "token_prefix",
+          "token_created_at"
+        ],
+        "title": "FormTokenRead",
+        "type": "object"
+      },
       "ImportCounts": {
         "description": "How many entities an import created (or would create, on a dry run).",
         "properties": {
@@ -5105,6 +6317,38 @@
           "items"
         ],
         "title": "Items[EmailOutboxRead]",
+        "type": "object"
+      },
+      "Items_FormRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FormRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[FormRead]",
+        "type": "object"
+      },
+      "Items_FormSubmissionRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FormSubmissionRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[FormSubmissionRead]",
         "type": "object"
       },
       "Items_InboxEntryRead_": {
@@ -7247,6 +8491,148 @@
           "boards"
         ],
         "title": "ProjectTemplateSnapshot",
+        "type": "object"
+      },
+      "PublicFormField": {
+        "description": "A question as an anonymous submitter sees it (no workspace ids).",
+        "properties": {
+          "field_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "number",
+                  "date",
+                  "single_select",
+                  "multi_select",
+                  "checkbox"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Type"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "title",
+              "description",
+              "custom_field"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldOption"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "help_text",
+          "is_required"
+        ],
+        "title": "PublicFormField",
+        "type": "object"
+      },
+      "PublicFormRead": {
+        "description": "Sanitized public form: no project, member, default or task details.",
+        "properties": {
+          "confirmation_message": {
+            "title": "Confirmation Message",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFormField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "confirmation_message",
+          "fields"
+        ],
+        "title": "PublicFormRead",
+        "type": "object"
+      },
+      "PublicFormSubmitRead": {
+        "description": "Confirmation shown after a public submission (never the task).",
+        "properties": {
+          "confirmation_message": {
+            "title": "Confirmation Message",
+            "type": "string"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "submitted": {
+            "default": true,
+            "title": "Submitted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmation_message"
+        ],
+        "title": "PublicFormSubmitRead",
         "type": "object"
       },
       "ReadinessChecks": {
@@ -12229,13 +13615,14 @@
                 "task.approval_requested",
                 "task.approval_decided",
                 "task.approval_cancelled",
+                "form.submitted",
                 "webhook.test",
                 "automation.rule_fired",
                 "automation.rule_failed"
               ],
               "type": "string"
             },
-            "maxItems": 26,
+            "maxItems": 27,
             "minItems": 1,
             "title": "Event Types",
             "type": "array"
@@ -12304,6 +13691,7 @@
                 "task.approval_requested",
                 "task.approval_decided",
                 "task.approval_cancelled",
+                "form.submitted",
                 "webhook.test",
                 "automation.rule_fired",
                 "automation.rule_failed"
@@ -12388,13 +13776,14 @@
                     "task.approval_requested",
                     "task.approval_decided",
                     "task.approval_cancelled",
+                    "form.submitted",
                     "webhook.test",
                     "automation.rule_fired",
                     "automation.rule_failed"
                   ],
                   "type": "string"
                 },
-                "maxItems": 26,
+                "maxItems": 27,
                 "minItems": 1,
                 "type": "array"
               },
@@ -12476,6 +13865,7 @@
                 "task.approval_requested",
                 "task.approval_decided",
                 "task.approval_cancelled",
+                "form.submitted",
                 "webhook.test",
                 "automation.rule_fired",
                 "automation.rule_failed"
@@ -19122,6 +20512,646 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/forms": {
+      "get": {
+        "description": "List a project's forms (viewer+).",
+        "operationId": "list_forms_api_v1_projects__project_id__forms_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_FormRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Forms",
+        "tags": [
+          "forms"
+        ]
+      },
+      "post": {
+        "description": "Create a form and mint its first public token (admin+).\n\nThe plaintext token is returned exactly once; only its hash is stored.",
+        "operationId": "create_form_api_v1_projects__project_id__forms_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Create Form",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{form_id}": {
+      "delete": {
+        "description": "Delete a form and its submission history (admin+).",
+        "operationId": "delete_form_api_v1_projects__project_id__forms__form_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Delete Form",
+        "tags": [
+          "forms"
+        ]
+      },
+      "get": {
+        "description": "Read one form with its ordered builder fields (viewer+).",
+        "operationId": "get_form_api_v1_projects__project_id__forms__form_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Form",
+        "tags": [
+          "forms"
+        ]
+      },
+      "patch": {
+        "description": "Edit a form; ``fields`` replaces the ordered list (admin+).",
+        "operationId": "update_form_api_v1_projects__project_id__forms__form_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Update Form",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{form_id}/submissions": {
+      "get": {
+        "description": "Submission history, newest first, with created-task links (viewer+).",
+        "operationId": "list_form_submissions_api_v1_projects__project_id__forms__form_id__submissions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_FormSubmissionRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Form Submissions",
+        "tags": [
+          "forms"
+        ]
+      },
+      "post": {
+        "description": "Submit a form as a signed-in member, creating a task (member+).",
+        "operationId": "submit_form_api_v1_projects__project_id__forms__form_id__submissions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSubmissionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Submit Form",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{form_id}/submissions/{submission_id}": {
+      "get": {
+        "description": "One submission with its created-task link (viewer+).",
+        "operationId": "get_form_submission_api_v1_projects__project_id__forms__form_id__submissions__submission_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "title": "Submission Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSubmissionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Get Form Submission",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{form_id}/token": {
+      "delete": {
+        "description": "Revoke the public link (idempotent, admin+); it becomes a 404.",
+        "operationId": "revoke_form_token_api_v1_projects__project_id__forms__form_id__token_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Revoke Form Token",
+        "tags": [
+          "forms"
+        ]
+      },
+      "post": {
+        "description": "Regenerate the public link token; the old link stops working (admin+).",
+        "operationId": "regenerate_form_token_api_v1_projects__project_id__forms__form_id__token_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "title": "Form Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormTokenRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Regenerate Form Token",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/members": {
       "get": {
         "description": "List project members (any effective role, including viewer).\n\nOptional ``limit``/`offset``; omitting ``limit`` returns the whole list.",
@@ -22113,6 +24143,127 @@
         "summary": "Test Webhook",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/api/v1/public/forms/{token}": {
+      "get": {
+        "description": "Sanitized form for a valid public token; anything else is 404.\n\nNo project, member, default or task detail is ever returned here.",
+        "operationId": "read_public_form_api_v1_public_forms__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFormRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown, revoked, expired, inactive or exhausted token (all indistinguishable)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Read Public Form",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
+    "/api/v1/public/forms/{token}/submissions": {
+      "post": {
+        "description": "Submit through a public token (no session, CSRF-exempt, rate limited).",
+        "operationId": "submit_public_form_api_v1_public_forms__token__submissions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_public_form_api_v1_public_forms__token__submissions_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFormSubmitRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown, revoked, expired, inactive or exhausted token (all indistinguishable)."
+          },
+          "413": {
+            "description": "An attachment exceeds the instance upload size cap."
+          },
+          "422": {
+            "description": "Malformed answers, a required answer missing, or a question the form cannot currently collect. Field names are never echoed."
+          },
+          "429": {
+            "description": "Too many attempts: 10 per 300 seconds per form and source address."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "Submit Public Form",
+        "tags": [
+          "forms"
         ]
       }
     },

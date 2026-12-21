@@ -17,6 +17,7 @@ export * from './hooks/comments';
 export { createQueryClient } from './hooks/common';
 export * from './hooks/customFields';
 export * from './hooks/dashboards';
+export * from './hooks/forms';
 export { invalidateProjectTaskQueries } from './hooks/invalidation';
 export * from './hooks/notifications';
 export * from './hooks/overview';
@@ -84,6 +85,18 @@ export type {
   EmailOutboxRead,
   EmailStatusRead,
   EmailTestResult,
+  FormAnswerInput,
+  FormAttachmentInput,
+  FormCreated,
+  FormCreatePayload,
+  FormFieldInput,
+  FormFieldKind,
+  FormFieldRead,
+  FormPatchPayload,
+  FormPriority,
+  FormRead,
+  FormSubmissionRead,
+  FormTokenRead,
   HealthStatus,
   InboxEntryRead,
   InboxUnreadCount,
@@ -128,6 +141,9 @@ export type {
   ProjectTemplateInstantiateRead,
   ProjectTemplatePatchPayload,
   ProjectTemplateRead,
+  PublicFormField,
+  PublicFormRead,
+  PublicFormSubmitRead,
   RecoveryCodes,
   RelationCreatePayload,
   RelationDirection,

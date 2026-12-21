@@ -40,7 +40,7 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 # the dependency summary, so dependencies.py and its reads.py call site are
 # raised to their merged actual sizes.
 MODULE_LINE_BUDGETS: dict[str, int] = {
-    "__init__.py": 111,
+    "__init__.py": 113,
     "activity.py": 96,
     "assignees.py": 462,
     "bulk.py": 695,
@@ -48,7 +48,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "dependencies.py": 316,
     "idempotency.py": 340,
     "materialize.py": 346,
-    "mutations.py": 540,
+    "mutations.py": 553,
     "positions.py": 194,
     # EAB-103 adds the approval summary + detail wiring to the read model.
     "reads.py": 480,
@@ -66,6 +66,7 @@ EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
     "create_tag": "async",
     "create_task": "async",
     "create_task_idempotent": "async",
+    "create_task_in_transaction": "async",
     "delete_relation": "async",
     "delete_task": "async",
     "detach_tag": "async",

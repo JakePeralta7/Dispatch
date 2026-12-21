@@ -159,6 +159,24 @@ export type TaskTemplateSubtask = Schemas['TaskTemplateSubtask'];
 export type TemplateInstantiateCounts = Schemas['TemplateInstantiateCounts'];
 export type AssigneePolicy = ProjectTemplateInstantiatePayload['assignee_policy'];
 
+// --- forms / intake (E12) ----------------------------------------------------
+
+export type FormRead = Schemas['FormRead'];
+export type FormCreated = Schemas['FormCreated'];
+export type FormCreatePayload = Schemas['FormCreate'];
+export type FormPatchPayload = Schemas['FormPatch'];
+export type FormTokenRead = Schemas['FormTokenRead'];
+export type FormFieldRead = Schemas['FormFieldRead'];
+export type FormFieldInput = Schemas['FormFieldInput'];
+export type FormFieldKind = FormFieldInput['kind'];
+export type FormPriority = FormRead['default_priority'];
+export type FormAnswerInput = Schemas['FormAnswerInput'];
+export type FormAttachmentInput = Schemas['FormAttachmentInput'];
+export type FormSubmissionRead = Schemas['FormSubmissionRead'];
+export type PublicFormRead = Schemas['PublicFormRead'];
+export type PublicFormField = PublicFormRead['fields'][number];
+export type PublicFormSubmitRead = Schemas['PublicFormSubmitRead'];
+
 // --- workspace & project administration (E01) --------------------------------
 
 /** Membership role scale shared by workspaces and projects. */
