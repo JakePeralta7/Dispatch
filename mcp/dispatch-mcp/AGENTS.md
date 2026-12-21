@@ -322,7 +322,16 @@ this file in the same commit.
 
 ## Releasing
 
-Dispatch is local-only with no remote: build `dispatch-mcp:local`, pin its
-digest in the mcp-gateway catalog, and commit locally on the
-`dispatch-mcp` branch. Nothing is pushed or published. Bump `version` in
-`pyproject.toml` and `_version.py` together for a release.
+Publishing is CI-owned: a push to `main` that touches `mcp/dispatch-mcp/**`
+(or `clients/python/**`) runs `.github/workflows/release.yml`, which gates on
+the full CI workflow and then pushes `ghcr.io/jakeperalta7/dispatch-mcp` tags
+`latest`, `<version>` and `sha-<commit>`. The `<version>` tag is immutable:
+the workflow refuses to overwrite it, so every publishable change must bump
+the version first. There are no git release tags.
+
+To release: bump `version` in `pyproject.toml`, `_version.py`, the
+server-metadata assertion in `tests/test_runtime.py`, and the two version
+literals in `.github/workflows/release.yml` (the immutable-tag gate and the
+build-push tags); refresh `uv.lock` (`uv lock`) and the CHANGELOG note; run the
+`check:commit` tier; then merge to `main`. `tests/test_release_workflow.py`
+fails if the workflow literals drift from `pyproject.toml`.
