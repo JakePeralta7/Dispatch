@@ -851,9 +851,10 @@ export function ProjectPage() {
           onClose={() => setImportOpen(false)}
         />
       ) : null}
-      {newTaskOpen ? (
+      {newTaskOpen && projectData !== undefined ? (
         <NewTaskDialog
           projectId={projectId}
+          workspaceId={projectData.workspace_id}
           boardId={defaultBoardId}
           statuses={statuses}
           members={memberItems}

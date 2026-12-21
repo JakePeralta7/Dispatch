@@ -92,6 +92,18 @@ UserId = Annotated[
     Field(description="User id.", ge=1),
 ]
 
+TemplateId = Annotated[
+    int,
+    Field(description="Project or task template id.", ge=1),
+]
+
+DateString = Annotated[
+    str,
+    Field(description="Calendar date as YYYY-MM-DD.", pattern=r"^\d{4}-\d{2}-\d{2}$"),
+]
+
+AssigneePolicy = Literal["drop", "owner", "caller", "preserve"]
+
 AttachmentId = Annotated[
     int,
     Field(description="Attachment id.", ge=1),
@@ -237,7 +249,9 @@ __all__ = [
     "ColumnMap",
     "CommentId",
     "Confirm",
+    "AssigneePolicy",
     "CustomFieldId",
+    "DateString",
     "DestructiveDryRun",
     "DryRun",
     "Emoji",
@@ -256,6 +270,7 @@ __all__ = [
     "StatusId",
     "TagId",
     "TaskId",
+    "TemplateId",
     "TaskKey",
     "UserId",
     "UserMap",

@@ -806,6 +806,9 @@ def test_project_deleted_is_not_advertised_as_a_webhook_event() -> None:
     # never be delivered; the activity log still records the deletion.
     assert event_type_for_verb("project.deleted") is None
     assert event_type_for_verb("project.imported") == "project.imported"
+    # Template instantiation has no dedicated event type; its tasks emit
+    # task.created. Pinned so catalogue drift is a test failure, not a guess.
+    assert event_type_for_verb("project.created_from_template") is None
 
 
 async def test_deleting_a_project_removes_its_webhook_subscriptions(db_session) -> None:

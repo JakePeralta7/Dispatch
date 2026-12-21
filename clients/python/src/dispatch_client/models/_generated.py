@@ -419,6 +419,54 @@ class ProjectRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class ProjectTemplateCreate(BaseModel):
+    description: Annotated[str | None, Field(title="Description")] = None
+    name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+    project_id: Annotated[int, Field(title="Project Id")]
+
+
+class AssigneePolicy(StrEnum):
+    drop = "drop"
+    owner = "owner"
+    caller = "caller"
+    preserve = "preserve"
+
+
+class ProjectTemplateInstantiate(BaseModel):
+    assignee_policy: Annotated[AssigneePolicy | None, Field(title="Assignee Policy")] = (
+        AssigneePolicy.drop
+    )
+    key_prefix: Annotated[str | None, Field(title="Key Prefix")] = None
+    name: Annotated[Name2 | None, Field(title="Name")] = None
+    owner_id: Annotated[int | None, Field(title="Owner Id")] = None
+    skip_weekends: Annotated[bool | None, Field(title="Skip Weekends")] = False
+    start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
+
+
+class ProjectTemplatePatch(BaseModel):
+    description: Annotated[str | None, Field(title="Description")] = None
+    is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
+    name: Annotated[Name2 | None, Field(title="Name")] = None
+
+
+class ProjectTemplateRead(BaseModel):
+    board_count: Annotated[int, Field(title="Board Count")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    description: Annotated[str | None, Field(title="Description")]
+    field_count: Annotated[int, Field(title="Field Count")]
+    id: Annotated[int, Field(title="Id")]
+    is_archived: Annotated[bool, Field(title="Is Archived")]
+    name: Annotated[str, Field(title="Name")]
+    relation_count: Annotated[int, Field(title="Relation Count")]
+    source_project_id: Annotated[int, Field(title="Source Project Id")]
+    status_count: Annotated[int, Field(title="Status Count")]
+    subtask_count: Annotated[int, Field(title="Subtask Count")]
+    task_count: Annotated[int, Field(title="Task Count")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
 class Database(StrEnum):
     ok = "ok"
     unavailable = "unavailable"
@@ -527,13 +575,13 @@ class SavedFilterCreate(BaseModel):
     project_id: Annotated[int | None, Field(title="Project Id")] = None
 
 
-class Name3(RootModel[str]):
+class Name5(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
 
 
 class SavedFilterPatch(BaseModel):
     criteria: Annotated[dict[str, Any] | None, Field(title="Criteria")] = None
-    name: Annotated[Name3 | None, Field(title="Name")] = None
+    name: Annotated[Name5 | None, Field(title="Name")] = None
     project_id: Annotated[int | None, Field(title="Project Id")] = None
 
 
@@ -664,7 +712,7 @@ class StatusPatch(BaseModel):
     category: Annotated[Category | None, Field(title="Category")] = None
     color: Annotated[Color | None, Field(title="Color")] = None
     is_default: Annotated[bool | None, Field(title="Is Default")] = None
-    name: Annotated[Name3 | None, Field(title="Name")] = None
+    name: Annotated[Name5 | None, Field(title="Name")] = None
     wip_limit: Annotated[WipLimit | None, Field(title="Wip Limit")] = None
 
 
@@ -778,6 +826,98 @@ class TaskPatch(BaseModel):
     status_id: Annotated[int | None, Field(title="Status Id")] = None
     title: Annotated[Title | None, Field(title="Title")] = None
     version: Annotated[int | None, Field(title="Version")] = None
+
+
+class StatusName(RootModel[str]):
+    root: Annotated[str, Field(max_length=100, min_length=1, title="Status Name")]
+
+
+class TaskTemplateInstantiate(BaseModel):
+    assignee_id: Annotated[int | None, Field(title="Assignee Id")] = None
+    board_id: Annotated[int | None, Field(title="Board Id")] = None
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
+    parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
+    start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
+    status_id: Annotated[int | None, Field(title="Status Id")] = None
+    title: Annotated[Title | None, Field(title="Title")] = None
+
+
+class Name7(RootModel[str]):
+    root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+
+
+class TaskTemplateSubtask(BaseModel):
+    description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
+    estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
+    priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
+    title: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
+
+
+class TemplateAssignee(BaseModel):
+    role: Annotated[Role | None, Field(title="Role")] = None
+    user_id: Annotated[int, Field(title="User Id")]
+
+
+class TemplateBoard(BaseModel):
+    is_default: Annotated[bool, Field(title="Is Default")]
+    name: Annotated[str, Field(title="Name")]
+    ref: Annotated[str | None, Field(title="Ref")] = None
+
+
+class TemplateFieldOption(BaseModel):
+    color: Annotated[str | None, Field(title="Color")] = None
+    id: Annotated[str, Field(title="Id")]
+    label: Annotated[str, Field(title="Label")]
+
+
+class TemplateInstantiateCounts(BaseModel):
+    assignees: Annotated[int | None, Field(title="Assignees")] = 0
+    boards: Annotated[int | None, Field(title="Boards")] = 0
+    fields: Annotated[int | None, Field(title="Fields")] = 0
+    relations: Annotated[int | None, Field(title="Relations")] = 0
+    statuses: Annotated[int | None, Field(title="Statuses")] = 0
+    subtasks: Annotated[int | None, Field(title="Subtasks")] = 0
+    tags_created: Annotated[int | None, Field(title="Tags Created")] = 0
+    tags_reused: Annotated[int | None, Field(title="Tags Reused")] = 0
+    tasks: Annotated[int | None, Field(title="Tasks")] = 0
+
+
+class TemplateRelation(BaseModel):
+    other_ref: Annotated[str, Field(title="Other Ref")]
+    relation: Annotated[Relation, Field(title="Relation")]
+    task_ref: Annotated[str, Field(title="Task Ref")]
+
+
+class TemplateStatus(BaseModel):
+    category: Annotated[Category, Field(title="Category")]
+    color: Annotated[str | None, Field(title="Color")] = None
+    is_default: Annotated[bool, Field(title="Is Default")]
+    name: Annotated[str, Field(title="Name")]
+    position: Annotated[int, Field(title="Position")]
+    ref: Annotated[str | None, Field(title="Ref")] = None
+    wip_limit: Annotated[int | None, Field(title="Wip Limit")] = None
+
+
+class TemplateTask(BaseModel):
+    assignee: TemplateAssignee | None = None
+    board: Annotated[str | None, Field(title="Board")] = None
+    board_ref: Annotated[str | None, Field(title="Board Ref")] = None
+    custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
+    description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
+    due_offset: Annotated[int | None, Field(title="Due Offset")] = None
+    estimate: Annotated[int | None, Field(title="Estimate")] = None
+    legacy_custom_fields: Annotated[dict[str, Any] | None, Field(title="Legacy Custom Fields")] = (
+        None
+    )
+    parent_ref: Annotated[str | None, Field(title="Parent Ref")] = None
+    position: Annotated[int | None, Field(title="Position")] = 0
+    priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
+    ref: Annotated[str, Field(title="Ref")]
+    start_offset: Annotated[int | None, Field(title="Start Offset")] = None
+    status: Annotated[str, Field(title="Status")]
+    status_ref: Annotated[str | None, Field(title="Status Ref")] = None
+    tags: Annotated[list[str] | None, Field(title="Tags")] = None
+    title: Annotated[str, Field(title="Title")]
 
 
 class TicketRead(BaseModel):
@@ -932,13 +1072,9 @@ class WorkspaceMemberRead(BaseModel):
     username: Annotated[str, Field(title="Username")]
 
 
-class Name5(RootModel[str]):
-    root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
-
-
 class WorkspacePatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
-    name: Annotated[Name5 | None, Field(title="Name")] = None
+    name: Annotated[Name7 | None, Field(title="Name")] = None
 
 
 class WorkspaceRead(BaseModel):
@@ -1082,6 +1218,10 @@ class ItemsProjectRead(BaseModel):
     items: Annotated[list[ProjectRead], Field(title="Items")]
 
 
+class ItemsProjectTemplateRead(BaseModel):
+    items: Annotated[list[ProjectTemplateRead], Field(title="Items")]
+
+
 class ItemsSavedFilterRead(BaseModel):
     items: Annotated[list[SavedFilterRead], Field(title="Items")]
 
@@ -1127,6 +1267,14 @@ class ProjectImportRead(BaseModel):
     project: ProjectRead | None = None
     source: Annotated[str | None, Field(title="Source")] = "dispatch"
     valid: Annotated[bool, Field(title="Valid")]
+    warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
+
+
+class ProjectTemplateInstantiateRead(BaseModel):
+    counts: TemplateInstantiateCounts
+    project: ProjectRead
+    replayed: Annotated[bool | None, Field(title="Replayed")] = False
+    task_keys: Annotated[dict[str, str] | None, Field(title="Task Keys")] = None
     warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
 
 
@@ -1184,6 +1332,69 @@ class TaskRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class TaskTemplateCreate(BaseModel):
+    custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
+    description: Annotated[str | None, Field(title="Description")] = None
+    description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
+    estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
+    name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+    priority: Annotated[Priority | None, Field(title="Priority")] = Priority.none
+    status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
+    subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
+    tag_names: Annotated[list[str] | None, Field(title="Tag Names")] = None
+    title: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
+
+
+class TaskTemplateInstantiateRead(BaseModel):
+    replayed: Annotated[bool | None, Field(title="Replayed")] = False
+    subtask_ids: Annotated[list[int] | None, Field(title="Subtask Ids")] = None
+    task: TaskRead
+    warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
+
+
+class TaskTemplatePatch(BaseModel):
+    custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
+    description: Annotated[str | None, Field(title="Description")] = None
+    description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
+    estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
+    is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
+    name: Annotated[Name7 | None, Field(title="Name")] = None
+    priority: Annotated[Priority | None, Field(title="Priority")] = None
+    status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
+    subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
+    tag_names: Annotated[list[str] | None, Field(title="Tag Names")] = None
+    title: Annotated[Title | None, Field(title="Title")] = None
+
+
+class TaskTemplateRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")]
+    description: Annotated[str | None, Field(title="Description")]
+    description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")]
+    estimate: Annotated[int | None, Field(title="Estimate")]
+    id: Annotated[int, Field(title="Id")]
+    is_archived: Annotated[bool, Field(title="Is Archived")]
+    name: Annotated[str, Field(title="Name")]
+    priority: Annotated[Priority, Field(title="Priority")]
+    status_name: Annotated[str | None, Field(title="Status Name")]
+    subtasks: Annotated[list[TaskTemplateSubtask], Field(title="Subtasks")]
+    tag_names: Annotated[list[str], Field(title="Tag Names")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class TemplateField(BaseModel):
+    default_value: Annotated[Any | None, Field(title="Default Value")] = None
+    description: Annotated[str | None, Field(title="Description")] = None
+    field_type: Annotated[FieldType, Field(title="Field Type")]
+    is_required: Annotated[bool | None, Field(title="Is Required")] = False
+    name: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
+    options: Annotated[list[TemplateFieldOption] | None, Field(title="Options")] = None
+    position: Annotated[int | None, Field(title="Position")] = 0
+
+
 class BoardColumnRead(BaseModel):
     status: StatusSummary
     task_count: Annotated[int, Field(title="Task Count")]
@@ -1217,6 +1428,23 @@ class BulkTaskResult(BaseModel):
 
 class ItemsTaskRead(BaseModel):
     items: Annotated[list[TaskRead], Field(title="Items")]
+
+
+class ItemsTaskTemplateRead(BaseModel):
+    items: Annotated[list[TaskTemplateRead], Field(title="Items")]
+
+
+class ProjectTemplateSnapshot(BaseModel):
+    boards: Annotated[list[TemplateBoard], Field(title="Boards")]
+    fields: Annotated[list[TemplateField] | None, Field(title="Fields")] = None
+    format_version: Annotated[str | None, Field(title="Format Version")] = "1.0.0"
+    project_description: Annotated[str | None, Field(title="Project Description")] = None
+    relations: Annotated[list[TemplateRelation] | None, Field(title="Relations")] = None
+    source_project_id: Annotated[int | None, Field(title="Source Project Id")] = None
+    source_project_key: Annotated[str | None, Field(title="Source Project Key")] = None
+    statuses: Annotated[list[TemplateStatus], Field(title="Statuses")]
+    tag_colors: Annotated[dict[str, str | None] | None, Field(title="Tag Colors")] = None
+    tasks: Annotated[list[TemplateTask] | None, Field(title="Tasks")] = None
 
 
 class SearchItems(BaseModel):
@@ -1263,4 +1491,23 @@ class TaskDetailRead(BaseModel):
     watcher_ids: Annotated[list[int], Field(title="Watcher Ids")]
     watchers: Annotated[list[UserRef], Field(title="Watchers")]
     watching: Annotated[bool, Field(title="Watching")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class ProjectTemplateDetailRead(BaseModel):
+    board_count: Annotated[int, Field(title="Board Count")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    description: Annotated[str | None, Field(title="Description")]
+    field_count: Annotated[int, Field(title="Field Count")]
+    id: Annotated[int, Field(title="Id")]
+    is_archived: Annotated[bool, Field(title="Is Archived")]
+    name: Annotated[str, Field(title="Name")]
+    relation_count: Annotated[int, Field(title="Relation Count")]
+    snapshot: ProjectTemplateSnapshot
+    source_project_id: Annotated[int, Field(title="Source Project Id")]
+    status_count: Annotated[int, Field(title="Status Count")]
+    subtask_count: Annotated[int, Field(title="Subtask Count")]
+    task_count: Annotated[int, Field(title="Task Count")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]

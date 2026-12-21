@@ -27,11 +27,13 @@ from app.models import (
     CommentMention,
     CommentReaction,
     Project,
+    ProjectTemplate,
     Tag,
     Task,
     TaskRelation,
     TaskStatus,
     TaskTag,
+    TaskTemplate,
     TaskWatcher,
     User,
     Workspace,
@@ -493,6 +495,51 @@ async def _workspace_record(db: AsyncSession, workspace: Workspace) -> dict[str,
     }
 
 
+def _template_records(
+    project_templates: list[ProjectTemplate], task_templates: list[TaskTemplate]
+) -> dict[str, object]:
+    """The additive 'templates' NDJSON record (library metadata + snapshots)."""
+    return {
+        "type": "templates",
+        "project_templates": [
+            {
+                "id": row.id,
+                "workspace_id": row.workspace_id,
+                "source_project_id": row.source_project_id,
+                "name": row.name,
+                "description": row.description,
+                "is_archived": row.is_archived,
+                "created_by_id": row.created_by_id,
+                "created_at": row.created_at,
+                "updated_at": row.updated_at,
+                "snapshot": row.snapshot,
+            }
+            for row in project_templates
+        ],
+        "task_templates": [
+            {
+                "id": row.id,
+                "workspace_id": row.workspace_id,
+                "name": row.name,
+                "description": row.description,
+                "title": row.title,
+                "description_json": row.description_json,
+                "priority": row.priority,
+                "estimate": row.estimate,
+                "status_name": row.status_name,
+                "custom_fields": row.custom_fields,
+                "tag_names": row.tag_names,
+                "subtasks": row.subtasks,
+                "is_archived": row.is_archived,
+                "created_by_id": row.created_by_id,
+                "created_at": row.created_at,
+                "updated_at": row.updated_at,
+            }
+            for row in task_templates
+        ],
+    }
+
+
 async def _activity_high_water(db: AsyncSession, workspace_id: int | None) -> int:
     stmt = select(func.max(ActivityEvent.id))
     if workspace_id is not None:
@@ -547,6 +594,27 @@ async def _workspace_section(
     """
     counts["workspaces"] += 1
     yield _line(await _workspace_record(db, workspace))
+    project_templates = list(
+        (
+            await db.scalars(
+                select(ProjectTemplate)
+                .where(ProjectTemplate.workspace_id == workspace.id)
+                .order_by(ProjectTemplate.id)
+            )
+        ).all()
+    )
+    task_templates = list(
+        (
+            await db.scalars(
+                select(TaskTemplate)
+                .where(TaskTemplate.workspace_id == workspace.id)
+                .order_by(TaskTemplate.id)
+            )
+        ).all()
+    )
+    counts["project_templates"] += len(project_templates)
+    counts["task_templates"] += len(task_templates)
+    yield _line(_template_records(project_templates, task_templates))
     project_ids = list(
         (
             await db.scalars(
@@ -608,6 +676,8 @@ async def iter_workspace_export(db: AsyncSession, workspace: Workspace) -> Async
         "comments": 0,
         "attachments": 0,
         "activity": 0,
+        "project_templates": 0,
+        "task_templates": 0,
     }
     yield _line(_header("workspace"))
     async for line in _workspace_section(db, workspace, counts):
@@ -630,6 +700,8 @@ async def iter_instance_export(db: AsyncSession) -> AsyncIterator[str]:
         "comments": 0,
         "attachments": 0,
         "activity": 0,
+        "project_templates": 0,
+        "task_templates": 0,
     }
     # Captured before streaming so concurrent writes cannot extend the export.
     high_water = await _activity_high_water(db, None)

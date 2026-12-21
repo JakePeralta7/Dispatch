@@ -27,7 +27,14 @@ from .plugins.builtin import (
     UrlGuardPlugin,
 )
 from .registry import OperationRegistry
-from .resources import AuthResource, ProjectsResource, Resources, StatusesResource, TasksResource
+from .resources import (
+    AuthResource,
+    ProjectsResource,
+    Resources,
+    StatusesResource,
+    TasksResource,
+    TemplatesResource,
+)
 from .retry import RetryPolicy
 from .transport import (
     AsyncTransport,
@@ -153,6 +160,10 @@ class DispatchClient:
     @property
     def tasks(self) -> TasksResource:
         return self._resources.tasks
+
+    @property
+    def templates(self) -> TemplatesResource:
+        return self._resources.templates
 
     def execute(
         self,

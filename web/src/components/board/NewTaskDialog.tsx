@@ -1,8 +1,15 @@
 import { Button, Dialog, Field, FormField, Select } from '@ui';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { errorMessage } from '../../api/errors';
-import { type ProjectMemberRead, type StatusSummary, useCreateTask } from '../../api/hooks';
+import {
+  type ProjectMemberRead,
+  type StatusSummary,
+  useCreateTask,
+  useInstantiateTaskTemplate,
+  useTaskTemplates,
+} from '../../api/hooks';
+import { newIdempotencyKey } from '../../features/templates';
 
 /**
  * Project header "New task" dialog: title plus optional status/assignee
@@ -11,6 +18,7 @@ import { type ProjectMemberRead, type StatusSummary, useCreateTask } from '../..
  */
 export interface NewTaskDialogProps {
   projectId: number;
+  workspaceId: number;
   boardId: number | null;
   statuses: readonly StatusSummary[];
   members: readonly ProjectMemberRead[];
@@ -20,6 +28,7 @@ export interface NewTaskDialogProps {
 
 export function NewTaskDialog({
   projectId,
+  workspaceId,
   boardId,
   statuses,
   members,
@@ -27,11 +36,26 @@ export function NewTaskDialog({
   onClose,
 }: NewTaskDialogProps) {
   const createTask = useCreateTask(projectId);
+  const instantiateTemplate = useInstantiateTaskTemplate(projectId);
+  const taskTemplates = useTaskTemplates(workspaceId);
+  const templateIdempotencyKey = useRef(newIdempotencyKey());
+  const [templateId, setTemplateId] = useState('');
   const [title, setTitle] = useState('');
   const [statusId, setStatusId] = useState<string>(
     defaultStatusId !== null ? String(defaultStatusId) : '',
   );
   const [assigneeId, setAssigneeId] = useState('');
+  const templates = taskTemplates.data?.items ?? [];
+  const selectedTemplate = templates.find((template) => String(template.id) === templateId);
+  const pending = createTask.isPending || instantiateTemplate.isPending;
+
+  const handleTemplateChange = (value: string) => {
+    setTemplateId(value);
+    const template = templates.find((candidate) => String(candidate.id) === value);
+    if (template !== undefined) {
+      setTitle(template.title);
+    }
+  };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -39,6 +63,31 @@ export function NewTaskDialog({
     if (!trimmed) return;
     const parsedStatus = Number.parseInt(statusId, 10);
     const parsedAssignee = Number.parseInt(assigneeId, 10);
+    if (selectedTemplate !== undefined) {
+      instantiateTemplate.mutate(
+        {
+          templateId: selectedTemplate.id,
+          idempotencyKey: templateIdempotencyKey.current,
+          payload: {
+            title: trimmed,
+            ...(Number.isFinite(parsedStatus) ? { status_id: parsedStatus } : {}),
+            ...(boardId !== null ? { board_id: boardId } : {}),
+            ...(Number.isFinite(parsedAssignee) && assigneeId !== ''
+              ? { assignee_id: parsedAssignee }
+              : {}),
+          },
+        },
+        {
+          onSuccess: () => {
+            toast.success('Task created from template');
+            onClose();
+          },
+          onError: (error) =>
+            toast.error(errorMessage(error, 'Could not create the task from the template.')),
+        },
+      );
+      return;
+    }
     createTask.mutate(
       {
         title: trimmed,
@@ -68,6 +117,26 @@ export function NewTaskDialog({
       description="Add a task to this project."
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {templates.length > 0 ? (
+          <Field
+            id="new-task-template"
+            label="Start from template (optional)"
+            hint="The template supplies defaults; the status picked below wins."
+          >
+            <Select
+              value={templateId}
+              onChange={(event) => handleTemplateChange(event.target.value)}
+              aria-label="Task template"
+            >
+              <option value="">Blank task</option>
+              {templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         <FormField
           id="new-task-title"
           label="Title"
@@ -104,15 +173,10 @@ export function NewTaskDialog({
           </Select>
         </Field>
         <div className="flex justify-end gap-2 pt-2">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onClose}
-            disabled={createTask.isPending}
-          >
+          <Button type="button" variant="secondary" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!title.trim()} loading={createTask.isPending}>
+          <Button type="submit" disabled={!title.trim()} loading={pending}>
             Create task
           </Button>
         </div>

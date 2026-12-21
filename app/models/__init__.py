@@ -41,6 +41,7 @@ from app.models.task import (
     TaskTag,
     TaskWatcher,
 )
+from app.models.templates import ProjectTemplate, TaskTemplate, TemplateInstantiation
 from app.models.webhooks import WebhookDelivery, WebhookSubscription
 from app.models.workspace import (
     Board,
@@ -72,6 +73,7 @@ __all__ = [
     "ProjectCustomField",
     "ProjectMember",
     "ProjectTaskSequence",
+    "ProjectTemplate",
     "SavedFilter",
     "SchedulerJob",
     "Session",
@@ -87,7 +89,9 @@ __all__ = [
     "TaskStatus",
     "TaskTag",
     "TaskReminder",
+    "TaskTemplate",
     "TaskWatcher",
+    "TemplateInstantiation",
     "TimestampMixin",
     "User",
     "WebhookDelivery",

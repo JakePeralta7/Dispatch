@@ -32,7 +32,12 @@ from dispatch_client.errors import (
     ValidationFailedError,
 )
 from dispatch_client.executor import OperationResult, SyncExecutor
-from dispatch_client.models import TaskCreate, TaskDetailRead, TaskPatch
+from dispatch_client.models import (
+    ProjectTemplateInstantiate,
+    TaskCreate,
+    TaskDetailRead,
+    TaskPatch,
+)
 from dispatch_client.operations import default_registry
 from dispatch_client.plugins.base import (
     ErrorContext,
@@ -49,6 +54,7 @@ from dispatch_client.resources import (
     ProjectsResource,
     StatusesResource,
     TasksResource,
+    TemplatesResource,
     typed_operation_ids,
 )
 from dispatch_client.retry import RetryPolicy
@@ -621,6 +627,29 @@ def test_tasks_delete_maps_to_the_delete_operation() -> None:
     assert result.data is None
 
 
+def test_templates_resource_builds_paths_and_forwards_idempotency() -> None:
+    transport = FakeTransport(
+        [
+            make_response(200, {"items": []}),
+            make_response(201, {"project": project_read_payload(), "counts": {}}),
+        ]
+    )
+    client = make_client(transport)
+    client.templates.list_project_templates(7, include_archived=True)
+    client.templates.instantiate_project_template(
+        7,
+        2,
+        ProjectTemplateInstantiate(name="Copy"),
+        idempotency_key="key-9",
+    )
+    assert transport.requests[0].url.endswith(
+        "/workspaces/7/project-templates?include_archived=true"
+    )
+    second = transport.requests[1]
+    assert second.url == f"{BASE_URL}/workspaces/7/project-templates/2/instantiate"
+    assert second.headers["Idempotency-Key"] == "key-9"
+
+
 def test_comments_are_execute_only() -> None:
     transport = FakeTransport([make_response(200, items(comment_read_payload()))])
     result = make_client(transport).execute("comments.list", path_params={"task_id": 1})
@@ -641,6 +670,7 @@ def test_resource_operation_ids_match_the_code() -> None:
         "projects.py": ProjectsResource,
         "statuses.py": StatusesResource,
         "tasks.py": TasksResource,
+        "templates.py": TemplatesResource,
     }
     for filename, resource in classes.items():
         tree = ast.parse((base / filename).read_text(encoding="utf-8"))

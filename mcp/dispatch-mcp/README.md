@@ -322,6 +322,18 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `create_saved_filter` | `POST /saved-filters` |
 | `update_saved_filter` | `PATCH /saved-filters/{filter_id}` |
 | `delete_saved_filter` | `DELETE /saved-filters/{filter_id} (destructive, confirm=true)` |
+| `list_project_templates` | `GET /workspaces/{workspace_id}/project-templates` (optional `include_archived`) |
+| `get_project_template` | `GET /workspaces/{workspace_id}/project-templates/{template_id}` (snapshot included) |
+| `create_project_template` | `POST /workspaces/{workspace_id}/project-templates` (snapshot a project) |
+| `update_project_template` | `PATCH /workspaces/{workspace_id}/project-templates/{template_id}` |
+| `delete_project_template` | `DELETE /workspaces/{workspace_id}/project-templates/{template_id}` (destructive, confirm=true) |
+| `instantiate_project_template` | `POST /workspaces/{workspace_id}/project-templates/{template_id}/instantiate` (dates shifted; optional `Idempotency-Key`) |
+| `list_task_templates` | `GET /workspaces/{workspace_id}/task-templates` (optional `include_archived`) |
+| `get_task_template` | `GET /workspaces/{workspace_id}/task-templates/{template_id}` |
+| `create_task_template` | `POST /workspaces/{workspace_id}/task-templates` |
+| `update_task_template` | `PATCH /workspaces/{workspace_id}/task-templates/{template_id}` |
+| `delete_task_template` | `DELETE /workspaces/{workspace_id}/task-templates/{template_id}` (destructive, confirm=true) |
+| `instantiate_task_template` | `POST /projects/{project_id}/task-templates/{template_id}/instantiate` (optional `Idempotency-Key`) |
 
 `import_project` takes the export document itself as the `export_document`
 JSON object (no local file path, so it works when the server runs in a

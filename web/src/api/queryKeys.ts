@@ -51,6 +51,20 @@ export const workspaceCustomFieldsQueryKey = (workspaceId: number, includeArchiv
 export const projectCustomFieldsPrefixQueryKey = ['project-custom-fields'] as const;
 export const projectCustomFieldsQueryKey = (projectId: number) =>
   ['project-custom-fields', projectId] as const;
+/** Prefix matching every workspace template library list (invalidation only). */
+export const workspaceTemplatesPrefixQueryKey = ['workspace-templates'] as const;
+export const projectTemplatesQueryKey = (workspaceId: number, includeArchived = false) =>
+  includeArchived
+    ? (['workspace-templates', workspaceId, 'project', 'archived'] as const)
+    : (['workspace-templates', workspaceId, 'project'] as const);
+export const projectTemplateDetailQueryKey = (workspaceId: number, templateId: number) =>
+  ['workspace-templates', workspaceId, 'project', templateId] as const;
+export const taskTemplatesQueryKey = (workspaceId: number, includeArchived = false) =>
+  includeArchived
+    ? (['workspace-templates', workspaceId, 'task', 'archived'] as const)
+    : (['workspace-templates', workspaceId, 'task'] as const);
+export const taskTemplateDetailQueryKey = (workspaceId: number, templateId: number) =>
+  ['workspace-templates', workspaceId, 'task', templateId] as const;
 export const searchQueryKey = (q: string) => ['search', q] as const;
 export const savedFiltersQueryKey = ['saved-filters'] as const;
 export const inboxQueryKey = ['inbox'] as const;
