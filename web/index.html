@@ -5,6 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Capability links (/share/{token}, /forms/:token) put a bearer in the
+         URL: never leak it (or any path) through the Referer header. -->
+    <meta name="referrer" content="no-referrer" />
     <link rel="manifest" href="%BASE_URL%manifest.json" />
     <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
     <!-- Keep these in sync with public/manifest.json (same surfaces). -->

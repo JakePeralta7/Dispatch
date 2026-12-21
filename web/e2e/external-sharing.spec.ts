@@ -98,7 +98,9 @@ test('password-protected link exchanges the password for an unlock header', asyn
       });
       return;
     }
-    await route.fulfill(problem('share_password_required', 'This link is password protected.', 401));
+    await route.fulfill(
+      problem('share_password_required', 'This link is password protected.', 401),
+    );
   });
   await page.goto('/share/protected');
   await page.getByLabel('Password').fill('open sesame 42');
@@ -113,9 +115,7 @@ test('a guest sees the workspace shell but no member or guest administration', a
   await expect(
     page.getByText('Only workspace admins and owners can change these settings.'),
   ).toBeVisible();
-  await expect(
-    page.getByText('Only workspace admins and owners can manage guests.'),
-  ).toBeVisible();
+  await expect(page.getByText('Only workspace admins and owners can manage guests.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Invite guest' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add member' })).toHaveCount(0);
 });

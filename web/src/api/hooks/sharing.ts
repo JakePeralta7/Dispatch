@@ -52,13 +52,13 @@ function invalidateGuests(
   void queryClient.invalidateQueries({ queryKey: guestsQueryKey(workspaceId) });
 }
 
-/** A project's public share links (metadata only; viewer+). */
-export function useShareLinks(projectId: number | null) {
+/** A project's public share links (metadata only; admin+). */
+export function useShareLinks(projectId: number | null, enabled = true) {
   return useQuery({
     queryKey: shareLinksQueryKey(projectId ?? -1),
     queryFn: ({ signal }) =>
       apiGet<Items<ShareLinkRead>>(`/projects/${projectId}/share-links`, { signal }),
-    enabled: projectId !== null,
+    enabled: projectId !== null && enabled,
   });
 }
 

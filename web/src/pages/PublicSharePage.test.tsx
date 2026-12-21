@@ -63,7 +63,10 @@ describe('PublicSharePage', () => {
         const body = parseBody(init);
         return body.password === 'open sesame 42'
           ? { body: { unlock_token: 'unlock-1', expires_at: '2026-01-01T02:00:00Z' } }
-          : { status: 403, body: errorBody('share_password_invalid', 'The password is incorrect.') };
+          : {
+              status: 403,
+              body: errorBody('share_password_invalid', 'The password is incorrect.'),
+            };
       },
       '/public/shares/protected': (init) => {
         const token = new Headers(init.headers).get('X-Share-Unlock');

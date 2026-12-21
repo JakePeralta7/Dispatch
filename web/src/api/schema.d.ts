@@ -7902,8 +7902,8 @@ export interface components {
          * @description Everything one public link may reveal, and nothing else.
          *
          *     ``scope`` selects which section is populated: ``project`` fills
-         *     ``boards`` + ``tasks``, ``board`` fills ``board`` + ``statuses`` +
-         *     ``tasks``, ``task`` fills ``task``.
+         *     ``tasks``, ``board`` fills ``board`` + ``statuses`` + ``tasks``,
+         *     ``task`` fills ``task``.
          */
         PublicShareRead: {
             board?: components["schemas"]["PublicBoardInfo"] | null;

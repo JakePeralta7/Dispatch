@@ -189,13 +189,14 @@ function CreateShareDialog({ projectId, onCreated, onClose }: CreateShareDialogP
 
 /** Share-link administration for one project (admin+ creates/revokes). */
 export function ShareLinksSection({ project }: { project: ProjectRead }) {
-  const links = useShareLinks(project.id);
+  const canManage = project.role === 'admin' || project.role === 'owner';
+  // The list is admin+ server-side: do not fire a doomed request for viewers.
+  const links = useShareLinks(project.id, canManage);
   const revoke = useRevokeShareLink(project.id);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ShareLinkCreated | null>(null);
   const [revoking, setRevoking] = useState<ShareLinkRead | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
-  const canManage = project.role === 'admin' || project.role === 'owner';
   const items = links.data?.items ?? [];
 
   const copyLink = async (token: string) => {
