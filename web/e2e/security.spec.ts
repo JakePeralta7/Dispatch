@@ -161,9 +161,7 @@ test('login completes the MFA challenge before entering the app', async ({ page 
   await expect(page.getByRole('heading', { name: 'My Projects' })).toBeVisible();
 });
 
-test('security page revokes other sessions and has no serious axe violations', async ({
-  page,
-}) => {
+test('security page revokes other sessions and has no serious axe violations', async ({ page }) => {
   const state = makeState();
   state.signedIn = true;
   state.mfaEnabled = true;

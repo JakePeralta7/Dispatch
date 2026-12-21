@@ -1,7 +1,6 @@
 """Security hardening: MFA, session management and the security audit log.
 
-Additive migration on the 0016 head (provisional 0017; the orchestrator
-renumbers it on rebase).
+Additive migration on the 0021 head (project overview); revision 0022.
 
 * ``session`` gains ``mfa_verified_at`` (NULL while a login is waiting for
   its second factor), ``mfa_setup_required`` (the post-grace restricted
@@ -101,9 +100,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "code_hash", name="uq_mfa_recovery_code_user_hash"),
     )
-    op.create_index(
-        "ix_mfa_recovery_code_user_id", "mfa_recovery_code", ["user_id"], unique=False
-    )
+    op.create_index("ix_mfa_recovery_code_user_id", "mfa_recovery_code", ["user_id"], unique=False)
 
     op.create_table(
         "security_event",
@@ -117,9 +114,7 @@ def upgrade() -> None:
         sa.Column("detail", JSONB, server_default=sa.text("'{}'::jsonb"), nullable=False),
         sa.Column("request_id", sa.String(length=64), nullable=True),
         *_timestamps(),
-        sa.CheckConstraint(
-            "outcome IN ('success', 'failure', 'denied', 'info')", name="outcome"
-        ),
+        sa.CheckConstraint("outcome IN ('success', 'failure', 'denied', 'info')", name="outcome"),
         sa.ForeignKeyConstraint(["user_id"], ["user.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["actor_id"], ["user.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
@@ -129,9 +124,7 @@ def upgrade() -> None:
         "ix_security_event_type_created", "security_event", ["event_type", "created_at"]
     )
     op.create_index("ix_security_event_user_created", "security_event", ["user_id", "created_at"])
-    op.create_index(
-        "ix_security_event_actor_created", "security_event", ["actor_id", "created_at"]
-    )
+    op.create_index("ix_security_event_actor_created", "security_event", ["actor_id", "created_at"])
 
 
 def downgrade() -> None:
