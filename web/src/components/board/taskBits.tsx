@@ -1,5 +1,5 @@
 import { Badge } from '@ui';
-import { Eye, ListTree, Paperclip } from 'lucide-react';
+import { Diamond, Eye, ListTree, Lock, Paperclip } from 'lucide-react';
 import type { TaskPriority, TaskRead } from '../../api/hooks';
 import { formatISODate, isOverdueDate } from '../../features/shared/dates';
 
@@ -70,6 +70,30 @@ export function SubtaskRollup({ task }: { task: TaskRead }) {
         {task.subtask_done}/{task.subtask_total}
       </span>
     </span>
+  );
+}
+
+export function MilestoneBadge({ task }: { task: TaskRead }) {
+  if (!task.is_milestone) return null;
+  return (
+    <Badge variant="info">
+      <Diamond size={12} aria-hidden="true" />
+      Milestone
+    </Badge>
+  );
+}
+
+export function BlockedBadge({ task }: { task: TaskRead }) {
+  if (!task.is_blocked) return null;
+  const label =
+    task.blocked_by_count === 1
+      ? '1 dependency relation'
+      : `${task.blocked_by_count} dependency relations`;
+  return (
+    <Badge variant="warning" title={label}>
+      <Lock size={12} aria-hidden="true" />
+      Blocked
+    </Badge>
   );
 }
 

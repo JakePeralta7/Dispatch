@@ -215,6 +215,7 @@ async def _export_tasks(
                 position_key=task.position_key,
                 version=task.version,
                 custom_fields=task.custom_fields,
+                is_milestone=task.is_milestone,
                 attachment_count=len(attachments),
                 tags=[tag_read(tag) for tag in tags_by_task.get(task.id, [])],
                 watcher_ids=watchers_by_task.get(task.id, []),

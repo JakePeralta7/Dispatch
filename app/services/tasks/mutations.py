@@ -31,10 +31,7 @@ from app.services.custom_fields import (
     copy_task_values,
     plan_task_patch_fields,
 )
-from app.services.task_status import (
-    apply_status_transition,
-    stamp_initial_completed_at,
-)
+from app.services.task_status import stamp_initial_completed_at
 from app.services.tasks.activity import (
     _record,
     publish_activity_row,
@@ -49,6 +46,11 @@ from app.services.tasks.core import (
     _resolve_board,
     _validate_status,
     resolve_task,
+)
+from app.services.tasks.dependencies import (
+    _blocked_snapshot,
+    _notify_unblocked,
+    _transition_with_dependencies,
 )
 from app.services.tasks.materialize import _attach_recurrence, _finish_task_write
 from app.services.tasks.positions import (
@@ -120,6 +122,13 @@ async def _create_task_flush(
         assignee = await _eligible_user(db, project, payload.assignee_id, "assignee_id")
 
     description_text = derive_text_or_422(payload.description_json, "description_json")
+    if payload.is_milestone and payload.due_date is None:
+        raise validation_error(
+            "milestone_due_date_required",
+            "A milestone needs a due date.",
+            "due_date",
+            "Set due_date when is_milestone is true.",
+        )
 
     await _column_locks(db, project.id, [status.id])
     after, before = await _neighbours(
@@ -155,6 +164,7 @@ async def _create_task_flush(
         position_key=position_key,
         version=1,
         custom_fields=payload.custom_fields,
+        is_milestone=bool(payload.is_milestone),
     )
     stamp_initial_completed_at(task, status)
     db.add(task)
@@ -277,6 +287,28 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     )
     status_changing = target_status.id != task.status_id
 
+    # Milestone invariant: a milestone must carry a due date. Validate the
+    # resulting state, not just the supplied fields (clearing the due date of
+    # an existing milestone is the same error).
+    if "is_milestone" in data and data["is_milestone"] is None:
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "is_milestone",
+            "Input should be a boolean",
+        )
+    resulting_milestone = (
+        bool(data["is_milestone"]) if "is_milestone" in data else task.is_milestone
+    )
+    resulting_due_date = data["due_date"] if "due_date" in data else task.due_date
+    if resulting_milestone and resulting_due_date is None:
+        raise validation_error(
+            "milestone_due_date_required",
+            "A milestone needs a due date.",
+            "due_date",
+            "Set due_date when is_milestone is true.",
+        )
+
     # Apply phase, recording only effective changes.
     changes: dict[str, object] = {}
 
@@ -311,6 +343,9 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     if "reminder_lead_minutes" in data and lead != task.reminder_lead_minutes:
         record("reminder_lead_minutes", task.reminder_lead_minutes, lead)
         task.reminder_lead_minutes = lead
+    if "is_milestone" in data and bool(data["is_milestone"]) != task.is_milestone:
+        record("is_milestone", task.is_milestone, bool(data["is_milestone"]))
+        task.is_milestone = bool(data["is_milestone"])
     if await apply_task_field_plan(db, task, field_plan, existing_field_values):
         changes["custom_fields"] = [
             json_value(old_custom_fields),
@@ -320,9 +355,25 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
         record("status_id", task.status_id, target_status.id)
     elif new_position is not None and new_position != task.position_key:
         record("position_key", task.position_key, new_position)
-    apply_status_transition(task, current_status, target_status, new_position=new_position)
-
-    await _finish_task_write(db, user, task, current_status, target_status, changes=changes)
+    unblocked_rows = await _transition_with_dependencies(
+        db,
+        project,
+        task,
+        current_status,
+        target_status,
+        new_position=new_position,
+        acknowledge=payload.acknowledge_blockers is True,
+        actor_id=user.id,
+    )
+    await _finish_task_write(
+        db,
+        user,
+        task,
+        current_status,
+        target_status,
+        changes=changes,
+        extra_rows=unblocked_rows,
+    )
     return await _build_read(db, user, project, task)
 
 
@@ -346,7 +397,16 @@ async def move_task(db: AsyncSession, user: User, task_id: int, payload: TaskMov
     )
     if position_key is None:  # pragma: no cover - always=True computes a key
         raise RuntimeError("a move always computes a position key")
-    apply_status_transition(task, current_status, target_status, new_position=position_key)
+    unblocked_rows = await _transition_with_dependencies(
+        db,
+        project,
+        task,
+        current_status,
+        target_status,
+        new_position=position_key,
+        acknowledge=payload.acknowledge_blockers is True,
+        actor_id=user.id,
+    )
     await _finish_task_write(
         db,
         user,
@@ -355,6 +415,7 @@ async def move_task(db: AsyncSession, user: User, task_id: int, payload: TaskMov
         target_status,
         verb="task.moved",
         changes={"from_status_id": current_status.id, "to_status_id": target_status.id},
+        extra_rows=unblocked_rows,
     )
     return await _build_read(db, user, project, task)
 
@@ -365,11 +426,17 @@ async def delete_task(db: AsyncSession, user: User, task_id: int) -> None:
     _require_role(role, "member")
     task = await _lock_task(db, task.id)
     await _recheck_live(db, task)
+    # Snapshot first: only tasks blocked by this (still live) blocker get the
+    # unblock notice, so deleting an already-done blocker stays silent.
+    unblocked_candidates = await _blocked_snapshot(db, task.id)
     task.deleted_at = utcnow()
     task.version += 1
     row = await _record(db, task, actor_id=user.id, verb="task.deleted", changes=None)
+    unblocked_rows = await _notify_unblocked(db, unblocked_candidates, actor_id=user.id)
     await db.commit()
     await publish_activity_row(db, row)
+    for unblocked in unblocked_rows:
+        await publish_activity_row(db, unblocked)
     return None
 
 
@@ -425,6 +492,7 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
         position_key=position_key,
         version=1,
         custom_fields=copy.deepcopy(source.custom_fields),
+        is_milestone=source.is_milestone,
     )
     stamp_initial_completed_at(task, status, current=source.completed_at)
     db.add(task)

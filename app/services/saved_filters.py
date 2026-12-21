@@ -50,6 +50,8 @@ _CRITERIA_KEYS = frozenset(
         "created_by",
         "watcher",
         "completed",
+        # EAB94 milestone filter.
+        "is_milestone",
         # EAB82 custom-field filters.
         "custom_field_id",
         "custom_field_value",
@@ -115,9 +117,9 @@ def validate_criteria(raw: Any) -> dict[str, object]:
             normalized[key] = list(value)
         elif key in _DATE_KEYS:
             normalized[key] = _iso_date(value, key)
-        elif key == "completed":
+        elif key in ("completed", "is_milestone"):
             if type(value) is not bool:
-                raise _invalid("completed must be a boolean.")
+                raise _invalid(f"{key} must be a boolean.")
             normalized[key] = value
         elif key == "status_category":
             if value not in _CATEGORY_VALUES:

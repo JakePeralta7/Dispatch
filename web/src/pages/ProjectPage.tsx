@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   ConflictPanel,
+  Dialog,
   EmptyState,
   ErrorState,
   Menu,
@@ -230,6 +231,14 @@ export function ProjectPage() {
     }
   };
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  // A blocked move under the `warn` policy: the server answered 409
+  // task_blocked_warning and the same move may be retried with an explicit
+  // acknowledgement. `block` is a hard refusal (toast only).
+  const [blockedWarning, setBlockedWarning] = useState<{
+    task: TaskRead;
+    payload: TaskMovePayload;
+    message: string;
+  } | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   // Multi-select is page state: one mode spans both views, the set holds task
@@ -463,12 +472,23 @@ export function ProjectPage() {
     });
   };
 
-  const handleMoveRequest = (task: TaskRead, payload: TaskMovePayload) => {
+  const submitMove = (task: TaskRead, payload: TaskMovePayload, acknowledged: boolean) => {
     setConflictMessage(null);
     moveTask.mutate(
-      { taskId: task.id, payload },
+      {
+        taskId: task.id,
+        payload: acknowledged ? { ...payload, acknowledge_blockers: true } : payload,
+      },
       {
         onError: (error) => {
+          if (error instanceof ApiError && error.code === 'task_blocked_warning') {
+            setBlockedWarning({ task, payload, message: error.message });
+            return;
+          }
+          if (error instanceof ApiError && error.code === 'task_blocked') {
+            toast.error(error.message);
+            return;
+          }
           if (
             error instanceof ApiError &&
             (error.status === 409 || error.code === 'version_conflict')
@@ -483,6 +503,9 @@ export function ProjectPage() {
       },
     );
   };
+
+  const handleMoveRequest = (task: TaskRead, payload: TaskMovePayload) =>
+    submitMove(task, payload, false);
 
   const handleReloadAfterConflict = () => {
     setConflictMessage(null);
@@ -718,6 +741,41 @@ export function ProjectPage() {
               </span>
             </Alert>
           </div>
+        ) : null}
+
+        {blockedWarning !== null ? (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open && !moveTask.isPending) setBlockedWarning(null);
+            }}
+            title="This task is blocked"
+            description={blockedWarning.message}
+          >
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                className="touch-target"
+                onClick={() => setBlockedWarning(null)}
+                disabled={moveTask.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="touch-target"
+                loading={moveTask.isPending}
+                onClick={() => {
+                  const warning = blockedWarning;
+                  setBlockedWarning(null);
+                  submitMove(warning.task, warning.payload, true);
+                }}
+              >
+                Start anyway
+              </Button>
+            </div>
+          </Dialog>
         ) : null}
 
         {conflictMessage !== null ? (

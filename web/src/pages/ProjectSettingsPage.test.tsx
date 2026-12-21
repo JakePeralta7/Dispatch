@@ -18,6 +18,7 @@ function makeProject(overrides: Record<string, unknown> = {}) {
     key_prefix: 'DSP',
     description: 'Alpha work',
     is_archived: false,
+    dependency_enforcement: 'warn',
     role: 'owner',
     created_at: ISO,
     updated_at: ISO,
@@ -255,6 +256,7 @@ function stubProjectSettings(options: StubOptions = {}) {
         body: makeProject({
           role: options.role ?? 'owner',
           is_archived: options.archived === true,
+          dependency_enforcement: 'warn',
         }),
       };
     },

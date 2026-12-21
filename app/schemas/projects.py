@@ -9,6 +9,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.models import Project, ProjectMember, User
 from app.schemas.common import Name150, Role, SlugValue
+from app.vocabularies import DependencyPolicy
 
 
 class ProjectCreate(BaseModel):
@@ -24,6 +25,8 @@ class ProjectPatch(BaseModel):
     name: Name150 | None = None
     description: str | None = None
     is_archived: bool | None = None
+    #: Dependency policy when a blocked task moves into an in-progress status.
+    dependency_enforcement: DependencyPolicy | None = None
 
 
 class ProjectRead(BaseModel):
@@ -34,6 +37,7 @@ class ProjectRead(BaseModel):
     key_prefix: str
     description: str | None
     is_archived: bool
+    dependency_enforcement: DependencyPolicy = "warn"
     created_at: datetime
     updated_at: datetime
     role: Role
@@ -65,6 +69,7 @@ def project_read(project: Project, role: str) -> ProjectRead:
         key_prefix=project.key_prefix,
         description=project.description,
         is_archived=project.is_archived,
+        dependency_enforcement=cast(DependencyPolicy, project.dependency_enforcement),
         created_at=project.created_at,
         updated_at=project.updated_at,
         role=cast(Role, role),

@@ -7,7 +7,13 @@ import {
   taskCustomFieldValue,
 } from '../../features/custom-fields';
 import { isOverdueDate } from '../../features/shared/dates';
-import { AssigneeChip, DueDateLabel, PriorityBadge } from './taskBits';
+import {
+  AssigneeChip,
+  BlockedBadge,
+  DueDateLabel,
+  MilestoneBadge,
+  PriorityBadge,
+} from './taskBits';
 
 /**
  * List view over the fetched top-level tasks (client sorting inside
@@ -78,6 +84,18 @@ export function TaskListView({
       cell: (task) => <Badge variant="neutral">{task.status.name}</Badge>,
     },
     {
+      id: 'flags',
+      header: 'Flags',
+      sortable: true,
+      sortValue: (task) => Number(task.is_milestone) * 2 + Number(task.is_blocked),
+      cell: (task) => (
+        <span className="flex flex-wrap gap-1">
+          <MilestoneBadge task={task} />
+          <BlockedBadge task={task} />
+        </span>
+      ),
+    },
+    {
       id: 'priority',
       header: 'Priority',
       sortable: true,
@@ -136,6 +154,8 @@ export function TaskListView({
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-fg">{task.key}</span>
         <Badge variant="neutral">{task.status.name}</Badge>
+        <MilestoneBadge task={task} />
+        <BlockedBadge task={task} />
         <PriorityBadge priority={task.priority} />
       </span>
       <span className="text-fg">{task.title}</span>

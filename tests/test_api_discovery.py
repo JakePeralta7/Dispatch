@@ -248,6 +248,7 @@ async def test_saved_filter_accepts_advanced_criteria(authed_client, db_session)
             "created_by": "me",
             "watcher": 42,
             "completed": False,
+            "is_milestone": True,
         }
         created = await client.post(
             "/api/v1/saved-filters",
@@ -257,12 +258,14 @@ async def test_saved_filter_accepts_advanced_criteria(authed_client, db_session)
         stored = created.json()["criteria"]
         assert stored["priority"] == ["high", "urgent"]
         assert stored["completed"] is False
+        assert stored["is_milestone"] is True
         assert stored["due_before"] == "2026-02-01"
 
         for bad in (
             {"priority": ["loud"]},
             {"due_before": "not-a-date"},
             {"completed": "yes"},
+            {"is_milestone": "yes"},
             {"watcher": [1]},
             {"unknown_key": 1},
         ):

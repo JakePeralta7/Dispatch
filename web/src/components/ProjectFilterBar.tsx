@@ -335,6 +335,7 @@ export function ProjectFilterBar({
     Number(value.createdById !== null) +
     Number(value.watcherId !== null) +
     Number(value.completed !== null) +
+    Number(value.milestone !== null) +
     value.customFieldFilters.length +
     value.customFieldEmpty.length;
   const clearFilters = () => onChange({ ...EMPTY_FILTERS });
@@ -474,6 +475,19 @@ export function ProjectFilterBar({
                 { value: '', label: 'Any completion' },
                 { value: 'false', label: 'Open' },
                 { value: 'true', label: 'Completed' },
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <SelectField
+              id="filter-milestone"
+              label="Milestone"
+              value={value.milestone === null ? '' : String(value.milestone)}
+              onChange={(next) => set({ milestone: next === '' ? null : next === 'true' })}
+              options={[
+                { value: '', label: 'Any task' },
+                { value: 'true', label: 'Milestones only' },
+                { value: 'false', label: 'Non-milestones' },
               ]}
             />
           </div>

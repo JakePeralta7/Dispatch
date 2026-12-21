@@ -7,7 +7,7 @@
  * Criteria shape (mirrors the backend validator): {status_ids[],
  * status_category, assignee_id|'me', project_ids[], tag_ids[], due, q,
  * priority[], due_before, due_after, start_before, start_after,
- * created_by|'me', watcher|'me', completed,
+ * created_by|'me', watcher|'me', completed, is_milestone,
  * custom_field_id[]/custom_field_value[] (positional pairs),
  * custom_field_empty[] (field ids), custom_sort ("<field_id>:asc|desc")}.
  * Tag matching is ANY-of (a task needs at least one selected tag), the
@@ -49,6 +49,7 @@ export interface TaskFilterCriteria {
   created_by?: number | 'me';
   watcher?: number | 'me';
   completed?: boolean;
+  is_milestone?: boolean;
   custom_field_id?: number[];
   custom_field_value?: string[];
   custom_field_empty?: number[];
@@ -76,6 +77,7 @@ export interface ProjectTaskFilters {
   createdById: number | 'me' | null;
   watcherId: number | 'me' | null;
   completed: boolean | null;
+  milestone: boolean | null;
   customFieldFilters: CustomFieldFilter[];
   customFieldEmpty: number[];
   /** "<field_id>:asc|desc" for the server-side field sort. */
@@ -97,6 +99,7 @@ export const EMPTY_FILTERS: ProjectTaskFilters = {
   createdById: null,
   watcherId: null,
   completed: null,
+  milestone: null,
   customFieldFilters: [],
   customFieldEmpty: [],
   customSort: null,
@@ -166,7 +169,7 @@ function parseIsoDate(raw: string | null): string {
   return raw !== null && isIsoDate(raw) ? raw : '';
 }
 
-function parseCompleted(raw: string | null): boolean | null {
+function parseBoolean(raw: string | null): boolean | null {
   if (raw === 'true') return true;
   if (raw === 'false') return false;
   return null;
@@ -301,7 +304,17 @@ const FILTER_FIELDS: readonly FilterFieldSpec[] = [
     multi: false,
     toCriteria: (value) => value ?? undefined,
     fromCriteria: (raw) => (typeof raw === 'boolean' ? raw : null),
-    fromParams: (values) => parseCompleted(values[0] ?? null),
+    fromParams: (values) => parseBoolean(values[0] ?? null),
+    toParams: (value) => (value === null ? [] : [String(value)]),
+  },
+  {
+    criteriaKey: 'is_milestone',
+    field: 'milestone',
+    param: 'is_milestone',
+    multi: false,
+    toCriteria: (value) => value ?? undefined,
+    fromCriteria: (raw) => (typeof raw === 'boolean' ? raw : null),
+    fromParams: (values) => parseBoolean(values[0] ?? null),
     toParams: (value) => (value === null ? [] : [String(value)]),
   },
 ];
@@ -430,6 +443,7 @@ export function isEmptyFilters(filters: ProjectTaskFilters): boolean {
     filters.createdById === null &&
     filters.watcherId === null &&
     filters.completed === null &&
+    filters.milestone === null &&
     filters.customFieldFilters.length === 0 &&
     filters.customFieldEmpty.length === 0 &&
     filters.customSort === null
@@ -453,6 +467,7 @@ export function filtersEqual(a: ProjectTaskFilters, b: ProjectTaskFilters): bool
     a.createdById === b.createdById &&
     a.watcherId === b.watcherId &&
     a.completed === b.completed &&
+    a.milestone === b.milestone &&
     a.customFieldFilters.length === b.customFieldFilters.length &&
     a.customFieldFilters.every(
       (pair, index) =>
@@ -609,6 +624,7 @@ export function taskMatchesFilters(
   if (filters.completed !== null && (task.completed_at !== null) !== filters.completed) {
     return false;
   }
+  if (filters.milestone !== null && task.is_milestone !== filters.milestone) return false;
   for (const pair of filters.customFieldFilters) {
     const field = fields.find((candidate) => candidate.id === pair.fieldId);
     if (!customFieldValueMatches(field, taskCustomFieldValue(task, pair.fieldId), pair.value)) {

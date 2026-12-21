@@ -86,6 +86,8 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     "task.watcher_removed": "task.updated",
     "task.relation_added": "task.updated",
     "task.relation_removed": "task.updated",
+    # Dependencies (EAB-94): becoming unblocked is a task update.
+    "task.unblocked": "task.updated",
     # Recurrence (EAB-89) mutates the task's scheduling fields.
     "task.recurrence_changed": "task.updated",
     "task.recurrence_removed": "task.updated",

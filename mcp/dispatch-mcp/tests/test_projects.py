@@ -98,6 +98,11 @@ class TestUpdateAndArchiveProject:
         assert (call.method, call.path) == ("PATCH", "/projects/11")
         assert call.json == {"is_archived": False}
 
+    def test_dependency_policy_passes_through(self):
+        client = FakeClient([make_response({"id": 11})])
+        do_update_project(client, 11, dependency_enforcement="block")
+        assert client.calls[0].json == {"dependency_enforcement": "block"}
+
     def test_archive_posts_to_archive_route(self):
         client = FakeClient([make_response({"id": 11, "is_archived": True})])
         assert do_archive_project(client, 11)["is_archived"] is True

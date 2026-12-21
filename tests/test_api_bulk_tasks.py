@@ -782,3 +782,149 @@ async def test_bulk_accepts_the_item_cap_and_rejects_more(authed_client, db_sess
             },
         )
         assert over_cap.status_code == 422
+
+
+async def test_bulk_status_respects_dependency_policy(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkDep", prefix="BDP")
+    async with authed_client(env["owner"]) as client:
+        blocker = await _create(client, env, "Blocker")
+        blocked = await _create(client, env, "Blocked")
+        relation = await client.post(
+            f"/api/v1/tasks/{blocker['id']}/relations",
+            json={"related_task_id": blocked["id"], "relation": "blocks"},
+        )
+        assert relation.status_code == 201, relation.text
+
+        # Default warn policy: the item reports the coded warning and the row
+        # is rolled back by its savepoint.
+        warned = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"status_id": env["doing"].id},
+                "items": [{"task_id": blocked["id"]}],
+            },
+        )
+        assert warned.status_code == 200, warned.text
+        warning_item = warned.json()["results"][0]
+        assert (warning_item["outcome"], warning_item["code"]) == (
+            "conflict",
+            "task_blocked_warning",
+        )
+        assert (await client.get(f"/api/v1/tasks/{blocked['id']}")).json()["status_id"] == env[
+            "todo"
+        ].id
+
+        acknowledged = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"status_id": env["doing"].id},
+                "items": [{"task_id": blocked["id"], "acknowledge_blockers": True}],
+            },
+        )
+        assert acknowledged.json()["results"][0]["outcome"] == "success"
+
+        project = await client.patch(
+            f"/api/v1/projects/{env['project'].id}",
+            json={"dependency_enforcement": "block"},
+        )
+        assert project.status_code == 200, project.text
+        back = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"status_id": env["todo"].id},
+                "items": [{"task_id": blocked["id"]}],
+            },
+        )
+        assert back.json()["results"][0]["outcome"] == "success"
+        hard = await _bulk(
+            client,
+            env,
+            {
+                "operation": "move",
+                "items": [
+                    {
+                        "task_id": blocked["id"],
+                        "status_id": env["doing"].id,
+                        "acknowledge_blockers": True,
+                    }
+                ],
+            },
+        )
+        hard_item = hard.json()["results"][0]
+        assert (hard_item["outcome"], hard_item["code"]) == ("conflict", "task_blocked")
+
+        assert (
+            await client.patch(
+                f"/api/v1/projects/{env['project'].id}",
+                json={"dependency_enforcement": "off"},
+            )
+        ).status_code == 200
+        free = await _bulk(
+            client,
+            env,
+            {
+                "operation": "move",
+                "items": [{"task_id": blocked["id"], "status_id": env["doing"].id}],
+            },
+        )
+        assert free.json()["results"][0]["outcome"] == "success"
+
+
+async def test_bulk_completion_and_delete_emit_unblock_notices(authed_client, db_session) -> None:
+    env = await _env(db_session, name="BulkUnblock", prefix="BUN")
+    async with authed_client(env["owner"]) as client:
+        blocker = await _create(client, env, "Blocker")
+        blocked = await _create(client, env, "Blocked")
+        assert (
+            await client.post(
+                f"/api/v1/tasks/{blocker['id']}/relations",
+                json={"related_task_id": blocked["id"], "relation": "blocks"},
+            )
+        ).status_code == 201
+
+        completed = await _bulk(
+            client,
+            env,
+            {
+                "operation": "update",
+                "fields": {"status_id": env["done"].id},
+                "items": [{"task_id": blocker["id"]}],
+            },
+        )
+        assert completed.json()["results"][0]["outcome"] == "success"
+        entries = await _activity(client, blocked["id"])
+        assert [entry["verb"] for entry in entries].count("task.unblocked") == 1
+
+        # Deleting the already-done blocker must not emit a second notice.
+        deleted = await _bulk(
+            client,
+            env,
+            {"operation": "delete", "items": [{"task_id": blocker["id"]}]},
+        )
+        assert deleted.json()["results"][0]["outcome"] == "success"
+        entries = await _activity(client, blocked["id"])
+        assert [entry["verb"] for entry in entries].count("task.unblocked") == 1
+
+        # An unfinished blocker deleted in bulk unblocks its target.
+        other_blocker = await _create(client, env, "Other blocker")
+        other_blocked = await _create(client, env, "Other blocked")
+        assert (
+            await client.post(
+                f"/api/v1/tasks/{other_blocker['id']}/relations",
+                json={"related_task_id": other_blocked["id"], "relation": "blocks"},
+            )
+        ).status_code == 201
+        removed = await _bulk(
+            client,
+            env,
+            {"operation": "delete", "items": [{"task_id": other_blocker["id"]}]},
+        )
+        assert removed.json()["results"][0]["outcome"] == "success"
+        entries = await _activity(client, other_blocked["id"])
+        assert [entry["verb"] for entry in entries].count("task.unblocked") == 1

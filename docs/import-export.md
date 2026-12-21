@@ -105,11 +105,16 @@ run says so and a real import answers `422 import_invalid` without writing.
 | Custom fields | `Custom Field: X` columns | Every unmapped column | `customFieldItems` | `Custom field (X)` columns |
 | Attachments | No | No | Metadata skipped (warning) | No |
 | Relations/dependencies | No | No | No | No |
+| Milestones | No | No | No | No |
 | Activity history | No | No | No | No |
 | Archived/closed items | Completed tasks keep Done | No | Closed cards -> Done | No |
 
 The Dispatch CSV export additionally appends `assignee_username` (see
 "Archive compatibility"); it is not part of the external source formats.
+Milestones and the project dependency policy travel only in the versioned
+JSON archive (the CSV export is a flat task table and drops both); importing
+an archive normalises a milestone without a due date by dropping the flag
+with a warning, and skips dependency edges that would close a cycle.
 
 Limitations that follow from the source exports, not from Dispatch:
 

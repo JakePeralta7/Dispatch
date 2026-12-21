@@ -1,5 +1,5 @@
 /** Due/start dates and estimate, each committed on blur or by its button. */
-import { Button, Field, FormField, Input } from '@ui';
+import { Button, Field, FormField, Input, Switch } from '@ui';
 import { toast } from 'sonner';
 import type { TaskDetailRead, TaskPatchPayload } from '../../api/hooks';
 import { Section } from './Section';
@@ -85,6 +85,29 @@ export function TaskDetailFields({ detail, readOnly, drafts, patchDetail }: Task
             disabled={readOnly}
             onChange={drafts.setEstimateDraft}
           />
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch
+            id="task-detail-milestone"
+            aria-label="Milestone"
+            checked={detail.is_milestone}
+            disabled={readOnly}
+            onCheckedChange={(checked) => {
+              if (checked && detail.due_date === null) {
+                toast.error('Set a due date before marking this task as a milestone.');
+                return;
+              }
+              patchDetail({ is_milestone: checked });
+            }}
+          />
+          <span className="space-y-0.5">
+            <label htmlFor="task-detail-milestone" className="block text-sm font-medium text-fg">
+              Milestone
+            </label>
+            <span className="block text-caption text-fg-muted">
+              A checkpoint rather than a unit of work; it needs a due date.
+            </span>
+          </span>
         </div>
         {drafts.estimateDraft !== null ? (
           <Button

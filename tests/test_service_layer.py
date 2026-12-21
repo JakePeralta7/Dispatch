@@ -102,14 +102,16 @@ def test_parse_key_number_service_helper() -> None:
 
 def test_saved_filter_criteria_validation_in_service() -> None:
     normalized = saved_filter_service.validate_criteria(
-        {"status_ids": [1, 2], "q": None, "assignee_id": "me"}
+        {"status_ids": [1, 2], "q": None, "assignee_id": "me", "is_milestone": True}
     )
-    assert normalized == {"status_ids": [1, 2], "assignee_id": "me"}
+    assert normalized == {"status_ids": [1, 2], "assignee_id": "me", "is_milestone": True}
     with pytest.raises(AppError) as caught:
         saved_filter_service.validate_criteria({"bogus": 1})
     assert caught.value.status == 422
     with pytest.raises(AppError):
         saved_filter_service.validate_criteria({"due": "someday"})
+    with pytest.raises(AppError):
+        saved_filter_service.validate_criteria({"is_milestone": "yes"})
 
 
 # --- tasks service callable without HTTP -------------------------------------

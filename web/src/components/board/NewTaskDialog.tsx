@@ -1,4 +1,4 @@
-import { Button, Dialog, Field, FormField, Select } from '@ui';
+import { Button, CheckboxField, Dialog, Field, FormField, Input, Select } from '@ui';
 import { type FormEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { errorMessage } from '../../api/errors';
@@ -46,6 +46,8 @@ export function NewTaskDialog({
     defaultStatusId !== null ? String(defaultStatusId) : '',
   );
   const [assigneeId, setAssigneeId] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [milestone, setMilestone] = useState(false);
   const templates = taskTemplates.data?.items ?? [];
   const selectedTemplate = templates.find((template) => String(template.id) === templateId);
   const pending = createTask.isPending || instantiateTemplate.isPending;
@@ -62,6 +64,10 @@ export function NewTaskDialog({
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
+    if (milestone && dueDate === '') {
+      toast.error('A milestone needs a due date.');
+      return;
+    }
     const parsedStatus = Number.parseInt(statusId, 10);
     const parsedAssignee = Number.parseInt(assigneeId, 10);
     if (selectedTemplate !== undefined) {
@@ -76,6 +82,8 @@ export function NewTaskDialog({
             ...(Number.isFinite(parsedAssignee) && assigneeId !== ''
               ? { assignee_id: parsedAssignee }
               : {}),
+            ...(dueDate !== '' ? { due_date: dueDate } : {}),
+            ...(milestone ? { is_milestone: true } : {}),
           },
         },
         {
@@ -97,6 +105,8 @@ export function NewTaskDialog({
         ...(Number.isFinite(parsedAssignee) && assigneeId !== ''
           ? { assignee_id: parsedAssignee }
           : {}),
+        ...(dueDate !== '' ? { due_date: dueDate } : {}),
+        ...(milestone ? { is_milestone: true } : {}),
       },
       {
         onSuccess: (result) => {
@@ -163,6 +173,24 @@ export function NewTaskDialog({
             ))}
           </Select>
         </Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field id="new-task-due" label="Due date (optional)">
+            <Input
+              aria-label="Due date"
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+            />
+          </Field>
+          <div className="flex items-end pb-2">
+            <CheckboxField
+              id="new-task-milestone"
+              label="Milestone"
+              checked={milestone}
+              onChange={setMilestone}
+            />
+          </div>
+        </div>
         <Field id="new-task-assignee" label="Assignee (optional)">
           <Select
             value={assigneeId}

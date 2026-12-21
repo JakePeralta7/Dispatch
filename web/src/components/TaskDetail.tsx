@@ -16,9 +16,8 @@
  */
 
 import { Alert, Badge, ErrorState, Skeleton, Slideover } from '@ui';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import { ApiError } from '../api/client';
 import {
   type PatchTaskVariables,
   type ProjectMemberRead,
@@ -43,6 +42,7 @@ import { TaskDetailSubtasks } from './task-detail/TaskDetailSubtasks';
 import { TaskDetailTags } from './task-detail/TaskDetailTags';
 import { useTaskDetailConfirmations } from './task-detail/useTaskDetailConfirmations';
 import { useTaskDrafts } from './task-detail/useTaskDrafts';
+import { useTaskPatchErrors } from './task-detail/useTaskPatchErrors';
 
 export { TaskDetailSubtaskFormShell } from './task-detail/TaskDetailSubtasks';
 
@@ -79,34 +79,31 @@ export function TaskDetail({
   const detail = detailQuery.data;
   const patchTask = usePatchTask(projectId);
   const drafts = useTaskDrafts(detail);
-  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
-
-  const handlePatchError = (error: unknown, fallback: string) => {
-    if (error instanceof ApiError && (error.status === 409 || error.code === 'version_conflict')) {
-      setConflictMessage(
-        error.message || 'This task changed on the server. Reload to see the latest version.',
-      );
-    } else {
-      toast.error(error instanceof Error ? error.message : fallback);
-    }
-  };
-
+  const errors = useTaskPatchErrors({
+    patch: (taskId, payload) => patchTask.mutateAsync({ taskId, payload }),
+    version: (partial) => (typeof partial.version === 'number' ? partial.version : detail?.version),
+  });
   const patchDetail = (partial: TaskPatchPayload, callbacks?: { onSuccess?: () => void }) => {
     if (detail === undefined) return;
     patchTask.mutate(
       { taskId: detail.id, payload: { ...partial, version: detail.version } },
       {
         onSuccess: () => callbacks?.onSuccess?.(),
-        onError: (error) => handlePatchError(error, 'Could not save the task.'),
+        onError: (error) =>
+          errors.handleError(error, 'Could not save the task.', partial, detail.id),
       },
     );
   };
-
   const patchSubtask = (variables: PatchTaskVariables) =>
     patchTask.mutate(variables, {
-      onError: (error) => handlePatchError(error, 'Could not update the subtask.'),
+      onError: (error) =>
+        errors.handleError(
+          error,
+          'Could not update the subtask.',
+          variables.payload,
+          variables.taskId,
+        ),
     });
-
   const saveDescription = () => {
     if (detail === undefined || !drafts.descriptionDirty) return;
     drafts.setDescriptionSaving(true);
@@ -123,14 +120,14 @@ export function TaskDetail({
           drafts.setDescriptionDraft(undefined);
           toast.success('Description saved');
         },
-        onError: (error) => handlePatchError(error, 'Could not save the description.'),
+        onError: (error) => errors.handleError(error, 'Could not save the description.'),
         onSettled: () => drafts.setDescriptionSaving(false),
       },
     );
   };
 
   const doReload = async () => {
-    setConflictMessage(null);
+    errors.clearConflict();
     drafts.resetDrafts();
     // Remount the description editor only AFTER the refetch resolves, so
     // its initialJson is the reloaded document, not the cached stale one.
@@ -156,6 +153,8 @@ export function TaskDetail({
           detail === undefined ? undefined : (
             <span className="inline-flex items-center gap-2">
               <span>{detail.status.name}</span>
+              {detail.is_milestone ? <Badge variant="info">Milestone</Badge> : null}
+              {detail.is_blocked ? <Badge variant="warning">Blocked</Badge> : null}
               {detail.watching ? <Badge variant="info">Watching</Badge> : null}
             </span>
           )
@@ -180,7 +179,12 @@ export function TaskDetail({
               </Alert>
             ) : null}
 
-            <TaskConflictPanel message={conflictMessage} onReload={confirmations.requestReload} />
+            {errors.blockedDialog}
+
+            <TaskConflictPanel
+              message={errors.conflictMessage}
+              onReload={confirmations.requestReload}
+            />
 
             <TaskDetailHeader
               projectId={projectId}

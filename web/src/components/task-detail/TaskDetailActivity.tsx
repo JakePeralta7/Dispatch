@@ -23,6 +23,7 @@ const VERB_LABELS: Record<string, string> = {
   'task.watcher_removed': 'removed a watcher',
   'task.relation_added': 'added a relation',
   'task.relation_removed': 'removed a relation',
+  'task.unblocked': 'unblocked this task',
 };
 
 /** Human sentence fragment for an activity verb ("Alice created this task"). */
@@ -42,6 +43,7 @@ const FIELD_LABELS: Record<string, string> = {
   start_date: 'Start date',
   estimate: 'Estimate',
   status_id: 'Status',
+  is_milestone: 'Milestone',
   position_key: 'Position',
   custom_fields: 'Custom fields',
 };

@@ -1,5 +1,5 @@
 /** Relation list plus add-by-task-key form. */
-import { Badge, Button, Field, Input, Select } from '@ui';
+import { Alert, Badge, Button, Field, Input, Select } from '@ui';
 import { Plus, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
@@ -29,7 +29,7 @@ export function TaskDetailRelations({
   const createRelation = useCreateTaskRelation(projectId);
   const deleteRelation = useDeleteTaskRelation(projectId);
   const [relationKey, setRelationKey] = useState('');
-  const [relationKind, setRelationKind] = useState<'blocks' | 'related'>('blocks');
+  const [relationKind, setRelationKind] = useState<'blocks' | 'blocked_by' | 'related'>('blocks');
   const [relationError, setRelationError] = useState<string | null>(null);
   const [relationResolving, setRelationResolving] = useState(false);
 
@@ -61,11 +61,21 @@ export function TaskDetailRelations({
       setRelationError('A task cannot relate to itself.');
       return;
     }
+    // "Blocked by" is the inverse of a blocks row: the target is the
+    // blocker, so the relation is created from the other task's endpoint.
     createRelation.mutate(
-      {
-        taskId: detail.id,
-        payload: { related_task_id: target.id, relation: relationKind },
-      },
+      relationKind === 'blocked_by'
+        ? {
+            taskId: target.id,
+            payload: { related_task_id: detail.id, relation: 'blocks' as const },
+          }
+        : {
+            taskId: detail.id,
+            payload: {
+              related_task_id: target.id,
+              relation: relationKind === 'related' ? ('related' as const) : ('blocks' as const),
+            },
+          },
       {
         onSuccess: () => setRelationKey(''),
         onError: (error) => {
@@ -91,6 +101,12 @@ export function TaskDetailRelations({
 
   return (
     <Section title="Relations">
+      {detail.is_blocked ? (
+        <Alert variant="warning" role="status">
+          This task is blocked: at least one blocking dependency is unfinished. Finish the blocking
+          tasks or remove the relation to start it.
+        </Alert>
+      ) : null}
       {detail.relations.length === 0 ? (
         <p className="text-small text-fg-muted">No relations yet.</p>
       ) : (
@@ -151,11 +167,19 @@ export function TaskDetailRelations({
               <Select
                 aria-label="Relation type"
                 value={relationKind}
-                onChange={(event) =>
-                  setRelationKind(event.target.value === 'related' ? 'related' : 'blocks')
-                }
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setRelationKind(
+                    next === 'related'
+                      ? 'related'
+                      : next === 'blocked_by'
+                        ? 'blocked_by'
+                        : 'blocks',
+                  );
+                }}
               >
                 <option value="blocks">This task blocks</option>
+                <option value="blocked_by">This task is blocked by</option>
                 <option value="related">Related to</option>
               </Select>
             </Field>

@@ -49,6 +49,7 @@ const IMPORTED_PROJECT: ProjectRead = {
   key_prefix: 'IMP',
   description: null,
   is_archived: false,
+  dependency_enforcement: 'warn',
   role: 'member',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',

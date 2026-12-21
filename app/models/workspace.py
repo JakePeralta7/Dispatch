@@ -23,6 +23,7 @@ from app.models.base import (
     TimestampMixin,
     enum_check,
 )
+from app.vocabularies import DEPENDENCY_POLICIES
 
 #: Project keys are 2-5 uppercase ASCII alphanumerics (``DSP``, ``WEB2``).
 KEY_PREFIX_PATTERN = "^[0-9A-Z]{2,5}$"
@@ -73,8 +74,16 @@ class Project(TimestampMixin, SoftDeleteMixin, Base):
     is_archived: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    #: Blocked-transition policy for dependency enforcement (EAB-94).
+    dependency_enforcement: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="warn", server_default="warn"
+    )
 
     __table_args__ = (
+        CheckConstraint(
+            enum_check("dependency_enforcement", DEPENDENCY_POLICIES),
+            name="dependency_enforcement",
+        ),
         UniqueConstraint("workspace_id", "slug", name="uq_project_workspace_slug"),
         UniqueConstraint("workspace_id", "key_prefix", name="uq_project_workspace_key_prefix"),
         CheckConstraint(f"key_prefix ~ '{KEY_PREFIX_PATTERN}'", name="key_prefix"),

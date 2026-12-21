@@ -244,6 +244,17 @@ async def update_project(
     if "is_archived" in data and bool(data["is_archived"]) != project.is_archived:
         project.is_archived = bool(data["is_archived"])
         changed["is_archived"] = project.is_archived
+    if "dependency_enforcement" in data:
+        if data["dependency_enforcement"] is None:
+            raise validation_error(
+                "validation_error",
+                "Request validation failed.",
+                "dependency_enforcement",
+                "Input should be one of off, warn, block",
+            )
+        if str(data["dependency_enforcement"]) != project.dependency_enforcement:
+            project.dependency_enforcement = str(data["dependency_enforcement"])
+            changed["dependency_enforcement"] = project.dependency_enforcement
     row = None
     if changed:
         # A PATCH that archives emits the same event as the archive route;

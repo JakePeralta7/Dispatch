@@ -155,6 +155,7 @@ def apply_task_list_filters(
     created_by: str | None = None,
     watcher: str | None = None,
     completed: bool | None = None,
+    is_milestone: bool | None = None,
 ) -> Any:
     """AND every requested list filter onto *stmt* (already project-scoped)."""
     if status_id:
@@ -235,4 +236,6 @@ def apply_task_list_filters(
         stmt = stmt.where(
             Task.completed_at.is_not(None) if completed else Task.completed_at.is_(None)
         )
+    if is_milestone is not None:
+        stmt = stmt.where(Task.is_milestone.is_(is_milestone))
     return stmt

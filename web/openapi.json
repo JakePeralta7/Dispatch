@@ -974,6 +974,17 @@
       },
       "BulkTaskMoveItem": {
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "after_task_id": {
             "anyOf": [
               {
@@ -1265,6 +1276,17 @@
       },
       "BulkTaskUpdateItem": {
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "expected_version": {
             "anyOf": [
               {
@@ -2838,6 +2860,22 @@
       },
       "ProjectPatch": {
         "properties": {
+          "dependency_enforcement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "warn",
+                  "block"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dependency Enforcement"
+          },
           "description": {
             "anyOf": [
               {
@@ -2882,6 +2920,16 @@
           "created_at": {
             "format": "date-time",
             "title": "Created At",
+            "type": "string"
+          },
+          "dependency_enforcement": {
+            "default": "warn",
+            "enum": [
+              "off",
+              "warn",
+              "block"
+            ],
+            "title": "Dependency Enforcement",
             "type": "string"
           },
           "description": {
@@ -4919,6 +4967,17 @@
             ],
             "title": "Estimate"
           },
+          "is_milestone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Milestone"
+          },
           "parent_task_id": {
             "anyOf": [
               {
@@ -5044,6 +5103,16 @@
             "title": "Attachment Count",
             "type": "integer"
           },
+          "blocked_by_count": {
+            "default": 0,
+            "title": "Blocked By Count",
+            "type": "integer"
+          },
+          "blocks_count": {
+            "default": 0,
+            "title": "Blocks Count",
+            "type": "integer"
+          },
           "board_id": {
             "anyOf": [
               {
@@ -5137,6 +5206,16 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_blocked": {
+            "default": false,
+            "title": "Is Blocked",
+            "type": "boolean"
+          },
+          "is_milestone": {
+            "default": false,
+            "title": "Is Milestone",
+            "type": "boolean"
           },
           "key": {
             "title": "Key",
@@ -5350,6 +5429,17 @@
       },
       "TaskMove": {
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "after_task_id": {
             "anyOf": [
               {
@@ -5396,6 +5486,17 @@
       },
       "TaskPatch": {
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "after_task_id": {
             "anyOf": [
               {
@@ -5490,6 +5591,17 @@
               }
             ],
             "title": "Estimate"
+          },
+          "is_milestone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Milestone"
           },
           "priority": {
             "anyOf": [
@@ -5600,6 +5712,16 @@
             "title": "Attachment Count",
             "type": "integer"
           },
+          "blocked_by_count": {
+            "default": 0,
+            "title": "Blocked By Count",
+            "type": "integer"
+          },
+          "blocks_count": {
+            "default": 0,
+            "title": "Blocks Count",
+            "type": "integer"
+          },
           "board_id": {
             "anyOf": [
               {
@@ -5693,6 +5815,16 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_blocked": {
+            "default": false,
+            "title": "Is Blocked",
+            "type": "boolean"
+          },
+          "is_milestone": {
+            "default": false,
+            "title": "Is Milestone",
+            "type": "boolean"
           },
           "key": {
             "title": "Key",
@@ -5979,6 +6111,17 @@
               }
             ],
             "title": "Due Date"
+          },
+          "is_milestone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Milestone"
           },
           "parent_task_id": {
             "anyOf": [
@@ -11040,7 +11183,7 @@
     },
     "/api/v1/projects/{project_id}/tasks": {
       "get": {
-        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, and ``sort=field:direction`` with a stable\ntask-id tiebreak. Custom-field filters pair ``custom_field_id`` with\n``custom_field_value``, ``custom_field_empty`` matches missing values and\n``custom_sort=<field_id>:asc|desc`` orders by one field. The default order\nis unchanged.",
+        "description": "List project tasks (viewer+), filtered and optionally sorted server-side.\n\nRepeatable ``priority`` (any-of), inclusive ``due_before/after`` and\n``start_before/after`` date bounds, ``created_by``/``watcher`` (id or\n``me``), ``completed``, ``is_milestone`` and ``sort=field:direction`` with\na stable task-id tiebreak. Custom-field filters pair ``custom_field_id`` with\n``custom_field_value``, ``custom_field_empty`` matches missing values and\n``custom_sort=<field_id>:asc|desc`` orders by one field. The default order\nis unchanged.",
         "operationId": "list_tasks_api_v1_projects__project_id__tasks_get",
         "parameters": [
           {
@@ -11310,6 +11453,22 @@
                 }
               ],
               "title": "Completed"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_milestone",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Milestone"
             }
           },
           {
@@ -13758,7 +13917,7 @@
     },
     "/api/v1/tasks/{task_id}/relations": {
       "post": {
-        "description": "Link two tasks in one project (member+); cycles allowed in v1.",
+        "description": "Link two tasks in one project (member+).\n\n``blocks`` is a finish-to-start dependency: it rejects a cycle (409\n``dependency_cycle``) and cross-project targets (uniform 422).",
         "operationId": "create_relation_api_v1_tasks__task_id__relations_post",
         "parameters": [
           {

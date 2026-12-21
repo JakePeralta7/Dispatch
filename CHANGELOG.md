@@ -86,6 +86,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (private targets denied unless explicitly allowlisted), signed requests,
   project-admin API + web management UI, and MCP tools.
 - Webhook delivery retention in the existing sweep: finished deliveries age out after 30 days and are capped at 1000 per subscription (`retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription`; pending outbox rows are never pruned).
+- Dependencies and milestones (E14/E94, migration `0013`): finish-to-start
+  `blocks` dependencies on the existing task relations, derived
+  `is_blocked`/`blocked_by_count`/`blocks_count` on every task payload, cycle
+  prevention (409 `dependency_cycle`), a per-project blocked-transition policy
+  (`off`/`warn`/`block`, default `warn`) enforced server-side when a task
+  enters an in-progress status with an explicit `acknowledge_blockers`
+  override for `warn`, and `task.unblocked` activity (visible in the in-app
+  inbox) when the last unfinished blocker completes, is removed or is
+  deleted. Milestones are a task flag with a required due date, filterable
+  and shown on the board/list/detail. Cross-project dependency targets are
+  deliberately rejected with the same uniform validation error regardless of
+  visibility, preserving the project-private 404 model. API, OpenAPI,
+  TypeScript types, `dispatch-client` models, `dispatch-mcp` tools/golden
+  surface and the web UI (relation add/remove with a blocked-by direction,
+  blocked/milestone badges, milestone filter, policy setting and the
+  blocked-start confirmation) are updated together.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that
@@ -217,6 +233,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+- Dependencies and milestones follow-ups (EAB-94): saved filters accept the
+  `is_milestone` criterion the web milestone filter emits; the blocked-start
+  dialog resets after an acknowledged retry (a second blocked start is not
+  stuck); duplicating a milestone keeps the flag; deleting an already-done
+  blocker no longer emits a spurious `task.unblocked` notice; reciprocal
+  concurrent `blocks` requests serialise on the task rows instead of both
+  committing a live cycle; the cycle walk ignores soft-deleted tasks; and
+  project import drops a milestone flag without a due date (with a warning)
+  and skips cyclic dependency edges from legacy archives. The default
+  `warn` policy means older clients now get a 409 when starting a blocked
+  task until they resend `acknowledge_blockers=true`.
+- Dependencies and milestones integration (EAB-94): bulk update/move/delete and
+  recurrence materialisation now share the same blocked-transition enforcement
+  and unblock-notice helpers as single-task writes; per-item bulk results keep
+  the off/warn/block policy and `acknowledge_blockers` semantics, and a status
+  recategorisation notifies each blocked task once. The migration is `0013`
+  after the scheduler, webhook and template revisions.
 
 - Cold offline reopen (EAB-105): the shell resolves the offline queue from the
   stored profile's verified user id (never the shared anonymous namespace) and

@@ -102,6 +102,7 @@ class TestListTasks:
             created_me=True,
             watcher_id=7,
             completed=False,
+            is_milestone=True,
             sort="priority:desc",
         )
         assert client.calls[0].params == {
@@ -113,6 +114,7 @@ class TestListTasks:
             "created_by": "me",
             "watcher": "7",
             "completed": False,
+            "is_milestone": True,
             "sort": "priority:desc",
             "offset": 0,
             "limit": 51,
@@ -326,6 +328,15 @@ class TestCreateTask:
             "custom_fields": {"k": "v"},
         }
 
+    def test_milestone_flag_is_sent(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_create_task(client, 11, "Launch", due_date="2026-12-31", is_milestone=True)
+        assert client.calls[0].json == {
+            "title": "Launch",
+            "due_date": "2026-12-31",
+            "is_milestone": True,
+        }
+
     def test_custom_field_values_map_is_converted_to_rows(self):
         client = FakeClient([make_response({"id": 5})])
         do_create_task(
@@ -375,6 +386,23 @@ class TestUpdateTask:
             "version": 2,
         }
 
+    def test_milestone_and_blocker_acknowledgement_are_sent(self):
+        client = FakeClient([make_response({"id": 5})])
+        do_update_task(
+            client,
+            5,
+            status_id=32,
+            is_milestone=True,
+            acknowledge_blockers=True,
+            version=2,
+        )
+        assert client.calls[0].json == {
+            "status_id": 32,
+            "is_milestone": True,
+            "acknowledge_blockers": True,
+            "version": 2,
+        }
+
     def test_fetches_current_version_when_omitted(self):
         client = FakeClient(
             [
@@ -411,6 +439,15 @@ class TestMoveTask:
         call = client.calls[0]
         assert (call.method, call.path) == ("POST", "/tasks/5/move")
         assert call.json == {"status_id": 32, "after_task_id": 6, "version": 4}
+
+    def test_blocker_acknowledgement_is_sent(self):
+        client = FakeClient([make_response({"id": 5, "status_id": 32})])
+        do_move_task(client, 5, 32, acknowledge_blockers=True, version=4)
+        assert client.calls[0].json == {
+            "status_id": 32,
+            "acknowledge_blockers": True,
+            "version": 4,
+        }
 
 
 class TestRestoreDuplicateTask:

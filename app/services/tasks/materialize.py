@@ -33,6 +33,7 @@ from app.models import (
     Task,
     TaskRecurrence,
     TaskRecurrenceOccurrence,
+    TaskRelation,
     TaskStatus,
     User,
     utcnow,
@@ -47,6 +48,7 @@ from app.services.recurrence_rules import (
 )
 from app.services.task_status import stamp_initial_completed_at
 from app.services.tasks.activity import _record, publish_activity_row
+from app.services.tasks.dependencies import _record_unblocked
 from app.services.tasks.positions import (
     _allocate_task_number,
     _column_locks,
@@ -167,6 +169,7 @@ async def materialize_next_occurrence(
         position_key=position_key,
         version=1,
         custom_fields=copy.deepcopy(task.custom_fields),
+        is_milestone=task.is_milestone,
     )
     stamp_initial_completed_at(successor, status)
     db.add(successor)
@@ -252,6 +255,7 @@ async def _finish_task_write(
     changes: dict[str, object] | None = None,
     verb: str = "task.field_changed",
     row: ActivityEventRow | None = None,
+    extra_rows: list[ActivityEventRow] | None = None,
 ) -> None:
     """Record (when needed), materialise recurrence, commit, then publish.
 
@@ -261,13 +265,16 @@ async def _finish_task_write(
     if row is None and changes:
         task.version += 1
         row = await _record(db, task, actor_id=user.id, verb=verb, changes=changes)
-    extra_rows = await _complete_task_recurrence(
-        db, user, task, current_status=current_status, target_status=target_status
+    publish_rows = list(extra_rows or [])
+    publish_rows.extend(
+        await _complete_task_recurrence(
+            db, user, task, current_status=current_status, target_status=target_status
+        )
     )
     await db.commit()
     if row is not None:
         await publish_activity_row(db, row)
-    for extra in extra_rows:
+    for extra in publish_rows:
         await publish_activity_row(db, extra)
 
 
@@ -299,4 +306,37 @@ async def _materialize_status_recurrences(
         row = await materialize_next_occurrence(db, user, task)
         if row is not None:
             rows.append(row)
+
+    # Every task in the recategorised column just completed, recurring or not:
+    # one unblock notice per blocked task even when several blockers completed.
+    notified: set[int] = set()
+    blocker_ids = (
+        await db.scalars(
+            select(Task.id)
+            .where(Task.status_id == status_id, Task.deleted_at.is_(None))
+            .order_by(Task.id)
+        )
+    ).all()
+    for blocker_id in blocker_ids:
+        blocked_ids = (
+            await db.scalars(
+                select(TaskRelation.related_task_id)
+                .where(
+                    TaskRelation.task_id == int(blocker_id),
+                    TaskRelation.relation == "blocks",
+                )
+                .order_by(TaskRelation.related_task_id)
+            )
+        ).all()
+        for blocked_id in blocked_ids:
+            blocked_id = int(blocked_id)
+            if blocked_id in notified:
+                continue
+            blocked = await db.get(Task, blocked_id)
+            if blocked is None or blocked.deleted_at is not None:
+                continue
+            unblocked = await _record_unblocked(db, blocked, actor_id=user.id)
+            if unblocked is not None:
+                notified.add(blocked_id)
+                rows.append(unblocked)
     return rows
