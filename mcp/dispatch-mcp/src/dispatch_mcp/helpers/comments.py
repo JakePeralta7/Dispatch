@@ -20,6 +20,7 @@ from dispatch_mcp.schema import (
     CommentId,
     Confirm,
     DestructiveDryRun,
+    Detail,
     Emoji,
     IdempotencyKey,
     Limit,
@@ -36,7 +37,7 @@ def do_list_task_comments(
     client: DispatchClient,
     task_id: int,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     resolved: bool | None = None,
 ) -> ListResult:
     # GET /tasks/{id}/comments takes optional limit/offset, oldest first.
@@ -48,9 +49,14 @@ def do_list_task_comments(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_task_comments(
-    task_id: TaskId, page: Page = 1, limit: Limit = 50, resolved: ResolvedFilter = None
+    task_id: TaskId,
+    page: Page = 1,
+    limit: Limit = 20,
+    resolved: ResolvedFilter = None,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a task's comments, oldest first, optionally filtered by resolved state."""
+    """List task comments, oldest first, optional resolved filter. Not other history."""
     return do_list_task_comments(runtime.get_client(), task_id, page, limit, resolved)
 
 

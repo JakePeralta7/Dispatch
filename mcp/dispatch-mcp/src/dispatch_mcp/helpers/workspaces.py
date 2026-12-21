@@ -20,6 +20,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -32,7 +33,7 @@ from dispatch_mcp.schema import (
 
 
 @runtime.dispatch_errors
-def do_list_workspaces(client: DispatchClient, page: int = 1, limit: int = 50) -> ListResult:
+def do_list_workspaces(client: DispatchClient, page: int = 1, limit: int = 20) -> ListResult:
     # GET /workspaces takes optional limit/offset.
     return paged_offset(client, "GET", "/workspaces", page=page, limit=limit)
 
@@ -44,7 +45,7 @@ def do_get_workspace(client: DispatchClient, workspace_id: int) -> dict[str, Any
 
 @runtime.dispatch_errors
 def do_list_workspace_members(
-    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     return paged_offset(
         client, "GET", f"/workspaces/{workspace_id}/members", page=page, limit=limit
@@ -52,22 +53,35 @@ def do_list_workspace_members(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_workspaces(page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List the caller's workspaces (paginated ListResult)."""
+def list_workspaces(
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List your workspaces (paginated). Not projects; use list_projects."""
     return do_list_workspaces(runtime.get_client(), page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_workspace(workspace_id: WorkspaceId) -> dict[str, Any]:
-    """Get one workspace by id (workspace object)."""
+def get_workspace(
+    workspace_id: WorkspaceId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one workspace with your role. Not members/projects; use list_workspace_members."""
     return do_get_workspace(runtime.get_client(), workspace_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_workspace_members(
-    workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50
+    workspace_id: WorkspaceId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a workspace's members (paginated ListResult)."""
+    """List workspace members (paginated). Not project members; use list_project_members."""
     return do_list_workspace_members(runtime.get_client(), workspace_id, page, limit)
 
 

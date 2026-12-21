@@ -21,6 +21,7 @@ from dispatch_mcp.schema import (
     BoardId,
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -32,15 +33,21 @@ from dispatch_mcp.schema import (
 
 @runtime.dispatch_errors
 def do_list_boards(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /projects/{project_id}/boards takes optional limit/offset.
     return paged_offset(client, "GET", f"/projects/{project_id}/boards", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_boards(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's boards (paginated ListResult)."""
+def list_boards(
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List project boards (paginated). Not statuses/tasks; see list_statuses/list_tasks."""
     return do_list_boards(runtime.get_client(), project_id, page, limit)
 
 

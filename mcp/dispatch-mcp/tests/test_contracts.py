@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
 
 READ_TOOLS = {
+    "get_tool_details",
     "export_project",
     "dry_run_automation_rule",
     "get_automation_catalog",
@@ -72,6 +73,7 @@ READ_TOOLS = {
     "list_workspace_members",
     "list_workspaces",
     "search",
+    "search_tools",
 }
 
 WRITE_TOOLS = {
@@ -246,9 +248,11 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    # Merged main plus EAB-91's automation read/write tools (dry_run is read).
-    assert len(READ_TOOLS) == 53
+    # Merged main (EAB-91 automations + EAB-103 approvals) plus EAB-107's two
+    # read-only discovery meta-tools.
+    assert len(READ_TOOLS) == 55
     assert len(WRITE_TOOLS) == 98
+    assert len(READ_TOOLS | WRITE_TOOLS) == 153
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -285,7 +289,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 151
+    assert len(names) == 153
     assert helpers.writes_registered() is True
 
 

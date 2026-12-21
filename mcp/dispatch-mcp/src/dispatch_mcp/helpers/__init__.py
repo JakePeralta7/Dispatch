@@ -18,6 +18,7 @@ from dispatch_mcp.helpers import (
     dashboards,
     export,
     inbox,
+    meta,
     notifications,
     projects,
     saved_filters,
@@ -31,6 +32,7 @@ from dispatch_mcp.helpers import (
 )
 
 _MODULES = (
+    meta,
     user,
     workspaces,
     projects,

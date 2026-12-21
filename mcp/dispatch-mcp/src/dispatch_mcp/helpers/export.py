@@ -44,7 +44,7 @@ def do_export_project(client: DispatchClient, project_id: int) -> dict[str, Any]
 
 @runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
 def export_project(project_id: ProjectId) -> dict[str, Any]:
-    """Export one project as JSON (tasks/comments capped, truncated flag)."""
+    """Export one project JSON archive (capped, truncated flag). Not a whole workspace."""
     return do_export_project(runtime.get_client(), project_id)
 
 
@@ -104,7 +104,7 @@ def do_export_workspace(client: DispatchClient, workspace_id: int) -> dict[str, 
 
 @runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
 def export_workspace(workspace_id: WorkspaceId) -> dict[str, Any]:
-    """Export every project archive in a workspace (row-capped, truncated flag)."""
+    """Export workspace projects as JSON archives. Not one project; use export_project."""
     return do_export_workspace(runtime.get_client(), workspace_id)
 
 
@@ -184,7 +184,7 @@ def _register_import_project() -> None:
         user_map: UserMap = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Import an exported project as a new project (dry run unless dry_run=false)."""
+        """Import project export JSON (dry run unless dry_run=false). Not CSV; see import_tasks."""
         return do_import_project(
             runtime.get_client(),
             workspace_id,
@@ -300,7 +300,7 @@ def _register_import_tasks() -> None:
         user_map: UserMap = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Import a CSV/JSON task export (dry run unless dry_run=false)."""
+        """Import CSV/JSON task text (dry run unless dry_run=false). Not project archive."""
         return do_import_tasks(
             runtime.get_client(),
             workspace_id,

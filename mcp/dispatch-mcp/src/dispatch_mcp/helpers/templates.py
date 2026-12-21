@@ -32,6 +32,7 @@ from dispatch_mcp.schema import (
     Confirm,
     DateString,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -97,7 +98,7 @@ def do_list_project_templates(
     workspace_id: int,
     include_archived: bool = False,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     params = {"include_archived": True} if include_archived else None
     return paged_all(
@@ -126,7 +127,7 @@ def do_list_task_templates(
     workspace_id: int,
     include_archived: bool = False,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     params = {"include_archived": True} if include_archived else None
     return paged_all(
@@ -151,17 +152,24 @@ def list_project_templates(
     workspace_id: WorkspaceId,
     include_archived: bool = False,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a workspace's project templates (paginated ListResult)."""
+    """List workspace project templates (paginated). Not task templates; list_task_templates."""
     return do_list_project_templates(
         runtime.get_client(), workspace_id, include_archived, page, limit
     )
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_project_template(workspace_id: WorkspaceId, template_id: TemplateId) -> dict[str, Any]:
-    """Get one project template with its snapshot (detail object)."""
+def get_project_template(
+    workspace_id: WorkspaceId,
+    template_id: TemplateId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one project template with snapshot. Not task templates; use get_task_template."""
     return do_get_project_template(runtime.get_client(), workspace_id, template_id)
 
 
@@ -170,15 +178,22 @@ def list_task_templates(
     workspace_id: WorkspaceId,
     include_archived: bool = False,
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a workspace's task templates (paginated ListResult)."""
+    """List workspace task templates (paginated). Not project templates; list_project_templates."""
     return do_list_task_templates(runtime.get_client(), workspace_id, include_archived, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_task_template(workspace_id: WorkspaceId, template_id: TemplateId) -> dict[str, Any]:
-    """Get one task template by id (definition object)."""
+def get_task_template(
+    workspace_id: WorkspaceId,
+    template_id: TemplateId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one task template definition. Not project templates; use get_project_template."""
     return do_get_task_template(runtime.get_client(), workspace_id, template_id)
 
 

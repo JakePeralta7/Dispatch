@@ -29,7 +29,7 @@ class TestListInbox:
     def test_unread_only_and_before_id_pass_through(self):
         client = FakeClient([make_response({"items": []})])
         do_list_inbox(client, before_id=10, unread_only=True)
-        assert client.calls[0].params == {"before_id": 10, "unread_only": True, "limit": 51}
+        assert client.calls[0].params == {"before_id": 10, "unread_only": True, "limit": 21}
 
     def test_second_page_walks_cursor_to_last_returned_id(self):
         page2 = [{"id": 7, "verb": "task.created"}]

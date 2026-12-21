@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from dispatch_mcp import operations, runtime
+from dispatch_mcp import operations, plugins, runtime
 from dispatch_mcp.client import ExecutionResult
 from dispatch_mcp.client import list_page as _client_list_page
 from dispatch_mcp.results import ListResult
@@ -68,7 +68,9 @@ class FakeClient:
         content: bytes | None = None,
         idempotency_key: str | None = None,
     ) -> httpx.Response:
-        if method.upper() != "GET":
+        if method.upper() != "GET" and not plugins.is_read_only_safe_request(
+            method=method, path=path
+        ):
             runtime.ensure_writes_allowed()
         self.calls.append(RecordedCall(method, path, params, json, content, idempotency_key))
         resp = self.responses.pop(0) if self.responses else make_response({})
@@ -104,7 +106,7 @@ class FakeClient:
         *,
         params: dict[str, Any] | None = None,
         page: int = 1,
-        limit: int = 50,
+        limit: int = 20,
         items_key: str | None = None,
     ) -> ListResult:
         return _client_list_page(

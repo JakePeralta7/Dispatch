@@ -521,11 +521,16 @@ after a restart. Multi-replica deployments are not supported today.
 
 `mcp/dispatch-mcp/` is a standalone stdio MCP server that wraps this REST
 API (workspaces, projects, boards, statuses, tasks, comments, search,
-inbox, saved filters, webhooks) for MCP clients such as coding assistants. It is a
+inbox, saved filters, automations, approvals, dashboards, templates, webhooks)
+for MCP clients such as coding assistants. It is a
 separate subproject with its own packaging and verification tiers; see
 [`mcp/dispatch-mcp/README.md`](mcp/dispatch-mcp/README.md). Read tools are
 always available, write tools register only with `DISPATCH_READ_ONLY=false`,
-and destructive tools additionally require `confirm=true`.
+and destructive tools additionally require `confirm=true`. The surface can
+be narrowed with `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS`; `search_tools` and
+`get_tool_details` discover only exposed tools, list tools default to 20 rows
+with pagination hints, read tools accept `detail="concise"`, and tool errors
+carry structured `code`/`fields`/`retryable`/`hint` details.
 
 ## Webhooks
 

@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from dispatch_mcp import runtime, trust
-from dispatch_mcp.results import DeletedResult
+from dispatch_mcp.results import DeletedResult, PlanResult
 
 PLAN_TOKEN_TTL_SECONDS = 600
 
@@ -72,7 +72,7 @@ class Plan:
     def preview(self, *, now: float | None = None) -> DeletedResult:
         """Build the DeletedResult-shaped dry-run response."""
         token, expires_at = self.token(now=now)
-        plan: dict[str, Any] = {
+        plan: PlanResult = {
             "tool": self.tool,
             "action": self.action,
             "affected_count": self.affected_count,

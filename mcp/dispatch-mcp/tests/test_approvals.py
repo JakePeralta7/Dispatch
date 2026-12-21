@@ -65,6 +65,6 @@ def test_reads_get_one_and_list_with_filters() -> None:
         "approver_id": "me",
         "project_id": 3,
         "offset": 0,
-        "limit": 51,
+        "limit": 21,
     }
     assert listed["items"][0]["task_id"] == 1

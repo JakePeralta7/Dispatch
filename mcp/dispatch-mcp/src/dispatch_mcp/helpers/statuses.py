@@ -19,6 +19,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -33,15 +34,21 @@ StatusCategory = Literal["todo", "in_progress", "done"]
 
 @runtime.dispatch_errors
 def do_list_statuses(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /projects/{project_id}/statuses takes optional limit/offset.
     return paged_offset(client, "GET", f"/projects/{project_id}/statuses", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_statuses(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's statuses in board order (paginated ListResult)."""
+def list_statuses(
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List project statuses in board order. Not tasks; use list_tasks."""
     return do_list_statuses(runtime.get_client(), project_id, page, limit)
 
 

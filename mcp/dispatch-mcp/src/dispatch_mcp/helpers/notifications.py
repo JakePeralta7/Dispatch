@@ -29,6 +29,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     Limit,
     Page,
     PlanToken,
@@ -62,22 +63,27 @@ def do_get_notification_preferences(client: DispatchClient) -> dict[str, Any]:
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_notification_preferences() -> dict[str, Any]:
-    """Get the caller's notification routing settings (versioned object)."""
+def get_notification_preferences(*, detail: Detail = "detailed") -> dict[str, Any]:
+    """Get notification routing settings. Not inbox; use list_inbox."""
     return do_get_notification_preferences(runtime.get_client())
 
 
 @runtime.dispatch_errors
 def do_list_notification_mutes(
-    client: DispatchClient, page: int = 1, limit: int = 50
+    client: DispatchClient, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /notification-mutes is unpaginated server-side; slice locally.
     return paged_all(client, "GET", "/notification-mutes", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_notification_mutes(page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List the caller's muted projects/tasks (paginated ListResult)."""
+def list_notification_mutes(
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List your muted projects/tasks. Not preferences; use get_notification_preferences."""
     return do_list_notification_mutes(runtime.get_client(), page, limit)
 
 
@@ -87,7 +93,7 @@ def do_get_inbox_unread_count(client: DispatchClient) -> dict[str, Any]:
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_inbox_unread_count() -> dict[str, Any]:
+def get_inbox_unread_count(*, detail: Detail = "detailed") -> dict[str, Any]:
     """Get the unread inbox count for the caller ({"unread": n})."""
     return do_get_inbox_unread_count(runtime.get_client())
 

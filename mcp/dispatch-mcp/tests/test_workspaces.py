@@ -74,7 +74,7 @@ class TestListWorkspaceMembers:
         assert result["has_more"] is False
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/workspaces/7/members")
-        assert call.params == {"offset": 0, "limit": 51}
+        assert call.params == {"offset": 0, "limit": 21}
 
 
 class TestCreateWorkspace:

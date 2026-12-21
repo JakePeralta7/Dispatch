@@ -32,6 +32,7 @@ from dispatch_mcp.schema import (
     DashboardId,
     DashboardWidgetId,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -84,7 +85,7 @@ DashboardVersion = Annotated[
 
 @runtime.dispatch_errors
 def do_list_dashboards(
-    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /workspaces/{id}/dashboards is unpaginated server-side.
     return paged_all(
@@ -125,26 +126,44 @@ def do_export_dashboard_csv(client: DispatchClient, dashboard_id: int) -> dict[s
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_dashboards(workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List readable dashboards of a workspace (paginated ListResult)."""
+def list_dashboards(
+    workspace_id: WorkspaceId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List workspace dashboards (paginated). Not evaluated data; use get_dashboard_data."""
     return do_list_dashboards(runtime.get_client(), workspace_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_dashboard(dashboard_id: DashboardId) -> dict[str, Any]:
-    """Get one dashboard with its ordered widgets."""
+def get_dashboard(
+    dashboard_id: DashboardId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one dashboard with widget config. Not results; use get_dashboard_data."""
     return do_get_dashboard(runtime.get_client(), dashboard_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_dashboard_data(dashboard_id: DashboardId) -> dict[str, Any]:
-    """Evaluate every widget (counts, completion, overdue, workload)."""
+def get_dashboard_data(
+    dashboard_id: DashboardId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Evaluate dashboard widgets. Not config (get_dashboard) or project report."""
     return do_get_dashboard_data(runtime.get_client(), dashboard_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_project_dashboard(project_id: ProjectId) -> dict[str, Any]:
-    """The built-in project report (six widgets over one project)."""
+def get_project_dashboard(
+    project_id: ProjectId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Built-in project report (six widgets). Not saved dashboards; use list_dashboards."""
     return do_get_project_dashboard(runtime.get_client(), project_id)
 
 
@@ -152,7 +171,7 @@ def get_project_dashboard(project_id: ProjectId) -> dict[str, Any]:
 # round-trip; the CSV is still untrusted user-authored content.
 @runtime.tool(annotations=runtime.READ_ONLY, untrusted=False)
 def export_dashboard_csv(dashboard_id: DashboardId) -> dict[str, Any]:
-    """Export every widget result as sectioned CSV text (verbatim, untrusted)."""
+    """Export dashboard widget results as raw CSV. Not JSON data; use get_dashboard_data."""
     return do_export_dashboard_csv(runtime.get_client(), dashboard_id)
 
 

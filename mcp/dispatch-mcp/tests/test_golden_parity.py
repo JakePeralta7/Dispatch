@@ -158,6 +158,9 @@ def test_error_codes_are_identical_on_the_active_backend() -> None:
 
 
 if __name__ == "__main__":
+    # Snapshot the full surface including writes (conftest clears read-only
+    # in tests; a standalone regeneration must do the same).
+    runtime.set_read_only(False)
     TOOLS_GOLDEN.write_text(
         json.dumps(tool_snapshot(), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",

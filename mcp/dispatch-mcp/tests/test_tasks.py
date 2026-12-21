@@ -120,7 +120,7 @@ class TestListTasks:
             "is_milestone": True,
             "sort": "priority:desc",
             "offset": 0,
-            "limit": 51,
+            "limit": 21,
         }
 
     def test_conflicting_creator_and_watcher_filters_fail_before_any_request(self):
@@ -180,7 +180,7 @@ class TestListTaskActivity:
         assert result["items"] == rows
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/tasks/5/activity")
-        assert call.params == {"after_id": 0, "limit": 51}
+        assert call.params == {"after_id": 0, "limit": 21}
 
     def test_second_page_walks_cursor_to_last_returned_id(self):
         page1 = [{"id": 10}, {"id": 11}, {"id": 12}]
@@ -210,7 +210,7 @@ class TestListProjectActivity:
         assert result["items"] == rows
         call = client.calls[0]
         assert (call.method, call.path) == ("GET", "/projects/11/activity")
-        assert call.params == {"after_id": 40, "limit": 51}
+        assert call.params == {"after_id": 40, "limit": 21}
 
 
 class TestListTags:

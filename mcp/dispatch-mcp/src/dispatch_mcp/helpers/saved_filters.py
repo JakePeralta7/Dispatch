@@ -22,6 +22,7 @@ from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -69,7 +70,7 @@ ViewVersion = Annotated[
 
 @runtime.dispatch_errors
 def do_list_saved_filters(
-    client: DispatchClient, project_id: int | None = None, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int | None = None, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /saved-filters is unpaginated server-side (optional project filter).
     params = {"project_id": project_id} if project_id is not None else None
@@ -83,15 +84,23 @@ def do_get_saved_filter(client: DispatchClient, filter_id: int) -> dict[str, obj
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_saved_filters(
-    project_id: ProjectId | None = None, page: Page = 1, limit: Limit = 50
+    project_id: ProjectId | None = None,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List the caller's saved filters (paginated ListResult)."""
+    """List your saved views/filters. Not tasks; use list_tasks or get_saved_filter."""
     return do_list_saved_filters(runtime.get_client(), project_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_saved_filter(filter_id: SavedFilterId) -> dict[str, object]:
-    """Get one of the caller's saved filters by id (saved-filter object)."""
+def get_saved_filter(
+    filter_id: SavedFilterId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, object]:
+    """Get one saved view/filter with criteria/layout. Not list; use list_saved_filters."""
     return do_get_saved_filter(runtime.get_client(), filter_id)
 
 

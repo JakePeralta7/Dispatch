@@ -8,6 +8,7 @@ from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.operations import Operations
 from dispatch_mcp.results import object_value
+from dispatch_mcp.schema import Detail
 
 
 @runtime.dispatch_errors
@@ -16,8 +17,8 @@ def do_get_me(client: DispatchClient) -> dict[str, Any]:
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_me() -> dict[str, Any]:
-    """Get the authenticated user object (GET /auth/me)."""
+def get_me(*, detail: Detail = "detailed") -> dict[str, Any]:
+    """Get the authenticated user. Not workspaces; use list_workspaces."""
     return do_get_me(runtime.get_client())
 
 

@@ -148,10 +148,21 @@ Limit = Annotated[
     int,
     Field(
         description=(
-            "Maximum items to return (default 50). Values above "
+            "Maximum items to return (default 20). Values above "
             "DISPATCH_MAX_ROWS are clamped to that cap."
         ),
         ge=1,
+    ),
+]
+
+Detail = Annotated[
+    Literal["concise", "detailed"],
+    Field(
+        description=(
+            "Output shape: 'detailed' (default) returns the full API object; "
+            "'concise' drops rich-text duplicates, nested collections and "
+            "empty fields to save context."
+        )
     ),
 ]
 
@@ -280,6 +291,7 @@ __all__ = [
     "DashboardWidgetId",
     "DateString",
     "DestructiveDryRun",
+    "Detail",
     "DryRun",
     "Emoji",
     "ExpectedUpdatedAt",

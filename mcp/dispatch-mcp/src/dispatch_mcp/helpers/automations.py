@@ -28,6 +28,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     IdempotencyKey,
     Limit,
     Page,
@@ -129,7 +130,7 @@ def do_get_automation_catalog(client: DispatchClient) -> dict[str, Any]:
 
 
 def do_list_automation_rules(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     # GET /projects/{project_id}/automation-rules is unpaginated server-side.
     return paged_all(
@@ -146,7 +147,7 @@ def do_list_automation_runs(
     rule_id: int,
     status: str | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     params: dict[str, Any] = {}
     if status is not None:
@@ -353,7 +354,7 @@ def do_retry_automation_run(client: DispatchClient, rule_id: int, run_id: int) -
 
 
 def do_list_workspace_automation_rules(
-    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, workspace_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     return paged_all(
         client, "GET", f"/workspaces/{workspace_id}/automation-rules", page=page, limit=limit
@@ -497,48 +498,78 @@ def do_delete_workspace_automation_rule(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_automation_catalog() -> dict[str, Any]:
-    """Get the trigger, condition-field, operator and action vocabulary."""
+def get_automation_catalog(*, detail: Detail = "detailed") -> dict[str, Any]:
+    """Get trigger/condition/operator/action vocab. Not rules; see list_automation_rules."""
     return do_get_automation_catalog(runtime.get_client())
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_automation_rules(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's rules plus applicable workspace-wide rules (admin+)."""
+def list_automation_rules(
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List project + workspace automation rules (admin+). Not runs; see list_automation_runs."""
     return do_list_automation_rules(runtime.get_client(), project_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_automation_rule(project_id: ProjectId, rule_id: RuleId) -> dict[str, Any]:
-    """Get one project automation rule with its trigger, conditions and actions."""
+def get_automation_rule(
+    project_id: ProjectId,
+    rule_id: RuleId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one project automation rule. Not workspace rules; see get_workspace_automation_rule."""
     return do_get_automation_rule(runtime.get_client(), project_id, rule_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_automation_runs(
-    rule_id: RuleId, status: RunStatus = None, page: Page = 1, limit: Limit = 50
+    rule_id: RuleId,
+    status: RunStatus = None,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List a rule's run log, newest first, with an optional status filter."""
+    """List a rule's runs (paginated, optional status). Not config; see get_automation_rule."""
     return do_list_automation_runs(runtime.get_client(), rule_id, status, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_automation_run(rule_id: RuleId, run_id: RunId) -> dict[str, Any]:
-    """Get one run with per-action results, duration and error."""
+def get_automation_run(
+    rule_id: RuleId,
+    run_id: RunId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one automation run with per-action results. Not config; see get_automation_rule."""
     return do_get_automation_run(runtime.get_client(), rule_id, run_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_workspace_automation_rules(
-    workspace_id: WorkspaceId, page: Page = 1, limit: Limit = 50
+    workspace_id: WorkspaceId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List workspace-wide automation rules (workspace admin+)."""
+    """List workspace-wide automation rules (admin+). Not project rules."""
     return do_list_workspace_automation_rules(runtime.get_client(), workspace_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_workspace_automation_rule(workspace_id: WorkspaceId, rule_id: RuleId) -> dict[str, Any]:
-    """Get one workspace-wide automation rule (workspace admin+)."""
+def get_workspace_automation_rule(
+    workspace_id: WorkspaceId,
+    rule_id: RuleId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one workspace automation rule (admin+). Not project rules."""
     return do_get_workspace_automation_rule(runtime.get_client(), workspace_id, rule_id)
 
 
@@ -547,8 +578,10 @@ def dry_run_automation_rule(
     rule_id: RuleId,
     task_id: TaskId | None = None,
     sample: dict[str, Any] | None = None,
+    *,
+    detail: Detail = "detailed",
 ) -> dict[str, Any]:
-    """Score conditions and validate actions against a task (or a sample)."""
+    """Preview condition score and actions (no writes). Not a run; see run_automation_rule."""
     return do_dry_run_automation_rule(runtime.get_client(), rule_id, task_id, sample)
 
 
@@ -569,7 +602,7 @@ def _register_create_automation_rule() -> None:
         run_as_user_id: int | None = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Create a project automation rule; the API validates every reference."""
+        """Create a project automation rule (API validates refs). Not a workspace rule."""
         return do_create_automation_rule(
             runtime.get_client(),
             project_id,
@@ -602,7 +635,7 @@ def _register_update_automation_rule() -> None:
         clear_description: bool = False,
         clear_run_as: bool = False,
     ) -> dict[str, Any]:
-        """Update a rule (>=1 field); version is the concurrency token."""
+        """Update a project rule (>=1 field; version required). Not a workspace rule."""
         return do_update_automation_rule(
             runtime.get_client(),
             project_id,
@@ -630,7 +663,7 @@ def _register_delete_automation_rule() -> None:
         dry_run: DestructiveDryRun = False,
         plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Delete a rule and its run log; dry_run previews, confirm=true applies."""
+        """Delete project rule + run log; dry_run previews, confirm=true. Not workspace."""
         return do_delete_automation_rule(
             runtime.get_client(), project_id, rule_id, confirm, dry_run, plan_token
         )
@@ -639,21 +672,21 @@ def _register_delete_automation_rule() -> None:
 def _register_duplicate_automation_rule() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def duplicate_automation_rule(project_id: ProjectId, rule_id: RuleId) -> dict[str, Any]:
-        """Copy a rule as a paused draft so it can be reviewed before enabling."""
+        """Copy a project rule as a paused draft. Not workspace rule creation."""
         return do_duplicate_automation_rule(runtime.get_client(), project_id, rule_id)
 
 
 def _register_run_automation_rule() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def run_automation_rule(rule_id: RuleId, task_id: TaskId | None = None) -> dict[str, Any]:
-        """Queue a manual run (executed by the scheduler), optionally on one task."""
+        """Queue a manual run (optional task_id). Not a dry run; see dry_run_automation_rule."""
         return do_run_automation_rule(runtime.get_client(), rule_id, task_id)
 
 
 def _register_retry_automation_run() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def retry_automation_run(rule_id: RuleId, run_id: RunId) -> dict[str, Any]:
-        """Requeue a finished run as a new attempt."""
+        """Requeue a failed/finished run. Not a manual rule run; see run_automation_rule."""
         return do_retry_automation_run(runtime.get_client(), rule_id, run_id)
 
 
@@ -671,7 +704,7 @@ def _register_create_workspace_automation_rule() -> None:
         run_as_user_id: int | None = None,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Create a workspace-wide rule that applies to every project (admin+)."""
+        """Create a workspace-wide rule (admin+). Not a project rule."""
         return do_create_workspace_automation_rule(
             runtime.get_client(),
             workspace_id,
@@ -704,7 +737,7 @@ def _register_update_workspace_automation_rule() -> None:
         clear_description: bool = False,
         clear_run_as: bool = False,
     ) -> dict[str, Any]:
-        """Update a workspace-wide rule (>=1 field); version is the token."""
+        """Update a workspace-wide rule (version required). Not project rules."""
         return do_update_workspace_automation_rule(
             runtime.get_client(),
             workspace_id,
@@ -732,7 +765,7 @@ def _register_delete_workspace_automation_rule() -> None:
         dry_run: DestructiveDryRun = False,
         plan_token: PlanToken = None,
     ) -> DeletedResult:
-        """Delete a workspace rule and its run log; dry_run previews first."""
+        """Delete workspace rule + run log; dry_run previews, confirm=true."""
         return do_delete_workspace_automation_rule(
             runtime.get_client(), workspace_id, rule_id, confirm, dry_run, plan_token
         )

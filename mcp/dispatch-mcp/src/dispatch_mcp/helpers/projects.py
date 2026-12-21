@@ -22,6 +22,7 @@ from dispatch_mcp.results import DeletedResult, ListResult, object_value
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     IdempotencyKey,
     Limit,
@@ -42,7 +43,7 @@ def do_list_projects(
     client: DispatchClient,
     workspace_id: int | None = None,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
 ) -> ListResult:
     # GET /projects has no workspace filter; the scoped route below does.
     # Neither route accepts page/limit server-side, so paged_all slices locally.
@@ -59,28 +60,42 @@ def do_get_project(client: DispatchClient, project_id: int) -> dict[str, Any]:
 
 @runtime.dispatch_errors
 def do_list_project_members(
-    client: DispatchClient, project_id: int, page: int = 1, limit: int = 50
+    client: DispatchClient, project_id: int, page: int = 1, limit: int = 20
 ) -> ListResult:
     return paged_offset(client, "GET", f"/projects/{project_id}/members", page=page, limit=limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_projects(
-    workspace_id: WorkspaceId | None = None, page: Page = 1, limit: Limit = 50
+    workspace_id: WorkspaceId | None = None,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List visible projects, optionally in one workspace (paginated ListResult)."""
+    """List visible projects, optionally by workspace_id. Not one project; use get_project."""
     return do_list_projects(runtime.get_client(), workspace_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_project(project_id: ProjectId) -> dict[str, Any]:
-    """Get one project by id (project object)."""
+def get_project(
+    project_id: ProjectId,
+    *,
+    detail: Detail = "detailed",
+) -> dict[str, Any]:
+    """Get one project by id with your role. Not tasks/statuses; use list_tasks/list_statuses."""
     return do_get_project(runtime.get_client(), project_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_project_members(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
-    """List a project's members (paginated ListResult)."""
+def list_project_members(
+    project_id: ProjectId,
+    page: Page = 1,
+    limit: Limit = 20,
+    *,
+    detail: Detail = "detailed",
+) -> ListResult:
+    """List project members (paginated). Not workspace members; use list_workspace_members."""
     return do_list_project_members(runtime.get_client(), project_id, page, limit)
 
 

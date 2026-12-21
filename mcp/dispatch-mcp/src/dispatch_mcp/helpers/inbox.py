@@ -10,7 +10,7 @@ from dispatch_mcp import runtime
 from dispatch_mcp.client import DispatchClient
 from dispatch_mcp.helpers._shared import paged_cursor, write
 from dispatch_mcp.results import ListResult
-from dispatch_mcp.schema import InboxType, Limit, Page, ProjectId, TaskId
+from dispatch_mcp.schema import Detail, InboxType, Limit, Page, ProjectId, TaskId
 
 BeforeId = Annotated[
     int,
@@ -25,7 +25,7 @@ BeforeId = Annotated[
 def do_list_inbox(
     client: DispatchClient,
     page: int = 1,
-    limit: int = 50,
+    limit: int = 20,
     before_id: int | None = None,
     unread_only: bool = False,
     project_id: int | None = None,
@@ -59,14 +59,16 @@ def do_list_inbox(
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_inbox(
     page: Page = 1,
-    limit: Limit = 50,
+    limit: Limit = 20,
     before_id: BeforeId | None = None,
     unread_only: bool = False,
     project_id: ProjectId | None = None,
     task_id: TaskId | None = None,
     type: InboxType = None,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
-    """List inbox entries, newest first, filtered by type/project/task."""
+    """List inbox entries newest first (filter type/project/task). Not tasks; use list_tasks."""
     return do_list_inbox(
         runtime.get_client(), page, limit, before_id, unread_only, project_id, task_id, type
     )

@@ -24,6 +24,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   EAB-86 notification fan-out (approval email templates included), webhook
   events, archive export/import, `dispatch-mcp` tools and `dispatch-client`
   operations. See `docs/approvals.md`.
+- MCP context surface and tool selection (EAB-107 / M2, `dispatch-mcp`):
+  every tool now publishes a typed `outputSchema` from the shared
+  `dispatch-client` models (shared list/dry-run envelopes and composed
+  export types instead of untyped `DictOutput`), list tools default to 20
+  rows (capped by `DISPATCH_MAX_ROWS`) and add a pagination `hint` when
+  more rows exist, and read tools accept `detail="concise"` to drop
+  heavy/empty fields. Confusable tool descriptions state purpose, when not
+  to use and the related tool; wire tool errors carry structuredContent
+  (`code`, `message`, `retryable`, `hint`, `fields`,
+  `retry_after_seconds`, `query_id`). Operators can narrow the surface with
+  `DISPATCH_TOOLSETS`/`DISPATCH_TOOLS`; `search_tools` and
+  `get_tool_details` expose only the available tools, and static context
+  resources plus `triage_inbox`/`project_review` prompts are registered.
+  The EAB-91 automation tools (17 tools: catalog, rules, runs, dry-run,
+  duplicate, run/retry, workspace rules) are integrated into the
+  `automations` toolset with typed outputs, detail support, rewritten
+  descriptions, scoping and discovery. The EAB-103 approval tools
+  (catalogued in the `approvals` toolset, 5 tools) are integrated the same
+  way with typed outputs, detail mode (concise drops nested approvers/history),
+  default limit 20, scoping and discovery. No backend API, schema or client
+  change; package version unchanged.
 - Dashboards and reporting (E16/EAB-96, migration `0018`): workspace-scoped saved dashboards with an extensible widget model (`count` by status/assignee/priority/custom field, `completion` over time, `overdue`/`upcoming` with a bounded task list, `workload` by assignee from open tasks, due dates and estimates), validated filters (project(s), status(es), assignee(s), priority, due/completion date range, subtasks, IANA timezone) and private/project/workspace sharing with per-user defaults. Every aggregate runs under the project-private visibility scope, so cross-project dashboards only include projects the caller can see; soft-deleted tasks never count. The API, OpenAPI/TypeScript types, `dispatch-client` (new `dashboards` resource) and `dispatch-mcp` tools (read data, CRUD, widgets, CSV with the usual dry-run/confirm/idempotency hardening) are updated together, and the web app adds lazy-loaded dashboard pages (workspace index, saved dashboard with filter form and accessible table/bar widgets, built-in project dashboard) with CSV downloads. See `docs/dashboards.md` for the widget config, aggregate semantics and the query budget (one scope resolution plus at most four statements per widget).
 - Automation rules engine (E11/EAB-91, migration `0019`): project- or
   workspace-scoped rules with task/comment/due/scheduled triggers, AND/OR
@@ -314,6 +335,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+- MCP M2 review follow-ups (EAB-107): real-client 429 errors now forward
+  `retry_after_seconds` into structured wire details; `search` at the
+  50-row API cap still adds the pagination `hint`; pagination hints name the
+  caller's active `limit`; the read-only guard allows only the explicit
+  non-mutating `dry_run_automation_rule` POST while refusing every other
+  non-safe request; invalid `DISPATCH_TOOLS` values suggest close matches;
+  concise dashboard reads keep `widgets` and `filters`; and the inbox
+  unread-count tool is grouped with the `inbox` toolset.
 - Dependencies and milestones follow-ups (EAB-94): saved filters accept the
   `is_milestone` criterion the web milestone filter emits; the blocked-start
   dialog resets after an acknowledged retry (a second blocked start is not
