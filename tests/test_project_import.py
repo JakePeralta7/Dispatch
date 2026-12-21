@@ -184,7 +184,7 @@ async def test_export_envelope_is_versioned_and_lists_only_referenced_users(
     async with authed_client(env["owner"]) as client:
         await _seed_content(client, env)
         body = await _export(client, env["project"].id)
-        assert body["format_version"] == "1.0.0"
+        assert body["format_version"] == "1.1.0"
         assert body["app_version"] == __version__
         assert body["source_project_key"] == "IMP"
         exported_at = datetime.fromisoformat(body["exported_at"])
@@ -226,6 +226,7 @@ async def test_dry_run_writes_nothing_then_same_workspace_round_trip(
             "tags_reused": 1,
             "comments": 1,
             "attachments": 1,
+            "time_entries": 0,
             "relations": 1,
             "watchers": 1,
         }

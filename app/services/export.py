@@ -38,6 +38,7 @@ from app.models import (
     TaskTag,
     TaskTemplate,
     TaskWatcher,
+    TimeEntry,
     User,
     Workspace,
     WorkspaceMember,
@@ -53,13 +54,14 @@ from app.schemas.export import (
     ExportTaskApprovalRead,
     ExportTaskAssigneeRead,
     ExportTaskRead,
+    ExportTimeEntryRead,
     ExportUserRead,
     ProjectExportRead,
 )
 from app.schemas.projects import ProjectRead, project_read
 from app.schemas.statuses import status_read, status_summary
 from app.schemas.tasks import RelationRead, TaskPriority, tag_read
-from app.services.authz import require_project_role
+from app.services.authz import has_role, require_project_role
 from app.services.tasks import not_orphan_condition, resolved_relation
 from app.vocabularies import ApprovalDecision, ApprovalPolicy, ApprovalRowState
 
@@ -296,7 +298,59 @@ async def _export_tasks(
     return reads, tasks, status_by_id
 
 
-async def _build_export(db: AsyncSession, project: Project, role: str) -> ProjectExportRead:
+async def _export_time_entries(
+    db: AsyncSession,
+    project: Project,
+    task_ids: list[int],
+    *,
+    user: User | None,
+    all_entries: bool,
+) -> list[ExportTimeEntryRead]:
+    """Completed time entries in the project visible to the exporter.
+
+    Privacy: a plain member's archive carries only their own entries; an
+    effective project admin+ (and workspace/instance export) carries every
+    entry. Running timers are ephemeral and are intentionally not archived.
+    """
+    if not task_ids:
+        return []
+    stmt = select(TimeEntry).where(
+        TimeEntry.project_id == project.id,
+        TimeEntry.task_id.in_(task_ids),
+        TimeEntry.duration_seconds.is_not(None),
+    )
+    if not all_entries:
+        if user is None:
+            return []
+        stmt = stmt.where(TimeEntry.user_id == user.id)
+    rows = (await db.scalars(stmt.order_by(TimeEntry.work_date, TimeEntry.id))).all()
+    return [
+        ExportTimeEntryRead(
+            id=row.id,
+            task_id=row.task_id,
+            user_id=row.user_id,
+            work_date=row.work_date,
+            description=row.description,
+            billable=bool(row.billable),
+            started_at=row.started_at,
+            ended_at=row.ended_at,
+            duration_seconds=int(row.duration_seconds or 0),
+            version=max(1, row.version),
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+        for row in rows
+    ]
+
+
+async def _build_export(
+    db: AsyncSession,
+    project: Project,
+    role: str,
+    *,
+    user: User | None = None,
+    all_time_entries: bool = False,
+) -> ProjectExportRead:
     statuses = list(
         (
             await db.scalars(
@@ -317,6 +371,13 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
     )
     task_reads, _tasks, _status_by_id = await _export_tasks(db, project)
     task_ids = [task.id for task in _tasks]
+    time_entries = await _export_time_entries(
+        db,
+        project,
+        task_ids,
+        user=user,
+        all_entries=all_time_entries,
+    )
     comments: list[ExportCommentRead] = []
     if task_ids:
         comment_rows = list(
@@ -388,6 +449,7 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
                 referenced_user_ids.add(task.approval.requested_by_id)
             if task.approval.decided_by_id is not None:
                 referenced_user_ids.add(task.approval.decided_by_id)
+    referenced_user_ids.update(entry.user_id for entry in time_entries)
     for comment in comments:
         referenced_user_ids.add(comment.author_id)
         if comment.resolved_by_id is not None:
@@ -415,6 +477,7 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
         boards=[board_read(board) for board in boards],
         tasks=task_reads,
         comments=comments,
+        time_entries=time_entries,
         format_version=FORMAT_VERSION,
         exported_at=utcnow(),
         app_version=__version__,
@@ -516,7 +579,17 @@ async def project_export(
     db: AsyncSession, user: User, project_id: int
 ) -> tuple[Project, str, ProjectExportRead]:
     project, role = await require_project_role(db, user, project_id, "member")
-    return project, role, await _build_export(db, project, role)
+    return (
+        project,
+        role,
+        await _build_export(
+            db,
+            project,
+            role,
+            user=user,
+            all_time_entries=has_role(role, "admin"),
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -525,7 +598,7 @@ async def project_export(
 
 #: Version of the NDJSON record stream (independent of the project archive's
 #: FORMAT_VERSION: each project record embeds a complete project archive).
-WORKSPACE_EXPORT_FORMAT_VERSION = "1.0.0"
+WORKSPACE_EXPORT_FORMAT_VERSION = "1.1.0"
 
 _ACTIVITY_BATCH = 500
 
@@ -726,11 +799,12 @@ async def _workspace_section(
         project = await db.get(Project, project_id)
         if project is None:  # pragma: no cover - deleted between the two queries
             continue
-        archive = await _build_export(db, project, "admin")
+        archive = await _build_export(db, project, "admin", all_time_entries=True)
         counts["projects"] += 1
         counts["tasks"] += len(archive.tasks)
         counts["comments"] += len(archive.comments)
         counts["attachments"] += sum(len(task.attachments) for task in archive.tasks)
+        counts["time_entries"] += len(archive.time_entries)
         yield _line(
             {
                 "type": "project",
@@ -773,6 +847,7 @@ async def iter_workspace_export(db: AsyncSession, workspace: Workspace) -> Async
         "tasks": 0,
         "comments": 0,
         "attachments": 0,
+        "time_entries": 0,
         "activity": 0,
         "project_templates": 0,
         "task_templates": 0,
@@ -797,6 +872,7 @@ async def iter_instance_export(db: AsyncSession) -> AsyncIterator[str]:
         "tasks": 0,
         "comments": 0,
         "attachments": 0,
+        "time_entries": 0,
         "activity": 0,
         "project_templates": 0,
         "task_templates": 0,

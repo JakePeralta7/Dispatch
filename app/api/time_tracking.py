@@ -55,6 +55,7 @@ async def list_time_entries(
     from_date: date | None = None,
     to_date: date | None = None,
     running: bool | None = None,
+    billable: bool | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> Items[TimeEntryRead]:
@@ -68,6 +69,7 @@ async def list_time_entries(
         date_from=from_date,
         date_to=to_date,
         running=running,
+        billable=billable,
         limit=limit,
         offset=offset,
     )

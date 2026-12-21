@@ -72,6 +72,7 @@ def do_list_time_entries(
     from_date: str | None = None,
     to_date: str | None = None,
     running: bool | None = None,
+    billable: bool | None = None,
     page: int = 1,
     limit: int = 50,
 ) -> ListResult:
@@ -87,6 +88,7 @@ def do_list_time_entries(
                 "from_date": from_date,
                 "to_date": to_date,
                 "running": running,
+                "billable": billable,
             }
         ),
         page=page,
@@ -184,6 +186,7 @@ def list_time_entries(
     from_date: DateString | None = None,
     to_date: DateString | None = None,
     running: bool | None = None,
+    billable: bool | None = None,
     page: Page = 1,
     limit: Limit = 50,
 ) -> ListResult:
@@ -196,6 +199,7 @@ def list_time_entries(
         from_date=from_date,
         to_date=to_date,
         running=running,
+        billable=billable,
         page=page,
         limit=limit,
     )
@@ -286,12 +290,14 @@ def do_create_time_entry(
     work_date: str,
     duration_seconds: int,
     description: str | None = None,
+    billable: bool = True,
     idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     def call() -> dict[str, Any]:
         body: dict[str, Any] = {
             "work_date": work_date,
             "duration_seconds": duration_seconds,
+            "billable": billable,
         }
         if description is not None:
             body["description"] = description
@@ -305,6 +311,7 @@ def do_create_time_entry(
             "work_date": work_date,
             "duration_seconds": duration_seconds,
             "description": description,
+            "billable": billable,
         },
         call,
     )
@@ -316,10 +323,11 @@ def do_start_timer(
     task_id: int,
     work_date: str | None = None,
     description: str | None = None,
+    billable: bool = True,
     idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     def call() -> dict[str, Any]:
-        body: dict[str, Any] = {}
+        body: dict[str, Any] = {"billable": billable}
         if work_date is not None:
             body["work_date"] = work_date
         if description is not None:
@@ -329,7 +337,12 @@ def do_start_timer(
     return idempotency.run(
         "start_timer",
         idempotency_key,
-        {"task_id": task_id, "work_date": work_date, "description": description},
+        {
+            "task_id": task_id,
+            "work_date": work_date,
+            "description": description,
+            "billable": billable,
+        },
         call,
     )
 
@@ -371,6 +384,8 @@ def do_update_time_entry(
     description: str | None = None,
     work_date: str | None = None,
     duration_seconds: int | None = None,
+    billable: bool | None = None,
+    clear_description: bool = False,
     expected_updated_at: str | None = None,
 ) -> dict[str, Any]:
     require_mutable(
@@ -378,7 +393,14 @@ def do_update_time_entry(
         description=description,
         work_date=work_date,
         duration_seconds=duration_seconds,
+        billable=billable,
+        clear_description=clear_description if clear_description else None,
     )
+    if clear_description and description is not None:
+        raise runtime.DispatchMcpError(
+            "INVALID_INPUT",
+            "update_time_entry: pass either description or clear_description=true, not both",
+        )
     if expected_updated_at is not None:
         check_updated_at(
             one(client, "GET", f"/time-entries/{entry_id}"),
@@ -386,12 +408,16 @@ def do_update_time_entry(
             "time entry",
         )
     body: dict[str, Any] = {"version": version}
-    if description is not None:
+    if clear_description:
+        body["description"] = None
+    elif description is not None:
         body["description"] = description
     if work_date is not None:
         body["work_date"] = work_date
     if duration_seconds is not None:
         body["duration_seconds"] = duration_seconds
+    if billable is not None:
+        body["billable"] = billable
     return write(client, "PATCH", f"/time-entries/{entry_id}", json=body)
 
 
@@ -524,15 +550,17 @@ def _register_create_time_entry() -> None:
         work_date: DateString,
         duration_seconds: DurationSeconds,
         description: TimeEntryDescription = None,
+        billable: bool = True,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
-        """Log a manual time entry on a task (member+; max 24h)."""
+        """Log a manual time entry on a task (member+; max 24h; billable flag)."""
         return do_create_time_entry(
             runtime.get_client(),
             task_id,
             work_date,
             duration_seconds,
             description,
+            billable,
             idempotency_key,
         )
 
@@ -543,6 +571,7 @@ def _register_start_timer() -> None:
         task_id: TaskId,
         work_date: DateString | None = None,
         description: TimeEntryDescription = None,
+        billable: bool = True,
         idempotency_key: IdempotencyKey = None,
     ) -> dict[str, Any]:
         """Start the caller's timer on a task (one running timer per user)."""
@@ -551,6 +580,7 @@ def _register_start_timer() -> None:
             task_id,
             work_date,
             description,
+            billable,
             idempotency_key,
         )
 
@@ -584,9 +614,11 @@ def _register_update_time_entry() -> None:
         description: TimeEntryDescription = None,
         work_date: DateString | None = None,
         duration_seconds: DurationSeconds | None = None,
+        billable: bool | None = None,
+        clear_description: bool = False,
         expected_updated_at: ExpectedUpdatedAt = None,
     ) -> dict[str, Any]:
-        """Update a time entry (>=1 field); version is required and stale is CONFLICT."""
+        """Update a time entry (>=1 field); version required; clear_description clears it."""
         return do_update_time_entry(
             runtime.get_client(),
             entry_id,
@@ -594,6 +626,8 @@ def _register_update_time_entry() -> None:
             description,
             work_date,
             duration_seconds,
+            billable,
+            clear_description,
             expected_updated_at,
         )
 

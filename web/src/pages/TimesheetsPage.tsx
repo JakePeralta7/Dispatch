@@ -14,12 +14,13 @@ import {
   SelectField,
   Skeleton,
 } from '@ui';
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { errorMessage } from '../api/errors';
 import {
+  type TimeEntryPatchPayload,
   type TimeEntryRead,
   useApproveTimesheet,
   useDeleteTimeEntry,
@@ -28,14 +29,15 @@ import {
   useSubmitTimesheet,
   useTimesheet,
   useTimesheets,
+  useUpdateTimeEntry,
   useWithdrawTimesheet,
   useWorkspaces,
 } from '../api/hooks';
 import type { TimesheetStatus } from '../api/types';
+import { TimeEntryEditDialog } from '../components/TimeEntryEditDialog';
 import { downloadCsv } from '../features/dashboards';
 import { addDaysISO, formatDateTime, formatISODate } from '../features/shared/dates';
 import {
-  canManageEntry,
   currentWeekStart,
   formatDuration,
   groupEntriesByDate,
@@ -70,18 +72,26 @@ export function TimesheetsPage() {
   const selectedUserId = isAdmin ? (parsedUser ?? me.data?.id ?? null) : (me.data?.id ?? null);
   const viewingOther = selectedUserId !== null && me.data != null && selectedUserId !== me.data.id;
   const statusFilter = params.get('status') ?? '';
+  const pageParam = Number(params.get('page'));
+  const teamPage = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+  const PAGE_SIZE = 50;
 
   const timesheet = useTimesheet(workspaceId, selectedUserId, week);
-  const team = useTimesheets(isAdmin ? workspaceId : null, {
-    status: statusFilter || undefined,
-  });
+  const team = useTimesheets(
+    isAdmin ? workspaceId : null,
+    { status: statusFilter || undefined },
+    teamPage,
+    PAGE_SIZE,
+  );
   const submit = useSubmitTimesheet(workspaceId ?? -1, selectedUserId ?? -1, week);
   const withdraw = useWithdrawTimesheet(workspaceId ?? -1, selectedUserId ?? -1, week);
   const approve = useApproveTimesheet(workspaceId ?? -1, selectedUserId ?? -1, week);
   const reject = useRejectTimesheet(workspaceId ?? -1, selectedUserId ?? -1, week);
   const deleteEntry = useDeleteTimeEntry();
+  const updateEntry = useUpdateTimeEntry();
   const [note, setNote] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<TimeEntryRead | null>(null);
+  const [editTarget, setEditTarget] = useState<TimeEntryRead | null>(null);
 
   const updateParams = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -95,9 +105,10 @@ export function TimesheetsPage() {
   const sheet = timesheet.data;
   const groups = sheet === undefined ? [] : groupEntriesByDate(sheet.entries);
   const locked = sheet?.status === 'submitted' || sheet?.status === 'approved';
-  const canDelete = (entry: TimeEntryRead) =>
-    !locked &&
-    canManageEntry(entry, me.data?.id ?? null, isAdmin ? 'admin' : (workspace?.role ?? null));
+  const canModify = (entry: TimeEntryRead) => !locked && entry.can_edit;
+  const teamItemsAll = team.data?.items ?? [];
+  const teamItems = teamItemsAll.slice(0, PAGE_SIZE);
+  const hasMoreTeam = teamItemsAll.length > PAGE_SIZE;
 
   const handleSubmit = () => {
     if (sheet === undefined) return;
@@ -129,6 +140,20 @@ export function TimesheetsPage() {
       },
       onError: (error) => toast.error(errorMessage(error, 'Could not review the timesheet.')),
     });
+  };
+
+  const handleEditSave = (payload: TimeEntryPatchPayload) => {
+    if (editTarget === null) return;
+    updateEntry.mutate(
+      { entryId: editTarget.id, payload },
+      {
+        onSuccess: () => {
+          setEditTarget(null);
+          toast.success('Time entry updated');
+        },
+        onError: (error) => toast.error(errorMessage(error, 'Could not update the time entry.')),
+      },
+    );
   };
 
   const handleExport = () => {
@@ -387,6 +412,9 @@ export function TimesheetsPage() {
                               <th scope="col" className="py-1 pe-2 font-medium">
                                 Description
                               </th>
+                              <th scope="col" className="py-1 pe-2 font-medium">
+                                Billable
+                              </th>
                               <th scope="col" className="py-1 font-medium">
                                 Actions
                               </th>
@@ -416,18 +444,37 @@ export function TimesheetsPage() {
                                 <td className="max-w-64 truncate py-1 pe-2 text-fg-muted">
                                   {entry.description ?? ''}
                                 </td>
+                                <td className="py-1 pe-2">
+                                  <Badge variant={entry.billable ? 'success' : 'neutral'}>
+                                    {entry.billable ? 'Billable' : 'Non-billable'}
+                                  </Badge>
+                                </td>
                                 <td className="py-1">
-                                  {canDelete(entry) ? (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      className="touch-target"
-                                      aria-label={`Delete time entry ${entry.id}`}
-                                      onClick={() => setDeleteTarget(entry)}
-                                    >
-                                      Delete
-                                    </Button>
+                                  {canModify(entry) ? (
+                                    <span className="inline-flex flex-wrap items-center gap-1">
+                                      {!entry.is_running ? (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          className="touch-target"
+                                          aria-label={`Edit time entry ${entry.id}`}
+                                          onClick={() => setEditTarget(entry)}
+                                        >
+                                          <Pencil size={14} aria-hidden="true" /> Edit
+                                        </Button>
+                                      ) : null}
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="touch-target"
+                                        aria-label={`Delete time entry ${entry.id}`}
+                                        onClick={() => setDeleteTarget(entry)}
+                                      >
+                                        Delete
+                                      </Button>
+                                    </span>
                                   ) : (
                                     <span className="text-caption text-fg-muted">-</span>
                                   )}
@@ -453,7 +500,7 @@ export function TimesheetsPage() {
                     id="timesheet-status-filter"
                     label="Status"
                     value={statusFilter}
-                    onChange={(value) => updateParams({ status: value || null })}
+                    onChange={(value) => updateParams({ status: value || null, page: null })}
                     options={[
                       { value: '', label: 'All statuses' },
                       ...TIMESHEET_STATUSES.map((status) => ({
@@ -472,7 +519,7 @@ export function TimesheetsPage() {
                   title="Unable to load team timesheets"
                   onRetry={() => void team.refetch()}
                 />
-              ) : (team.data?.items ?? []).length === 0 ? (
+              ) : teamItems.length === 0 ? (
                 <p className="text-small text-fg-muted">No submitted timesheets yet.</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border bg-bg-surface">
@@ -498,7 +545,7 @@ export function TimesheetsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {(team.data?.items ?? []).map((item) => (
+                      {teamItems.map((item) => (
                         <tr key={item.id} className="border-t border-border">
                           <td className="px-3 py-2 tabular-nums">{item.week_start}</td>
                           <th scope="row" className="px-3 py-2 text-left font-normal text-fg">
@@ -522,6 +569,7 @@ export function TimesheetsPage() {
                                 updateParams({
                                   week: item.week_start,
                                   user: String(item.user_id),
+                                  page: null,
                                 })
                               }
                             >
@@ -534,7 +582,43 @@ export function TimesheetsPage() {
                   </table>
                 </div>
               )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="touch-target"
+                  aria-label="Previous team page"
+                  disabled={teamPage <= 1}
+                  onClick={() => updateParams({ page: String(teamPage - 1) })}
+                >
+                  Previous
+                </Button>
+                <span className="text-small text-fg-muted" aria-live="polite">
+                  Page {teamPage}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="touch-target"
+                  aria-label="Next team page"
+                  disabled={!hasMoreTeam}
+                  onClick={() => updateParams({ page: String(teamPage + 1) })}
+                >
+                  Next
+                </Button>
+              </div>
             </section>
+          ) : null}
+
+          {editTarget !== null ? (
+            <TimeEntryEditDialog
+              entry={editTarget}
+              pending={updateEntry.isPending}
+              onClose={() => setEditTarget(null)}
+              onSave={handleEditSave}
+            />
           ) : null}
 
           <ConfirmDialog

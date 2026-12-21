@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -27,6 +28,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +38,8 @@ from app.vocabularies import TIMESHEET_STATUSES
 
 #: A single entry cannot exceed 24 hours (86,400 seconds).
 MAX_ENTRY_SECONDS = 86400
+#: Most entries one user may have in a single workspace week.
+MAX_WEEK_ENTRIES = 500
 
 
 class TimeEntry(TimestampMixin, Base):
@@ -62,6 +66,10 @@ class TimeEntry(TimestampMixin, Base):
     #: Local calendar date the entry is attributed to (timesheet week key).
     work_date: Mapped[date] = mapped_column(Date, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    #: Whether this entry is billable work (rates/currency are deferred).
+    billable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_seconds: Mapped[int | None] = mapped_column(Integer)

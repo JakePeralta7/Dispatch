@@ -71,6 +71,7 @@ function previewBody(overrides: Partial<ProjectImportRead> = {}): ProjectImportR
       comments: 2,
       attachments: 1,
       relations: 1,
+      time_entries: 0,
       watchers: 1,
     },
     warnings: [{ code: 'user_unmapped', message: 'Assignee bob was dropped (unmapped user).' }],

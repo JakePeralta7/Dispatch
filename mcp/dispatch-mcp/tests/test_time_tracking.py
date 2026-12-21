@@ -37,7 +37,9 @@ ENTRY = {
     "work_date": "2026-03-02",
     "duration_seconds": 3600,
     "description": "Work",
+    "billable": True,
     "version": 2,
+    "can_edit": True,
     "updated_at": "2026-03-02T10:00:00Z",
 }
 
@@ -52,6 +54,7 @@ class TestTimeReads:
             from_date="2026-03-01",
             to_date="2026-03-31",
             running=True,
+            billable=False,
             page=2,
             limit=10,
         )
@@ -63,6 +66,7 @@ class TestTimeReads:
             "from_date": "2026-03-01",
             "to_date": "2026-03-31",
             "running": True,
+            "billable": False,
             "offset": 10,
             "limit": 11,
         }
@@ -123,6 +127,7 @@ class TestTimeWrites:
             "work_date": "2026-03-02",
             "duration_seconds": 3600,
             "description": "Work",
+            "billable": True,
         }
         replay = FakeClient([])
         runtime.set_read_only(False)
@@ -146,7 +151,7 @@ class TestTimeWrites:
             ("POST", "/timer/stop"),
             ("POST", "/time-entries/9/stop"),
         ]
-        assert client.calls[0].json == {"work_date": "2026-03-02"}
+        assert client.calls[0].json == {"work_date": "2026-03-02", "billable": True}
         assert client.calls[1].json == {"version": 1}
         assert client.calls[2].json == {"version": 2, "description": "done"}
 
@@ -160,6 +165,21 @@ class TestTimeWrites:
         call = client.calls[0]
         assert (call.method, call.path) == ("PATCH", "/time-entries/9")
         assert call.json == {"version": 2, "duration_seconds": 1800}
+
+    def test_update_can_clear_description_or_change_billable(self):
+        client = FakeClient(
+            [
+                make_response({**ENTRY, "description": None, "version": 3}),
+                make_response({**ENTRY, "billable": False, "version": 3}),
+            ]
+        )
+        do_update_time_entry(client, 9, 2, clear_description=True)
+        assert client.calls[0].json == {"version": 2, "description": None}
+        do_update_time_entry(client, 9, 2, billable=False)
+        assert client.calls[1].json == {"version": 2, "billable": False}
+        with pytest.raises(DispatchMcpError) as caught:
+            do_update_time_entry(client, 9, 2, description="x", clear_description=True)
+        assert caught.value.code == "INVALID_INPUT"
 
     def test_delete_entry_requires_confirm_and_supports_dry_run_token(self):
         client = FakeClient([make_response(ENTRY)])

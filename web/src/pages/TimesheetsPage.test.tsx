@@ -36,11 +36,13 @@ function entry(overrides: Record<string, unknown> = {}) {
     user_display_name: 'Alice Admin',
     work_date: '2026-03-02',
     description: 'Deep work',
+    billable: true,
     started_at: null,
     ended_at: null,
     duration_seconds: 3600,
     is_running: false,
     version: 1,
+    can_edit: true,
     created_at: ISO,
     updated_at: ISO,
     ...overrides,
@@ -102,7 +104,7 @@ interface Captured {
   body: Record<string, unknown> | null;
 }
 
-function stubApi(me = makeUser()) {
+function stubApi(me = makeUser(), teamSummaries: Record<string, unknown>[] = [summary()]) {
   const captured: Captured[] = [];
   let mySheet = timesheet();
   installFetchStub({
@@ -150,7 +152,25 @@ function stubApi(me = makeUser()) {
         entries: [entry({ id: 12, user_id: 2, user_display_name: 'Bob Member' })],
       }),
     }),
-    '/workspaces/1/timesheets': () => ({ body: { items: [summary()] } }),
+    '/time-entries/9': (init, url) => {
+      captured.push({ method: init.method ?? 'GET', url, body: parseBody(init) });
+      mySheet = timesheet({
+        entries: [
+          entry({
+            duration_seconds: 900,
+            description: 'Updated',
+            billable: false,
+            version: 2,
+          }),
+        ],
+        total_seconds: 900,
+      });
+      return { body: mySheet.entries[0] };
+    },
+    '/workspaces/1/timesheets': (_init, url) =>
+      url.includes('offset=50')
+        ? { body: { items: teamSummaries.slice(50) } }
+        : { body: { items: teamSummaries.slice(0, 51) } },
     '/workspaces': () => ({ body: { items: [workspace] } }),
   });
   return captured;
@@ -204,5 +224,44 @@ describe('TimesheetsPage', () => {
     expect(captured[0].method).toBe('POST');
     expect(captured[0].url).toContain('/workspaces/1/timesheets/2/2026-03-02/approve');
     expect(captured[0].body).toEqual({ version: 4, note: 'Looks good' });
+  });
+  it('edits a draft entry and refreshes the timesheet', async () => {
+    const captured = stubApi();
+    renderPage();
+    await screen.findByText('Deep work');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit time entry 9' }));
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '15' } });
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Updated' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Billable' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+    await waitFor(() => expect(captured.length).toBe(1));
+    expect(captured[0].method).toBe('PATCH');
+    expect(captured[0].body).toEqual({
+      work_date: '2026-03-02',
+      duration_seconds: 900,
+      description: 'Updated',
+      billable: false,
+      version: 1,
+    });
+    expect(await screen.findByText('Updated')).toBeInTheDocument();
+    expect(screen.getByText('Non-billable')).toBeInTheDocument();
+  });
+
+  it('paginates the team timesheets list through the URL', async () => {
+    const many = Array.from({ length: 51 }, (_, index) =>
+      summary({
+        id: 100 + index,
+        user_id: 100 + index,
+        user_display_name: 'User ' + String(index),
+      }),
+    );
+    stubApi(makeUser(), many);
+    renderPage();
+    expect(await screen.findByText('User 0')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next team page' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Next team page' }));
+    expect(await screen.findByText('User 50')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next team page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous team page' })).toBeEnabled();
   });
 });

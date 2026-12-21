@@ -103,13 +103,7 @@ export function groupEntriesByDate(entries: readonly TimeEntryRead[]): EntryDayG
     }));
 }
 
-/** Whether a session user may edit/delete an entry in a task they can see. */
-export function canManageEntry(
-  entry: TimeEntryRead,
-  meId: number | null,
-  myRole: string | null,
-): boolean {
-  if (myRole === 'viewer') return false;
-  if (meId !== null && entry.user_id === meId) return true;
-  return myRole === 'admin' || myRole === 'owner';
+/** Whether the caller may edit/delete this entry (server capability flag). */
+export function canManageEntry(entry: TimeEntryRead): boolean {
+  return entry.can_edit;
 }

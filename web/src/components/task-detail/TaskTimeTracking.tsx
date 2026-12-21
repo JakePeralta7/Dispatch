@@ -1,26 +1,28 @@
 /** Task time tracking panel: timer, manual entries, totals vs estimate. */
 import { Badge, Button, ConfirmDialog, Field, FormField, Input, Skeleton } from '@ui';
-import { Play, Square, Trash2 } from 'lucide-react';
+import { Pencil, Play, Square, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '../../api/client';
 import { errorMessage } from '../../api/errors';
 import {
   type TaskDetailRead,
+  type TimeEntryPatchPayload,
   type TimeEntryRead,
   useCreateTimeEntry,
   useDeleteTimeEntry,
   useMe,
-  useProjectMembers,
   useRunningTimer,
   useStartTimer,
   useStopTimeEntry,
   useStopTimer,
   useTaskTimeEntries,
   useTaskTimeSummary,
+  useUpdateTimeEntry,
 } from '../../api/hooks';
 import { localTodayISO } from '../../features/shared/dates';
-import { canManageEntry, formatDuration, formatTimer } from '../../features/timeTracking';
+import { formatDuration, formatTimer } from '../../features/timeTracking';
+import { TimeEntryEditDialog } from '../TimeEntryEditDialog';
 import { Section } from './Section';
 
 export interface TaskTimeTrackingProps {
@@ -47,12 +49,12 @@ function ElapsedClock({ startedAt }: { startedAt: string }) {
 export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
   const me = useMe();
   const meId = me.data?.id ?? null;
-  const members = useProjectMembers(detail.project_id);
-  const myRole = members.data?.items.find((member) => member.user_id === meId)?.role ?? null;
-  const entries = useTaskTimeEntries(detail.id);
+  const [entriesLimit, setEntriesLimit] = useState(100);
+  const entries = useTaskTimeEntries(detail.id, Math.min(500, entriesLimit + 1));
   const summary = useTaskTimeSummary(detail.id);
   const running = useRunningTimer();
   const createEntry = useCreateTimeEntry(detail.id);
+  const updateEntry = useUpdateTimeEntry();
   const startTimer = useStartTimer(detail.id);
   const stopTimer = useStopTimer();
   const stopTimeEntry = useStopTimeEntry();
@@ -60,14 +62,19 @@ export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
   const [workDate, setWorkDate] = useState(localTodayISO());
   const [minutes, setMinutes] = useState('30');
   const [description, setDescription] = useState('');
+  const [billable, setBillable] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<TimeEntryRead | null>(null);
+  const [editTarget, setEditTarget] = useState<TimeEntryRead | null>(null);
 
   const runningEntry = running.data?.entry ?? null;
   const runningHere = runningEntry !== null && runningEntry.task_id === detail.id;
+  const itemRows = entries.data?.items ?? [];
+  const visibleEntries = itemRows.slice(0, entriesLimit);
+  const hasMoreEntries = itemRows.length > entriesLimit && entriesLimit < 500;
 
   const handleStart = () => {
     startTimer.mutate(
-      { work_date: localTodayISO() },
+      { work_date: localTodayISO(), billable },
       {
         onSuccess: () => toast.success('Timer started'),
         onError: (error) => {
@@ -114,6 +121,7 @@ export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
       {
         work_date: workDate,
         duration_seconds: parsed * 60,
+        billable,
         ...(trimmed === '' ? {} : { description: trimmed }),
       },
       {
@@ -122,6 +130,20 @@ export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
           toast.success('Time entry added');
         },
         onError: (error) => toast.error(errorMessage(error, 'Could not add the time entry.')),
+      },
+    );
+  };
+
+  const handleEditSave = (payload: TimeEntryPatchPayload) => {
+    if (editTarget === null) return;
+    updateEntry.mutate(
+      { entryId: editTarget.id, payload },
+      {
+        onSuccess: () => {
+          setEditTarget(null);
+          toast.success('Time entry updated');
+        },
+        onError: (error) => toast.error(errorMessage(error, 'Could not update the time entry.')),
       },
     );
   };
@@ -214,7 +236,10 @@ export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
       )}
 
       {readOnly ? null : (
-        <form onSubmit={handleManualSubmit} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+        <form
+          onSubmit={handleManualSubmit}
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5"
+        >
           <Field id="time-work-date" label="Date">
             <Input
               aria-label="Work date"
@@ -239,6 +264,16 @@ export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
             placeholder="What did you work on?"
             autoComplete="off"
           />
+          <label htmlFor="time-billable" className="flex items-center gap-2 text-small text-fg">
+            <input
+              id="time-billable"
+              type="checkbox"
+              className="size-4 rounded border-border"
+              checked={billable}
+              onChange={(event) => setBillable(event.target.checked)}
+            />
+            Billable
+          </label>
           <div className="flex items-end">
             <Button
               type="submit"
@@ -257,52 +292,90 @@ export function TaskTimeTracking({ detail, readOnly }: TaskTimeTrackingProps) {
         <p className="text-small text-danger-700">Could not load time entries.</p>
       ) : entries.isLoading ? (
         <Skeleton lines={2} />
-      ) : (entries.data?.items ?? []).length === 0 ? (
+      ) : visibleEntries.length === 0 ? (
         <p className="text-small text-fg-muted">No time tracked on this task yet.</p>
       ) : (
-        <ul className="space-y-1.5" aria-label="Task time entries">
-          {(entries.data?.items ?? []).map((entry) => (
-            <li key={entry.id} className="flex flex-wrap items-center gap-2 text-small">
-              <span className="tabular-nums text-fg-muted">{entry.work_date}</span>
-              <span className="font-medium tabular-nums text-fg">
-                {entry.is_running ? 'Running' : formatDuration(entry.duration_seconds)}
-              </span>
-              {entry.is_running ? <Badge variant="info">Timer</Badge> : null}
-              {entry.user_id !== meId ? (
-                <span className="text-fg-muted">{entry.user_display_name ?? 'User'}</span>
-              ) : null}
-              {entry.description ? (
-                <span className="min-w-0 flex-1 truncate text-fg-muted">{entry.description}</span>
-              ) : (
-                <span className="min-w-0 flex-1" />
-              )}
-              {!readOnly && entry.is_running && canManageEntry(entry, meId, myRole) ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  aria-label={`Stop timer entry ${entry.id}`}
-                  loading={stopTimeEntry.isPending}
-                  onClick={() => handleStopEntry(entry)}
-                >
-                  Stop
-                </Button>
-              ) : null}
-              {!readOnly && canManageEntry(entry, meId, myRole) ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Delete time entry ${entry.id}`}
-                  onClick={() => setDeleteTarget(entry)}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-1.5" aria-label="Task time entries">
+            {visibleEntries.map((entry) => (
+              <li key={entry.id} className="flex flex-wrap items-center gap-2 text-small">
+                <span className="tabular-nums text-fg-muted">{entry.work_date}</span>
+                <span className="font-medium tabular-nums text-fg">
+                  {entry.is_running ? 'Running' : formatDuration(entry.duration_seconds)}
+                </span>
+                {entry.is_running ? <Badge variant="info">Timer</Badge> : null}
+                <Badge variant={entry.billable ? 'success' : 'neutral'}>
+                  {entry.billable ? 'Billable' : 'Non-billable'}
+                </Badge>
+                {entry.user_id !== meId ? (
+                  <span className="text-fg-muted">{entry.user_display_name ?? 'User'}</span>
+                ) : null}
+                {entry.description ? (
+                  <span className="min-w-0 flex-1 truncate text-fg-muted">{entry.description}</span>
+                ) : (
+                  <span className="min-w-0 flex-1" />
+                )}
+                {!readOnly && entry.is_running && entry.can_edit ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`Stop timer entry ${entry.id}`}
+                    loading={stopTimeEntry.isPending}
+                    onClick={() => handleStopEntry(entry)}
+                  >
+                    Stop
+                  </Button>
+                ) : null}
+                {!readOnly && !entry.is_running && entry.can_edit ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Edit time entry ${entry.id}`}
+                    onClick={() => setEditTarget(entry)}
+                  >
+                    <Pencil size={16} aria-hidden="true" />
+                  </Button>
+                ) : null}
+                {!readOnly && entry.can_edit ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Delete time entry ${entry.id}`}
+                    onClick={() => setDeleteTarget(entry)}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {hasMoreEntries ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="touch-target"
+              onClick={() => setEntriesLimit((current) => Math.min(500, current + 100))}
+            >
+              Show more time entries ({itemRows.length - visibleEntries.length} more)
+            </Button>
+          ) : entriesLimit >= 500 && itemRows.length >= 500 ? (
+            <p className="text-caption text-fg-muted">Showing the first 500 entries.</p>
+          ) : null}
+        </>
       )}
+
+      {editTarget !== null ? (
+        <TimeEntryEditDialog
+          entry={editTarget}
+          pending={updateEntry.isPending}
+          onClose={() => setEditTarget(null)}
+          onSave={handleEditSave}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={deleteTarget !== null}

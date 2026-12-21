@@ -27,11 +27,13 @@ ENTRY = {
     "user_id": 3,
     "work_date": "2026-03-02",
     "description": "Work",
+    "billable": True,
     "started_at": None,
     "ended_at": None,
     "duration_seconds": 3600,
     "is_running": False,
     "version": 1,
+    "can_edit": True,
     "created_at": "2026-03-02T00:00:00Z",
     "updated_at": "2026-03-02T00:00:00Z",
 }

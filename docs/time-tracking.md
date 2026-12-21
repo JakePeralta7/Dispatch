@@ -1,16 +1,16 @@
 # Time tracking & timesheets (EAB-101 / E21)
 
-Dispatch supports per-task time tracking and weekly timesheets. The feature
-is deliberately small and privacy-first: **rate cards, hourly rates, budgets
-and billing exports are deferred** (no money columns exist).
+Dispatch supports per-task time tracking and weekly timesheets. Every entry
+carries a **billable** flag (default true); **rate cards, hourly rates, budgets
+and invoicing are deferred** (no money or currency columns exist).
 
 ## Data model (migration `0019_time_tracking`, revises `0018`)
 
 - `time_entry` -- one user's time on one task:
   - `work_date` (local calendar date; attributes the entry to an ISO week),
-    `description` (optional, max 2000 chars), `duration_seconds`
-    (1-86400, max 24h), `started_at`/`ended_at` for timer entries and
-    `version` for optimistic concurrency.
+    `description` (optional, max 2000 chars), `billable` (boolean, default
+    true), `duration_seconds` (1-86400, max 24h), `started_at`/`ended_at`
+    for timer entries and `version` for optimistic concurrency.
   - State invariant (DB CHECK): manual entry = no timestamps + duration;
     running timer = `started_at` set, `ended_at` and `duration_seconds`
     NULL; stopped timer = both timestamps and duration set.
@@ -31,6 +31,10 @@ and billing exports are deferred** (no money columns exist).
 entries across users, aggregate only). The existing integer `estimate` is
 interpreted as **hours** for the comparison (`estimate_seconds = estimate *
 3600`); the API and UI show both tracked time and the estimate.
+
+`TimeEntryRead.can_edit` is a server-computed capability flag (owner member+
+or effective project admin+), so the web UI never re-derives roles from a
+partial member list.
 
 ## Authorization & privacy
 
@@ -58,6 +62,10 @@ the uniform **404**, visible-but-insufficient role is **403**.
 - Dashboard `time` widgets only aggregate entries the caller may read:
   project admins get team totals; plain members see only their own entries
   even on a workspace-shared dashboard.
+- Soft-deleted tasks/projects are treated like every other business read:
+  entries of a deleted task or project are hidden from lists, timesheets,
+  totals and CSV (the persisted timesheet row stays, but its totals count only
+  live entries).
 - CSV exports neutralise spreadsheet formula injection (cells starting with
   `= + - @ | %` get a leading quote) and carry a UTF-8 BOM.
 
@@ -65,9 +73,9 @@ the uniform **404**, visible-but-insufficient role is **403**.
 
 | Operation | Path | Notes |
 | --- | --- | --- |
-| List readable entries | `GET /time-entries` | filters: `task_id`, `project_id`, `user_id`, `from_date`, `to_date`, `running`, `limit` (<=500), `offset`; range <=366 days |
+| List readable entries | `GET /time-entries` | filters: `task_id`, `project_id`, `user_id`, `from_date`, `to_date`, `running`, `billable`, `limit` (<=500), `offset`; range <=366 days inclusive |
 | Get entry | `GET /time-entries/{entry_id}` | owner or project admin+ |
-| Log manual entry | `POST /tasks/{task_id}/time-entries` | member+; `work_date`, `duration_seconds` 1-86400 |
+| Log manual entry | `POST /tasks/{task_id}/time-entries` | member+; `work_date`, `duration_seconds` 1-86400, `billable` (default true) |
 | Patch entry | `PATCH /time-entries/{entry_id}` | `version` required (409 on stale); running duration not editable |
 | Delete entry | `DELETE /time-entries/{entry_id}?version=` | optional version guard; 204 |
 | Task entries | `GET /tasks/{task_id}/time-entries` | readable entries for one task |
@@ -90,7 +98,21 @@ the uniform **404**, visible-but-insufficient role is **403**.
   in the caller's notification-preferences IANA timezone (UTC fallback).
 - Stopping computes `duration_seconds = max(1, floor(now - started_at))`.
   A timer older than 24 hours returns 422 `duration_too_long` (adjust or
-  delete the entry instead of silently clamping).
+  delete the entry instead of silently clamping) and a server clock before
+  `started_at` returns 422 `timer_clock_regression` (the timer keeps running).
+- Timer reads/stops are project-visibility scoped: after losing access to the
+  timer's project the timer is no longer returned; starting a new visible
+  timer closes the invisible one (capped at 24h) so the per-user slot frees up.
+- The week lock is a transaction-scoped PostgreSQL advisory lock on
+  (user, workspace, week): every entry/timer write and submit/withdraw/review
+  takes it before reading timesheet state or entries and re-checks the status
+  under it, so a concurrent write can neither slip into a submitted week nor
+  evade the running-timer check.
+- Concurrent timer stops serialize on the entry row lock: exactly one stop
+  succeeds and the other is 409 (`version_conflict` or
+  `timer_not_running`), never a lost update.
+- A week holds at most 500 entries per user (`week_entry_limit`, 422);
+  timesheet detail and CSV are therefore bounded.
 - Submitting a week fails with 422 `timesheet_empty` when there are no
   entries, and 409 `timesheet_running_timer` while a timer in that week runs.
 - While a week's timesheet is `submitted` or `approved`, creating, patching,
@@ -115,12 +137,15 @@ Task list/board/detail reads add one batched grouped query for
 
 - **Task detail** (`Time tracking` section): tracked total vs estimate with a
   progress bar, start/stop timer with live elapsed clock, manual entry form
-  (date, minutes, note), entries list (owner can delete; admin+ sees all in
-  the visible project; running entries can be stopped).
-- **`/timesheets`**: URL-driven workspace/week (`?workspace=&week=`), week
-  navigation, status badge, submit/withdraw, CSV export, entries grouped by
-  day, and for workspace admins a `Team timesheets` list plus review panel
-  (approve / request changes + note). `?user=` selects another user's week.
+  (date, minutes, note, billable), entries list with billable badges,
+  "show more" paging, in-place edit (date/minutes/note/billable) and delete
+  behind confirmation (owner member+; admin+ sees all in the visible project;
+  running entries can be stopped).
+- **`/timesheets`**: URL-driven workspace/week (`?workspace=&week=&page=`),
+  week navigation, status badge, submit/withdraw, CSV export, entries grouped
+  by day with billable badges and in-place edit, and for workspace admins a
+  paginated `Team timesheets` list plus review panel (approve / request
+  changes + note). `?user=` selects another user's week.
 - **Dashboards**: `Tracked time` widget kind and dialog `Group by` option.
 
 ## MCP tools & Python client
@@ -134,7 +159,9 @@ Task list/board/detail reads add one batched grouped query for
 `approve_timesheet`, `reject_timesheet`. Strict input schemas, honest
 annotations, idempotency keys on creates and version/expected_updated_at
 concurrency checks are preserved; CSV exports are verbatim (`untrusted=False`)
-like other exports.
+like other exports. `update_time_entry` takes `clear_description=true` to send
+an explicit null description, and `billable` can be set on create, timer
+start and update.
 
 `dispatch-client` adds 17 operations (CSV routes stay raw responses like other
 exports) and a typed `time_tracking` resource:
@@ -144,16 +171,28 @@ exports) and a typed `time_tracking` resource:
 `submit_timesheet`, `withdraw_timesheet`, `approve_timesheet`,
 `reject_timesheet`.
 
+## Archives (project JSON / workspace NDJSON)
+
+The project archive format is **1.1.0** (added in EAB-101): each archive
+carries a `time_entries` array of completed entries (`task_id`, `user_id`,
+`work_date`, `description`, `billable`, `started_at`/`ended_at`,
+`duration_seconds`, `version`, timestamps). Imports accept the old 1.0.0
+archives unchanged (`time_entries` defaults to []).
+
+- A plain member's project archive includes only their own entries; a project
+  admin+ (and the workspace/instance NDJSON export) includes every entry.
+  Running timers are ephemeral and never archived.
+- Import restores entries onto the remapped tasks and users (user mapping
+  follows the archive policy; unresolved users fall back to the importing
+  caller with a warning, and each user/week stays under the 500-entry cap).
+
 ## Deliberate omissions / limitations
 
-- Rate cards, currency, billable flags, budgets and invoicing are deferred.
+- Rate cards, hourly rates, currency, budgets and invoicing are deferred;
+  `billable` is stored and exported but nothing prices it.
 - Time entries are **not** written to the task/project `activity_event` log or
   outbound webhooks: project activity is visible to every viewer while time
   entries are private to their owner, so publishing them would leak private
   time detail. This can be revisited with a dedicated admin-only audit feed.
-- Project JSON/CSV archives do **not** include private time entries (a project
-  viewer can export an archive); use the admin/owner-gated timesheet and
-  project time CSV endpoints instead. Task archive rows therefore do not
-  carry time totals.
 - Timer elapsed time is computed from server timestamps on stop; there is no
   background auto-stop job (a timer older than 24h must be adjusted/deleted).

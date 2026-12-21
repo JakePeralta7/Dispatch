@@ -49,13 +49,14 @@ function useInvalidateTime() {
 }
 
 /** Readable time entries for one task. */
-export function useTaskTimeEntries(taskId: number | null) {
+export function useTaskTimeEntries(taskId: number | null, limit = 101) {
   return useQuery({
-    queryKey: taskTimeEntriesQueryKey(taskId ?? -1),
+    queryKey: taskTimeEntriesQueryKey(taskId ?? -1, limit),
     queryFn: ({ signal }) =>
-      apiGet<Items<TimeEntryRead>>('/tasks/' + String(taskId) + '/time-entries?limit=200', {
-        signal,
-      }),
+      apiGet<Items<TimeEntryRead>>(
+        '/tasks/' + String(taskId) + '/time-entries?limit=' + String(limit),
+        { signal },
+      ),
     enabled: taskId !== null,
   });
 }
@@ -181,13 +182,21 @@ export function timesheetFilterString(filters: TimesheetFilters): string {
 }
 
 /** Persisted weekly timesheets of a workspace (admin+ all, members own). */
-export function useTimesheets(workspaceId: number | null, filters: TimesheetFilters = {}) {
-  const query = timesheetFilterString(filters);
+export function useTimesheets(
+  workspaceId: number | null,
+  filters: TimesheetFilters = {},
+  page = 1,
+  pageSize = 50,
+) {
+  const params = new URLSearchParams(timesheetFilterString(filters));
+  params.set('limit', String(pageSize + 1));
+  params.set('offset', String(Math.max(0, page - 1) * pageSize));
+  const query = params.toString();
   return useQuery({
     queryKey: timesheetsQueryKey(workspaceId ?? -1, query),
     queryFn: ({ signal }) =>
       apiGet<Items<TimesheetSummaryRead>>(
-        '/workspaces/' + String(workspaceId) + '/timesheets' + (query ? '?' + query : ''),
+        '/workspaces/' + String(workspaceId) + '/timesheets?' + query,
         { signal },
       ),
     enabled: workspaceId !== null,

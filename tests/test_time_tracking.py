@@ -8,13 +8,15 @@ timesheets are reviewer-gated at workspace admin+.
 
 from __future__ import annotations
 
+import asyncio
+import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.models import TimeEntry, Timesheet
+from app.models import Project, ProjectMember, TimeEntry, Timesheet, utcnow
 from app.services import time_tracking as time_service
 from tests.api_helpers import (
     add_project_member,
@@ -674,3 +676,555 @@ async def test_entry_database_constraints(authed_client, db_session) -> None:
         with pytest.raises(IntegrityError):
             await db_session.flush()
         await db_session.rollback()
+
+
+# --- review fixes: billable, capability flags, locking, concurrency, archive ---
+
+
+async def test_billable_flag_default_filter_patch_and_csv(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    week = "2026-03-02"
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        billable_with_default = await _manual(
+            client, task["id"], work_date=week, duration_seconds=3600
+        )
+        assert billable_with_default["billable"] is True
+        non_billable = await _manual(
+            client,
+            task["id"],
+            work_date=week,
+            duration_seconds=1800,
+            description="Internal",
+            billable=False,
+        )
+        assert non_billable["billable"] is False
+        # Default list contains both; billable filter narrows each side.
+        all_rows = (await client.get("/api/v1/time-entries")).json()["items"]
+        assert {row["id"] for row in all_rows} == {
+            billable_with_default["id"],
+            non_billable["id"],
+        }
+        only_billable = (
+            await client.get("/api/v1/time-entries", params={"billable": "true"})
+        ).json()["items"]
+        assert [row["id"] for row in only_billable] == [billable_with_default["id"]]
+        only_non = (await client.get("/api/v1/time-entries", params={"billable": "false"})).json()[
+            "items"
+        ]
+        assert [row["id"] for row in only_non] == [non_billable["id"]]
+        # Patch billable with version; null is a validation error.
+        patched = await client.patch(
+            f"/api/v1/time-entries/{non_billable['id']}",
+            json={"billable": True, "version": 1},
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["billable"] is True
+        assert patched.json()["version"] == 2
+        invalid = await client.patch(
+            f"/api/v1/time-entries/{non_billable['id']}",
+            json={"billable": None, "version": 2},
+        )
+        assert invalid.status_code == 422, invalid.text
+        # Timer start accepts the billable flag too (default true, explicit false).
+        timer = await client.post(
+            f"/api/v1/tasks/{task['id']}/timer/start",
+            json={"work_date": "2026-03-03", "billable": False},
+        )
+        assert timer.status_code == 201, timer.text
+        assert timer.json()["billable"] is False
+        # CSV exports carry the billable column for both entry kinds.
+        sheet_csv = await client.get(
+            f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/{week}/export"
+        )
+        assert sheet_csv.status_code == 200, sheet_csv.text
+        sheet_lines = sheet_csv.text.lstrip("\ufeff").splitlines()
+        assert sheet_lines[0].split(",")[:9] == [
+            "work_date",
+            "user",
+            "task_key",
+            "task_title",
+            "duration_seconds",
+            "hours",
+            "description",
+            "billable",
+            "status",
+        ]
+        project_csv = await client.get(f"/api/v1/projects/{env['project'].id}/time-entries/export")
+        assert project_csv.status_code == 200, project_csv.text
+        assert "billable" in project_csv.text.splitlines()[0].split(",")
+
+
+async def test_can_edit_flag_uses_effective_project_role(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    wsadmin = await create_user(db_session, "wsadmin-time")
+    await add_workspace_member(db_session, env["workspace"], wsadmin, "admin")
+    await db_session.commit()
+    async with authed_client(env["member"]) as member:
+        task = await _task(member, env["project"])
+        own = await _manual(member, task["id"], duration_seconds=600)
+        assert own["can_edit"] is True
+    # A workspace admin who is not an explicit project member still gets can_edit.
+    async with authed_client(wsadmin) as admin_client:
+        fetched = await admin_client.get(f"/api/v1/time-entries/{own['id']}")
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json()["can_edit"] is True
+        listed = await admin_client.get(f"/api/v1/time-entries?task_id={task['id']}")
+        assert listed.json()["items"][0]["can_edit"] is True
+    # Demoting the owner to viewer removes the write capability flag.
+    await db_session.execute(
+        update(ProjectMember)
+        .where(
+            ProjectMember.project_id == env["project"].id,
+            ProjectMember.user_id == env["member"].id,
+        )
+        .values(role="viewer")
+    )
+    await db_session.commit()
+    async with authed_client(env["member"]) as viewer_member:
+        read = await viewer_member.get(f"/api/v1/time-entries/{own['id']}")
+        assert read.status_code == 200, read.text
+        assert read.json()["can_edit"] is False
+
+
+async def test_entry_write_waits_for_timesheet_lock_and_returns_conflict(
+    authed_client, db_session, session_factory
+) -> None:
+    env = await _env(db_session)
+    week = date(2026, 3, 2)
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        async with session_factory() as locker:
+            await time_service._lock_week(
+                locker,
+                user_id=env["member"].id,
+                workspace_id=env["workspace"].id,
+                week_start=week,
+            )
+            locker.add(
+                Timesheet(
+                    workspace_id=env["workspace"].id,
+                    user_id=env["member"].id,
+                    week_start=week,
+                    status="submitted",
+                    version=1,
+                )
+            )
+            await locker.flush()
+            pending = asyncio.create_task(
+                client.post(
+                    f"/api/v1/tasks/{task['id']}/time-entries",
+                    json={"work_date": week.isoformat(), "duration_seconds": 60},
+                )
+            )
+            await asyncio.sleep(0.2)
+            assert not pending.done(), "entry write did not wait for the week lock"
+            await locker.commit()
+        response = await pending
+        assert response.status_code == 409, response.text
+        assert response.json()["code"] == "timesheet_locked"
+        # No entry slipped into the submitted week.
+        rows = (
+            await db_session.scalars(
+                select(TimeEntry).where(
+                    TimeEntry.user_id == env["member"].id,
+                    TimeEntry.work_date == week,
+                )
+            )
+        ).all()
+        assert rows == []
+
+
+async def test_submit_waits_for_entry_lock_and_reads_locked_entries(
+    authed_client, db_session, session_factory
+) -> None:
+    env = await _env(db_session)
+    week = date(2026, 3, 9)
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        async with session_factory() as locker:
+            await time_service._lock_week(
+                locker,
+                user_id=env["member"].id,
+                workspace_id=env["workspace"].id,
+                week_start=week,
+            )
+            locker.add(
+                TimeEntry(
+                    workspace_id=env["workspace"].id,
+                    project_id=env["project"].id,
+                    task_id=task["id"],
+                    user_id=env["member"].id,
+                    work_date=week,
+                    duration_seconds=1200,
+                    billable=False,
+                )
+            )
+            await locker.flush()
+            pending = asyncio.create_task(
+                client.post(
+                    f"/api/v1/workspaces/{env['workspace'].id}/timesheets/"
+                    f"{env['member'].id}/{week.isoformat()}/submit",
+                    json={},
+                )
+            )
+            await asyncio.sleep(0.2)
+            assert not pending.done(), "submit did not wait for the week lock"
+            await locker.commit()
+        response = await pending
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["status"] == "submitted"
+        assert body["entry_count"] == 1
+        assert body["total_seconds"] == 1200
+        assert body["entries"][0]["billable"] is False
+
+
+async def test_concurrent_first_submit_never_500(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    week = "2026-03-02"
+    async with authed_client(env["member"]) as setup:
+        task = await _task(setup, env["project"])
+        await _manual(setup, task["id"], work_date=week, duration_seconds=600)
+    url = f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/{week}/submit"
+    async with authed_client(env["member"]) as first, authed_client(env["member"]) as second:
+        r1, r2 = await asyncio.gather(
+            first.post(url, json={}),
+            second.post(url, json={}),
+        )
+    statuses = sorted([r1.status_code, r2.status_code])
+    assert statuses == [200, 409], (r1.status_code, r1.text, r2.status_code, r2.text)
+    assert not any(r.status_code >= 500 for r in (r1, r2))
+    row = await db_session.scalar(select(Timesheet).where(Timesheet.week_start == date(2026, 3, 2)))
+    assert row is not None and row.status == "submitted" and row.version == 1
+
+
+async def test_concurrent_timer_stop_single_winner(authed_client, db_session, monkeypatch) -> None:
+    env = await _env(db_session)
+    clock = {"now": datetime(2026, 3, 2, 9, 0, tzinfo=UTC)}
+    monkeypatch.setattr(time_service, "_now", lambda: clock["now"])
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        started = await client.post(
+            f"/api/v1/tasks/{task['id']}/timer/start",
+            json={"work_date": "2026-03-02"},
+        )
+        assert started.status_code == 201, started.text
+    clock["now"] = clock["now"] + timedelta(seconds=60)
+    async with authed_client(env["member"]) as first, authed_client(env["member"]) as second:
+        r1, r2 = await asyncio.gather(
+            first.post("/api/v1/timer/stop", json={"version": 1}),
+            second.post("/api/v1/timer/stop", json={"version": 1}),
+        )
+    statuses = sorted([r1.status_code, r2.status_code])
+    assert statuses == [200, 409], (r1.status_code, r1.text, r2.status_code, r2.text)
+    loser = r1 if r1.status_code == 409 else r2
+    assert loser.json()["code"] in ("timer_not_running", "version_conflict")
+    rows = (await db_session.scalars(select(TimeEntry))).all()
+    assert len(rows) == 1
+    assert rows[0].version == 2
+    assert rows[0].duration_seconds == 60
+
+
+async def test_timer_stop_clock_regression_is_422_and_keeps_timer_running(
+    authed_client, db_session, monkeypatch
+) -> None:
+    env = await _env(db_session)
+    clock = {"now": datetime(2026, 3, 2, 9, 0, tzinfo=UTC)}
+    monkeypatch.setattr(time_service, "_now", lambda: clock["now"])
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        started = await client.post(
+            f"/api/v1/tasks/{task['id']}/timer/start",
+            json={"work_date": "2026-03-02"},
+        )
+        assert started.status_code == 201, started.text
+        clock["now"] = clock["now"] - timedelta(seconds=30)
+        regressed = await client.post("/api/v1/timer/stop", json={})
+        assert regressed.status_code == 422, regressed.text
+        assert regressed.json()["code"] == "timer_clock_regression"
+        still = await client.get("/api/v1/timer")
+        assert still.json()["entry"]["id"] == started.json()["id"]
+        clock["now"] = datetime(2026, 3, 2, 9, 1, tzinfo=UTC)
+        stopped = await client.post("/api/v1/timer/stop", json={})
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["duration_seconds"] == 60
+
+
+async def test_date_week_and_range_boundaries_are_422_not_500(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        bad_week = await client.get(
+            f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/9999-12-27"
+        )
+        assert bad_week.status_code == 422, bad_week.text
+        bad_entry = await client.post(
+            f"/api/v1/tasks/{task['id']}/time-entries",
+            json={"work_date": "9999-12-31", "duration_seconds": 60},
+        )
+        assert bad_entry.status_code == 422, bad_entry.text
+        bad_timer = await client.post(
+            f"/api/v1/tasks/{task['id']}/timer/start",
+            json={"work_date": "9999-12-31"},
+        )
+        assert bad_timer.status_code == 422, bad_timer.text
+        # Inclusive 366-day span is allowed; one day more is rejected.
+        allowed = await client.get(
+            "/api/v1/time-entries",
+            params={"from_date": "2026-01-01", "to_date": "2027-01-01"},
+        )
+        assert allowed.status_code == 200, allowed.text
+        rejected = await client.get(
+            "/api/v1/time-entries",
+            params={"from_date": "2026-01-01", "to_date": "2027-01-02"},
+        )
+        assert rejected.status_code == 422, rejected.text
+
+
+async def test_week_entry_cap(authed_client, db_session, monkeypatch) -> None:
+    env = await _env(db_session)
+    monkeypatch.setattr(time_service, "MAX_WEEK_ENTRIES", 2)
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        await _manual(client, task["id"], work_date="2026-03-02", duration_seconds=60)
+        await _manual(client, task["id"], work_date="2026-03-03", duration_seconds=60)
+        third = await client.post(
+            f"/api/v1/tasks/{task['id']}/time-entries",
+            json={"work_date": "2026-03-04", "duration_seconds": 60},
+        )
+        assert third.status_code == 422, third.text
+        assert third.json()["code"] == "week_entry_limit"
+        # A timer start in the full week is rejected too.
+        timer = await client.post(
+            f"/api/v1/tasks/{task['id']}/timer/start",
+            json={"work_date": "2026-03-05"},
+        )
+        assert timer.status_code == 422, timer.text
+        assert timer.json()["code"] == "week_entry_limit"
+        # Moving an entry from another week into the full week is rejected.
+        other = await _manual(client, task["id"], work_date="2026-03-09", duration_seconds=60)
+        moved = await client.patch(
+            f"/api/v1/time-entries/{other['id']}",
+            json={"work_date": "2026-03-04", "version": 1},
+        )
+        assert moved.status_code == 422, moved.text
+        assert moved.json()["code"] == "week_entry_limit"
+
+
+async def test_running_timer_hidden_after_membership_removal(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        started = await client.post(
+            f"/api/v1/tasks/{task['id']}/timer/start",
+            json={"work_date": "2026-03-02"},
+        )
+        assert started.status_code == 201, started.text
+    await db_session.execute(
+        delete(ProjectMember).where(
+            ProjectMember.project_id == env["project"].id,
+            ProjectMember.user_id == env["member"].id,
+        )
+    )
+    await db_session.commit()
+    async with authed_client(env["member"]) as client:
+        assert (await client.get("/api/v1/timer")).json()["entry"] is None
+        stopped = await client.post("/api/v1/timer/stop", json={})
+        assert stopped.status_code == 409, stopped.text
+        assert stopped.json()["code"] == "timer_not_running"
+        assert (await client.get(f"/api/v1/time-entries/{started.json()['id']}")).status_code == 404
+    # The hidden timer is closed when the user starts a new visible timer.
+    other_project, _b, _t, _d, _done = await create_seeded_project(
+        db_session, env["workspace"], name="Other Visible", key_prefix="OTH"
+    )
+    await add_project_member(db_session, other_project, env["member"], "member")
+    await db_session.commit()
+    async with authed_client(env["member"]) as client:
+        other_task = await _task(client, other_project, "Other")
+        restarted = await client.post(
+            f"/api/v1/tasks/{other_task['id']}/timer/start",
+            json={"work_date": "2026-03-02"},
+        )
+        assert restarted.status_code == 201, restarted.text
+        assert (await client.get("/api/v1/timer")).json()["entry"]["id"] == restarted.json()["id"]
+    orphan = await db_session.get(TimeEntry, started.json()["id"])
+    assert (
+        orphan is not None and orphan.ended_at is not None and orphan.duration_seconds is not None
+    )
+
+
+async def test_soft_deleted_task_and_project_entries_are_hidden(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    week = "2026-03-02"
+    async with authed_client(env["member"]) as client:
+        task = await _task(client, env["project"])
+        entry = await _manual(client, task["id"], work_date=week, duration_seconds=3600)
+        detail = await client.get(
+            f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/{week}"
+        )
+        assert detail.json()["entry_count"] == 1
+        await client.delete(f"/api/v1/tasks/{task['id']}")
+        assert (await client.get(f"/api/v1/time-entries/{entry['id']}")).status_code == 404
+        assert (await client.get("/api/v1/time-entries")).json()["items"] == []
+        hidden = await client.get(
+            f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/{week}"
+        )
+        assert hidden.json()["entries"] == []
+        assert hidden.json()["total_seconds"] == 0
+        assert hidden.json()["entry_count"] == 0
+        csv_out = await client.get(
+            f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/{week}/export"
+        )
+        assert "Member Time" not in csv_out.text
+        empty_submit = await client.post(
+            f"/api/v1/workspaces/{env['workspace'].id}/timesheets/{env['member'].id}/{week}/submit",
+            json={},
+        )
+        assert empty_submit.status_code == 422, empty_submit.text
+    # Now a persisted timesheet whose project is soft-deleted: totals hide too.
+    env2 = await _env(db_session, name="Time2")
+    async with authed_client(env2["member"]) as client:
+        task2 = await _task(client, env2["project"])
+        entry2 = await _manual(client, task2["id"], work_date=week, duration_seconds=1800)
+        submitted = await client.post(
+            f"/api/v1/workspaces/{env2['workspace'].id}/timesheets/"
+            f"{env2['member'].id}/{week}/submit",
+            json={},
+        )
+        assert submitted.status_code == 200, submitted.text
+        assert submitted.json()["total_seconds"] == 1800
+    await db_session.execute(
+        update(Project).where(Project.id == env2["project"].id).values(deleted_at=utcnow())
+    )
+    await db_session.commit()
+    async with authed_client(env2["admin"]) as admin:
+        detail2 = await admin.get(
+            f"/api/v1/workspaces/{env2['workspace'].id}/timesheets/{env2['member'].id}/{week}"
+        )
+        assert detail2.status_code == 200, detail2.text
+        assert detail2.json()["entries"] == []
+        assert detail2.json()["total_seconds"] == 0
+        listed = await admin.get(
+            f"/api/v1/workspaces/{env2['workspace'].id}/timesheets?user_id={env2['member'].id}"
+        )
+        assert listed.json()["items"][0]["total_seconds"] == 0
+        assert listed.json()["items"][0]["entry_count"] == 0
+        hidden_entry = await admin.get(f"/api/v1/time-entries/{entry2['id']}")
+        assert hidden_entry.status_code == 404
+        project_csv = await admin.get(f"/api/v1/projects/{env2['project'].id}/time-entries/export")
+        assert project_csv.status_code == 404
+
+
+async def test_archive_time_entries_privacy_round_trip_and_old_format(
+    authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    week = "2026-03-02"
+    async with authed_client(env["member"]) as member:
+        task = await _task(member, env["project"])
+        member_entry = await _manual(
+            member,
+            task["id"],
+            work_date=week,
+            duration_seconds=1800,
+            description="Member billable",
+            billable=True,
+        )
+    async with authed_client(env["owner"]) as owner:
+        owner_task = await _task(owner, env["project"], "Owner task")
+        owner_entry = await _manual(
+            owner,
+            owner_task["id"],
+            work_date=week,
+            duration_seconds=900,
+            description="Owner internal",
+            billable=False,
+        )
+        # A running timer is ephemeral and excluded from archives.
+        await owner.post(
+            f"/api/v1/tasks/{owner_task['id']}/timer/start",
+            json={"work_date": "2026-03-03"},
+        )
+    # Plain member export: only their own entry, format 1.1.0.
+    async with authed_client(env["member"]) as member:
+        exported = await member.get(f"/api/v1/projects/{env['project'].id}/export")
+        assert exported.status_code == 200, exported.text
+        archive = exported.json()
+        assert archive["format_version"] == "1.1.0"
+        assert [e["id"] for e in archive["time_entries"]] == [member_entry["id"]]
+        assert archive["time_entries"][0]["billable"] is True
+        assert archive["time_entries"][0]["description"] == "Member billable"
+    # Admin+ export: every completed entry (running timer excluded).
+    async with authed_client(env["owner"]) as owner:
+        exported = await owner.get(f"/api/v1/projects/{env['project'].id}/export")
+        assert exported.status_code == 200, exported.text
+        archive = exported.json()
+        assert {e["id"] for e in archive["time_entries"]} == {
+            member_entry["id"],
+            owner_entry["id"],
+        }
+        by_id = {e["id"]: e for e in archive["time_entries"]}
+        assert by_id[owner_entry["id"]]["billable"] is False
+        assert by_id[member_entry["id"]]["work_date"] == week
+    # Workspace export by admin includes all entries and the footer count.
+    async with authed_client(env["admin"]) as admin:
+        workspace_export = await admin.get(f"/api/v1/workspaces/{env['workspace'].id}/export")
+        assert workspace_export.status_code == 200, workspace_export.text
+        records = [json.loads(line) for line in workspace_export.text.splitlines() if line]
+        assert records[0]["format_version"] == "1.1.0"
+        project_record = next(record for record in records if record["type"] == "project")
+        assert project_record["archive"]["format_version"] == "1.1.0"
+        assert len(project_record["archive"]["time_entries"]) == 2
+        assert records[-1]["counts"]["time_entries"] == 2
+    # Round-trip into a new workspace with matching members.
+    target = await create_workspace(db_session, name="Archive Target")
+    await add_workspace_member(db_session, target, env["owner"], "owner")
+    await add_workspace_member(db_session, target, env["member"], "member")
+    await db_session.commit()
+    async with authed_client(env["owner"]) as owner:
+        exported = await owner.get(f"/api/v1/projects/{env['project'].id}/export")
+        archive = exported.json()
+        content = json.dumps(archive).encode()
+        # Dry run reports the count and writes nothing.
+        preview = await owner.post(
+            "/api/v1/projects/import",
+            data={"workspace_id": str(target.id), "dry_run": "true"},
+            files={"file": ("export.json", content, "application/json")},
+        )
+        assert preview.status_code == 200, preview.text
+        preview_body = preview.json()
+        assert preview_body["valid"] is True, preview_body
+        assert preview_body["counts"]["time_entries"] == 2
+        imported = await owner.post(
+            "/api/v1/projects/import",
+            data={"workspace_id": str(target.id), "dry_run": "false"},
+            files={"file": ("export.json", content, "application/json")},
+        )
+        assert imported.status_code == 200, imported.text
+        report = imported.json()
+        assert report["valid"] is True, report
+        assert report["counts"]["time_entries"] == 2
+        assert len(report["id_map"]["time_entries"]) == 2
+        new_project_id = report["project"]["id"]
+        restored = await owner.get(f"/api/v1/time-entries?project_id={new_project_id}")
+        assert restored.status_code == 200, restored.text
+        restored_rows = restored.json()["items"]
+        assert len(restored_rows) == 2
+        restored_by_user = {row["user_id"]: row for row in restored_rows}
+        assert restored_by_user[env["member"].id]["duration_seconds"] == 1800
+        assert restored_by_user[env["member"].id]["billable"] is True
+        assert restored_by_user[env["member"].id]["description"] == "Member billable"
+        assert restored_by_user[env["owner"].id]["duration_seconds"] == 900
+        assert restored_by_user[env["owner"].id]["billable"] is False
+        # An old 1.0 archive without time_entries still imports cleanly.
+        legacy = {key: value for key, value in archive.items() if key != "time_entries"}
+        legacy["format_version"] = "1.0.0"
+        legacy_import = await owner.post(
+            "/api/v1/projects/import",
+            data={"workspace_id": str(target.id), "dry_run": "false"},
+            files={"file": ("legacy.json", json.dumps(legacy).encode(), "application/json")},
+        )
+        assert legacy_import.status_code == 200, legacy_import.text
+        assert legacy_import.json()["valid"] is True
+        assert legacy_import.json()["counts"]["time_entries"] == 0

@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,8 +34,9 @@ from app.models import (
     TimeEntry,
     Timesheet,
     User,
+    Workspace,
 )
-from app.models.time_tracking import MAX_ENTRY_SECONDS, monday_of
+from app.models.time_tracking import MAX_ENTRY_SECONDS, MAX_WEEK_ENTRIES, monday_of
 from app.schemas.common import Items
 from app.schemas.time_tracking import (
     RunningTimerRead,
@@ -65,6 +66,9 @@ from app.vocabularies import TIMESHEET_STATUSES
 MAX_RANGE_DAYS = 366
 #: Hard cap on rows one CSV export may render.
 MAX_EXPORT_ROWS = 10000
+#: Latest local work date whose ISO week ends inside Python's calendar (the
+#: Monday + 6 days week_end computation must not overflow date.max).
+MAX_TRACKED_DATE = date.max - timedelta(days=7)
 #: Default and hard cap for entry/timesheet list endpoints.
 DEFAULT_LIST_LIMIT = 100
 MAX_LIST_LIMIT = 500
@@ -91,14 +95,24 @@ def _version_conflict(
 def _require_monday(week_start: date) -> None:
     if week_start.isoweekday() != 1:
         raise _invalid("week_start", "week_start must be a Monday (YYYY-MM-DD).")
+    if week_start > MAX_TRACKED_DATE - timedelta(days=6):
+        raise _invalid("week_start", "Week start is too far in the future.")
+
+
+def _validate_work_date(day: date) -> None:
+    if day > MAX_TRACKED_DATE:
+        raise _invalid("work_date", "work_date is too far in the future.")
 
 
 def _validate_range(date_from: date | None, date_to: date | None) -> None:
     if date_from is not None and date_to is not None:
         if date_from > date_to:
             raise _invalid("date_to", "to_date must not be before from_date.")
-        if (date_to - date_from).days > MAX_RANGE_DAYS:
-            raise _invalid("date_to", f"Date range may span at most {MAX_RANGE_DAYS} days.")
+        # Inclusive span: both endpoints count toward the 366-day cap.
+        if (date_to - date_from).days > MAX_RANGE_DAYS - 1:
+            raise _invalid(
+                "date_to", f"Date range may span at most {MAX_RANGE_DAYS} days inclusive."
+            )
 
 
 async def _today_in_user_timezone(db: AsyncSession, user: User) -> date:
@@ -112,15 +126,56 @@ async def _today_in_user_timezone(db: AsyncSession, user: User) -> date:
     return datetime.now(zone).date()
 
 
+def _live_task_select():
+    """Live task ids (soft-deleted tasks never surface through time routes)."""
+    return select(Task.id).where(Task.deleted_at.is_(None))
+
+
+def _live_project_select():
+    """Live project ids in live workspaces (soft-deleted parents are hidden)."""
+    return (
+        select(Project.id)
+        .join(Workspace, Workspace.id == Project.workspace_id)
+        .where(Project.deleted_at.is_(None), Workspace.deleted_at.is_(None))
+    )
+
+
 def _readable_entry_condition(user: User):
     """Entries the caller may read: own in visible projects, all where admin+."""
     return and_(
         TimeEntry.project_id.in_(visible_project_id_select(user)),
+        TimeEntry.task_id.in_(_live_task_select()),
         or_(
             TimeEntry.user_id == user.id,
             TimeEntry.project_id.in_(admin_project_id_select(user)),
         ),
     )
+
+
+async def _lock_week(
+    db: AsyncSession, *, user_id: int, workspace_id: int, week_start: date
+) -> None:
+    """Take a transaction-scoped advisory lock for one user/workspace/week.
+
+    Every entry/timer write and every submit/withdraw/review path acquires
+    this lock before reading the week's timesheet state or entries, closing
+    the check-then-write race without locking a missing timesheet row.
+    """
+    key = f"{user_id}:{workspace_id}:{week_start.isoformat()}"
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext('time_week'), hashtext(:key))"),
+        {"key": key},
+    )
+
+
+async def _lock_weeks(db: AsyncSession, specs: Sequence[tuple[int, int, date]]) -> None:
+    """Lock several (user, workspace, week) keys in deterministic order."""
+    ordered = sorted(
+        {(user_id, workspace_id, monday_of(day)) for user_id, workspace_id, day in specs},
+        key=lambda item: (item[0], item[1], item[2]),
+    )
+    for user_id, workspace_id, week_start in ordered:
+        await _lock_week(db, user_id=user_id, workspace_id=workspace_id, week_start=week_start)
 
 
 async def _authorize_entry(
@@ -133,6 +188,9 @@ async def _authorize_entry(
     """Resolve visibility/role for one entry; others' private entries are 404."""
     pair = await get_accessible_project(db, user, entry.project_id)
     if pair is None:
+        raise not_found("Time entry")
+    task = await db.get(Task, entry.task_id)
+    if task is None or task.deleted_at is not None:
         raise not_found("Time entry")
     _project, role = pair
     if entry.user_id == user.id:
@@ -169,16 +227,57 @@ async def _ensure_week_unlocked(
         )
 
 
-async def _entry_reads(db: AsyncSession, entries: Sequence[TimeEntry]) -> list[TimeEntryRead]:
+async def _ensure_week_capacity(
+    db: AsyncSession,
+    *,
+    user_id: int,
+    workspace_id: int,
+    week_start: date,
+    field: str = "work_date",
+    exclude_entry_id: int | None = None,
+) -> None:
+    """Bound entries per user/workspace/week (parse/timesheet/CSV safety)."""
+    stmt = (
+        select(func.count())
+        .select_from(TimeEntry)
+        .where(
+            TimeEntry.user_id == user_id,
+            TimeEntry.workspace_id == workspace_id,
+            TimeEntry.work_date >= week_start,
+            TimeEntry.work_date <= week_start + timedelta(days=6),
+            TimeEntry.project_id.in_(_live_project_select()),
+            TimeEntry.task_id.in_(_live_task_select()),
+        )
+    )
+    if exclude_entry_id is not None:
+        stmt = stmt.where(TimeEntry.id != exclude_entry_id)
+    count = await db.scalar(stmt)
+    if int(count or 0) >= MAX_WEEK_ENTRIES:
+        raise validation_error(
+            "week_entry_limit",
+            f"A week can have at most {MAX_WEEK_ENTRIES} entries.",
+            field,
+            "Delete an entry or log time in a different week.",
+        )
+
+
+async def _entry_reads(
+    db: AsyncSession, entries: Sequence[TimeEntry], *, caller: User | None = None
+) -> list[TimeEntryRead]:
     if not entries:
         return []
     task_ids = {entry.task_id for entry in entries}
     user_ids = {entry.user_id for entry in entries}
+    roles: dict[int, str | None] = {}
+    if caller is not None:
+        for project_id in {entry.project_id for entry in entries}:
+            pair = await get_accessible_project(db, caller, project_id)
+            roles[project_id] = pair[1] if pair is not None else None
     task_rows = (
         await db.execute(
             select(Task.id, Task.title, Project.key_prefix, Task.task_number)
             .join(Project, Project.id == Task.project_id)
-            .where(Task.id.in_(task_ids))
+            .where(Task.id.in_(task_ids), Task.deleted_at.is_(None))
         )
     ).all()
     tasks = {
@@ -192,19 +291,29 @@ async def _entry_reads(db: AsyncSession, entries: Sequence[TimeEntry]) -> list[T
     reads: list[TimeEntryRead] = []
     for entry in entries:
         key, title = tasks.get(entry.task_id, (None, None))
+        can_edit = False
+        if caller is not None:
+            role = roles.get(entry.project_id)
+            if entry.user_id == caller.id:
+                can_edit = has_role(role, "member")
+            else:
+                can_edit = has_role(role, "admin")
         reads.append(
             time_entry_read(
                 entry,
                 user_display_name=names.get(entry.user_id),
                 task_key=key,
                 task_title=title,
+                can_edit=can_edit,
             )
         )
     return reads
 
 
-async def _entry_read(db: AsyncSession, entry: TimeEntry) -> TimeEntryRead:
-    return (await _entry_reads(db, [entry]))[0]
+async def _entry_read(
+    db: AsyncSession, entry: TimeEntry, *, caller: User | None = None
+) -> TimeEntryRead:
+    return (await _entry_reads(db, [entry], caller=caller))[0]
 
 
 async def _fetch_entry(db: AsyncSession, entry_id: int) -> TimeEntry:
@@ -233,6 +342,7 @@ async def list_entries(
     date_from: date | None = None,
     date_to: date | None = None,
     running: bool | None = None,
+    billable: bool | None = None,
     limit: int = DEFAULT_LIST_LIMIT,
     offset: int = 0,
 ) -> Items[TimeEntryRead]:
@@ -258,6 +368,8 @@ async def list_entries(
         stmt = stmt.where(TimeEntry.started_at.is_not(None), TimeEntry.ended_at.is_(None))
     elif running is False:
         stmt = stmt.where(or_(TimeEntry.started_at.is_(None), TimeEntry.ended_at.is_not(None)))
+    if billable is not None:
+        stmt = stmt.where(TimeEntry.billable.is_(billable))
     rows = (
         await db.scalars(
             stmt.order_by(TimeEntry.work_date.desc(), TimeEntry.id.desc())
@@ -265,12 +377,12 @@ async def list_entries(
             .limit(min(limit, MAX_LIST_LIMIT))
         )
     ).all()
-    return Items(items=await _entry_reads(db, list(rows)))
+    return Items(items=await _entry_reads(db, list(rows), caller=user))
 
 
 async def get_entry(db: AsyncSession, user: User, entry_id: int) -> TimeEntryRead:
     entry = await _get_entry_for_read(db, user, entry_id)
-    return await _entry_read(db, entry)
+    return await _entry_read(db, entry, caller=user)
 
 
 async def create_entry(
@@ -279,8 +391,18 @@ async def create_entry(
     from app.services.tasks.core import resolve_task
 
     task, project, _role = await resolve_task(db, user, task_id, minimum="member")
+    _validate_work_date(payload.work_date)
+    week_start = monday_of(payload.work_date)
+    await _lock_week(db, user_id=user.id, workspace_id=project.workspace_id, week_start=week_start)
     await _ensure_week_unlocked(
         db, user_id=user.id, workspace_id=project.workspace_id, day=payload.work_date
+    )
+    await _ensure_week_capacity(
+        db,
+        user_id=user.id,
+        workspace_id=project.workspace_id,
+        week_start=week_start,
+        field="work_date",
     )
     entry = TimeEntry(
         workspace_id=project.workspace_id,
@@ -289,6 +411,7 @@ async def create_entry(
         user_id=user.id,
         work_date=payload.work_date,
         description=payload.description,
+        billable=payload.billable,
         started_at=None,
         ended_at=None,
         duration_seconds=payload.duration_seconds,
@@ -297,10 +420,10 @@ async def create_entry(
     db.add(entry)
     await db.commit()
     await db.refresh(entry)
-    return await _entry_read(db, entry)
+    return await _entry_read(db, entry, caller=user)
 
 
-async def _running_timer_for_user(db: AsyncSession, user_id: int) -> TimeEntry | None:
+async def _any_running_timer_for_user(db: AsyncSession, user_id: int) -> TimeEntry | None:
     return await db.scalar(
         select(TimeEntry).where(
             TimeEntry.user_id == user_id,
@@ -310,9 +433,47 @@ async def _running_timer_for_user(db: AsyncSession, user_id: int) -> TimeEntry |
     )
 
 
+async def _running_timer_for_user(db: AsyncSession, user: User) -> TimeEntry | None:
+    """The caller's running timer when its project/task is currently visible."""
+    return await db.scalar(
+        select(TimeEntry).where(
+            TimeEntry.user_id == user.id,
+            TimeEntry.started_at.is_not(None),
+            TimeEntry.ended_at.is_(None),
+            TimeEntry.project_id.in_(visible_project_id_select(user)),
+            TimeEntry.task_id.in_(_live_task_select()),
+        )
+    )
+
+
+async def _entry_is_visible(db: AsyncSession, user: User, entry: TimeEntry) -> bool:
+    pair = await get_accessible_project(db, user, entry.project_id)
+    if pair is None:
+        return False
+    task = await db.get(Task, entry.task_id)
+    return task is not None and task.deleted_at is None
+
+
+def _close_orphan_timer(entry: TimeEntry) -> None:
+    """Close an invisible running timer so a new timer can start."""
+    assert entry.started_at is not None
+    now = _now()
+    if now <= entry.started_at:
+        entry.duration_seconds = 1
+        entry.ended_at = entry.started_at + timedelta(seconds=1)
+    else:
+        elapsed = int((now - entry.started_at).total_seconds())
+        duration = min(MAX_ENTRY_SECONDS, max(1, elapsed))
+        entry.duration_seconds = duration
+        entry.ended_at = entry.started_at + timedelta(seconds=duration)
+    entry.version += 1
+
+
 async def get_running_timer(db: AsyncSession, user: User) -> RunningTimerRead:
-    entry = await _running_timer_for_user(db, user.id)
-    return RunningTimerRead(entry=None if entry is None else await _entry_read(db, entry))
+    entry = await _running_timer_for_user(db, user)
+    return RunningTimerRead(
+        entry=None if entry is None else await _entry_read(db, entry, caller=user)
+    )
 
 
 async def start_timer(
@@ -321,15 +482,30 @@ async def start_timer(
     from app.services.tasks.core import resolve_task
 
     task, project, _role = await resolve_task(db, user, task_id, minimum="member")
-    existing = await _running_timer_for_user(db, user.id)
-    if existing is not None:
-        raise conflict(
-            "timer_running",
-            f"You already have a running timer (entry {existing.id}); stop it first.",
-        )
     work_date = payload.work_date or await _today_in_user_timezone(db, user)
+    _validate_work_date(work_date)
+    week_start = monday_of(work_date)
+    await _lock_week(db, user_id=user.id, workspace_id=project.workspace_id, week_start=week_start)
+    existing = await _any_running_timer_for_user(db, user.id)
+    if existing is not None:
+        if await _entry_is_visible(db, user, existing):
+            raise conflict(
+                "timer_running",
+                f"You already have a running timer (entry {existing.id}); stop it first.",
+            )
+        # The old timer's project/task is no longer visible: close it so the
+        # per-user unique slot is free without exposing its details.
+        _close_orphan_timer(existing)
+        await db.flush()
     await _ensure_week_unlocked(
         db, user_id=user.id, workspace_id=project.workspace_id, day=work_date
+    )
+    await _ensure_week_capacity(
+        db,
+        user_id=user.id,
+        workspace_id=project.workspace_id,
+        week_start=week_start,
+        field="work_date",
     )
     entry = TimeEntry(
         workspace_id=project.workspace_id,
@@ -338,6 +514,7 @@ async def start_timer(
         user_id=user.id,
         work_date=work_date,
         description=payload.description,
+        billable=payload.billable,
         started_at=_now(),
         ended_at=None,
         duration_seconds=None,
@@ -352,11 +529,11 @@ async def start_timer(
             "timer_running", "You already have a running timer; stop it first."
         ) from None
     await db.refresh(entry)
-    return await _entry_read(db, entry)
+    return await _entry_read(db, entry, caller=user)
 
 
 async def _stop_entry_row(
-    db: AsyncSession, entry: TimeEntry, payload: TimerStop | None
+    db: AsyncSession, entry: TimeEntry, payload: TimerStop | None, *, caller: User
 ) -> TimeEntryRead:
     if entry.started_at is None or entry.ended_at is not None:
         raise conflict("timer_not_running", "This timer is not running.")
@@ -366,6 +543,12 @@ async def _stop_entry_row(
         if payload.description is not None:
             entry.description = payload.description
     now = _now()
+    if now <= entry.started_at:
+        raise _invalid(
+            "started_at",
+            "The server clock is before the timer start; cannot stop the timer.",
+            "timer_clock_regression",
+        )
     elapsed = int((now - entry.started_at).total_seconds())
     if elapsed > MAX_ENTRY_SECONDS:
         raise _invalid(
@@ -378,50 +561,111 @@ async def _stop_entry_row(
     entry.version += 1
     await db.commit()
     await db.refresh(entry)
-    return await _entry_read(db, entry)
+    return await _entry_read(db, entry, caller=caller)
 
 
 async def stop_timer(db: AsyncSession, user: User, payload: TimerStop | None) -> TimeEntryRead:
-    entry = await _running_timer_for_user(db, user.id)
+    entry = await _running_timer_for_user(db, user)
     if entry is None:
         raise conflict("timer_not_running", "You have no running timer.")
-    return await _stop_entry_row(db, entry, payload)
+    await _lock_week(
+        db,
+        user_id=entry.user_id,
+        workspace_id=entry.workspace_id,
+        week_start=monday_of(entry.work_date),
+    )
+    locked = await db.scalar(
+        select(TimeEntry)
+        .where(TimeEntry.id == entry.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise not_found("Time entry")
+    return await _stop_entry_row(db, locked, payload, caller=user)
 
 
 async def stop_entry(
     db: AsyncSession, user: User, entry_id: int, payload: TimerStop | None
 ) -> TimeEntryRead:
-    entry = await db.scalar(select(TimeEntry).where(TimeEntry.id == entry_id).with_for_update())
+    entry = await db.get(TimeEntry, entry_id)
     if entry is None:
         raise not_found("Time entry")
     await _authorize_entry(db, user, entry, write=True)
-    return await _stop_entry_row(db, entry, payload)
+    await _lock_week(
+        db,
+        user_id=entry.user_id,
+        workspace_id=entry.workspace_id,
+        week_start=monday_of(entry.work_date),
+    )
+    locked = await db.scalar(
+        select(TimeEntry)
+        .where(TimeEntry.id == entry_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise not_found("Time entry")
+    await _authorize_entry(db, user, locked, write=True)
+    return await _stop_entry_row(db, locked, payload, caller=user)
 
 
 async def update_entry(
     db: AsyncSession, user: User, entry_id: int, payload: TimeEntryPatch
 ) -> TimeEntryRead:
-    entry = await db.scalar(select(TimeEntry).where(TimeEntry.id == entry_id).with_for_update())
+    entry = await db.get(TimeEntry, entry_id)
     if entry is None:
         raise not_found("Time entry")
     await _authorize_entry(db, user, entry, write=True)
-    if payload.version != entry.version:
-        raise _version_conflict()
     data = payload.model_dump(exclude_unset=True)
     data.pop("version", None)
-    if "work_date" in data and data["work_date"] is None:
-        raise _invalid("work_date", "Input should be a valid date.")
+    if "work_date" in data:
+        if data["work_date"] is None:
+            raise _invalid("work_date", "Input should be a valid date.")
+        _validate_work_date(data["work_date"])
     new_work_date = data.get("work_date", entry.work_date)
-    if new_work_date != entry.work_date:
-        await _ensure_week_unlocked(
-            db, user_id=entry.user_id, workspace_id=entry.workspace_id, day=entry.work_date
-        )
+    if "billable" in data and data["billable"] is None:
+        raise _invalid("billable", "Input should be a boolean.")
+    await _lock_weeks(
+        db,
+        [
+            (entry.user_id, entry.workspace_id, entry.work_date),
+            (entry.user_id, entry.workspace_id, new_work_date),
+        ],
+    )
+    locked = await db.scalar(
+        select(TimeEntry)
+        .where(TimeEntry.id == entry_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise not_found("Time entry")
+    entry = locked
+    await _authorize_entry(db, user, entry, write=True)
+    if payload.version != entry.version:
+        raise _version_conflict()
+    await _ensure_week_unlocked(
+        db, user_id=entry.user_id, workspace_id=entry.workspace_id, day=entry.work_date
+    )
     await _ensure_week_unlocked(
         db, user_id=entry.user_id, workspace_id=entry.workspace_id, day=new_work_date
     )
+    if new_work_date != entry.work_date:
+        await _ensure_week_capacity(
+            db,
+            user_id=entry.user_id,
+            workspace_id=entry.workspace_id,
+            week_start=monday_of(new_work_date),
+            field="work_date",
+            exclude_entry_id=entry.id,
+        )
     changed = False
     if "description" in data and data["description"] != entry.description:
         entry.description = data["description"]
+        changed = True
+    if "billable" in data and data["billable"] != entry.billable:
+        entry.billable = bool(data["billable"])
         changed = True
     if new_work_date != entry.work_date:
         entry.work_date = new_work_date
@@ -445,15 +689,31 @@ async def update_entry(
         entry.version += 1
     await db.commit()
     await db.refresh(entry)
-    return await _entry_read(db, entry)
+    return await _entry_read(db, entry, caller=user)
 
 
 async def delete_entry(
     db: AsyncSession, user: User, entry_id: int, *, version: int | None = None
 ) -> None:
-    entry = await db.scalar(select(TimeEntry).where(TimeEntry.id == entry_id).with_for_update())
+    entry = await db.get(TimeEntry, entry_id)
     if entry is None:
         raise not_found("Time entry")
+    await _authorize_entry(db, user, entry, write=True)
+    await _lock_week(
+        db,
+        user_id=entry.user_id,
+        workspace_id=entry.workspace_id,
+        week_start=monday_of(entry.work_date),
+    )
+    locked = await db.scalar(
+        select(TimeEntry)
+        .where(TimeEntry.id == entry_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise not_found("Time entry")
+    entry = locked
     await _authorize_entry(db, user, entry, write=True)
     if version is not None and version != entry.version:
         raise _version_conflict()
@@ -483,7 +743,7 @@ async def list_task_entries(
         .limit(min(limit, MAX_LIST_LIMIT))
     )
     rows = (await db.scalars(stmt)).all()
-    return Items(items=await _entry_reads(db, list(rows)))
+    return Items(items=await _entry_reads(db, list(rows), caller=user))
 
 
 async def task_time_summary(db: AsyncSession, user: User, task_id: int) -> TaskTimeSummaryRead:
@@ -569,8 +829,11 @@ async def _week_entries(
                     TimeEntry.workspace_id == workspace_id,
                     TimeEntry.work_date >= week_start,
                     TimeEntry.work_date <= week_start + timedelta(days=6),
+                    TimeEntry.project_id.in_(_live_project_select()),
+                    TimeEntry.task_id.in_(_live_task_select()),
                 )
                 .order_by(TimeEntry.work_date, TimeEntry.id)
+                .limit(MAX_WEEK_ENTRIES)
             )
         ).all()
     )
@@ -591,7 +854,7 @@ async def _timesheet_read(
     entries = await _week_entries(
         db, user_id=target_user_id, workspace_id=workspace_id, week_start=week_start
     )
-    entry_reads = await _entry_reads(db, entries)
+    entry_reads = await _entry_reads(db, entries, caller=caller)
     total_seconds = sum(int(entry.duration_seconds or 0) for entry in entries)
     reviewer_name: str | None = None
     if row is not None and row.reviewed_by_id is not None:
@@ -728,6 +991,8 @@ async def list_timesheets(
                     TimeEntry.workspace_id == Timesheet.workspace_id,
                     TimeEntry.work_date >= Timesheet.week_start,
                     TimeEntry.work_date <= Timesheet.week_start + 6,
+                    TimeEntry.project_id.in_(_live_project_select()),
+                    TimeEntry.task_id.in_(_live_task_select()),
                 ),
             )
             .where(Timesheet.id.in_(row_ids))
@@ -778,6 +1043,7 @@ async def submit_timesheet(
     _require_monday(week_start)
     if target_user_id != user.id:
         raise forbidden()
+    await _lock_week(db, user_id=user.id, workspace_id=workspace_id, week_start=week_start)
     entries = await _week_entries(
         db, user_id=user.id, workspace_id=workspace_id, week_start=week_start
     )
@@ -808,6 +1074,13 @@ async def submit_timesheet(
             version=1,
         )
         db.add(row)
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            raise conflict(
+                "timesheet_already_submitted", "This timesheet is already submitted."
+            ) from None
     else:
         if row.status == "submitted":
             raise conflict("timesheet_already_submitted", "This timesheet is already submitted.")
@@ -848,6 +1121,7 @@ async def withdraw_timesheet(
     _require_monday(week_start)
     if target_user_id != user.id:
         raise forbidden()
+    await _lock_week(db, user_id=user.id, workspace_id=workspace_id, week_start=week_start)
     row = await _timesheet_row(
         db,
         user_id=user.id,
@@ -894,6 +1168,7 @@ async def _review_timesheet(
     _require_monday(week_start)
     if target_user_id == user.id:
         raise AppError("forbidden", "You cannot review your own timesheet.", 403)
+    await _lock_week(db, user_id=target_user_id, workspace_id=workspace_id, week_start=week_start)
     row = await _timesheet_row(
         db,
         user_id=target_user_id,
@@ -968,12 +1243,6 @@ def _csv(rows: Sequence[Sequence[object]]) -> str:
     return buffer.getvalue()
 
 
-def _entry_status(entry: TimeEntry) -> str:
-    if entry.started_at is not None and entry.ended_at is None:
-        return "running"
-    return "completed"
-
-
 async def timesheet_csv(
     db: AsyncSession,
     user: User,
@@ -992,6 +1261,7 @@ async def timesheet_csv(
             "duration_seconds",
             "hours",
             "description",
+            "billable",
             "status",
         )
     ]
@@ -1006,6 +1276,7 @@ async def timesheet_csv(
                 "" if seconds is None else seconds,
                 "" if seconds is None else f"{seconds / 3600:.2f}",
                 entry.description or "",
+                "true" if entry.billable else "false",
                 "running" if entry.is_running else "completed",
             )
         )
@@ -1045,7 +1316,7 @@ async def project_time_csv(
             f"Export exceeds {MAX_EXPORT_ROWS} entries; narrow the date range or filters.",
         )
     entries = list((await db.scalars(stmt.limit(MAX_EXPORT_ROWS))).all())
-    reads = await _entry_reads(db, entries)
+    reads = await _entry_reads(db, entries, caller=user)
     rows: list[Sequence[object]] = [
         (
             "work_date",
@@ -1055,6 +1326,7 @@ async def project_time_csv(
             "duration_seconds",
             "hours",
             "description",
+            "billable",
             "status",
             "started_at",
             "ended_at",
@@ -1071,6 +1343,7 @@ async def project_time_csv(
                 "" if seconds is None else seconds,
                 "" if seconds is None else f"{seconds / 3600:.2f}",
                 entry.description or "",
+                "true" if entry.billable else "false",
                 "running" if entry.is_running else "completed",
                 "" if entry.started_at is None else entry.started_at.isoformat(),
                 "" if entry.ended_at is None else entry.ended_at.isoformat(),

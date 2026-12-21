@@ -56,6 +56,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("work_date", sa.Date(), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
+        sa.Column("billable", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("duration_seconds", sa.Integer(), nullable=True),

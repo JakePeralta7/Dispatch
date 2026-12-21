@@ -22,6 +22,7 @@ class TimeEntryCreate(BaseModel):
     work_date: date
     duration_seconds: Annotated[int, Field(ge=1, le=MAX_ENTRY_SECONDS)]
     description: DescriptionText | None = None
+    billable: bool = True
 
 
 class TimerStart(BaseModel):
@@ -29,6 +30,7 @@ class TimerStart(BaseModel):
 
     work_date: date | None = None
     description: DescriptionText | None = None
+    billable: bool = True
 
 
 class TimerStop(BaseModel):
@@ -48,6 +50,7 @@ class TimeEntryPatch(BaseModel):
     description: DescriptionText | None = None
     work_date: date | None = None
     duration_seconds: Annotated[int | None, Field(ge=1, le=MAX_ENTRY_SECONDS)] = None
+    billable: bool | None = None
     version: Annotated[int, Field(ge=1)]
 
 
@@ -62,11 +65,14 @@ class TimeEntryRead(BaseModel):
     user_display_name: str | None = None
     work_date: date
     description: str | None
+    billable: bool
     started_at: datetime | None
     ended_at: datetime | None
     duration_seconds: int | None
     is_running: bool
     version: int
+    #: Whether the caller may edit/delete this entry (owner member+ or admin+).
+    can_edit: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -159,6 +165,7 @@ def time_entry_read(
     user_display_name: str | None = None,
     task_key: str | None = None,
     task_title: str | None = None,
+    can_edit: bool = False,
 ) -> TimeEntryRead:
     return TimeEntryRead(
         id=entry.id,
@@ -171,11 +178,13 @@ def time_entry_read(
         user_display_name=user_display_name,
         work_date=entry.work_date,
         description=entry.description,
+        billable=bool(entry.billable),
         started_at=entry.started_at,
         ended_at=entry.ended_at,
         duration_seconds=entry.duration_seconds,
         is_running=entry.started_at is not None and entry.ended_at is None,
         version=entry.version,
+        can_edit=can_edit,
         created_at=entry.created_at,
         updated_at=entry.updated_at,
     )

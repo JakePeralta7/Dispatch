@@ -105,11 +105,13 @@ const entry = {
   user_display_name: 'Alice Admin',
   work_date: '2026-03-02',
   description: 'Deep work',
+  billable: true,
   started_at: null,
   ended_at: null,
   duration_seconds: 1800,
   is_running: false,
   version: 1,
+  can_edit: true,
   created_at: ISO,
   updated_at: ISO,
 };
@@ -160,6 +162,9 @@ interface State {
   submitBody: Record<string, unknown> | null;
   approveBody: Record<string, unknown> | null;
   mySheet: Record<string, unknown>;
+  entries: Record<string, unknown>[];
+  summary: Record<string, unknown>;
+  timerEntry: Record<string, unknown> | null;
 }
 
 async function mockApi(page: Page): Promise<State> {
@@ -168,6 +173,18 @@ async function mockApi(page: Page): Promise<State> {
     submitBody: null,
     approveBody: null,
     mySheet: { ...sheet },
+    entries: [{ ...entry }],
+    summary: {
+      task_id: 11,
+      total_seconds: 1800,
+      entry_count: 1,
+      my_total_seconds: 1800,
+      my_entry_count: 1,
+      running: false,
+      estimate: 2,
+      estimate_seconds: 7200,
+    },
+    timerEntry: null,
   };
   await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     socket.onMessage(() => {});
@@ -244,22 +261,21 @@ async function mockApi(page: Page): Promise<State> {
     }
     if (path === '/api/v1/tasks/11/time-entries' && method === 'POST') {
       state.createdEntry = route.request().postDataJSON() as Record<string, unknown>;
-      return json({ ...entry, id: 10, ...state.createdEntry }, 201);
+      const created = { ...entry, id: 10, ...state.createdEntry };
+      state.entries = [created, ...state.entries];
+      const seconds = Number(state.createdEntry.duration_seconds);
+      state.summary = {
+        ...state.summary,
+        total_seconds: Number(state.summary.total_seconds) + seconds,
+        entry_count: Number(state.summary.entry_count) + 1,
+        my_total_seconds: Number(state.summary.my_total_seconds) + seconds,
+        my_entry_count: Number(state.summary.my_entry_count) + 1,
+      };
+      return json(created, 201);
     }
-    if (path === '/api/v1/tasks/11/time-entries') return json({ items: [entry] });
-    if (path === '/api/v1/tasks/11/time-summary') {
-      return json({
-        task_id: 11,
-        total_seconds: 1800,
-        entry_count: 1,
-        my_total_seconds: 1800,
-        my_entry_count: 1,
-        running: false,
-        estimate: 2,
-        estimate_seconds: 7200,
-      });
-    }
-    if (path === '/api/v1/timer') return json({ entry: null });
+    if (path === '/api/v1/tasks/11/time-entries') return json({ items: state.entries });
+    if (path === '/api/v1/tasks/11/time-summary') return json(state.summary);
+    if (path === '/api/v1/timer') return json({ entry: state.timerEntry });
     if (/^\/api\/v1\/tasks\/\d+\/(comments|activity|attachments)$/.test(path)) {
       return json({ items: [] });
     }
@@ -335,8 +351,17 @@ test('task time panel logs a manual entry and shows total vs estimate', async ({
     .toEqual({
       work_date: '2026-03-02',
       duration_seconds: 2700,
+      billable: true,
       description: 'Review',
     });
+  // The panel refetches entries and totals after the mutation (M1).
+  await expect(page.getByText('Review')).toBeVisible();
+  await expect(page.getByText('1h 15m')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Tracked time vs estimate' })).toHaveAttribute(
+    'aria-valuenow',
+    '63',
+  );
+  await expect(page.getByText('Billable').first()).toBeVisible();
 });
 
 test('timesheet page submits and admin reviews another user', async ({ page }) => {

@@ -182,8 +182,9 @@ class WidgetDataRead(BaseModel):
 
     ``kind`` selects which section is populated: count -> ``buckets``,
     completion -> ``completion``, overdue -> ``overdue``, workload ->
-    ``workload``. ``total`` is the widget's headline number (for count by
-    assignee it is distinct tasks, not the bucket sum).
+    ``workload``, time -> ``time``. ``total`` is the widget's headline
+    number (for count by assignee it is distinct tasks, not the bucket sum;
+    for time it is tracked seconds).
     """
 
     widget_id: int | None

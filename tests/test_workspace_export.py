@@ -80,7 +80,7 @@ async def test_workspace_export_streams_workspace_projects_activity_and_footer(
     kinds = [record["type"] for record in records]
     assert kinds[0] == "header"
     assert records[0]["kind"] == "workspace"
-    assert records[0]["format_version"] == "1.0.0"
+    assert records[0]["format_version"] == "1.1.0"
     assert kinds[-1] == "footer"
     workspace_record = next(record for record in records if record["type"] == "workspace")
     assert workspace_record["workspace"]["id"] == env["workspace"].id
@@ -90,7 +90,7 @@ async def test_workspace_export_streams_workspace_projects_activity_and_footer(
     }
     project_record = next(record for record in records if record["type"] == "project")
     archive = project_record["archive"]
-    assert archive["format_version"] == "1.0.0"
+    assert archive["format_version"] == "1.1.0"
     assert [item["title"] for item in archive["tasks"]] == ["Exported task"]
     assert archive["comments"][0]["body_text"] == "hello"
     activity = [record for record in records if record["type"] == "activity"]
@@ -159,6 +159,7 @@ async def test_instance_export_requires_instance_admin_and_streams_every_workspa
         "tasks": 0,
         "comments": 0,
         "attachments": 0,
+        "time_entries": 0,
         "activity": 0,
         "project_templates": 0,
         "task_templates": 0,

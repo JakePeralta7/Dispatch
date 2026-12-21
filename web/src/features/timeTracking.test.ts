@@ -25,11 +25,13 @@ function entry(overrides: Partial<TimeEntryRead> = {}): TimeEntryRead {
     user_display_name: 'Member Time',
     work_date: '2026-03-02',
     description: null,
+    billable: true,
     started_at: null,
     ended_at: null,
     duration_seconds: 3600,
     is_running: false,
     version: 1,
+    can_edit: true,
     created_at: '2026-03-02T00:00:00Z',
     updated_at: '2026-03-02T00:00:00Z',
     ...overrides,
@@ -72,11 +74,9 @@ describe('timeTracking helpers', () => {
     expect(groups[1].totalSeconds).toBe(900);
   });
 
-  it('decides entry management and labels statuses', () => {
-    expect(canManageEntry(entry({ user_id: 3 }), 3, 'member')).toBe(true);
-    expect(canManageEntry(entry({ user_id: 4 }), 3, 'member')).toBe(false);
-    expect(canManageEntry(entry({ user_id: 4 }), 3, 'admin')).toBe(true);
-    expect(canManageEntry(entry({ user_id: 3 }), 3, 'viewer')).toBe(false);
+  it('decides entry management from the server capability flag and labels statuses', () => {
+    expect(canManageEntry(entry({ can_edit: true }))).toBe(true);
+    expect(canManageEntry(entry({ can_edit: false }))).toBe(false);
     expect(TIMESHEET_STATUS_LABELS.rejected).toBe('Changes requested');
   });
 });
