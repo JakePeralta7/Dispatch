@@ -40,6 +40,7 @@ from app.api import (
     time_tracking,
     tokens,
     webhooks,
+    workload,
     workspaces,
 )
 
@@ -78,5 +79,6 @@ api_router.include_router(security_audit.router)
 api_router.include_router(recurrence.router)
 api_router.include_router(scheduler.router)
 api_router.include_router(webhooks.router)
+api_router.include_router(workload.router)
 api_router.include_router(email_admin.router)
 api_router.include_router(automations.router)

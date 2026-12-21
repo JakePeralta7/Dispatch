@@ -61,6 +61,7 @@ LIST_ITEM_MODELS: dict[str, Any] = {
     "list_workspaces": dm.WorkspaceRead,
     "list_time_entries": dm.TimeEntryRead,
     "list_timesheets": dm.TimesheetSummaryRead,
+    "list_workload_capacities": dm.WorkloadCapacityRead,
     "search": dm.SearchResultRead,
 }
 
@@ -81,6 +82,7 @@ CUSTOM_OUTPUTS: dict[str, Any] = {
     "unlink_portfolio_project": DeletedResult,
     "export_timesheet_csv": TimeCsvResult,
     "export_project_time_csv": TimeCsvResult,
+    "clear_workload_capacity": DeletedResult,
 }
 
 MODEL_OUTPUTS: dict[str, Any] = {
@@ -116,6 +118,11 @@ MODEL_OUTPUTS: dict[str, Any] = {
     "link_portfolio_project": dm.PortfolioDetailRead,
     "update_goal": dm.GoalRead,
     "update_portfolio": dm.PortfolioDetailRead,
+    "get_project_workload": dm.WorkloadRead,
+    "get_workspace_workload": dm.WorkloadRead,
+    "get_workload_settings": dm.WorkloadSettingRead,
+    "update_workload_settings": dm.WorkloadSettingRead,
+    "set_workload_capacity": dm.WorkloadCapacityRead,
     "create_form": dm.FormCreated,
     "create_dashboard_widget": dm.DashboardWidgetRead,
     "create_notification_mute": dm.NotificationMuteRead,

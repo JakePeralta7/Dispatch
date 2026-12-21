@@ -223,6 +223,14 @@ TOOL_TOOLSET: dict[str, str] = {
     "submit_timesheet": "time_tracking",
     "update_time_entry": "time_tracking",
     "withdraw_timesheet": "time_tracking",
+    # workload
+    "clear_workload_capacity": "workload",
+    "get_project_workload": "workload",
+    "get_workload_settings": "workload",
+    "get_workspace_workload": "workload",
+    "list_workload_capacities": "workload",
+    "set_workload_capacity": "workload",
+    "update_workload_settings": "workload",
     # core / user
     "get_me": "core",
     "search_tools": "core",

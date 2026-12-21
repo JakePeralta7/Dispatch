@@ -166,7 +166,13 @@ class TimeRow(BaseModel):
 
 
 class WorkloadRow(BaseModel):
-    """Per-person load over open tasks; null user_id is the unassigned row."""
+    """Per-person load over open tasks; null user_id is the unassigned row.
+
+    Capacity fields (E20) mirror the workspace workload settings: the
+    effective weekly capacity, the capacity projected over the widget's date
+    range (null when no full range is pinned), and whether the estimate total
+    exceeds it. Unassigned rows carry null capacity and never flag over.
+    """
 
     user_id: int | None
     display_name: str
@@ -175,6 +181,9 @@ class WorkloadRow(BaseModel):
     estimate_total: int | None
     overdue_tasks: int
     next_due_date: date | None
+    weekly_capacity: int | None = None
+    capacity_total: int | None = None
+    over_capacity: bool = False
 
 
 class WidgetDataRead(BaseModel):

@@ -109,6 +109,9 @@ const PortfoliosPage = lazy(() =>
 const StrategyMapPage = lazy(() =>
   import('./pages/StrategyMapPage').then((module) => ({ default: module.StrategyMapPage })),
 );
+const WorkloadPage = lazy(() =>
+  import('./pages/WorkloadPage').then((module) => ({ default: module.WorkloadPage })),
+);
 
 /** Shared non-blocking fallback for every lazily loaded route. */
 function RouteFallback() {
@@ -179,6 +182,8 @@ export function AppRoutes() {
                 element={withSuspense(<ProjectDashboardPage />)}
               />
               <Route path="timesheets" element={withSuspense(<TimesheetsPage />)} />
+              <Route path="projects/:projectId/workload" element={withSuspense(<WorkloadPage />)} />
+              <Route path="workload" element={withSuspense(<WorkloadPage />)} />
               <Route path="dashboards" element={withSuspense(<DashboardsPage />)} />
               <Route path="dashboards/:dashboardId" element={withSuspense(<DashboardPage />)} />
               <Route path="goals" element={withSuspense(<GoalsPage />)} />

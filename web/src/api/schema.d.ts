@@ -2695,6 +2695,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/workload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Workload
+         * @description Per-assignee workload for one project (project-private visibility).
+         */
+        get: operations["project_workload_api_v1_projects__project_id__workload_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/forms/{token}": {
         parameters: {
             query?: never;
@@ -4157,6 +4177,94 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/workload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Workload
+         * @description Per-assignee workload over week/month buckets for a workspace.
+         */
+        get: operations["workspace_workload_api_v1_workspaces__workspace_id__workload_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/workload/capacities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workload Capacities
+         * @description Every active workspace member's effective weekly capacity.
+         */
+        get: operations["list_workload_capacities_api_v1_workspaces__workspace_id__workload_capacities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/workload/capacities/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Workload Capacity
+         * @description Set one user's weekly capacity override (workspace admin+).
+         */
+        put: operations["set_workload_capacity_api_v1_workspaces__workspace_id__workload_capacities__user_id__put"];
+        post?: never;
+        /**
+         * Clear Workload Capacity
+         * @description Remove a capacity override (back to the workspace default).
+         */
+        delete: operations["clear_workload_capacity_api_v1_workspaces__workspace_id__workload_capacities__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/workload/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workload Settings
+         * @description Workspace workload settings (estimate unit + default weekly capacity).
+         */
+        get: operations["get_workload_settings_api_v1_workspaces__workspace_id__workload_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Workload Settings
+         * @description Update workload settings (workspace admin+; stale version is a 409).
+         */
+        patch: operations["update_workload_settings_api_v1_workspaces__workspace_id__workload_settings_patch"];
         trace?: never;
     };
     "/api/v1/ws/tickets": {
@@ -6592,6 +6700,11 @@ export interface components {
         Items_WebhookSubscriptionRead_: {
             /** Items */
             items: components["schemas"]["WebhookSubscriptionRead"][];
+        };
+        /** Items[WorkloadCapacityRead] */
+        Items_WorkloadCapacityRead_: {
+            /** Items */
+            items: components["schemas"]["WorkloadCapacityRead"][];
         };
         /** Items[WorkspaceMemberRead] */
         Items_WorkspaceMemberRead_: {
@@ -9624,11 +9737,154 @@ export interface components {
             /** Workload */
             workload?: components["schemas"]["WorkloadRow"][];
         };
+        /** WorkloadBucketRead */
+        WorkloadBucketRead: {
+            /** Capacity */
+            capacity: number;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Estimate Total */
+            estimate_total: number;
+            /** Open Tasks */
+            open_tasks: number;
+            /** Over Capacity */
+            over_capacity: boolean;
+            /** Overdue Tasks */
+            overdue_tasks: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Tasks */
+            tasks?: components["schemas"]["WorkloadTaskRead"][];
+            /** Tasks Total */
+            tasks_total: number;
+            /** Tasks Truncated */
+            tasks_truncated: boolean;
+        };
+        /** WorkloadCapacityPut */
+        WorkloadCapacityPut: {
+            /** Version */
+            version?: number | null;
+            /** Weekly Capacity */
+            weekly_capacity: number;
+        };
+        /** WorkloadCapacityRead */
+        WorkloadCapacityRead: {
+            /** Display Name */
+            display_name: string;
+            /** Is Override */
+            is_override: boolean;
+            /** Override Weekly Capacity */
+            override_weekly_capacity: number | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+            /** Version */
+            version: number | null;
+            /** Weekly Capacity */
+            weekly_capacity: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * WorkloadFilters
+         * @description Normalized workload filter scope (query parameters).
+         */
+        WorkloadFilters: {
+            /** Assignee Ids */
+            assignee_ids?: number[];
+            /**
+             * Include Subtasks
+             * @default false
+             */
+            include_subtasks: boolean;
+            /**
+             * Include Unassigned
+             * @default true
+             */
+            include_unassigned: boolean;
+            /** Priority */
+            priority?: ("none" | "low" | "medium" | "high" | "urgent")[];
+            /** Project Ids */
+            project_ids?: number[];
+            /** Status Ids */
+            status_ids?: number[];
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
+        /** WorkloadRead */
+        WorkloadRead: {
+            /** Can Manage */
+            can_manage: boolean;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Default Weekly Capacity */
+            default_weekly_capacity: number;
+            /** Estimate Total */
+            estimate_total: number;
+            /**
+             * Estimate Unit
+             * @enum {string}
+             */
+            estimate_unit: "points" | "hours";
+            filters: components["schemas"]["WorkloadFilters"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Granularity
+             * @enum {string}
+             */
+            granularity: "week" | "month";
+            /** Open Tasks */
+            open_tasks: number;
+            /** Project Id */
+            project_id: number | null;
+            /** Rows */
+            rows: components["schemas"]["WorkloadRowRead"][];
+            /** Rows Truncated */
+            rows_truncated: boolean;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "workspace";
+            /** Workspace Id */
+            workspace_id: number;
+        };
         /**
          * WorkloadRow
          * @description Per-person load over open tasks; null user_id is the unassigned row.
+         *
+         *     Capacity fields (E20) mirror the workspace workload settings: the
+         *     effective weekly capacity, the capacity projected over the widget's date
+         *     range (null when no full range is pinned), and whether the estimate total
+         *     exceeds it. Unassigned rows carry null capacity and never flag over.
          */
         WorkloadRow: {
+            /** Capacity Total */
+            capacity_total?: number | null;
             /** Display Name */
             display_name: string;
             /** Estimate Total */
@@ -9637,10 +9893,98 @@ export interface components {
             next_due_date: string | null;
             /** Open Tasks */
             open_tasks: number;
+            /**
+             * Over Capacity
+             * @default false
+             */
+            over_capacity: boolean;
             /** Overdue Tasks */
             overdue_tasks: number;
             /** User Id */
             user_id: number | null;
+            /** Weekly Capacity */
+            weekly_capacity?: number | null;
+        };
+        /** WorkloadRowRead */
+        WorkloadRowRead: {
+            /** Buckets */
+            buckets: components["schemas"]["WorkloadBucketRead"][];
+            /** Capacity Total */
+            capacity_total: number;
+            /** Display Name */
+            display_name: string;
+            /** Estimate Total */
+            estimate_total: number;
+            /** Is Override */
+            is_override: boolean;
+            /** Open Tasks */
+            open_tasks: number;
+            /** Over Capacity */
+            over_capacity: boolean;
+            /** Overdue Tasks */
+            overdue_tasks: number;
+            /** User Id */
+            user_id: number | null;
+            /** Weekly Capacity */
+            weekly_capacity: number | null;
+        };
+        /** WorkloadSettingPatch */
+        WorkloadSettingPatch: {
+            /** Default Weekly Capacity */
+            default_weekly_capacity?: number | null;
+            /** Estimate Unit */
+            estimate_unit?: ("points" | "hours") | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** WorkloadSettingRead */
+        WorkloadSettingRead: {
+            /** Default Weekly Capacity */
+            default_weekly_capacity: number;
+            /**
+             * Estimate Unit
+             * @enum {string}
+             */
+            estimate_unit: "points" | "hours";
+            /** Updated At */
+            updated_at: string | null;
+            /** Version */
+            version: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** WorkloadTaskRead */
+        WorkloadTaskRead: {
+            /** Assignee Ids */
+            assignee_ids: number[];
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /** Estimate */
+            estimate: number | null;
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Status Id */
+            status_id: number;
+            /** Status Name */
+            status_name: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
         };
         /** WorkspaceCreate */
         WorkspaceCreate: {
@@ -16706,6 +17050,56 @@ export interface operations {
             };
         };
     };
+    project_workload_api_v1_projects__project_id__workload_get: {
+        parameters: {
+            query?: {
+                status_ids?: number[] | null;
+                assignee_ids?: number[] | null;
+                priority?: ("none" | "low" | "medium" | "high" | "urgent")[] | null;
+                granularity?: "week" | "month";
+                date_from?: string | null;
+                date_to?: string | null;
+                include_subtasks?: boolean;
+                include_unassigned?: boolean;
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     read_public_form_api_v1_public_forms__token__get: {
         parameters: {
             query?: never;
@@ -21007,6 +21401,267 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimesheetRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    workspace_workload_api_v1_workspaces__workspace_id__workload_get: {
+        parameters: {
+            query?: {
+                project_ids?: number[] | null;
+                status_ids?: number[] | null;
+                assignee_ids?: number[] | null;
+                priority?: ("none" | "low" | "medium" | "high" | "urgent")[] | null;
+                granularity?: "week" | "month";
+                date_from?: string | null;
+                date_to?: string | null;
+                include_subtasks?: boolean;
+                include_unassigned?: boolean;
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_workload_capacities_api_v1_workspaces__workspace_id__workload_capacities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_WorkloadCapacityRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_workload_capacity_api_v1_workspaces__workspace_id__workload_capacities__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkloadCapacityPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadCapacityRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_workload_capacity_api_v1_workspaces__workspace_id__workload_capacities__user_id__delete: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_workload_settings_api_v1_workspaces__workspace_id__workload_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadSettingRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_workload_settings_api_v1_workspaces__workspace_id__workload_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkloadSettingPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkloadSettingRead"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

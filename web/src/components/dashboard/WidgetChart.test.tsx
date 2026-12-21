@@ -105,15 +105,20 @@ describe('WidgetChart', () => {
               estimate_total: 8,
               overdue_tasks: 1,
               next_due_date: '2026-01-05',
+              weekly_capacity: 5,
+              capacity_total: 5,
+              over_capacity: true,
             },
           ],
         })}
       />,
     );
     expect(screen.getByRole('table', { name: 'Open workload by assignee' })).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: 'Alice' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: /Alice/ })).toBeInTheDocument();
     expect(screen.getByText('2026-01-05')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Estimate' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Capacity' })).toBeInTheDocument();
+    expect(screen.getByText('Over capacity')).toBeInTheDocument();
   });
 
   it('renders a goal progress widget', () => {
@@ -208,6 +213,7 @@ describe('WidgetChart', () => {
               estimate_total: null,
               overdue_tasks: 0,
               next_due_date: null,
+              over_capacity: false,
             },
           ],
         })}

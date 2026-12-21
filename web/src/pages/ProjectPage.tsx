@@ -23,6 +23,7 @@ import {
   Settings,
   Settings2,
   Upload,
+  Users,
   Webhook,
   Zap,
 } from 'lucide-react';
@@ -742,6 +743,14 @@ export function ProjectPage() {
           >
             <BarChart3 size={16} aria-hidden="true" />
             Dashboard
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => navigate(`/projects/${projectId}/workload`)}
+          >
+            <Users size={16} aria-hidden="true" />
+            Workload
           </Button>
           {canManageWebhooks ? (
             <>

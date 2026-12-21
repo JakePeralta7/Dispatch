@@ -62,7 +62,7 @@ function BarTable({ caption, rows }: { caption: string; rows: BarRow[] }) {
                 <span
                   aria-hidden="true"
                   className="h-2 rounded-full bg-accent-500"
-                  style={{ width: `${Math.max(4, (row.count / max) * 100)}%`, maxWidth: '10rem' }}
+                  style={{ width: Math.max(4, (row.count / max) * 100) + '%', maxWidth: '10rem' }}
                 />
                 <span className="tabular-nums text-fg">{row.count}</span>
               </span>
@@ -153,6 +153,7 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
   // include_estimate=false reports null for every row: omit the column
   // instead of showing a meaningless zero.
   const showEstimate = workload.some((row) => row.estimate_total !== null);
+  const showCapacity = workload.some((row) => row.capacity_total != null);
   return (
     <table className="w-full text-small">
       <caption className="sr-only">Open workload by assignee</caption>
@@ -169,6 +170,11 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
               Estimate
             </th>
           ) : null}
+          {showCapacity ? (
+            <th scope="col" className="py-1 pe-2 font-medium">
+              Capacity
+            </th>
+          ) : null}
           <th scope="col" className="py-1 pe-2 font-medium">
             Overdue
           </th>
@@ -181,7 +187,10 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
         {workload.map((row) => (
           <tr key={row.user_id ?? 'unassigned'} className="border-t border-border">
             <th scope="row" className="py-1 pe-2 text-left font-normal text-fg">
-              {row.display_name}
+              <span className="flex flex-wrap items-center gap-1">
+                {row.display_name}
+                {row.over_capacity ? <Badge variant="warning">Over capacity</Badge> : null}
+              </span>
             </th>
             <td className="py-1 pe-2">
               <span className="flex items-center gap-2">
@@ -189,7 +198,7 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
                   aria-hidden="true"
                   className="h-2 rounded-full bg-accent-500"
                   style={{
-                    width: `${Math.max(4, (row.open_tasks / max) * 100)}%`,
+                    width: Math.max(4, (row.open_tasks / max) * 100) + '%',
                     maxWidth: '7rem',
                   }}
                 />
@@ -198,6 +207,9 @@ function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
             </td>
             {showEstimate ? (
               <td className="py-1 pe-2 tabular-nums">{row.estimate_total ?? '—'}</td>
+            ) : null}
+            {showCapacity ? (
+              <td className="py-1 pe-2 tabular-nums">{row.capacity_total ?? '—'}</td>
             ) : null}
             <td className="py-1 pe-2 tabular-nums">{row.overdue_tasks}</td>
             <td className="py-1 tabular-nums">{row.next_due_date ?? '—'}</td>
@@ -359,7 +371,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
       <div className="min-h-0 flex-1">
         {widget.kind === 'count' ? (
           <BarTable
-            caption={`${widget.title} by group`}
+            caption={widget.title + ' by group'}
             rows={(widget.buckets ?? []).map((bucket) => ({
               key: bucket.key ?? 'none',
               label: bucket.label,
@@ -369,7 +381,7 @@ export function WidgetChart({ widget, actions }: WidgetChartProps) {
         ) : null}
         {widget.kind === 'completion' ? (
           <BarTable
-            caption={`${widget.title} per period`}
+            caption={widget.title + ' per period'}
             rows={(widget.completion ?? []).map((point) => ({
               key: point.bucket,
               label: point.bucket,

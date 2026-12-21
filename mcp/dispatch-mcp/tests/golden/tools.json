@@ -3800,6 +3800,150 @@
     },
     "title": "Clear default saved filter"
   },
+  "clear_workload_capacity": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Clear a capacity override; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id"
+      ],
+      "title": "clear_workload_capacityArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Clear workload capacity"
+  },
   "create_automation_rule": {
     "annotations": {
       "destructive_hint": false,
@@ -18564,6 +18708,17 @@
         },
         "WorkloadRow": {
           "properties": {
+            "capacity_total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Capacity Total"
+            },
             "display_name": {
               "title": "Display Name",
               "type": "string"
@@ -18595,6 +18750,18 @@
               "title": "Open Tasks",
               "type": "integer"
             },
+            "over_capacity": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Over Capacity"
+            },
             "overdue_tasks": {
               "title": "Overdue Tasks",
               "type": "integer"
@@ -18609,6 +18776,17 @@
                 }
               ],
               "title": "User Id"
+            },
+            "weekly_capacity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Weekly Capacity"
             }
           },
           "required": [
@@ -20825,6 +21003,17 @@
         },
         "WorkloadRow": {
           "properties": {
+            "capacity_total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Capacity Total"
+            },
             "display_name": {
               "title": "Display Name",
               "type": "string"
@@ -20856,6 +21045,18 @@
               "title": "Open Tasks",
               "type": "integer"
             },
+            "over_capacity": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Over Capacity"
+            },
             "overdue_tasks": {
               "title": "Overdue Tasks",
               "type": "integer"
@@ -20870,6 +21071,17 @@
                 }
               ],
               "title": "User Id"
+            },
+            "weekly_capacity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Weekly Capacity"
             }
           },
           "required": [
@@ -22126,6 +22338,597 @@
       "type": "object"
     },
     "title": "Get project template"
+  },
+  "get_project_workload": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Per-assignee workload for one project (project-private).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "assignee_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "User id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Assignee user ids to include (at most 200).",
+          "title": "Assignee Ids"
+        },
+        "date_from": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date From"
+        },
+        "date_to": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date To"
+        },
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "granularity": {
+          "default": "week",
+          "description": "Calendar bucket width: week (Monday-Sunday) or month.",
+          "enum": [
+            "week",
+            "month"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "include_subtasks": {
+          "default": false,
+          "title": "Include Subtasks",
+          "type": "boolean"
+        },
+        "include_unassigned": {
+          "default": true,
+          "title": "Include Unassigned",
+          "type": "boolean"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Task priority filter(s); omitted means every priority.",
+          "title": "Priority"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "status_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Task status ids to include (at most 200).",
+          "title": "Status Ids"
+        },
+        "timezone": {
+          "default": "UTC",
+          "description": "IANA timezone name for bucket boundaries and 'today' (default UTC).",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "get_project_workloadArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EstimateUnit": {
+          "enum": [
+            "points",
+            "hours"
+          ],
+          "title": "EstimateUnit",
+          "type": "string"
+        },
+        "Granularity": {
+          "enum": [
+            "week",
+            "month"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "Priority": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "PriorityEnum": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "PriorityEnum",
+          "type": "string"
+        },
+        "Scope": {
+          "enum": [
+            "project",
+            "workspace"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "WorkloadBucketRead": {
+          "properties": {
+            "capacity": {
+              "title": "Capacity",
+              "type": "integer"
+            },
+            "end": {
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            },
+            "estimate_total": {
+              "title": "Estimate Total",
+              "type": "integer"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "over_capacity": {
+              "title": "Over Capacity",
+              "type": "boolean"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "start": {
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            },
+            "tasks": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/WorkloadTaskRead"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tasks"
+            },
+            "tasks_total": {
+              "title": "Tasks Total",
+              "type": "integer"
+            },
+            "tasks_truncated": {
+              "title": "Tasks Truncated",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "capacity",
+            "end",
+            "estimate_total",
+            "open_tasks",
+            "over_capacity",
+            "overdue_tasks",
+            "start",
+            "tasks_total",
+            "tasks_truncated"
+          ],
+          "title": "WorkloadBucketRead",
+          "type": "object"
+        },
+        "WorkloadFilters": {
+          "properties": {
+            "assignee_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee Ids"
+            },
+            "include_subtasks": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Include Subtasks"
+            },
+            "include_unassigned": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": true,
+              "title": "Include Unassigned"
+            },
+            "priority": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/PriorityEnum"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            },
+            "project_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            },
+            "status_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Ids"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "UTC",
+              "title": "Timezone"
+            }
+          },
+          "title": "WorkloadFilters",
+          "type": "object"
+        },
+        "WorkloadRowRead": {
+          "properties": {
+            "buckets": {
+              "items": {
+                "$ref": "#/$defs/WorkloadBucketRead"
+              },
+              "title": "Buckets",
+              "type": "array"
+            },
+            "capacity_total": {
+              "title": "Capacity Total",
+              "type": "integer"
+            },
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "estimate_total": {
+              "title": "Estimate Total",
+              "type": "integer"
+            },
+            "is_override": {
+              "title": "Is Override",
+              "type": "boolean"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "over_capacity": {
+              "title": "Over Capacity",
+              "type": "boolean"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "user_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            },
+            "weekly_capacity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Weekly Capacity"
+            }
+          },
+          "required": [
+            "buckets",
+            "capacity_total",
+            "display_name",
+            "estimate_total",
+            "is_override",
+            "open_tasks",
+            "over_capacity",
+            "overdue_tasks",
+            "user_id",
+            "weekly_capacity"
+          ],
+          "title": "WorkloadRowRead",
+          "type": "object"
+        },
+        "WorkloadTaskRead": {
+          "properties": {
+            "assignee_ids": {
+              "items": {
+                "type": "integer"
+              },
+              "title": "Assignee Ids",
+              "type": "array"
+            },
+            "due_date": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            },
+            "estimate": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estimate"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "priority": {
+              "$ref": "#/$defs/Priority"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_id": {
+              "title": "Status Id",
+              "type": "integer"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "assignee_ids",
+            "due_date",
+            "estimate",
+            "id",
+            "key",
+            "priority",
+            "project_id",
+            "project_name",
+            "status_id",
+            "status_name",
+            "title",
+            "version"
+          ],
+          "title": "WorkloadTaskRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_manage": {
+          "title": "Can Manage",
+          "type": "boolean"
+        },
+        "date_from": {
+          "format": "date",
+          "title": "Date From",
+          "type": "string"
+        },
+        "date_to": {
+          "format": "date",
+          "title": "Date To",
+          "type": "string"
+        },
+        "default_weekly_capacity": {
+          "title": "Default Weekly Capacity",
+          "type": "integer"
+        },
+        "estimate_total": {
+          "title": "Estimate Total",
+          "type": "integer"
+        },
+        "estimate_unit": {
+          "$ref": "#/$defs/EstimateUnit",
+          "title": "Estimate Unit"
+        },
+        "filters": {
+          "$ref": "#/$defs/WorkloadFilters"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "granularity": {
+          "$ref": "#/$defs/Granularity"
+        },
+        "open_tasks": {
+          "title": "Open Tasks",
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/WorkloadRowRead"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "rows_truncated": {
+          "title": "Rows Truncated",
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "WorkloadRead",
+      "type": "object"
+    },
+    "title": "Get project workload"
   },
   "get_running_timer": {
     "annotations": {
@@ -26140,6 +26943,86 @@
     },
     "title": "Get webhook delivery"
   },
+  "get_workload_settings": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Read workspace workload unit and default weekly capacity.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "get_workload_settingsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EstimateUnit": {
+          "enum": [
+            "points",
+            "hours"
+          ],
+          "title": "EstimateUnit",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "default_weekly_capacity": {
+          "title": "Default Weekly Capacity",
+          "type": "integer"
+        },
+        "estimate_unit": {
+          "$ref": "#/$defs/EstimateUnit",
+          "title": "Estimate Unit"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "WorkloadSettingRead",
+      "type": "object"
+    },
+    "title": "Get workload settings"
+  },
   "get_workspace": {
     "annotations": {
       "destructive_hint": false,
@@ -26975,6 +27858,615 @@
       "type": "object"
     },
     "title": "Get workspace custom field"
+  },
+  "get_workspace_workload": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Per-assignee workload across visible projects in a workspace.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "assignee_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "User id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Assignee user ids to include (at most 200).",
+          "title": "Assignee Ids"
+        },
+        "date_from": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date From"
+        },
+        "date_to": {
+          "anyOf": [
+            {
+              "description": "Calendar date as YYYY-MM-DD.",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date To"
+        },
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "granularity": {
+          "default": "week",
+          "description": "Calendar bucket width: week (Monday-Sunday) or month.",
+          "enum": [
+            "week",
+            "month"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "include_subtasks": {
+          "default": false,
+          "title": "Include Subtasks",
+          "type": "boolean"
+        },
+        "include_unassigned": {
+          "default": true,
+          "title": "Include Unassigned",
+          "type": "boolean"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Task priority filter(s); omitted means every priority.",
+          "title": "Priority"
+        },
+        "project_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "Project id.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Project ids to include (at most 50).",
+          "title": "Project Ids"
+        },
+        "status_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Task status ids to include (at most 200).",
+          "title": "Status Ids"
+        },
+        "timezone": {
+          "default": "UTC",
+          "description": "IANA timezone name for bucket boundaries and 'today' (default UTC).",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Timezone",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "get_workspace_workloadArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EstimateUnit": {
+          "enum": [
+            "points",
+            "hours"
+          ],
+          "title": "EstimateUnit",
+          "type": "string"
+        },
+        "Granularity": {
+          "enum": [
+            "week",
+            "month"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "Priority": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "PriorityEnum": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "PriorityEnum",
+          "type": "string"
+        },
+        "Scope": {
+          "enum": [
+            "project",
+            "workspace"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "WorkloadBucketRead": {
+          "properties": {
+            "capacity": {
+              "title": "Capacity",
+              "type": "integer"
+            },
+            "end": {
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            },
+            "estimate_total": {
+              "title": "Estimate Total",
+              "type": "integer"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "over_capacity": {
+              "title": "Over Capacity",
+              "type": "boolean"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "start": {
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            },
+            "tasks": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/WorkloadTaskRead"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tasks"
+            },
+            "tasks_total": {
+              "title": "Tasks Total",
+              "type": "integer"
+            },
+            "tasks_truncated": {
+              "title": "Tasks Truncated",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "capacity",
+            "end",
+            "estimate_total",
+            "open_tasks",
+            "over_capacity",
+            "overdue_tasks",
+            "start",
+            "tasks_total",
+            "tasks_truncated"
+          ],
+          "title": "WorkloadBucketRead",
+          "type": "object"
+        },
+        "WorkloadFilters": {
+          "properties": {
+            "assignee_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee Ids"
+            },
+            "include_subtasks": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": false,
+              "title": "Include Subtasks"
+            },
+            "include_unassigned": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": true,
+              "title": "Include Unassigned"
+            },
+            "priority": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/PriorityEnum"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            },
+            "project_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            },
+            "status_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Ids"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "UTC",
+              "title": "Timezone"
+            }
+          },
+          "title": "WorkloadFilters",
+          "type": "object"
+        },
+        "WorkloadRowRead": {
+          "properties": {
+            "buckets": {
+              "items": {
+                "$ref": "#/$defs/WorkloadBucketRead"
+              },
+              "title": "Buckets",
+              "type": "array"
+            },
+            "capacity_total": {
+              "title": "Capacity Total",
+              "type": "integer"
+            },
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "estimate_total": {
+              "title": "Estimate Total",
+              "type": "integer"
+            },
+            "is_override": {
+              "title": "Is Override",
+              "type": "boolean"
+            },
+            "open_tasks": {
+              "title": "Open Tasks",
+              "type": "integer"
+            },
+            "over_capacity": {
+              "title": "Over Capacity",
+              "type": "boolean"
+            },
+            "overdue_tasks": {
+              "title": "Overdue Tasks",
+              "type": "integer"
+            },
+            "user_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            },
+            "weekly_capacity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Weekly Capacity"
+            }
+          },
+          "required": [
+            "buckets",
+            "capacity_total",
+            "display_name",
+            "estimate_total",
+            "is_override",
+            "open_tasks",
+            "over_capacity",
+            "overdue_tasks",
+            "user_id",
+            "weekly_capacity"
+          ],
+          "title": "WorkloadRowRead",
+          "type": "object"
+        },
+        "WorkloadTaskRead": {
+          "properties": {
+            "assignee_ids": {
+              "items": {
+                "type": "integer"
+              },
+              "title": "Assignee Ids",
+              "type": "array"
+            },
+            "due_date": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            },
+            "estimate": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estimate"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "priority": {
+              "$ref": "#/$defs/Priority"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "status_id": {
+              "title": "Status Id",
+              "type": "integer"
+            },
+            "status_name": {
+              "title": "Status Name",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "assignee_ids",
+            "due_date",
+            "estimate",
+            "id",
+            "key",
+            "priority",
+            "project_id",
+            "project_name",
+            "status_id",
+            "status_name",
+            "title",
+            "version"
+          ],
+          "title": "WorkloadTaskRead",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "can_manage": {
+          "title": "Can Manage",
+          "type": "boolean"
+        },
+        "date_from": {
+          "format": "date",
+          "title": "Date From",
+          "type": "string"
+        },
+        "date_to": {
+          "format": "date",
+          "title": "Date To",
+          "type": "string"
+        },
+        "default_weekly_capacity": {
+          "title": "Default Weekly Capacity",
+          "type": "integer"
+        },
+        "estimate_total": {
+          "title": "Estimate Total",
+          "type": "integer"
+        },
+        "estimate_unit": {
+          "$ref": "#/$defs/EstimateUnit",
+          "title": "Estimate Unit"
+        },
+        "filters": {
+          "$ref": "#/$defs/WorkloadFilters"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "granularity": {
+          "$ref": "#/$defs/Granularity"
+        },
+        "open_tasks": {
+          "title": "Open Tasks",
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/WorkloadRowRead"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "rows_truncated": {
+          "title": "Rows Truncated",
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "WorkloadRead",
+      "type": "object"
+    },
+    "title": "Get workspace workload"
   },
   "import_project": {
     "annotations": {
@@ -38863,6 +40355,177 @@
     },
     "title": "List webhooks"
   },
+  "list_workload_capacities": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List workspace members' effective weekly capacities (paginated).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_workload_capacitiesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "display_name": {
+                "title": "Display Name",
+                "type": "string"
+              },
+              "is_override": {
+                "title": "Is Override",
+                "type": "boolean"
+              },
+              "override_weekly_capacity": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Override Weekly Capacity"
+              },
+              "updated_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Updated At"
+              },
+              "user_id": {
+                "title": "User Id",
+                "type": "integer"
+              },
+              "username": {
+                "title": "Username",
+                "type": "string"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Version"
+              },
+              "weekly_capacity": {
+                "title": "Weekly Capacity",
+                "type": "integer"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "WorkloadCapacityRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List workload capacities"
+  },
   "list_workspace_automation_rules": {
     "annotations": {
       "destructive_hint": false,
@@ -45489,6 +47152,135 @@
       "type": "object"
     },
     "title": "Set task recurrence"
+  },
+  "set_workload_capacity": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Set one workspace member's weekly capacity override.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        },
+        "weekly_capacity": {
+          "description": "Weekly capacity in the workspace's estimate unit (1-10000).",
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Weekly Capacity",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "weekly_capacity"
+      ],
+      "title": "set_workload_capacityArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "is_override": {
+          "title": "Is Override",
+          "type": "boolean"
+        },
+        "override_weekly_capacity": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Override Weekly Capacity"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        },
+        "weekly_capacity": {
+          "title": "Weekly Capacity",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "display_name",
+        "is_override",
+        "override_weekly_capacity",
+        "updated_at",
+        "user_id",
+        "username",
+        "version",
+        "weekly_capacity",
+        "workspace_id"
+      ],
+      "title": "WorkloadCapacityRead",
+      "type": "object"
+    },
+    "title": "Set workload capacity"
   },
   "start_timer": {
     "annotations": {
@@ -54644,6 +56436,138 @@
       "type": "object"
     },
     "title": "Update webhook"
+  },
+  "update_workload_settings": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update workload settings (unit/default capacity; >=1 field).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "default_weekly_capacity": {
+          "anyOf": [
+            {
+              "description": "Weekly capacity in the workspace's estimate unit (1-10000).",
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Weekly Capacity"
+        },
+        "estimate_unit": {
+          "anyOf": [
+            {
+              "description": "Workspace estimate unit label: points or hours.",
+              "enum": [
+                "points",
+                "hours"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate Unit"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected version; a stale value fails with CONFLICT.",
+          "title": "Version"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "update_workload_settingsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EstimateUnit": {
+          "enum": [
+            "points",
+            "hours"
+          ],
+          "title": "EstimateUnit",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "default_weekly_capacity": {
+          "title": "Default Weekly Capacity",
+          "type": "integer"
+        },
+        "estimate_unit": {
+          "$ref": "#/$defs/EstimateUnit",
+          "title": "Estimate Unit"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "default_weekly_capacity",
+        "estimate_unit",
+        "updated_at",
+        "version",
+        "workspace_id"
+      ],
+      "title": "WorkloadSettingRead",
+      "type": "object"
+    },
+    "title": "Update workload settings"
   },
   "update_workspace": {
     "annotations": {

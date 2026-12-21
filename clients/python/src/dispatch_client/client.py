@@ -42,6 +42,7 @@ from .resources import (
     TasksResource,
     TemplatesResource,
     TimeTrackingResource,
+    WorkloadResource,
 )
 from .retry import RetryPolicy
 from .transport import (
@@ -203,6 +204,10 @@ class DispatchClient:
     @property
     def time_tracking(self) -> TimeTrackingResource:
         return self._resources.time_tracking
+
+    @property
+    def workload(self) -> WorkloadResource:
+        return self._resources.workload
 
     def execute(
         self,

@@ -32,6 +32,7 @@ from dispatch_mcp.helpers import (
     time_tracking,
     user,
     webhooks,
+    workload,
     workspaces,
 )
 
@@ -58,6 +59,7 @@ _MODULES = (
     time_tracking,
     webhooks,
     automations,
+    workload,
 )
 
 _writes_registered = False
