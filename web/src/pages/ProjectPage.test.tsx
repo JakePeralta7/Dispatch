@@ -62,6 +62,7 @@ function makeTask(overrides: Partial<TaskRead>): TaskRead {
     status_id: status.id,
     assignee: null,
     assignee_id: null,
+    assignees: [],
     creator_id: 1,
     due_date: null,
     start_date: null,
@@ -124,6 +125,9 @@ function stubProjectPage(options: StubOptions = {}) {
         watching: true,
         assignee: { id: 9, username: 'alice', display_name: 'Alice Lee' },
         assignee_id: 9,
+        assignees: [
+          { user: { id: 9, username: 'alice', display_name: 'Alice Lee' }, is_primary: true },
+        ],
       }),
       makeTask({ id: 12, key: 'DSP-2', task_number: 2, title: 'Second todo' }),
     ],

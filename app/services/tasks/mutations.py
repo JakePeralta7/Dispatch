@@ -36,9 +36,15 @@ from app.services.tasks.activity import (
     _record,
     publish_activity_row,
 )
+from app.services.tasks.assignees import (
+    _copy_task_assignees,
+    _insert_task_assignees,
+    _plan_create_assignees,
+    _plan_patch_assignees,
+    _write_task_assignees,
+)
 from app.services.tasks.core import (
     _check_version,
-    _eligible_user,
     _lock_task,
     _parent_deleted,
     _recheck_live,
@@ -117,9 +123,7 @@ async def _create_task_flush(
 
     board = await _resolve_board(db, project, payload.board_id)
 
-    assignee: User | None = None
-    if payload.assignee_id is not None:
-        assignee = await _eligible_user(db, project, payload.assignee_id, "assignee_id")
+    wanted_assignees = await _plan_create_assignees(db, project, payload)
 
     description_text = derive_text_or_422(payload.description_json, "description_json")
     if payload.is_milestone and payload.due_date is None:
@@ -155,7 +159,7 @@ async def _create_task_flush(
         description_json=payload.description_json,
         description_text=description_text,
         priority=payload.priority,
-        assignee_id=assignee.id if assignee is not None else None,
+        assignee_id=wanted_assignees.primary_id,
         creator_id=user.id,
         due_date=payload.due_date,
         start_date=payload.start_date,
@@ -169,6 +173,7 @@ async def _create_task_flush(
     stamp_initial_completed_at(task, status)
     db.add(task)
     await db.flush()
+    await _insert_task_assignees(db, task, wanted_assignees)
     await apply_create_task_fields(db, project, task, payload)
     await _attach_recurrence(db, task, project, user, payload.recurrence)
     row = await _record(db, task, actor_id=user.id, verb="task.created", changes=None)
@@ -260,9 +265,7 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     if "description_json" in data:
         new_description_text = derive_text_or_422(data["description_json"], "description_json")
 
-    assignee: User | None = None
-    if "assignee_id" in data and data["assignee_id"] is not None:
-        assignee = await _eligible_user(db, project, int(data["assignee_id"]), "assignee_id")
+    assignee_plan = await _plan_patch_assignees(db, project, task, data)
 
     target_status_id = task.status_id
     if "status_id" in data:
@@ -325,11 +328,16 @@ async def update_task(db: AsyncSession, user: User, task_id: int, payload: TaskP
     if "priority" in data and data["priority"] != task.priority:
         record("priority", task.priority, data["priority"])
         task.priority = str(data["priority"])
-    if "assignee_id" in data:
-        new_assignee_id = assignee.id if assignee is not None else None
-        if new_assignee_id != task.assignee_id:
-            record("assignee_id", task.assignee_id, new_assignee_id)
-            task.assignee_id = new_assignee_id
+    if assignee_plan is not None:
+        if list(assignee_plan.wanted.user_ids) != list(assignee_plan.old_ids):
+            record(
+                "assignee_ids",
+                list(assignee_plan.old_ids),
+                list(assignee_plan.wanted.user_ids),
+            )
+        if assignee_plan.wanted.primary_id != assignee_plan.old_primary:
+            record("assignee_id", assignee_plan.old_primary, assignee_plan.wanted.primary_id)
+        await _write_task_assignees(db, task, assignee_plan.wanted)
     if "due_date" in data and data["due_date"] != task.due_date:
         record("due_date", task.due_date, data["due_date"])
         task.due_date = data["due_date"]
@@ -497,6 +505,7 @@ async def duplicate_task(db: AsyncSession, user: User, task_id: int) -> TaskRead
     stamp_initial_completed_at(task, status, current=source.completed_at)
     db.add(task)
     await db.flush()
+    await _copy_task_assignees(db, source.id, task.id)
     await copy_task_values(db, source, task)
     row = await _record(
         db,

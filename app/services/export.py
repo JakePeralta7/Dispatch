@@ -30,6 +30,7 @@ from app.models import (
     ProjectTemplate,
     Tag,
     Task,
+    TaskAssignee,
     TaskRelation,
     TaskStatus,
     TaskTag,
@@ -46,6 +47,7 @@ from app.schemas.export import (
     ExportAttachmentRead,
     ExportCommentReactionRead,
     ExportCommentRead,
+    ExportTaskAssigneeRead,
     ExportTaskRead,
     ExportUserRead,
     ProjectExportRead,
@@ -115,6 +117,24 @@ async def _export_tasks(
         ).all()
         for task_id, tag in tag_rows:
             tags_by_task[int(task_id)].append(tag)
+
+    assignees_by_task: dict[int, list[ExportTaskAssigneeRead]] = {
+        task_id: [] for task_id in task_ids
+    }
+    if task_ids:
+        assignee_rows = (
+            await db.execute(
+                select(TaskAssignee.task_id, TaskAssignee.user_id, TaskAssignee.is_primary)
+                .where(TaskAssignee.task_id.in_(task_ids))
+                .order_by(
+                    TaskAssignee.task_id, TaskAssignee.is_primary.desc(), TaskAssignee.user_id
+                )
+            )
+        ).all()
+        for task_id, user_id, is_primary in assignee_rows:
+            assignees_by_task[int(task_id)].append(
+                ExportTaskAssigneeRead(user_id=int(user_id), is_primary=bool(is_primary))
+            )
 
     watchers_by_task: dict[int, list[int]] = {task_id: [] for task_id in task_ids}
     if task_ids:
@@ -207,6 +227,7 @@ async def _export_tasks(
                 status=status_summary(status_by_id[task.status_id]),
                 status_id=task.status_id,
                 assignee_id=task.assignee_id,
+                assignees=assignees_by_task.get(task.id, []),
                 creator_id=task.creator_id,
                 due_date=task.due_date,
                 start_date=task.start_date,
@@ -307,6 +328,7 @@ async def _build_export(db: AsyncSession, project: Project, role: str) -> Projec
     for task in task_reads:
         if task.assignee_id is not None:
             referenced_user_ids.add(task.assignee_id)
+        referenced_user_ids.update(item.user_id for item in task.assignees)
         referenced_user_ids.add(task.creator_id)
         referenced_user_ids.update(task.watcher_ids)
         referenced_user_ids.update(attachment.uploaded_by for attachment in task.attachments)

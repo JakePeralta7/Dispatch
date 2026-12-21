@@ -193,6 +193,7 @@ function makeTask(overrides: Record<string, unknown> = {}) {
     status_id: TODO.id,
     assignee: null,
     assignee_id: null,
+    assignees: [],
     creator_id: 9,
     due_date: null,
     start_date: null,

@@ -59,6 +59,13 @@ class ExportAttachmentRead(BaseModel):
     updated_at: datetime
 
 
+class ExportTaskAssigneeRead(BaseModel):
+    """One archived assignee; the primary entry mirrors ``assignee_id``."""
+
+    user_id: int
+    is_primary: bool
+
+
 class ExportTaskRead(BaseModel):
     id: int
     key: str
@@ -74,6 +81,8 @@ class ExportTaskRead(BaseModel):
     status: StatusSummary
     status_id: int
     assignee_id: int | None
+    # Additive with a default: archives written before E17 still parse.
+    assignees: list[ExportTaskAssigneeRead] = Field(default_factory=list)
     creator_id: int
     due_date: date | None
     start_date: date | None

@@ -84,6 +84,10 @@ _ACTIVITY_EVENT_TYPES: dict[str, str] = {
     "task.tag_removed": "task.updated",
     "task.watcher_added": "task.updated",
     "task.watcher_removed": "task.updated",
+    # Multiple assignees (E17): every assignee verb is a task update.
+    "task.assignee_added": "task.updated",
+    "task.assignee_removed": "task.updated",
+    "task.assignee_primary_changed": "task.updated",
     "task.relation_added": "task.updated",
     "task.relation_removed": "task.updated",
     # Dependencies (EAB-94): becoming unblocked is a task update.

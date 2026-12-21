@@ -24,6 +24,7 @@ from dispatch_mcp.helpers._shared import (
 from dispatch_mcp.operations import Operations
 from dispatch_mcp.results import DeletedResult, ListResult, SuccessResult, object_value
 from dispatch_mcp.schema import (
+    AssigneeIds,
     AttachmentId,
     BoardId,
     Confirm,
@@ -424,6 +425,7 @@ def do_create_task(
     parent_task_id: int | None = None,
     priority: TaskPriority | None = None,
     assignee_id: int | None = None,
+    assignees: list[int] | None = None,
     due_date: str | None = None,
     start_date: str | None = None,
     estimate: int | None = None,
@@ -450,6 +452,8 @@ def do_create_task(
         body["priority"] = priority
     if assignee_id is not None:
         body["assignee_id"] = assignee_id
+    if assignees is not None:
+        body["assignees"] = assignees
     if due_date is not None:
         body["due_date"] = due_date
     if start_date is not None:
@@ -539,6 +543,7 @@ def do_update_task(
     description_json: dict[str, Any] | None = None,
     priority: TaskPriority | None = None,
     assignee_id: int | None = None,
+    assignees: list[int] | None = None,
     due_date: str | None = None,
     start_date: str | None = None,
     estimate: int | None = None,
@@ -560,6 +565,7 @@ def do_update_task(
         description_json=description_json,
         priority=priority,
         assignee_id=assignee_id,
+        assignees=assignees,
         due_date=due_date,
         start_date=start_date,
         estimate=estimate,
@@ -585,6 +591,8 @@ def do_update_task(
         body["priority"] = priority
     if assignee_id is not None:
         body["assignee_id"] = assignee_id
+    if assignees is not None:
+        body["assignees"] = assignees
     if due_date is not None:
         body["due_date"] = due_date
     if start_date is not None:
@@ -891,6 +899,76 @@ def do_remove_task_watcher(
 
 
 @runtime.dispatch_errors
+def do_add_task_assignee(client: DispatchClient, task_id: int, user_id: int) -> SuccessResult:
+    return success(client, "PUT", f"/tasks/{task_id}/assignees/{user_id}")
+
+
+def _assignee_user(entry: Any) -> dict[str, Any] | None:
+    if not isinstance(entry, dict):
+        return None
+    user = entry.get("user")
+    return user if isinstance(user, dict) else None
+
+
+def _remove_task_assignee_plan(client: DispatchClient, task_id: int, user_id: int) -> safety.Plan:
+    task = one(client, "GET", f"/tasks/{task_id}")
+    raw_assignees = task.get("assignees")
+    assignees = raw_assignees if isinstance(raw_assignees, list) else []
+    assignee = next(
+        (entry for entry in assignees if (_assignee_user(entry) or {}).get("id") == user_id),
+        None,
+    )
+    user = _assignee_user(assignee) if assignee is not None else None
+    return safety.Plan(
+        tool="remove_task_assignee",
+        action="remove assignee from task",
+        arguments={"task_id": task_id, "user_id": user_id},
+        target={
+            "task": _task_identity(task),
+            "user_id": user_id,
+            "assignee": (
+                {
+                    "id": user.get("id"),
+                    "username": user.get("username"),
+                    "display_name": user.get("display_name"),
+                    "is_primary": assignee.get("is_primary") if assignee else None,
+                }
+                if user is not None and assignee is not None
+                else None
+            ),
+        },
+        affected_count=1 if assignee is not None else 0,
+        note="Idempotent in the Dispatch API: an already-absent assignee is a no-op.",
+    )
+
+
+@runtime.dispatch_errors
+def do_remove_task_assignee(
+    client: DispatchClient,
+    task_id: int,
+    user_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
+) -> DeletedResult:
+    gate = destructive_gate(
+        "remove_task_assignee",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _remove_task_assignee_plan(client, task_id, user_id),
+    )
+    if gate is not None:
+        return gate
+    return deleted(client, "DELETE", f"/tasks/{task_id}/assignees/{user_id}")
+
+
+@runtime.dispatch_errors
+def do_set_primary_assignee(client: DispatchClient, task_id: int, user_id: int) -> SuccessResult:
+    return success(client, "POST", f"/tasks/{task_id}/assignees/{user_id}/primary")
+
+
+@runtime.dispatch_errors
 def do_create_task_relation(
     client: DispatchClient,
     task_id: int,
@@ -1075,6 +1153,7 @@ def _register_create_task() -> None:
         parent_task_id: TaskId | None = None,
         priority: TaskPriority | None = None,
         assignee_id: UserId | None = None,
+        assignees: AssigneeIds = None,
         due_date: str | None = None,
         start_date: str | None = None,
         estimate: int | None = None,
@@ -1097,6 +1176,7 @@ def _register_create_task() -> None:
             parent_task_id=parent_task_id,
             priority=priority,
             assignee_id=assignee_id,
+            assignees=assignees,
             due_date=due_date,
             start_date=start_date,
             estimate=estimate,
@@ -1118,6 +1198,7 @@ def _register_update_task() -> None:
         description_json: dict[str, Any] | None = None,
         priority: TaskPriority | None = None,
         assignee_id: UserId | None = None,
+        assignees: AssigneeIds = None,
         due_date: str | None = None,
         start_date: str | None = None,
         estimate: int | None = None,
@@ -1141,6 +1222,7 @@ def _register_update_task() -> None:
             description_json=description_json,
             priority=priority,
             assignee_id=assignee_id,
+            assignees=assignees,
             due_date=due_date,
             start_date=start_date,
             estimate=estimate,
@@ -1297,6 +1379,35 @@ def _register_remove_task_watcher() -> None:
         )
 
 
+def _register_add_task_assignee() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
+    def add_task_assignee(task_id: TaskId, user_id: UserId) -> SuccessResult:
+        """Add an assignee to a task (idempotent)."""
+        return do_add_task_assignee(runtime.get_client(), task_id, user_id)
+
+
+def _register_remove_task_assignee() -> None:
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE_IDEMPOTENT)
+    def remove_task_assignee(
+        task_id: TaskId,
+        user_id: UserId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Remove an assignee (idempotent); dry_run previews, confirm=true applies."""
+        return do_remove_task_assignee(
+            runtime.get_client(), task_id, user_id, confirm, dry_run, plan_token
+        )
+
+
+def _register_set_primary_assignee() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE_IDEMPOTENT)
+    def set_primary_assignee(task_id: TaskId, user_id: UserId) -> SuccessResult:
+        """Mark an assignee as primary (mirrors the task's assignee_id)."""
+        return do_set_primary_assignee(runtime.get_client(), task_id, user_id)
+
+
 def _register_create_task_relation() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
     def create_task_relation(
@@ -1398,6 +1509,9 @@ _WRITE_REGISTRARS = (
     _register_remove_task_tag,
     _register_add_task_watcher,
     _register_remove_task_watcher,
+    _register_add_task_assignee,
+    _register_remove_task_assignee,
+    _register_set_primary_assignee,
     _register_create_task_relation,
     _register_delete_task_relation,
     _register_set_task_recurrence,
@@ -1415,6 +1529,7 @@ def register_writes() -> None:
 __all__ = [
     "RelationKind",
     "TaskPriority",
+    "do_add_task_assignee",
     "do_add_task_tag",
     "do_add_task_watcher",
     "do_bulk_delete_tasks",
@@ -1435,9 +1550,11 @@ __all__ = [
     "do_list_task_attachments",
     "do_list_tasks",
     "do_move_task",
+    "do_remove_task_assignee",
     "do_remove_task_tag",
     "do_remove_task_watcher",
     "do_restore_task",
+    "do_set_primary_assignee",
     "do_set_task_recurrence",
     "do_update_task",
     "get_task",

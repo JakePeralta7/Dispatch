@@ -26,16 +26,56 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   return <Badge variant={PRIORITY_VARIANTS[priority]}>{label}</Badge>;
 }
 
-export function AssigneeChip({ task }: { task: TaskRead }) {
-  if (!task.assignee) return null;
+export function assigneePeople(task: TaskRead): TaskRead['assignees'] {
+  // Optional chain on purpose: a stale cache entry fetched before the API
+  // returned the set must fall back, not throw on an absent field.
+  if (task.assignees?.length > 0) return task.assignees;
+  return task.assignee ? [{ user: task.assignee, is_primary: true }] : [];
+}
+
+/** Every assignee's display name, primary first (API order). */
+export function assigneeNames(task: TaskRead): string {
+  return assigneePeople(task)
+    .map((entry) => entry.user.display_name)
+    .join(', ');
+}
+
+/**
+ * Overlapping avatar stack for a task's assignees, primary first. The
+ * primary avatar carries a ring; the whole group is one labelled image for
+ * screen readers and the title carries every name.
+ */
+export function AssigneeChip({ task, max = 3 }: { task: TaskRead; max?: number }) {
+  const people = assigneePeople(task);
+  if (people.length === 0) return null;
+  const shown = people.slice(0, max);
+  const extra = people.length - shown.length;
+  const names = people.map((entry) => entry.user.display_name).join(', ');
   return (
     <span
       role="img"
-      title={task.assignee.display_name}
-      aria-label={`Assigned to ${task.assignee.display_name}`}
-      className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg"
+      title={names}
+      aria-label={`Assigned to ${names}`}
+      className="inline-flex items-center -space-x-1.5"
     >
-      {initialsFor(task.assignee.display_name)}
+      {shown.map((entry) => (
+        <span
+          key={entry.user.id}
+          title={`${entry.user.display_name}${entry.is_primary ? ' (primary)' : ''}`}
+          className={
+            entry.is_primary
+              ? 'inline-flex h-6 w-6 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg ring-2 ring-accent'
+              : 'inline-flex h-6 w-6 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg ring-2 ring-bg-surface'
+          }
+        >
+          {initialsFor(entry.user.display_name)}
+        </span>
+      ))}
+      {extra > 0 ? (
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-bg-muted text-caption font-semibold text-fg ring-2 ring-bg-surface">
+          +{extra}
+        </span>
+      ) : null}
     </span>
   );
 }

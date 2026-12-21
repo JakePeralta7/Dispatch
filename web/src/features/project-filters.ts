@@ -571,7 +571,12 @@ export function taskMatchesFilters(
   }
   if (filters.assigneeId !== null) {
     const wanted = filters.assigneeId === 'me' ? meId : filters.assigneeId;
-    if (wanted === null || task.assignee_id !== wanted) return false;
+    // Any assignee matches, mirroring the server: the primary FK or a
+    // co-assignee row.
+    const assigned =
+      task.assignee_id === wanted ||
+      (task.assignees?.some((entry) => entry.user.id === wanted) ?? false);
+    if (wanted === null || !assigned) return false;
   }
   if (filters.tagIds.length > 0 && !task.tag_ids.some((tagId) => filters.tagIds.includes(tagId))) {
     return false;

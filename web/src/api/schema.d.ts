@@ -1397,6 +1397,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/assignees/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add Task Assignee
+         * @description Add an assignee (member+); target needs project access. Idempotent.
+         *
+         *     The first assignee becomes primary and mirrors `Task.assignee_id`. A real
+         *     change bumps the task version so a concurrent PATCH conflicts instead of
+         *     clobbering it.
+         */
+        put: operations["add_task_assignee_api_v1_tasks__task_id__assignees__user_id__put"];
+        post?: never;
+        /**
+         * Remove Task Assignee
+         * @description Remove an assignee (member+); idempotent. Removing the primary promotes
+         *     the next assignee (lowest user id) or clears `assignee_id`.
+         */
+        delete: operations["remove_task_assignee_api_v1_tasks__task_id__assignees__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/assignees/{user_id}/primary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Primary Assignee
+         * @description Mark an existing assignee as primary (member+); idempotent.
+         *
+         *     `Task.assignee_id` always mirrors the primary row.
+         */
+        post: operations["set_primary_assignee_api_v1_tasks__task_id__assignees__user_id__primary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/attachments": {
         parameters: {
             query?: never;
@@ -2425,6 +2476,8 @@ export interface components {
             add_tag_ids?: number[] | null;
             /** Assignee Id */
             assignee_id?: number | null;
+            /** Assignees */
+            assignees?: number[] | null;
             /** Due Date */
             due_date?: string | null;
             /** Priority */
@@ -3812,12 +3865,26 @@ export interface components {
             /** Workspace Id */
             workspace_id: number;
         };
+        /**
+         * TaskAssigneeRead
+         * @description One assigned user; exactly one entry is primary when the list is non-empty.
+         */
+        TaskAssigneeRead: {
+            /** Is Primary */
+            is_primary: boolean;
+            user: components["schemas"]["UserRef"];
+        };
         /** TaskCreate */
         TaskCreate: {
             /** After Task Id */
             after_task_id?: number | null;
             /** Assignee Id */
             assignee_id?: number | null;
+            /**
+             * Assignees
+             * @description Full set; assignee_id stays primary and joins it.
+             */
+            assignees?: number[] | null;
             /** Before Task Id */
             before_task_id?: number | null;
             /** Board Id */
@@ -3868,6 +3935,8 @@ export interface components {
             assignee: components["schemas"]["UserRef"] | null;
             /** Assignee Id */
             assignee_id: number | null;
+            /** Assignees */
+            assignees: components["schemas"]["TaskAssigneeRead"][];
             /** Attachment Count */
             attachment_count: number;
             /**
@@ -4006,6 +4075,11 @@ export interface components {
             after_task_id?: number | null;
             /** Assignee Id */
             assignee_id?: number | null;
+            /**
+             * Assignees
+             * @description Replace the set; assignee_id picks the primary.
+             */
+            assignees?: number[] | null;
             /** Before Task Id */
             before_task_id?: number | null;
             /** Custom Field Values */
@@ -4042,6 +4116,8 @@ export interface components {
             assignee: components["schemas"]["UserRef"] | null;
             /** Assignee Id */
             assignee_id: number | null;
+            /** Assignees */
+            assignees: components["schemas"]["TaskAssigneeRead"][];
             /** Attachment Count */
             attachment_count: number;
             /**
@@ -4445,6 +4521,8 @@ export interface components {
             board?: string | null;
             /** Board Ref */
             board_ref?: string | null;
+            /** Co Assignees */
+            co_assignees?: components["schemas"]["TemplateAssignee"][];
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -8339,6 +8417,123 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Items_ActivityRead_"];
                 };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_task_assignee_api_v1_tasks__task_id__assignees__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_task_assignee_api_v1_tasks__task_id__assignees__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_primary_assignee_api_v1_tasks__task_id__assignees__user_id__primary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Request validation failed; field errors are in `errors`. */
             422: {

@@ -53,6 +53,7 @@ def task_read_payload(**overrides: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "assignee": None,
         "assignee_id": None,
+        "assignees": [],
         "attachment_count": 0,
         "board_id": None,
         "completed_at": None,

@@ -94,6 +94,9 @@ class TemplateTask(BaseModel):
     due_offset: int | None = None
     estimate: int | None = None
     assignee: TemplateAssignee | None = None
+    #: Additional collaborators; ``assignee`` stays the primary. Additive
+    #: with a default so pre-E17 snapshots keep parsing.
+    co_assignees: list[TemplateAssignee] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     #: {custom-field name: value}
     custom_fields: dict[str, Any] = Field(default_factory=dict)

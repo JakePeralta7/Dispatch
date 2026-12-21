@@ -247,6 +247,47 @@ async def test_project_template_round_trip(authed_client, db_session) -> None:
         assert caller_first["assignee_id"] == env["owner"].id
 
 
+async def test_project_template_keeps_co_assignees(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    library = f"/api/v1/workspaces/{env['workspace'].id}/project-templates"
+    async with authed_client(env["owner"]) as client:
+        await _create_task(
+            client,
+            env["project"].id,
+            title="Pair",
+            assignee_id=env["member"].id,
+            assignees=[env["member"].id, env["owner"].id],
+        )
+        template = (
+            await client.post(library, json={"project_id": env["project"].id, "name": "Pairs"})
+        ).json()
+        detail = (await client.get(f"{library}/{template['id']}")).json()["snapshot"]
+        first = detail["tasks"][0]
+        assert first["assignee"]["user_id"] == env["member"].id
+        assert [entry["user_id"] for entry in first["co_assignees"]] == [env["owner"].id]
+
+        instantiated = await client.post(
+            f"{library}/{template['id']}/instantiate",
+            json={
+                "name": "Pairs Copy",
+                "owner_id": env["member"].id,
+                "assignee_policy": "preserve",
+            },
+        )
+        assert instantiated.status_code == 201, instantiated.text
+        result = instantiated.json()
+        assert result["counts"]["assignees"] == 2
+        tasks = (await client.get(f"/api/v1/projects/{result['project']['id']}/tasks")).json()[
+            "items"
+        ]
+        copied = next(task for task in tasks if task["title"] == "Pair")
+        assert copied["assignee_id"] == env["member"].id
+        assert {entry["user"]["id"] for entry in copied["assignees"]} == {
+            env["member"].id,
+            env["owner"].id,
+        }
+
+
 async def test_project_template_skip_weekends(authed_client, db_session) -> None:
     env = await _env(db_session)
     async with authed_client(env["owner"]) as client:

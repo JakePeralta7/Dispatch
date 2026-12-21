@@ -67,6 +67,16 @@ task by task — check what exists at HEAD before assuming a feature works.
   and a malformed key is 400 `idempotency_key_invalid`. Without the header
   nothing changes.
 
+- Multiple assignees (E17, migration `0014`): `task_assignee` holds the
+  full set with exactly one primary row when non-empty. `Task.assignee_id`
+  stays the API-compatible primary and must mirror that row. PATCH
+  `assignees[]` replaces the set; `assignee_id` selects the primary, and
+  alone keeps the legacy semantics (non-null adds, null clears all).
+  Subresource routes `PUT/DELETE /tasks/{id}/assignees/{user_id}` and
+  `POST /tasks/{id}/assignees/{user_id}/primary` are idempotent and bump the
+  task version, so a stale version-checked PATCH conflicts instead of
+  clobbering them.
+
 ## Documented deviations (do not "fix" these)
 - **TanStack Query** for frontend data fetching (not SWR/trpc etc.), with
   react-router-dom v7 for routing. The fetch client maps the canonical

@@ -27,11 +27,11 @@ import math
 from typing import Literal
 
 from fastapi import APIRouter, Query
-from sqlalchemy import String, and_, case, func, or_, select
+from sqlalchemy import String, and_, case, exists, func, or_, select
 
 from app.api.deps import Caller, DbSession
 from app.errors import validation_error
-from app.models import Comment, Project, Task, TaskStatus
+from app.models import Comment, Project, Task, TaskAssignee, TaskStatus
 from app.schemas.search import SearchItems, SearchResultRead
 from app.schemas.statuses import status_summary
 from app.services.authz import visible_project_id_select
@@ -217,9 +217,11 @@ async def search_tasks(
     if status_id:
         stmt = stmt.where(Task.status_id.in_(status_id))
     if assignee_id is not None:
-        stmt = stmt.where(
-            Task.assignee_id == parse_user_filter(assignee_id, "assignee_id", current.user.id)
+        wanted = parse_user_filter(assignee_id, "assignee_id", current.user.id)
+        co_assignee = exists(
+            select(1).where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == wanted)
         )
+        stmt = stmt.where(or_(Task.assignee_id == wanted, co_assignee))
     if type == "task":
         stmt = stmt.where(Task.parent_task_id.is_(None))
     elif type == "subtask":

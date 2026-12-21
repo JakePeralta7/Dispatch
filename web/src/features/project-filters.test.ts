@@ -45,6 +45,9 @@ function makeTask(overrides: Partial<TaskRead> = {}): TaskRead {
     status_id: taskStatus.id,
     assignee: null,
     assignee_id: 42,
+    assignees: [
+      { user: { id: 42, username: 'user42', display_name: 'User 42' }, is_primary: true },
+    ],
     creator_id: 1,
     due_date: null,
     start_date: null,
@@ -313,6 +316,19 @@ describe('taskMatchesFilters', () => {
     expect(taskMatchesFilters(task, filters({ q: 'AUTH' }), 42, today)).toBe(true);
     expect(taskMatchesFilters(task, filters({ q: 'dsp-1' }), 42, today)).toBe(true);
     expect(taskMatchesFilters(task, filters({ q: 'absent' }), 42, today)).toBe(false);
+  });
+
+  it('assignee criterion matches co-assignees, not only the primary', () => {
+    const task = makeTask({
+      assignee_id: 42,
+      assignees: [
+        { user: { id: 42, username: 'user42', display_name: 'User 42' }, is_primary: true },
+        { user: { id: 7, username: 'seven', display_name: 'Seven' }, is_primary: false },
+      ],
+    });
+    expect(taskMatchesFilters(task, filters({ assigneeId: 7 }), null, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ assigneeId: 'me' }), 7, today)).toBe(true);
+    expect(taskMatchesFilters(task, filters({ assigneeId: 8 }), null, today)).toBe(false);
   });
 
   it('week window is today through today+7 inclusive', () => {

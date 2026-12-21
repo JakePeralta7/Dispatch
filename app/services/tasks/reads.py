@@ -44,6 +44,7 @@ from app.services.authz import (
 from app.services.custom_fields import apply_task_field_query, task_values_map
 from app.services.pagination import MAX_PAGE_SIZE
 from app.services.task_queries import apply_task_list_filters, apply_task_sort
+from app.services.tasks.assignees import _assignee_reads_by_task
 from app.services.tasks.core import (
     _validate_status,
     not_orphan_condition,
@@ -153,6 +154,7 @@ async def _build_reads(
     assignees = await _user_map(
         db, {task.assignee_id for task in tasks if task.assignee_id is not None}
     )
+    assignee_sets = await _assignee_reads_by_task(db, [task.id for task in tasks])
     counts = await _subtask_counts(db, [task.id for task in tasks])
     attachment_counts = await _attachment_counts(db, [task.id for task in tasks])
     tag_ids = await _tag_ids_by_task(db, [task.id for task in tasks])
@@ -172,6 +174,7 @@ async def _build_reads(
                 status=status,
                 assignee=assignees.get(task.assignee_id) if task.assignee_id else None,
                 key_prefix=project.key_prefix,
+                assignees=assignee_sets.get(task.id, []),
                 subtask_total=total,
                 subtask_done=done,
                 attachment_count=attachment_counts.get(task.id, 0),

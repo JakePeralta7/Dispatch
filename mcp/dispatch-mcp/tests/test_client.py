@@ -29,6 +29,7 @@ def _task_read_payload() -> dict:
     return TaskRead(
         assignee=None,
         assignee_id=None,
+        assignees=[],
         attachment_count=0,
         board_id=None,
         completed_at=None,

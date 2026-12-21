@@ -20,6 +20,7 @@ from app.models import (
     ActivityEvent,
     SchedulerJob,
     Task,
+    TaskAssignee,
     TaskRecurrence,
     TaskRecurrenceOccurrence,
     TaskReminder,
@@ -252,6 +253,39 @@ async def test_completion_generates_one_successor_and_never_duplicates(
         reopened = await _patch(client, completed, status_id=env["todo"].id)
         await _patch(client, reopened, status_id=env["done"].id)
         assert len(await _tasks(db_session, env["project"])) == 2
+
+
+async def test_successor_keeps_the_full_assignee_set(authed_client, db_session) -> None:
+    env = await _env(db_session)
+    today = utcnow().date()
+    async with authed_client(env["owner"]) as client:
+        task = await _create_task(
+            client,
+            env["project"],
+            due_date=(today + timedelta(days=1)).isoformat(),
+            assignees=[env["member"].id, env["viewer"].id],
+            assignee_id=env["viewer"].id,
+            recurrence={"freq": "daily", "timezone": "UTC"},
+        )
+        completed = await _patch(client, task, status_id=env["done"].id)
+        assert completed["completed_at"] is not None
+
+    tasks = await _tasks(db_session, env["project"])
+    successor = next(row for row in tasks if row.id != task["id"])
+    assert successor.assignee_id == env["viewer"].id
+    rows = (
+        (
+            await db_session.execute(
+                select(TaskAssignee)
+                .where(TaskAssignee.task_id == successor.id)
+                .order_by(TaskAssignee.user_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [row.user_id for row in rows] == sorted([env["member"].id, env["viewer"].id])
+    assert {row.user_id for row in rows if row.is_primary} == {env["viewer"].id}
 
 
 async def test_completion_uses_late_date_and_until_deactivates(

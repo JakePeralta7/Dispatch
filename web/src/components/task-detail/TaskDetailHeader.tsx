@@ -1,5 +1,5 @@
 /** Task title, status/priority, assignee and watch control. */
-import { Button, Combobox, Field, Input, Select } from '@ui';
+import { Button, Field, Input, Select } from '@ui';
 import { Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -10,6 +10,7 @@ import {
   useSetTaskWatcher,
 } from '../../api/hooks';
 import { TASK_PRIORITIES, TASK_PRIORITY_LABELS } from '../../features/task-vocabulary';
+import { TaskDetailAssignees } from './TaskDetailAssignees';
 import type { TaskDrafts } from './useTaskDrafts';
 
 export interface TaskDetailHeaderProps {
@@ -102,30 +103,12 @@ export function TaskDetailHeader({
         </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <span className="block text-sm font-medium text-fg-muted">Assignee</span>
-        <Combobox
-          aria-label="Assignee"
-          placeholder="Unassigned"
-          disabled={readOnly}
-          value={detail.assignee_id === null ? '' : String(detail.assignee_id)}
-          options={[
-            { value: '', label: 'Unassigned' },
-            ...members.map((member) => ({
-              value: String(member.user_id),
-              label: member.display_name,
-              description: '@' + member.username,
-            })),
-          ]}
-          onChange={(value) => {
-            const assigneeId = value === '' ? null : Number.parseInt(value, 10);
-            const current = detail.assignee_id;
-            if (assigneeId !== current && (assigneeId === null || Number.isFinite(assigneeId))) {
-              patchDetail({ assignee_id: assigneeId });
-            }
-          }}
-        />
-      </div>
+      <TaskDetailAssignees
+        detail={detail}
+        members={members}
+        readOnly={readOnly}
+        patchDetail={patchDetail}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button

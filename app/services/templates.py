@@ -41,6 +41,7 @@ from app.models import (
     ProjectTemplate,
     Tag,
     Task,
+    TaskAssignee,
     TaskRelation,
     TaskStatus,
     TaskTag,
@@ -374,6 +375,29 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
         ).all()
     }
 
+    # Co-assignees snapshot next to the primary assignee (the legacy
+    # assignee_id column stays the primary for old readers). The role is
+    # informational: instantiation re-checks access on the target project.
+    primary_by_task = {task.id: task.assignee_id for task in tasks}
+    co_assignees_by_task: dict[int, list[TemplateAssignee]] = {task_id: [] for task_id in task_ids}
+    if task_ids:
+        assignee_rows = (
+            await db.execute(
+                select(TaskAssignee.user_id, TaskAssignee.task_id)
+                .where(TaskAssignee.task_id.in_(task_ids))
+                .order_by(TaskAssignee.task_id, TaskAssignee.user_id)
+            )
+        ).all()
+        for user_id, task_id in assignee_rows:
+            if int(user_id) == primary_by_task.get(int(task_id)):
+                continue
+            co_assignees_by_task[int(task_id)].append(
+                TemplateAssignee(
+                    user_id=int(user_id),
+                    role=cast(Any, project_roles.get(int(user_id))),
+                )
+            )
+
     anchor = _anchor_date(tasks)
     task_snapshots: list[TemplateTask] = []
     position_per_status: dict[int, int] = {}
@@ -410,6 +434,7 @@ async def build_project_snapshot(db: AsyncSession, project: Project) -> ProjectT
                 due_offset=_offset(anchor, task.due_date),
                 estimate=task.estimate,
                 assignee=assignee,
+                co_assignees=co_assignees_by_task.get(task.id, []),
                 tags=tags_by_task[task.id],
                 custom_fields=values_by_task[task.id],
                 legacy_custom_fields={
@@ -1332,6 +1357,15 @@ async def _create_project_from_snapshot(
                 plan,
                 task_spec.ref,
             )
+            co_assignee_ids = await _resolve_co_assignees(
+                db,
+                project,
+                task_spec.co_assignees,
+                assignee_id,
+                payload.assignee_policy,
+                plan,
+                task_spec.ref,
+            )
             field_values = []
             for field_name, raw in task_spec.custom_fields.items():
                 field = fields_by_name.get(field_name)
@@ -1363,6 +1397,11 @@ async def _create_project_from_snapshot(
                 ),
                 priority=task_spec.priority,
                 assignee_id=assignee_id,
+                assignees=(
+                    [assignee_id, *co_assignee_ids]
+                    if assignee_id is not None
+                    else (co_assignee_ids or None)
+                ),
                 start_date=(
                     shift_date(
                         base_date,
@@ -1491,6 +1530,44 @@ async def _resolve_assignee(
         return None
     plan.counts.assignees += 1
     return candidate
+
+
+async def _resolve_co_assignees(
+    db: AsyncSession,
+    project: Project,
+    co_assignees: list[TemplateAssignee],
+    primary_id: int | None,
+    policy: AssigneePolicy,
+    plan: _InstantiationPlan,
+    ref: str,
+) -> list[int]:
+    """Keep snapshot collaborators that still have access to the new project.
+
+    The primary's ``assignee_policy`` does not remap collaborators: "drop"
+    drops the whole set, every other policy preserves a collaborator when they
+    are an enabled user with project access and warns otherwise.
+    """
+    if policy == "drop":
+        return []
+    resolved: list[int] = []
+    for entry in co_assignees:
+        candidate = entry.user_id
+        target = await db.get(User, candidate)
+        if (
+            target is None
+            or target.is_disabled
+            or await effective_project_role(db, target, project) is None
+        ):
+            plan.warn(
+                "assignee_dropped",
+                f"Task {ref}: assignee user {candidate} has no access to the new "
+                "project; the assignment was dropped.",
+            )
+            continue
+        if candidate != primary_id and candidate not in resolved:
+            resolved.append(candidate)
+            plan.counts.assignees += 1
+    return resolved
 
 
 async def instantiate_project_template(

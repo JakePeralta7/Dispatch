@@ -17,7 +17,8 @@ Compose file on your own machine.
   live to other open clients; structural changes (statuses, boards, members,
   projects) appear on reload or the next refetch.
 - **Tasks** — rich-text (Lexical) descriptions, subtasks (one level deep),
-  priorities, assignees, start/due dates, estimates, tags, watchers,
+  priorities, multiple assignees with one primary (the legacy single-assignee
+  field stays the primary), start/due dates, estimates, tags, watchers,
   relations (blocks / related / blocked by) and milestones (a checkpoint
   flag that requires a due date). Finish-to-start dependencies are
   cycle-checked and projects choose whether a blocked task may start
