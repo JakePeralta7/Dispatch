@@ -20,6 +20,7 @@ from app.config import Settings
 from app.models import (
     ActivityEvent,
     InboxRead,
+    SecurityEvent,
     Session,
     TemplateInstantiation,
     WebhookDelivery,
@@ -28,6 +29,7 @@ from app.models import (
 from app.retention import (
     RetentionResult,
     purge_old_activity,
+    purge_security_events,
     retention_loop,
     run_retention_sweep,
     start_retention_task,
@@ -698,3 +700,61 @@ async def test_expired_template_instantiation_ledger_is_purged(
     async with session_factory() as db:
         remaining = (await db.scalars(select(TemplateInstantiation.key_hash))).all()
     assert remaining == ["e" * 64]
+
+
+async def test_security_event_sweep_honours_horizon_bounds_and_opt_out(
+    db_session: AsyncSession,
+) -> None:
+    """Security audit rows are swept like the other finite tables."""
+    old = _NOW - timedelta(days=400)
+    for index in range(3):
+        db_session.add(
+            SecurityEvent(
+                event_type="auth.login",
+                outcome="success",
+                detail={"index": index},
+                created_at=old,
+                updated_at=old,
+            )
+        )
+    db_session.add(
+        SecurityEvent(
+            event_type="auth.login",
+            outcome="success",
+            detail={"index": "recent"},
+            created_at=_RECENT,
+            updated_at=_RECENT,
+        )
+    )
+    await db_session.commit()
+
+    retained = await purge_security_events(
+        db_session,
+        now=_NOW,
+        retention_days=0,
+        batch_size=2,
+        max_per_run=10,
+    )
+    assert retained == 0
+
+    deleted = await purge_security_events(
+        db_session,
+        now=_NOW,
+        retention_days=365,
+        batch_size=2,
+        max_per_run=10,
+    )
+    assert deleted == 3
+    remaining = list((await db_session.scalars(select(SecurityEvent))).all())
+    assert len(remaining) == 1
+    assert remaining[0].detail == {"index": "recent"}
+    assert (
+        await purge_security_events(
+            db_session,
+            now=_NOW,
+            retention_days=365,
+            batch_size=2,
+            max_per_run=10,
+        )
+        == 0
+    )

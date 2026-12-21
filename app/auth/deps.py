@@ -14,6 +14,7 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.mfa_policy import live_mfa_state
 from app.auth.sessions import SESSION_COOKIE, authenticate_session
 from app.auth.tokens import (
     SAFE_METHODS,
@@ -21,9 +22,10 @@ from app.auth.tokens import (
     bearer_plaintext,
     is_token_forbidden_path,
 )
+from app.config import Settings
 from app.db import get_session
 from app.errors import AppError, forbidden
-from app.models import Session, User
+from app.models import Session, User, utcnow
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +80,37 @@ def _unauthorized() -> AppError:
     return AppError("unauthorized", "Authentication required.", 401)
 
 
+def _settings(request: Request) -> Settings:
+    current: Settings | None = getattr(request.app.state, "settings", None)
+    return current if current is not None else Settings()
+
+
+#: Paths a half-authenticated session may still call. Management itself is
+#: always reachable so a user can enroll, verify, regenerate or disable, and
+#: can sign out; /auth/me is deliberately NOT here while a challenge is
+#: pending, so the SPA's auth guard treats the session as signed out and
+#: returns to the challenge page instead of rendering the shell.
+_MFA_PENDING_ALLOWED_PATHS = frozenset(
+    {
+        "/api/v1/auth/logout",
+        "/api/v1/auth/csrf",
+    }
+)
+
+
+def _mfa_path_allowed(path: str, *, setup_required: bool) -> bool:
+    if path == "/api/v1/auth/mfa" or path.startswith("/api/v1/auth/mfa/"):
+        return True
+    if path in _MFA_PENDING_ALLOWED_PATHS:
+        return True
+    if not setup_required:
+        return False
+    # A setup-restricted session may see who it is, and review and revoke
+    # its own sessions (a stolen device is exactly what it should be able
+    # to cut), but nothing else.
+    return path == "/api/v1/auth/me" or path.startswith("/api/v1/auth/sessions")
+
+
 async def get_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_session)],
@@ -116,6 +149,20 @@ async def get_current_user(
                 "This token is read-only; a write-scope token is required.",
                 403,
             )
+        token_state = await live_mfa_state(
+            db,
+            token_user,
+            _settings(request),
+            utcnow(),
+            session_verified=True,
+            fallback_started_at=token_row.created_at,
+        )
+        if token_state == "setup":
+            raise AppError(
+                "mfa_setup_required",
+                "Set up multi-factor authentication to continue.",
+                403,
+            )
         return CurrentUser(
             user=token_user,
             session=None,
@@ -132,6 +179,35 @@ async def get_current_user(
     session, user = resolved
     if user.is_disabled:
         raise AppError("account_disabled", "This account is disabled.", 401)
+    # The setup restriction is evaluated live, not read from the session
+    # stamp: a session created during grace (or before a policy change) must
+    # lose access when the grace window lapses, and a stamped
+    # mfa_verified_at must never override it.
+    live_state = await live_mfa_state(
+        db,
+        user,
+        _settings(request),
+        utcnow(),
+        session_verified=session.mfa_verified_at is not None,
+        fallback_started_at=session.created_at,
+    )
+    if live_state == "setup":
+        if not _mfa_path_allowed(request.url.path, setup_required=True):
+            raise AppError(
+                "mfa_setup_required",
+                "Set up multi-factor authentication to continue.",
+                403,
+            )
+    elif live_state == "challenge" and not _mfa_path_allowed(
+        request.url.path, setup_required=False
+    ):
+        # 401, not 403: the session is not authenticated yet, and the SPA
+        # guard must send the browser back to the challenge page.
+        raise AppError(
+            "mfa_required",
+            "Enter your authentication code to continue.",
+            401,
+        )
     return CurrentUser(user=user, session=session, session_token_hash=session.token_hash)
 
 

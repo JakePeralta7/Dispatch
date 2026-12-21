@@ -81,6 +81,11 @@ Compose file on your own machine.
   overwritten silently). See `docs/pwa.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
+- **Account security** - TOTP multi-factor authentication with hashed
+  single-use recovery codes and an admin enforcement policy, self-service
+  password reset/invitation pages, session listing and revocation (self and
+  admin), and a dedicated redacted security audit log with admin filters and
+  CSV/NDJSON export. See `docs/security.md`.
 - **Outbound webhooks** — project-scoped subscriptions to task, comment,
   project and status events, delivered as signed JSON with retries, a
   delivery log, replay and dead letters (see "Webhooks" below).
@@ -260,6 +265,29 @@ so rotating means creating a new token and revoking the old one — the new
 token's clock starts at zero and its badge clears. The API tokens
 settings page shows a warning "Rotation due" badge naming the reason(s)
 for live tokens flagged due.
+
+### Multi-factor authentication, sessions and the security audit log
+
+TOTP multi-factor authentication is available to every account at
+`/settings/security`: enroll with any authenticator app (secret +
+`otpauth://` provisioning URI), confirm a code, and keep ten single-use
+recovery codes (hashed at rest, regenerable with the password). The TOTP
+secret is encrypted with `DISPATCH_SETTINGS_KEY`; codes are replay-proof
+via a persisted time-step watermark. Instance admins choose the enforcement
+policy (`off`/`admins`/`all`) and grace period in Settings → Security;
+after the grace window an unenrolled session is restricted to MFA setup.
+OIDC logins land on the same challenge page. The same page lists and revokes
+your sessions (one, all others, or all), and admins can do the same for any
+user plus a break-glass MFA reset.
+
+A dedicated security audit log (separate from task activity) records auth,
+MFA, password-reset, session, token, settings and admin events with source
+provenance and strictly redacted details. Admins browse and filter it at
+`/security-audit` and export CSV/NDJSON; retention defaults to 365 days.
+API tokens are refused on every MFA/session/admin-audit route, so MCP and the
+token client intentionally expose none of them. See `docs/security.md` for
+the full model, policies and deferred items (SCIM, passkeys, per-project
+token scopes).
 
 ### Task updates require the current version
 
@@ -447,6 +475,7 @@ them with "Restart required" badges.
 | Custom fields | `custom_fields_per_project_limit` (int 1-1000) | `100` | Request-scoped live: the next enablement check uses the saved cap. |
 | Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run`, `retention_webhook_delivery_days`, `retention_webhook_delivery_max_per_subscription` | `true`, `90`, `900`, `500`, `5000`, `30`, `1000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). Webhook delivery retention only prunes finished deliveries; pending rows are the outbox and a replay chain is pruned bottom-up. |
 | Scheduler and reminders | `scheduler_enabled`, `scheduler_interval_seconds`, `scheduler_batch_size`, `scheduler_max_attempts`, `reminder_due_soon_minutes`, `reminder_overdue_enabled`, `reminder_timezone` | `true`, `15`, `50`, `5`, `1440`, `true`, `UTC` | **restart_required**: persisted immediately, applied after the app process restarts (the scheduler loop starts with the startup snapshot). `reminder_timezone` must be an IANA name; a task can override or disable its due-soon lead. |
+| Security | `mfa_enforcement` (enum `off`/`admins`/`all`), `mfa_grace_days`, `mfa_issuer`, `security_retention_days`, `security_export_max_rows` | `off`, `7`, `Dispatch`, `365`, `50000` | MFA policy/grace/issuer and the export cap are live (read at the next login or export); `security_retention_days` is **restart_required** because the retention loop starts with the startup snapshot. See `docs/security.md`. |
 | Email | `email_enabled`, `smtp_host`, `smtp_port`, `smtp_security` (enum `starttls`/`ssl`/`none`), `smtp_username`, `smtp_password` (write-only), `smtp_from_address`, `smtp_from_name`, `smtp_timeout_seconds`, `public_base_url` | `false`, empty, `587`, `starttls`, empty, empty, `dispatch@localhost`, `Dispatch`, `15`, `http://localhost:8000` | Live: the scheduler reloads the settings snapshot each pass, so saved SMTP changes apply on the next tick. `public_base_url` is the absolute base for links in email; set it to the URL users reach Dispatch at. The password is encrypted at rest and never returned. |
 
 **Secrets are write-only.** `GET /api/v1/settings` returns non-secret values
@@ -489,7 +518,9 @@ import, Dispatch imports values found in the **app process environment only**
 (names: both `DISPATCH_*` and unprefixed spellings for `trusted_proxies`,
 `cookie_secure`, the five `oidc_*` fields, `log_level`, `enable_docs`,
 `attachment_max_bytes`, `custom_fields_per_project_limit`, every
-`retention_*` field, the seven `scheduler_*`/`reminder_*` fields, and the
+`retention_*` field, the seven `scheduler_*`/`reminder_*` fields, the five
+security fields (`mfa_enforcement`, `mfa_grace_days`, `mfa_issuer`,
+`security_retention_days`, `security_export_max_rows`), and the
 ten email fields (`email_enabled`, the eight `smtp_*` settings including the
 write-only password, and `public_base_url`)) into PostgreSQL
 for keys not already stored, logs a names-only warning (never values),
@@ -845,6 +876,7 @@ bounded and metered basis:
 | `session` | Once `expires_at` has passed | The rows' own expiry (7-day absolute). Live and revoked-but-unexpired sessions stay. |
 | `scheduler_job` (succeeded only) | 90 days from `finished_at` | Failed and dead-letter jobs stay for admin inspection/requeue; the `task_reminder` ledger remains the duplicate-delivery guard after a job row is swept. |
 | `webhook_delivery` | 30 days from `created_at` for finished rows, plus a 1000-row cap per subscription | Pending rows are the outbox and are never pruned; a row with replay children is pruned only after them. Configure with `retention_webhook_delivery_days` / `retention_webhook_delivery_max_per_subscription` (`0` disables each bound). |
+| `security_event` | `security_retention_days` (default 365; `0` keeps forever) | The security audit log (auth, MFA, sessions, tokens, admin/settings changes); separate from activity and exported only to instance admins. |
 
 Each tick deletes in batches of `retention_batch_size` rows
 per transaction (default 500), oldest first, up to `retention_max_per_run`
@@ -979,9 +1011,10 @@ hash and revokes every session. Admins can invite a passwordless account
 with `POST /api/v1/admin/users/{user_id}/invitation` (email configured
 required), and `POST /api/v1/auth/invitation/accept` sets its first password
 (7-day token; an account that already has a password is refused so a stale
-invitation can never take one over). E24 can build self-service signup or
-email verification on the same primitives without changing the token
-storage. See `docs/notifications.md` for the endpoint and data-model details.
+invitation can never take one over). The security work in E24
+(MFA, audit, session revocation) builds on these primitives directly; see
+`docs/security.md` and `docs/notifications.md` for the endpoint and
+data-model details.
 
 ## Database connection budget
 

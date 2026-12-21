@@ -17,6 +17,7 @@ from app.api import (
     email_admin,
     export,
     inbox,
+    mfa,
     notifications,
     oidc,
     overview,
@@ -27,6 +28,8 @@ from app.api import (
     saved_filters,
     scheduler,
     search,
+    security_audit,
+    sessions,
     settings,
     setup,
     statuses,
@@ -58,11 +61,14 @@ api_router.include_router(export.router)
 api_router.include_router(project_import.router)
 api_router.include_router(tokens.router)
 api_router.include_router(auth.router)
+api_router.include_router(mfa.router)
+api_router.include_router(sessions.router)
 api_router.include_router(password_reset.router)
 api_router.include_router(oidc.router)
 api_router.include_router(setup.router)
 api_router.include_router(admin_users.router)
 api_router.include_router(settings.router)
+api_router.include_router(security_audit.router)
 api_router.include_router(recurrence.router)
 api_router.include_router(scheduler.router)
 api_router.include_router(webhooks.router)

@@ -876,6 +876,48 @@ class LoginCreate(BaseModel):
     username: Annotated[str, Field(max_length=150, min_length=1, title="Username")]
 
 
+class Method(StrEnum):
+    totp = "totp"
+    recovery = "recovery"
+
+
+class MfaCodeConfirm(BaseModel):
+    code: Annotated[str, Field(max_length=64, min_length=1, title="Code")]
+
+
+class MfaDisableRequest(BaseModel):
+    code: Annotated[str, Field(max_length=64, min_length=1, title="Code")]
+    password: Annotated[str | None, Field(max_length=1024, title="Password")] = ""
+
+
+class MfaEnrollmentRead(BaseModel):
+    provisioning_uri: Annotated[str, Field(title="Provisioning Uri")]
+    secret: Annotated[str, Field(title="Secret")]
+
+
+class MfaEnrollmentResult(BaseModel):
+    enabled: Annotated[bool, Field(title="Enabled")]
+    recovery_codes: Annotated[list[str], Field(title="Recovery Codes")]
+
+
+class Code(RootModel[str]):
+    root: Annotated[str, Field(max_length=64, title="Code")]
+
+
+class MfaPasswordConfirm(BaseModel):
+    code: Annotated[Code | None, Field(title="Code")] = None
+    password: Annotated[str | None, Field(max_length=1024, title="Password")] = ""
+
+
+class MfaStatusRead(BaseModel):
+    enabled: Annotated[bool, Field(title="Enabled")]
+    grace_expires_at: Annotated[AwareDatetime | None, Field(title="Grace Expires At")] = None
+    pending_challenge: Annotated[bool, Field(title="Pending Challenge")]
+    recovery_codes_remaining: Annotated[int, Field(title="Recovery Codes Remaining")]
+    required: Annotated[bool, Field(title="Required")]
+    setup_required: Annotated[bool, Field(title="Setup Required")]
+
+
 class ProjectId(RootModel[int]):
     root: Annotated[int, Field(ge=1, title="Project Id")]
 
@@ -1165,6 +1207,10 @@ class ReadinessOut(BaseModel):
     version: Annotated[str | None, Field(title="Version")] = "0.1.0"
 
 
+class RecoveryCodesRead(BaseModel):
+    recovery_codes: Annotated[list[str], Field(title="Recovery Codes")]
+
+
 class Freq(StrEnum):
     daily = "daily"
     weekly = "weekly"
@@ -1345,6 +1391,30 @@ class MatchedIn(StrEnum):
     title = "title"
     description = "description"
     comment = "comment"
+
+
+class SecurityEventRead(BaseModel):
+    actor_id: Annotated[int | None, Field(title="Actor Id")] = None
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    detail: Annotated[dict[str, Any], Field(title="Detail")]
+    event_type: Annotated[str, Field(title="Event Type")]
+    id: Annotated[int, Field(title="Id")]
+    ip_address: Annotated[str | None, Field(title="Ip Address")] = None
+    outcome: Annotated[str, Field(title="Outcome")]
+    request_id: Annotated[str | None, Field(title="Request Id")] = None
+    user_agent: Annotated[str | None, Field(title="User Agent")] = None
+    user_id: Annotated[int | None, Field(title="User Id")] = None
+
+
+class SessionRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    expires_at: Annotated[AwareDatetime, Field(title="Expires At")]
+    id: Annotated[int, Field(title="Id")]
+    ip_address: Annotated[str | None, Field(title="Ip Address")] = None
+    is_current: Annotated[bool, Field(title="Is Current")]
+    last_seen_at: Annotated[AwareDatetime, Field(title="Last Seen At")]
+    mfa_verified: Annotated[bool, Field(title="Mfa Verified")]
+    user_agent: Annotated[str | None, Field(title="User Agent")] = None
 
 
 class Type1(StrEnum):
@@ -2178,6 +2248,10 @@ class ItemsSchedulerJobRead(BaseModel):
     items: Annotated[list[SchedulerJobRead], Field(title="Items")]
 
 
+class ItemsSessionRead(BaseModel):
+    items: Annotated[list[SessionRead], Field(title="Items")]
+
+
 class ItemsStatusRead(BaseModel):
     items: Annotated[list[StatusRead], Field(title="Items")]
 
@@ -2204,6 +2278,21 @@ class ItemsWorkspaceMemberRead(BaseModel):
 
 class ItemsWorkspaceRead(BaseModel):
     items: Annotated[list[WorkspaceRead], Field(title="Items")]
+
+
+class LoginRead(BaseModel):
+    mfa_grace_expires_at: Annotated[AwareDatetime | None, Field(title="Mfa Grace Expires At")] = (
+        None
+    )
+    mfa_required: Annotated[bool | None, Field(title="Mfa Required")] = False
+    mfa_setup_required: Annotated[bool | None, Field(title="Mfa Setup Required")] = False
+    user: UserRead | None = None
+
+
+class MfaChallengeResult(BaseModel):
+    method: Annotated[Method, Field(title="Method")]
+    recovery_codes_remaining: Annotated[int, Field(title="Recovery Codes Remaining")]
+    user: UserRead
 
 
 class OverdueData(BaseModel):
@@ -2253,6 +2342,11 @@ class SearchResultRead(BaseModel):
     status: StatusSummary
     task_id: Annotated[int, Field(title="Task Id")]
     title: Annotated[str, Field(title="Title")]
+
+
+class SecurityEventPage(BaseModel):
+    items: Annotated[list[SecurityEventRead], Field(title="Items")]
+    next_before_id: Annotated[int | None, Field(title="Next Before Id")] = None
 
 
 class SettingsRead(BaseModel):

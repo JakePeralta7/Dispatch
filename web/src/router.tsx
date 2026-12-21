@@ -41,6 +41,14 @@ const AdminUsersPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
+const SecurityPage = lazy(() =>
+  import('./pages/SecurityPage').then((module) => ({ default: module.SecurityPage })),
+);
+const SecurityAuditPage = lazy(() =>
+  import('./pages/SecurityAuditPage').then((module) => ({
+    default: module.SecurityAuditPage,
+  })),
+);
 const TemplatesPage = lazy(() =>
   import('./pages/TemplatesPage').then((module) => ({ default: module.TemplatesPage })),
 );
@@ -166,6 +174,8 @@ export function AppRoutes() {
                 element={withSuspense(<NotificationPreferencesPage />)}
               />
               <Route path="settings" element={withSuspense(<SettingsPage />)} />
+              <Route path="settings/security" element={withSuspense(<SecurityPage />)} />
+              <Route path="security-audit" element={withSuspense(<SecurityAuditPage />)} />
               <Route path="users" element={withSuspense(<AdminUsersPage />)} />
               <Route path="scheduler" element={withSuspense(<AdminSchedulerPage />)} />
             </Route>

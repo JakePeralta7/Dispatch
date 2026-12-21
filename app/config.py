@@ -42,6 +42,7 @@ from app.defaults import DEFAULT_DATABASE_URL
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 SmtpSecurity = Literal["starttls", "ssl", "none"]
+MfaEnforcement = Literal["off", "admins", "all"]
 
 #: Runtime setting keys moved to the database/UI. Their environment
 #: variables (both spellings) are deliberately ignored by the bootstrap
@@ -72,6 +73,11 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
     "reminder_timezone",
     "retention_webhook_delivery_days",
     "retention_webhook_delivery_max_per_subscription",
+    "mfa_enforcement",
+    "mfa_grace_days",
+    "mfa_issuer",
+    "security_retention_days",
+    "security_export_max_rows",
     "email_enabled",
     "smtp_host",
     "smtp_port",
@@ -88,6 +94,21 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
 LEGACY_RUNTIME_ENV_NAMES: frozenset[str] = frozenset(
     name for key in RUNTIME_SETTING_KEYS for name in (f"DISPATCH_{key.upper()}", key.upper())
 )
+
+
+def usable_settings_key(value: str | SecretStr | None) -> bool:
+    """Whether the bootstrap settings key can encrypt secrets.
+
+    One shared length rule for the settings service and the auth-layer MFA
+    policy; callers that need the actual cipher check add their own guard.
+    """
+    if isinstance(value, SecretStr):
+        raw = value.get_secret_value()
+    elif isinstance(value, str):
+        raw = value
+    else:
+        return False
+    return len(raw.strip()) >= 32
 
 
 def _drop_runtime_env(data: dict[str, Any]) -> dict[str, Any]:
@@ -458,6 +479,39 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "DISPATCH_RETENTION_WEBHOOK_DELIVERY_MAX_PER_SUBSCRIPTION",
             "RETENTION_WEBHOOK_DELIVERY_MAX_PER_SUBSCRIPTION",
+        ),
+    )
+
+    # Security posture (E24): MFA enforcement policy and the dedicated
+    # security audit log. Enforcement is read live at login; the audit
+    # retention is consumed by the lifespan retention loop (restart).
+    mfa_enforcement: MfaEnforcement = Field(
+        default="off",
+        validation_alias=AliasChoices("DISPATCH_MFA_ENFORCEMENT", "MFA_ENFORCEMENT"),
+    )
+    mfa_grace_days: int = Field(
+        default=7,
+        ge=0,
+        le=90,
+        validation_alias=AliasChoices("DISPATCH_MFA_GRACE_DAYS", "MFA_GRACE_DAYS"),
+    )
+    mfa_issuer: str = Field(
+        default="Dispatch",
+        validation_alias=AliasChoices("DISPATCH_MFA_ISSUER", "MFA_ISSUER"),
+    )
+    security_retention_days: int = Field(
+        default=365,
+        ge=0,
+        validation_alias=AliasChoices(
+            "DISPATCH_SECURITY_RETENTION_DAYS", "SECURITY_RETENTION_DAYS"
+        ),
+    )
+    security_export_max_rows: int = Field(
+        default=50000,
+        ge=1,
+        le=500000,
+        validation_alias=AliasChoices(
+            "DISPATCH_SECURITY_EXPORT_MAX_ROWS", "SECURITY_EXPORT_MAX_ROWS"
         ),
     )
 

@@ -16,6 +16,7 @@ from app.api.deps import CurrentUser, get_current_user
 from app.auth.tokens import hash_token
 from app.config import Settings
 from app.db import get_session
+from app.errors import AppError
 from app.main import create_app
 from app.models import ApiToken, User
 from app.services.settings import update_settings as service_update_settings
@@ -133,6 +134,11 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_timezone",
             "retention_webhook_delivery_days",
             "retention_webhook_delivery_max_per_subscription",
+            "mfa_enforcement",
+            "mfa_grace_days",
+            "mfa_issuer",
+            "security_retention_days",
+            "security_export_max_rows",
             "email_enabled",
             "smtp_host",
             "smtp_port",
@@ -183,6 +189,7 @@ async def test_get_settings_metadata_values_and_admin_only(
             "reminder_timezone",
             "retention_webhook_delivery_days",
             "retention_webhook_delivery_max_per_subscription",
+            "security_retention_days",
         ):
             assert fields[restart_key]["restart_required"] is True, restart_key
         for live_key in (
@@ -194,6 +201,10 @@ async def test_get_settings_metadata_values_and_admin_only(
             "trusted_proxies",
             "cookie_secure",
             "attachment_max_bytes",
+            "mfa_enforcement",
+            "mfa_grace_days",
+            "mfa_issuer",
+            "security_export_max_rows",
         ):
             assert fields[live_key]["restart_required"] is False, live_key
 
@@ -601,3 +612,28 @@ async def test_oidc_stored_config_is_live_and_fail_closed(
         login = await public.get("/api/v1/auth/oidc/login")
         assert login.status_code == 404, login.text
         assert login.json()["code"] == "oidc_not_configured"
+
+
+async def test_mfa_enforcement_requires_a_settings_key(db_session: AsyncSession) -> None:
+    """M3: enabling enforcement without the key is rejected upfront."""
+    admin, _member = await _users(db_session)
+    with pytest.raises(AppError) as rejected:
+        await service_update_settings(
+            db_session,
+            expected_revision=0,
+            raw_values={"mfa_enforcement": "all"},
+            actor_user_id=admin.id,
+            settings_key=None,
+        )
+    assert rejected.value.code == "validation_error"
+    assert rejected.value.fields is not None
+    assert "mfa_enforcement" in rejected.value.fields
+
+    saved = await service_update_settings(
+        db_session,
+        expected_revision=0,
+        raw_values={"mfa_enforcement": "all"},
+        actor_user_id=admin.id,
+        settings_key=SETTINGS_KEY,
+    )
+    assert saved.snapshot.values["mfa_enforcement"] == "all"

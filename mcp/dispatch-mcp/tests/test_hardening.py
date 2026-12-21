@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -480,3 +481,14 @@ def test_workspace_plan_counts_projects_in_affected_count():
     assert plan["affected_count"] == 2
     assert plan["target"]["project_count"] == 1
     assert plan["target"]["member_count"] == 1
+
+
+def test_mfa_session_and_audit_management_are_not_exposed_as_tools() -> None:
+    """Bearer tokens are refused on those routes, so MCP must not wrap them."""
+    names = {tool.name for tool in asyncio.run(runtime.mcp.list_tools())}
+    forbidden = {
+        name
+        for name in names
+        if any(marker in name for marker in ("mfa", "session", "security_event", "audit"))
+    }
+    assert forbidden == set()

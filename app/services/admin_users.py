@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import CurrentUser, load_user_locked
 from app.auth.passwords import hash_password, validate_password_policy
+from app.auth.protocols import RequestLike
 from app.auth.sessions import revoke_user_sessions
 from app.auth.setup import acquire_setup_lock
 from app.errors import conflict, not_found
@@ -26,6 +27,8 @@ from app.models import User
 from app.schemas.admin_users import AdminResetPasswordCreate, AdminUserCreate, AdminUserPatch
 from app.schemas.common import Items
 from app.schemas.users import UserRead, user_read
+from app.services import mfa as mfa_service
+from app.services import security_audit
 from app.services import users as user_service
 
 
@@ -178,3 +181,42 @@ async def reset_password(
     await revoke_user_sessions(db, target.id, except_session_id=except_session_id)
     await db.commit()
     return user_read(target)
+
+
+async def reset_mfa(db: AsyncSession, user_id: int) -> None:
+    """Break-glass: remove a user's MFA and every session, then commit.
+
+    The instance admin is the recovery path for a lost authenticator and
+    recovery codes; revoking sessions forces a fresh login afterwards.
+    """
+    target = await _load_user_locked(db, user_id)
+    await mfa_service.disable(db, target.id)
+    await revoke_user_sessions(db, target.id)
+    await db.commit()
+
+
+async def record_admin_action(
+    db: AsyncSession,
+    *,
+    event_type: str,
+    request: RequestLike,
+    user_id: int | None,
+    actor_id: int,
+    detail: dict[str, object] | None = None,
+) -> None:
+    """Append the security event for a completed admin action and commit.
+
+    Kept here so the router stays a translation layer (no SQL/commit in
+    app/api/admin_users.py); the domain services own their own commits and
+    this records the audit trail in a second short transaction.
+    """
+    await security_audit.record_security_event(
+        db,
+        event_type,
+        "success",
+        user_id=user_id,
+        actor_id=actor_id,
+        request=request,
+        detail=detail,
+    )
+    await db.commit()

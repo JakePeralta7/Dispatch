@@ -38,6 +38,7 @@ EXPECTED_TABLES = {
     "dashboard_default",
     "dashboard_widget",
     "inbox_read",
+    "mfa_recovery_code",
     "notification",
     "notification_mute",
     "notification_preference",
@@ -53,6 +54,7 @@ EXPECTED_TABLES = {
     "saved_filter",
     "saved_view_default",
     "scheduler_job",
+    "security_event",
     "session",
     "setup_state",
     "tag",
@@ -72,6 +74,7 @@ EXPECTED_TABLES = {
     "task_watcher",
     "template_instantiation",
     "user",
+    "user_mfa",
     "webhook_delivery",
     "webhook_subscription",
     "workspace",
@@ -113,6 +116,7 @@ _EXPECTED_JSONB_COLUMNS = {
     ("project_overview", "brief_json"),
     ("project_overview", "key_facts"),
     ("project_status_update", "body_json"),
+    ("security_event", "detail"),
 }
 
 

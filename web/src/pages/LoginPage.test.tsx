@@ -29,14 +29,49 @@ function renderLogin(entry: string) {
   );
 }
 
-function stubLogin(user: User | null, loginStatus = 200, loginBody?: unknown, oidcEnabled = false) {
+const idleMfaStatus = {
+  enabled: false,
+  required: false,
+  setup_required: false,
+  pending_challenge: false,
+  grace_expires_at: null,
+  recovery_codes_remaining: 0,
+};
+
+const pendingMfaStatus = { ...idleMfaStatus, pending_challenge: true };
+
+function stubLogin(
+  user: User | null,
+  loginStatus = 200,
+  loginBody?: unknown,
+  oidcEnabled = false,
+  mfaStatus?: unknown,
+) {
   return installFetchStub({
     ...authRoutes(() =>
       user ? { body: user } : { status: 401, body: errorBody('unauthorized', 'Not signed in.') },
     ),
     '/auth/oidc/config': () => ({ body: { enabled: oidcEnabled } }),
+    '/auth/mfa/challenge': () => ({
+      body: { user: makeUser(), method: 'totp', recovery_codes_remaining: 9 },
+    }),
+    '/auth/mfa': () =>
+      mfaStatus !== undefined
+        ? { body: mfaStatus }
+        : user
+          ? { body: idleMfaStatus }
+          : { status: 401, body: errorBody('unauthorized', 'Not signed in.') },
     '/auth/login': () =>
-      loginStatus === 200 ? { body: user ?? makeUser() } : { status: loginStatus, body: loginBody },
+      loginStatus === 200
+        ? {
+            body: loginBody ?? {
+              user: user ?? makeUser(),
+              mfa_required: false,
+              mfa_setup_required: false,
+              mfa_grace_expires_at: null,
+            },
+          }
+        : { status: loginStatus, body: loginBody },
   });
 }
 
@@ -101,6 +136,58 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText('Invalid username or password.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''));
+  });
+
+  it('asks for an authentication code when the login needs MFA', async () => {
+    let pending = false;
+    installFetchStub({
+      ...authRoutes(() => ({
+        status: 401,
+        body: errorBody('unauthorized', 'Not signed in.'),
+      })),
+      '/auth/mfa/challenge': () => ({
+        body: { user: makeUser(), method: 'totp', recovery_codes_remaining: 9 },
+      }),
+      '/auth/mfa': () => ({ body: pending ? pendingMfaStatus : idleMfaStatus }),
+      '/auth/login': () => {
+        pending = true;
+        return { body: { mfa_required: true } };
+      },
+    });
+    renderLogin('/login?next=%2Finbox');
+
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'some-password-12345' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    fireEvent.change(await screen.findByLabelText('Authentication code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+    expect(await screen.findByRole('heading', { name: 'Inbox landing' })).toBeInTheDocument();
+  });
+
+  it('cancels a pending MFA challenge back to the password form', async () => {
+    let pending = true;
+    installFetchStub({
+      ...authRoutes(() => ({
+        status: 401,
+        body: errorBody('unauthorized', 'Not signed in.'),
+      })),
+      '/auth/logout': () => {
+        pending = false;
+        return { body: {} };
+      },
+      '/auth/mfa': () => ({ body: pending ? pendingMfaStatus : idleMfaStatus }),
+    });
+    renderLogin('/login');
+
+    await screen.findByLabelText('Authentication code');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
   });
 
   it('hides the single sign-on button while SSO is disabled', async () => {

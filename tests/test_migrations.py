@@ -144,6 +144,7 @@ _REQUIRED_JSONB_COLUMNS = {
     ("project_overview", "brief_json"),
     ("project_overview", "key_facts"),
     ("project_status_update", "body_json"),
+    ("security_event", "detail"),
 }
 
 # Every table present at baseline revision 0001, in count-check order.

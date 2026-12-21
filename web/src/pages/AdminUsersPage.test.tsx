@@ -35,6 +35,11 @@ function stubAdminPage(
     create?: (init: RequestInit) => { status?: number; body: unknown };
     patch?: (init: RequestInit) => { status?: number; body: unknown };
     reset?: (init: RequestInit) => { status?: number; body: unknown };
+    invite?: () => { status?: number; body: unknown };
+    resetMfa?: () => { status?: number; body: unknown };
+    sessions?: () => { body: unknown };
+    revokeSession?: () => { status?: number; body: unknown };
+    revokeAllSessions?: () => { status?: number; body: unknown };
   },
 ) {
   return installFetchStub({
@@ -45,6 +50,36 @@ function stubAdminPage(
     },
     '/auth/me': () => ({ body: me }),
     '/reset-password': (init) => (handlers.reset ? handlers.reset(init) : { body: member }),
+    '/invitation': () =>
+      handlers.invite
+        ? handlers.invite()
+        : { body: { sent: true, expires_at: '2026-01-08T00:00:00Z' } },
+    '/mfa/reset': () => (handlers.resetMfa ? handlers.resetMfa() : { body: {} }),
+    '/sessions/revoke-all': () =>
+      handlers.revokeAllSessions ? handlers.revokeAllSessions() : { body: {} },
+    '/sessions': (init) => {
+      if ((init.method ?? 'GET') === 'DELETE') {
+        return handlers.revokeSession ? handlers.revokeSession() : { body: {} };
+      }
+      return handlers.sessions
+        ? handlers.sessions()
+        : {
+            body: {
+              items: [
+                {
+                  id: 5,
+                  created_at: '2026-01-01T00:00:00Z',
+                  last_seen_at: '2026-01-01T00:00:00Z',
+                  expires_at: '2026-01-08T00:00:00Z',
+                  is_current: false,
+                  mfa_verified: true,
+                  ip_address: null,
+                  user_agent: null,
+                },
+              ],
+            },
+          };
+    },
     '/admin/users': (init) => {
       const method = init.method ?? 'GET';
       if (method === 'POST') {
@@ -201,5 +236,66 @@ describe('AdminUsersPage', () => {
     expect(screen.getByLabelText('New password')).toHaveValue('');
     expect(screen.getByLabelText('Confirm new password')).toHaveValue('');
     expect(resetCalled).toBe(false);
+  });
+
+  it('queues an invitation for a passwordless user', async () => {
+    const invitee = makeUser({
+      id: 3,
+      username: 'carol',
+      display_name: 'Carol Invitee',
+      has_password: false,
+      is_instance_admin: false,
+    });
+    let invited = false;
+    stubAdminPage(admin, {
+      list: () => ({ body: { items: [admin, invitee] } }),
+      invite: () => {
+        invited = true;
+        return { body: { sent: true, expires_at: '2026-01-08T00:00:00Z' } };
+      },
+    });
+    renderAtUsers();
+
+    fireEvent.click(
+      (
+        await screen.findAllByRole('button', { name: 'Send invitation to carol' })
+      )[0] as HTMLElement,
+    );
+    await waitFor(() => expect(invited).toBe(true));
+  });
+
+  it('resets MFA after confirmation', async () => {
+    let reset = false;
+    stubAdminPage(admin, {
+      resetMfa: () => {
+        reset = true;
+        return { body: {} };
+      },
+    });
+    renderAtUsers();
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Reset MFA for bob' }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Reset MFA$/ }));
+    await waitFor(() => expect(reset).toBe(true));
+  });
+
+  it("lists and revokes another user's sessions", async () => {
+    let revoked = false;
+    stubAdminPage(admin, {
+      revokeSession: () => {
+        revoked = true;
+        return { body: {} };
+      },
+    });
+    renderAtUsers();
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Sessions for bob' }))[0] as HTMLElement,
+    );
+    expect(await screen.findByText('#5')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke session 5' }));
+    await waitFor(() => expect(revoked).toBe(true));
   });
 });

@@ -29,6 +29,8 @@ _TOKEN_FORBIDDEN_PREFIXES = (
     "/api/v1/admin/",
     "/api/v1/setup/",
     "/api/v1/auth/tokens",
+    "/api/v1/auth/mfa",
+    "/api/v1/auth/sessions",
     "/api/v1/settings",
 )
 # Paths that are never CSRF-exempt, even for a validated token.

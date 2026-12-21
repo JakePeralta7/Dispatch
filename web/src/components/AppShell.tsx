@@ -1,4 +1,4 @@
-import { AppLayout, Button, type NavItem, useTheme } from '@ui';
+import { Alert, AppLayout, Button, type NavItem, useTheme } from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
   BadgeCheck,
@@ -10,15 +10,18 @@ import {
   ListChecks,
   Moon,
   RadioTower,
+  ScrollText,
   Search,
   Settings as SettingsIcon,
+  ShieldCheck,
   Sun,
   Timer,
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
-import { useInboxUnreadCount, useLogout, useMe } from '../api/hooks';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useInboxUnreadCount, useLogout, useMe, useMfaStatus } from '../api/hooks';
+import { formatDateTime } from '../features/shared/dates';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
 import { OfflineStatus } from './offline/OfflineStatus';
@@ -32,6 +35,7 @@ const baseItems: NavItem[] = [
   { path: '/search', label: 'Search', icon: Search },
   { path: '/settings/notifications', label: 'Notifications', icon: Bell },
   { path: '/dashboards', label: 'Dashboards', icon: BarChart3 },
+  { path: '/settings/security', label: 'Security', icon: ShieldCheck },
   { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
 ];
 
@@ -53,7 +57,9 @@ function ThemeToggle() {
 
 export function AppShell() {
   const navigate = useNavigate();
+  const location = useLocation();
   const me = useMe();
+  const mfa = useMfaStatus(me.data != null);
   const unread = useInboxUnreadCount(me.data != null);
   const logout = useLogout();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -93,6 +99,7 @@ export function AppShell() {
         { path: '/settings', label: 'Settings', icon: SettingsIcon },
         { path: '/users', label: 'Users', icon: Users },
         { path: '/scheduler', label: 'Scheduler', icon: Timer },
+        { path: '/security-audit', label: 'Security audit', icon: ScrollText },
       ]
     : withBadge;
 
@@ -101,6 +108,12 @@ export function AppShell() {
       onSuccess: () => navigate('/login', { replace: true }),
     });
   };
+
+  // A session past the MFA grace window may only manage MFA: pin it to the
+  // security page instead of letting every other view fail request by request.
+  if (mfa.data?.setup_required && location.pathname !== '/settings/security') {
+    return <Navigate to="/settings/security?setup=1" replace />;
+  }
 
   return (
     <OfflineQueueProvider userId={queueIdentity.userId} readOnly={queueIdentity.readOnly}>
@@ -136,6 +149,19 @@ export function AppShell() {
         }
         toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
       >
+        {mfa.data?.required && !mfa.data.enabled && !mfa.data.setup_required ? (
+          <div className="px-4 pt-3">
+            <Alert variant="warning" role="status">
+              Multi-factor authentication is required for your account.{' '}
+              <Link className="underline" to="/settings/security">
+                Set it up
+              </Link>
+              {mfa.data.grace_expires_at
+                ? ` before ${formatDateTime(mfa.data.grace_expires_at)}.`
+                : '.'}
+            </Alert>
+          </div>
+        ) : null}
         <OfflineStatus />
         <Outlet />
         <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
