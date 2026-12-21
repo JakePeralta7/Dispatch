@@ -285,7 +285,7 @@ def test_read_tools_are_exactly_the_pre_write_set() -> None:
     # read-only discovery meta-tools.
     assert len(READ_TOOLS) == 63
     assert len(WRITE_TOOLS) == 115
-    assert len(READ_TOOLS | WRITE_TOOLS) == 168
+    assert len(READ_TOOLS | WRITE_TOOLS) == 178
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 

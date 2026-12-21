@@ -1879,6 +1879,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Forms
+         * @description List a project's forms (viewer+).
+         */
+        get: operations["list_forms_api_v1_projects__project_id__forms_get"];
+        put?: never;
+        /**
+         * Create Form
+         * @description Create a form and mint its first public token (admin+).
+         *
+         *     The plaintext token is returned exactly once; only its hash is stored.
+         */
+        post: operations["create_form_api_v1_projects__project_id__forms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/forms/{form_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Form
+         * @description Read one form with its ordered builder fields (viewer+).
+         */
+        get: operations["get_form_api_v1_projects__project_id__forms__form_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Form
+         * @description Delete a form and its submission history (admin+).
+         */
+        delete: operations["delete_form_api_v1_projects__project_id__forms__form_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Form
+         * @description Edit a form; ``fields`` replaces the ordered list (admin+).
+         */
+        patch: operations["update_form_api_v1_projects__project_id__forms__form_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/forms/{form_id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Form Submissions
+         * @description Submission history, newest first, with created-task links (viewer+).
+         */
+        get: operations["list_form_submissions_api_v1_projects__project_id__forms__form_id__submissions_get"];
+        put?: never;
+        /**
+         * Submit Form
+         * @description Submit a form as a signed-in member, creating a task (member+).
+         */
+        post: operations["submit_form_api_v1_projects__project_id__forms__form_id__submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/forms/{form_id}/submissions/{submission_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Form Submission
+         * @description One submission with its created-task link (viewer+).
+         */
+        get: operations["get_form_submission_api_v1_projects__project_id__forms__form_id__submissions__submission_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/forms/{form_id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Form Token
+         * @description Regenerate the public link token; the old link stops working (admin+).
+         */
+        post: operations["regenerate_form_token_api_v1_projects__project_id__forms__form_id__token_post"];
+        /**
+         * Revoke Form Token
+         * @description Revoke the public link (idempotent, admin+); it becomes a 404.
+         */
+        delete: operations["revoke_form_token_api_v1_projects__project_id__forms__form_id__token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/members": {
         parameters: {
             query?: never;
@@ -2419,6 +2541,48 @@ export interface paths {
          * @description Queue a `webhook.test` delivery for this subscription (project admin+).
          */
         post: operations["test_webhook_api_v1_projects__project_id__webhooks__webhook_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/forms/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Public Form
+         * @description Sanitized form for a valid public token; anything else is 404.
+         *
+         *     No project, member, default or task detail is ever returned here.
+         */
+        get: operations["read_public_form_api_v1_public_forms__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/forms/{token}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Public Form
+         * @description Submit through a public token (no session, CSRF-exempt, rate limited).
+         */
+        post: operations["submit_public_form_api_v1_public_forms__token__submissions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4236,6 +4400,25 @@ export interface components {
             /** Workspace Id */
             workspace_id: number;
         };
+        /** Body_submit_public_form_api_v1_public_forms__token__submissions_post */
+        Body_submit_public_form_api_v1_public_forms__token__submissions_post: {
+            /**
+             * Files
+             * @description Optional attachments (bounded by count and the instance size cap).
+             */
+            files?: string[] | null;
+            /**
+             * Values
+             * @description JSON array of {field_id, value} answers.
+             */
+            values: string;
+            /**
+             * Website
+             * @description Honeypot field; real submitters leave it empty.
+             * @default
+             */
+            website: string;
+        };
         /** Body_upload_attachment_api_v1_tasks__task_id__attachments_post */
         Body_upload_attachment_api_v1_tasks__task_id__attachments_post: {
             /** Comment Id */
@@ -4960,6 +5143,349 @@ export interface components {
             field: string;
         };
         /**
+         * FormAnswerInput
+         * @description One answer to one builder field (field ids come from the form read).
+         */
+        FormAnswerInput: {
+            /** Field Id */
+            field_id: number;
+            /** Value */
+            value?: unknown;
+        };
+        /**
+         * FormAttachmentInput
+         * @description One inline attachment on an internal submission (base64 bytes).
+         *
+         *     The JSON route keeps the typed client/MCP contract; the service decodes,
+         *     enforces the instance size cap and stores the file with the task.
+         */
+        FormAttachmentInput: {
+            /** Content Type */
+            content_type?: string | null;
+            /** Data Base64 */
+            data_base64: string;
+            /** Filename */
+            filename: string;
+        };
+        /** FormCreate */
+        FormCreate: {
+            /**
+             * Confirmation Message
+             * @default Thanks! Your request was received.
+             */
+            confirmation_message: string;
+            /** Default Assignee Id */
+            default_assignee_id?: number | null;
+            /** Default Description */
+            default_description?: string | null;
+            /** Default Due Days */
+            default_due_days?: number | null;
+            /**
+             * Default Priority
+             * @default none
+             * @enum {string}
+             */
+            default_priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Default Tag Ids */
+            default_tag_ids?: number[];
+            /** Default Title */
+            default_title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Fields */
+            fields: components["schemas"]["FormFieldInput"][];
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Redirect Url */
+            redirect_url?: string | null;
+            /** Submission Limit */
+            submission_limit?: number | null;
+        };
+        /**
+         * FormCreated
+         * @description Create response: the form plus the one-time public token.
+         */
+        FormCreated: {
+            /** Confirmation Message */
+            confirmation_message: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Default Assignee Id */
+            default_assignee_id: number | null;
+            /** Default Description */
+            default_description: string | null;
+            /** Default Due Days */
+            default_due_days: number | null;
+            /**
+             * Default Priority
+             * @enum {string}
+             */
+            default_priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Default Tag Ids */
+            default_tag_ids: number[];
+            /** Default Title */
+            default_title: string | null;
+            /** Description */
+            description: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Fields */
+            fields: components["schemas"]["FormFieldRead"][];
+            /** Has Public Token */
+            has_public_token: boolean;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: number;
+            /** Public Path */
+            public_path?: string | null;
+            /** Public Token */
+            public_token?: string | null;
+            /** Public Token Last Used At */
+            public_token_last_used_at: string | null;
+            /** Public Token Prefix */
+            public_token_prefix: string | null;
+            /** Redirect Url */
+            redirect_url: string | null;
+            /** Submission Count */
+            submission_count: number;
+            /** Submission Limit */
+            submission_limit: number | null;
+            /** Token Created At */
+            token_created_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * FormFieldInput
+         * @description One builder field: an existing id updates it, a new one is appended.
+         *
+         *     The position in the list is the display order; omitting an existing id
+         *     from a submitted list deletes that field. Label defaults are resolved by
+         *     the service from the custom-field definition.
+         */
+        FormFieldInput: {
+            /** Custom Field Id */
+            custom_field_id?: number | null;
+            /** Help Text */
+            help_text?: string | null;
+            /** Id */
+            id?: number | null;
+            /**
+             * Is Required
+             * @default false
+             */
+            is_required: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "title" | "description" | "custom_field";
+            /** Label */
+            label?: string | null;
+        };
+        /** FormFieldRead */
+        FormFieldRead: {
+            /** Custom Field Id */
+            custom_field_id: number | null;
+            /** Field Type */
+            field_type?: ("text" | "number" | "date" | "single_select" | "multi_select" | "checkbox") | null;
+            /** Help Text */
+            help_text: string | null;
+            /** Id */
+            id: number;
+            /** Is Required */
+            is_required: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "title" | "description" | "custom_field";
+            /** Label */
+            label: string;
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["CustomFieldOption"][];
+            /** Position Key */
+            position_key: string;
+        };
+        /**
+         * FormPatch
+         * @description Partial update; an explicit null clears a nullable member.
+         *
+         *     ``fields`` replaces the whole ordered list when supplied.
+         */
+        FormPatch: {
+            /** Confirmation Message */
+            confirmation_message?: string | null;
+            /** Default Assignee Id */
+            default_assignee_id?: number | null;
+            /** Default Description */
+            default_description?: string | null;
+            /** Default Due Days */
+            default_due_days?: number | null;
+            /** Default Priority */
+            default_priority?: ("none" | "low" | "medium" | "high" | "urgent") | null;
+            /** Default Tag Ids */
+            default_tag_ids?: number[] | null;
+            /** Default Title */
+            default_title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["FormFieldInput"][] | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Redirect Url */
+            redirect_url?: string | null;
+            /** Submission Limit */
+            submission_limit?: number | null;
+        };
+        /** FormRead */
+        FormRead: {
+            /** Confirmation Message */
+            confirmation_message: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Id */
+            created_by_id: number | null;
+            /** Default Assignee Id */
+            default_assignee_id: number | null;
+            /** Default Description */
+            default_description: string | null;
+            /** Default Due Days */
+            default_due_days: number | null;
+            /**
+             * Default Priority
+             * @enum {string}
+             */
+            default_priority: "none" | "low" | "medium" | "high" | "urgent";
+            /** Default Tag Ids */
+            default_tag_ids: number[];
+            /** Default Title */
+            default_title: string | null;
+            /** Description */
+            description: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Fields */
+            fields: components["schemas"]["FormFieldRead"][];
+            /** Has Public Token */
+            has_public_token: boolean;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: number;
+            /** Public Token Last Used At */
+            public_token_last_used_at: string | null;
+            /** Public Token Prefix */
+            public_token_prefix: string | null;
+            /** Redirect Url */
+            redirect_url: string | null;
+            /** Submission Count */
+            submission_count: number;
+            /** Submission Limit */
+            submission_limit: number | null;
+            /** Token Created At */
+            token_created_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** FormSubmissionRead */
+        FormSubmissionRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Form Id */
+            form_id: number;
+            /** Id */
+            id: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "public" | "internal";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "spam";
+            /** Submitted By Id */
+            submitted_by_id: number | null;
+            /** Task Id */
+            task_id: number | null;
+            /** Task Key */
+            task_key: string | null;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * FormSubmit
+         * @description Internal submission body (authenticated project member).
+         */
+        FormSubmit: {
+            /** Attachments */
+            attachments?: components["schemas"]["FormAttachmentInput"][];
+            /** Values */
+            values?: components["schemas"]["FormAnswerInput"][];
+        };
+        /**
+         * FormTokenRead
+         * @description Regenerate response: the new token is returned exactly once.
+         */
+        FormTokenRead: {
+            /** Public Path */
+            public_path: string;
+            /** Public Token */
+            public_token: string;
+            /**
+             * Token Created At
+             * Format: date-time
+             */
+            token_created_at: string;
+            /** Token Prefix */
+            token_prefix: string;
+        };
+        /**
          * ImportCounts
          * @description How many entities an import created (or would create, on a dry run).
          */
@@ -5206,6 +5732,16 @@ export interface components {
         Items_EmailOutboxRead_: {
             /** Items */
             items: components["schemas"]["EmailOutboxRead"][];
+        };
+        /** Items[FormRead] */
+        Items_FormRead_: {
+            /** Items */
+            items: components["schemas"]["FormRead"][];
+        };
+        /** Items[FormSubmissionRead] */
+        Items_FormSubmissionRead_: {
+            /** Items */
+            items: components["schemas"]["FormSubmissionRead"][];
         };
         /** Items[InboxEntryRead] */
         Items_InboxEntryRead_: {
@@ -6001,6 +6537,61 @@ export interface components {
             };
             /** Tasks */
             tasks?: components["schemas"]["TemplateTask"][];
+        };
+        /**
+         * PublicFormField
+         * @description A question as an anonymous submitter sees it (no workspace ids).
+         */
+        PublicFormField: {
+            /** Field Type */
+            field_type?: ("text" | "number" | "date" | "single_select" | "multi_select" | "checkbox") | null;
+            /** Help Text */
+            help_text: string | null;
+            /** Id */
+            id: number;
+            /** Is Required */
+            is_required: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "title" | "description" | "custom_field";
+            /** Label */
+            label: string;
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["CustomFieldOption"][];
+        };
+        /**
+         * PublicFormRead
+         * @description Sanitized public form: no project, member, default or task details.
+         */
+        PublicFormRead: {
+            /** Confirmation Message */
+            confirmation_message: string;
+            /** Description */
+            description: string | null;
+            /** Fields */
+            fields: components["schemas"]["PublicFormField"][];
+            /** Name */
+            name: string;
+        };
+        /**
+         * PublicFormSubmitRead
+         * @description Confirmation shown after a public submission (never the task).
+         */
+        PublicFormSubmitRead: {
+            /** Confirmation Message */
+            confirmation_message: string;
+            /** Redirect Url */
+            redirect_url?: string | null;
+            /**
+             * Submitted
+             * @default true
+             */
+            submitted: boolean;
         };
         /**
          * ReadinessChecks
@@ -7693,7 +8284,7 @@ export interface components {
         /** WebhookSubscriptionCreate */
         WebhookSubscriptionCreate: {
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "form.submitted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /**
              * Is Active
              * @default true
@@ -7715,7 +8306,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "form.submitted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -7737,7 +8328,7 @@ export interface components {
         /** WebhookSubscriptionPatch */
         WebhookSubscriptionPatch: {
             /** Event Types */
-            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
+            event_types?: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "form.submitted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Url */
@@ -7753,7 +8344,7 @@ export interface components {
             /** Created By Id */
             created_by_id: number | null;
             /** Event Types */
-            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
+            event_types: ("task.created" | "task.updated" | "task.moved" | "task.deleted" | "task.restored" | "comment.created" | "comment.updated" | "comment.deleted" | "comment.mentioned" | "comment.resolved" | "comment.unresolved" | "attachment.created" | "attachment.deleted" | "project.updated" | "project.archived" | "project.status_updated" | "project.imported" | "status.created" | "status.updated" | "status.deleted" | "task.approval_requested" | "task.approval_decided" | "task.approval_cancelled" | "form.submitted" | "webhook.test" | "automation.rule_fired" | "automation.rule_failed")[];
             /** Id */
             id: number;
             /** Is Active */
@@ -12253,6 +12844,426 @@ export interface operations {
             };
         };
     };
+    list_forms_api_v1_projects__project_id__forms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_FormRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_form_api_v1_projects__project_id__forms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormCreated"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_form_api_v1_projects__project_id__forms__form_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_form_api_v1_projects__project_id__forms__form_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_form_api_v1_projects__project_id__forms__form_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_form_submissions_api_v1_projects__project_id__forms__form_id__submissions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items_FormSubmissionRead_"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_form_api_v1_projects__project_id__forms__form_id__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_form_submission_api_v1_projects__project_id__forms__form_id__submissions__submission_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+                submission_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    regenerate_form_token_api_v1_projects__project_id__forms__form_id__token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormTokenRead"];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_form_token_api_v1_projects__project_id__forms__form_id__token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                form_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_project_members_api_v1_projects__project_id__members_get: {
         parameters: {
             query?: {
@@ -13920,6 +14931,116 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_public_form_api_v1_public_forms__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFormRead"];
+                };
+            };
+            /** @description Unknown, revoked, expired, inactive or exhausted token (all indistinguishable). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_public_form_api_v1_public_forms__token__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_public_form_api_v1_public_forms__token__submissions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFormSubmitRead"];
+                };
+            };
+            /** @description Unknown, revoked, expired, inactive or exhausted token (all indistinguishable). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An attachment exceeds the instance upload size cap. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed answers, a required answer missing, or a question the form cannot currently collect. Field names are never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many attempts: 10 per 300 seconds per form and source address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
             default: {

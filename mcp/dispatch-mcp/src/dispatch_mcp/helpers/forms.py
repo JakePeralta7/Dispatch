@@ -31,6 +31,7 @@ from dispatch_mcp.results import DeletedResult, ListResult
 from dispatch_mcp.schema import (
     Confirm,
     DestructiveDryRun,
+    Detail,
     ExpectedUpdatedAt,
     FormId,
     IdempotencyKey,
@@ -128,20 +129,29 @@ def do_get_form_submission(
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def list_forms(project_id: ProjectId, page: Page = 1, limit: Limit = 50) -> ListResult:
+def list_forms(
+    project_id: ProjectId, page: Page = 1, limit: Limit = 50, *, detail: Detail = "detailed"
+) -> ListResult:
     """List a project's intake forms (paginated ListResult)."""
     return do_list_forms(runtime.get_client(), project_id, page, limit)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
-def get_form(project_id: ProjectId, form_id: FormId) -> dict[str, Any]:
+def get_form(
+    project_id: ProjectId, form_id: FormId, *, detail: Detail = "detailed"
+) -> dict[str, Any]:
     """Get one form with its ordered builder fields and defaults."""
     return do_get_form(runtime.get_client(), project_id, form_id)
 
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def list_form_submissions(
-    project_id: ProjectId, form_id: FormId, page: Page = 1, limit: Limit = 50
+    project_id: ProjectId,
+    form_id: FormId,
+    page: Page = 1,
+    limit: Limit = 50,
+    *,
+    detail: Detail = "detailed",
 ) -> ListResult:
     """List a form's submission history, newest first (created task links)."""
     return do_list_form_submissions(runtime.get_client(), project_id, form_id, page, limit)
@@ -149,7 +159,11 @@ def list_form_submissions(
 
 @runtime.tool(annotations=runtime.READ_ONLY)
 def get_form_submission(
-    project_id: ProjectId, form_id: FormId, submission_id: int
+    project_id: ProjectId,
+    form_id: FormId,
+    submission_id: int,
+    *,
+    detail: Detail = "detailed",
 ) -> dict[str, Any]:
     """Get one submission with its stored answers and created-task link."""
     return do_get_form_submission(runtime.get_client(), project_id, form_id, submission_id)
@@ -343,8 +357,8 @@ def do_regenerate_form_token(
 
 
 @runtime.dispatch_errors
-def do_revoke_form_token(client: DispatchClient, project_id: int, form_id: int) -> dict[str, Any]:
-    return write(client, "DELETE", f"/projects/{project_id}/forms/{form_id}/token")
+def do_revoke_form_token(client: DispatchClient, project_id: int, form_id: int) -> DeletedResult:
+    return deleted(client, "DELETE", f"/projects/{project_id}/forms/{form_id}/token")
 
 
 @runtime.dispatch_errors
@@ -481,7 +495,7 @@ def _register_regenerate_form_token() -> None:
 
 def _register_revoke_form_token() -> None:
     @runtime.tool(annotations=runtime.WRITE_SAFE)
-    def revoke_form_token(project_id: ProjectId, form_id: FormId) -> dict[str, Any]:
+    def revoke_form_token(project_id: ProjectId, form_id: FormId) -> DeletedResult:
         """Revoke the public link (idempotent); it becomes a 404."""
         return do_revoke_form_token(runtime.get_client(), project_id, form_id)
 

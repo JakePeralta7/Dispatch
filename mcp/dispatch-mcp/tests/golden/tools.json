@@ -4972,6 +4972,632 @@
     },
     "title": "Create dashboard widget"
   },
+  "create_form": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create an intake form and mint its public token (returned once).",
+    "input_schema": {
+      "$defs": {
+        "FormFieldInput": {
+          "additionalProperties": false,
+          "description": "One builder question (position in the list is the display order).",
+          "properties": {
+            "custom_field_id": {
+              "title": "Custom Field Id",
+              "type": "integer"
+            },
+            "help_text": {
+              "title": "Help Text",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_required": {
+              "title": "Is Required",
+              "type": "boolean"
+            },
+            "kind": {
+              "enum": [
+                "title",
+                "description",
+                "custom_field"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "title": "FormFieldInput",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confirmation Message"
+        },
+        "default_assignee_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Assignee Id"
+        },
+        "default_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Description"
+        },
+        "default_due_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Due Days"
+        },
+        "default_priority": {
+          "default": "none",
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "Default Priority",
+          "type": "string"
+        },
+        "default_tag_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Tag Ids"
+        },
+        "default_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FormFieldInput"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "is_active": {
+          "default": true,
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "redirect_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redirect Url"
+        },
+        "submission_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Limit"
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "fields"
+      ],
+      "title": "create_formArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Color": {
+          "maxLength": 20,
+          "title": "Color",
+          "type": "string"
+        },
+        "CustomFieldOption": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "CustomFieldOption",
+          "type": "object"
+        },
+        "DefaultPriority": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "DefaultPriority",
+          "type": "string"
+        },
+        "FieldType": {
+          "enum": [
+            "text",
+            "number",
+            "date",
+            "single_select",
+            "multi_select",
+            "checkbox"
+          ],
+          "title": "FieldType",
+          "type": "string"
+        },
+        "FormFieldRead": {
+          "properties": {
+            "custom_field_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field Id"
+            },
+            "field_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FieldType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Type"
+            },
+            "help_text": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Help Text"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_required": {
+              "title": "Is Required",
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind2",
+              "title": "Kind"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "options": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/CustomFieldOption"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": [],
+              "title": "Options"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            }
+          },
+          "required": [
+            "custom_field_id",
+            "help_text",
+            "id",
+            "is_required",
+            "kind",
+            "label",
+            "position_key"
+          ],
+          "title": "FormFieldRead",
+          "type": "object"
+        },
+        "Kind2": {
+          "enum": [
+            "title",
+            "description",
+            "custom_field"
+          ],
+          "title": "Kind2",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "confirmation_message": {
+          "title": "Confirmation Message",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created By Id"
+        },
+        "default_assignee_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Assignee Id"
+        },
+        "default_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Description"
+        },
+        "default_due_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Due Days"
+        },
+        "default_priority": {
+          "$ref": "#/$defs/DefaultPriority",
+          "title": "Default Priority"
+        },
+        "default_tag_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Default Tag Ids",
+          "type": "array"
+        },
+        "default_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FormFieldRead"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "has_public_token": {
+          "title": "Has Public Token",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "public_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Path"
+        },
+        "public_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token"
+        },
+        "public_token_last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token Last Used At"
+        },
+        "public_token_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token Prefix"
+        },
+        "redirect_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redirect Url"
+        },
+        "submission_count": {
+          "title": "Submission Count",
+          "type": "integer"
+        },
+        "submission_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Limit"
+        },
+        "token_created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Token Created At"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confirmation_message",
+        "created_at",
+        "created_by_id",
+        "default_assignee_id",
+        "default_description",
+        "default_due_days",
+        "default_priority",
+        "default_tag_ids",
+        "default_title",
+        "description",
+        "expires_at",
+        "fields",
+        "has_public_token",
+        "id",
+        "is_active",
+        "name",
+        "project_id",
+        "public_token_last_used_at",
+        "public_token_prefix",
+        "redirect_url",
+        "submission_count",
+        "submission_limit",
+        "token_created_at",
+        "updated_at"
+      ],
+      "title": "FormCreated",
+      "type": "object"
+    },
+    "title": "Create form"
+  },
   "create_notification_mute": {
     "annotations": {
       "destructive_hint": false,
@@ -7445,6 +8071,7 @@
             "task.approval_requested",
             "task.approval_decided",
             "task.approval_cancelled",
+            "form.submitted",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -9761,6 +10388,137 @@
       "type": "object"
     },
     "title": "Delete dashboard widget"
+  },
+  "delete_form": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a form and its submissions; dry_run previews, confirm applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id"
+      ],
+      "title": "delete_formArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete form"
   },
   "delete_notification_mute": {
     "annotations": {
@@ -15224,14 +15982,14 @@
           "title": "DashboardFilters",
           "type": "object"
         },
-        "Kind": {
+        "Kind5": {
           "enum": [
             "count",
             "completion",
             "overdue",
             "workload"
           ],
-          "title": "Kind",
+          "title": "Kind5",
           "type": "string"
         },
         "Mode": {
@@ -15366,7 +16124,8 @@
               "title": "Completion"
             },
             "kind": {
-              "$ref": "#/$defs/Kind"
+              "$ref": "#/$defs/Kind5",
+              "title": "Kind"
             },
             "overdue": {
               "anyOf": [
@@ -15542,6 +16301,533 @@
       "type": "object"
     },
     "title": "Get dashboard data"
+  },
+  "get_form": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one form with its ordered builder fields and defaults.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id"
+      ],
+      "title": "get_formArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Color": {
+          "maxLength": 20,
+          "title": "Color",
+          "type": "string"
+        },
+        "CustomFieldOption": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "CustomFieldOption",
+          "type": "object"
+        },
+        "DefaultPriority": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "DefaultPriority",
+          "type": "string"
+        },
+        "FieldType": {
+          "enum": [
+            "text",
+            "number",
+            "date",
+            "single_select",
+            "multi_select",
+            "checkbox"
+          ],
+          "title": "FieldType",
+          "type": "string"
+        },
+        "FormFieldRead": {
+          "properties": {
+            "custom_field_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field Id"
+            },
+            "field_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FieldType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Type"
+            },
+            "help_text": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Help Text"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_required": {
+              "title": "Is Required",
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind2",
+              "title": "Kind"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "options": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/CustomFieldOption"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": [],
+              "title": "Options"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            }
+          },
+          "required": [
+            "custom_field_id",
+            "help_text",
+            "id",
+            "is_required",
+            "kind",
+            "label",
+            "position_key"
+          ],
+          "title": "FormFieldRead",
+          "type": "object"
+        },
+        "Kind2": {
+          "enum": [
+            "title",
+            "description",
+            "custom_field"
+          ],
+          "title": "Kind2",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "confirmation_message": {
+          "title": "Confirmation Message",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created By Id"
+        },
+        "default_assignee_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Assignee Id"
+        },
+        "default_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Description"
+        },
+        "default_due_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Due Days"
+        },
+        "default_priority": {
+          "$ref": "#/$defs/DefaultPriority",
+          "title": "Default Priority"
+        },
+        "default_tag_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Default Tag Ids",
+          "type": "array"
+        },
+        "default_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FormFieldRead"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "has_public_token": {
+          "title": "Has Public Token",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "public_token_last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token Last Used At"
+        },
+        "public_token_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token Prefix"
+        },
+        "redirect_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redirect Url"
+        },
+        "submission_count": {
+          "title": "Submission Count",
+          "type": "integer"
+        },
+        "submission_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Limit"
+        },
+        "token_created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Token Created At"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "title": "FormRead",
+      "type": "object"
+    },
+    "title": "Get form"
+  },
+  "get_form_submission": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one submission with its stored answers and created-task link.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "submission_id": {
+          "title": "Submission Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id",
+        "submission_id"
+      ],
+      "title": "get_form_submissionArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Source1": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "title": "Source1",
+          "type": "string"
+        },
+        "Status2": {
+          "enum": [
+            "accepted",
+            "spam"
+          ],
+          "title": "Status2",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "form_id": {
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/Source1",
+          "title": "Source"
+        },
+        "status": {
+          "$ref": "#/$defs/Status2",
+          "title": "Status"
+        },
+        "submitted_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted By Id"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "values": {
+          "additionalProperties": true,
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "title": "FormSubmissionRead",
+      "type": "object"
+    },
+    "title": "Get form submission"
   },
   "get_inbox_unread_count": {
     "annotations": {
@@ -16057,14 +17343,14 @@
           "title": "DashboardFilters",
           "type": "object"
         },
-        "Kind": {
+        "Kind5": {
           "enum": [
             "count",
             "completion",
             "overdue",
             "workload"
           ],
-          "title": "Kind",
+          "title": "Kind5",
           "type": "string"
         },
         "Mode": {
@@ -16199,7 +17485,8 @@
               "title": "Completion"
             },
             "kind": {
-              "$ref": "#/$defs/Kind"
+              "$ref": "#/$defs/Kind5",
+              "title": "Kind"
             },
             "overdue": {
               "anyOf": [
@@ -20111,6 +21398,7 @@
             "task.approval_requested",
             "task.approval_decided",
             "task.approval_cancelled",
+            "form.submitted",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -25279,6 +26567,663 @@
     },
     "title": "List dashboards"
   },
+  "list_form_submissions": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a form's submission history, newest first (created task links).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id"
+      ],
+      "title": "list_form_submissionsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Source1": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "title": "Source1",
+          "type": "string"
+        },
+        "Status2": {
+          "enum": [
+            "accepted",
+            "spam"
+          ],
+          "title": "Status2",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "form_id": {
+                "title": "Form Id",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "source": {
+                "$ref": "#/$defs/Source1",
+                "title": "Source"
+              },
+              "status": {
+                "$ref": "#/$defs/Status2",
+                "title": "Status"
+              },
+              "submitted_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Submitted By Id"
+              },
+              "task_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Id"
+              },
+              "task_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Key"
+              },
+              "values": {
+                "additionalProperties": true,
+                "title": "Values",
+                "type": "object"
+              }
+            },
+            "title": "FormSubmissionRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List form submissions"
+  },
+  "list_forms": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a project's intake forms (paginated ListResult).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "list_formsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Color": {
+          "maxLength": 20,
+          "title": "Color",
+          "type": "string"
+        },
+        "CustomFieldOption": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "CustomFieldOption",
+          "type": "object"
+        },
+        "DefaultPriority": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "DefaultPriority",
+          "type": "string"
+        },
+        "FieldType": {
+          "enum": [
+            "text",
+            "number",
+            "date",
+            "single_select",
+            "multi_select",
+            "checkbox"
+          ],
+          "title": "FieldType",
+          "type": "string"
+        },
+        "FormFieldRead": {
+          "properties": {
+            "custom_field_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field Id"
+            },
+            "field_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FieldType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Type"
+            },
+            "help_text": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Help Text"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_required": {
+              "title": "Is Required",
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind2",
+              "title": "Kind"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "options": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/CustomFieldOption"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": [],
+              "title": "Options"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            }
+          },
+          "required": [
+            "custom_field_id",
+            "help_text",
+            "id",
+            "is_required",
+            "kind",
+            "label",
+            "position_key"
+          ],
+          "title": "FormFieldRead",
+          "type": "object"
+        },
+        "Kind2": {
+          "enum": [
+            "title",
+            "description",
+            "custom_field"
+          ],
+          "title": "Kind2",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "confirmation_message": {
+                "title": "Confirmation Message",
+                "type": "string"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "created_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Created By Id"
+              },
+              "default_assignee_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Assignee Id"
+              },
+              "default_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Description"
+              },
+              "default_due_days": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Due Days"
+              },
+              "default_priority": {
+                "$ref": "#/$defs/DefaultPriority",
+                "title": "Default Priority"
+              },
+              "default_tag_ids": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Default Tag Ids",
+                "type": "array"
+              },
+              "default_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Title"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Description"
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Expires At"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/$defs/FormFieldRead"
+                },
+                "title": "Fields",
+                "type": "array"
+              },
+              "has_public_token": {
+                "title": "Has Public Token",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_active": {
+                "title": "Is Active",
+                "type": "boolean"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "public_token_last_used_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Public Token Last Used At"
+              },
+              "public_token_prefix": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Public Token Prefix"
+              },
+              "redirect_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Redirect Url"
+              },
+              "submission_count": {
+                "title": "Submission Count",
+                "type": "integer"
+              },
+              "submission_limit": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Submission Limit"
+              },
+              "token_created_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Token Created At"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              }
+            },
+            "title": "FormRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List forms"
+  },
   "list_inbox": {
     "annotations": {
       "destructive_hint": false,
@@ -30141,6 +32086,7 @@
             "task.approval_requested",
             "task.approval_decided",
             "task.approval_cancelled",
+            "form.submitted",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -32137,6 +34083,68 @@
       "type": "object"
     },
     "title": "Move task"
+  },
+  "regenerate_form_token": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Replace the public token; the old link stops working (returned once).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id"
+      ],
+      "title": "regenerate_form_tokenArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "public_path": {
+          "title": "Public Path",
+          "type": "string"
+        },
+        "public_token": {
+          "title": "Public Token",
+          "type": "string"
+        },
+        "token_created_at": {
+          "format": "date-time",
+          "title": "Token Created At",
+          "type": "string"
+        },
+        "token_prefix": {
+          "title": "Token Prefix",
+          "type": "string"
+        }
+      },
+      "required": [
+        "public_path",
+        "public_token",
+        "token_created_at",
+        "token_prefix"
+      ],
+      "title": "FormTokenRead",
+      "type": "object"
+    },
+    "title": "Regenerate form token"
   },
   "remove_comment_reaction": {
     "annotations": {
@@ -34678,6 +36686,111 @@
     },
     "title": "Retry automation run"
   },
+  "revoke_form_token": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Revoke the public link (idempotent); it becomes a 404.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id"
+      ],
+      "title": "revoke_form_tokenArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Revoke form token"
+  },
   "rotate_webhook_secret": {
     "annotations": {
       "destructive_hint": true,
@@ -34762,6 +36875,7 @@
             "task.approval_requested",
             "task.approval_decided",
             "task.approval_cancelled",
+            "form.submitted",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"
@@ -36289,6 +38403,206 @@
       "type": "object"
     },
     "title": "Set task recurrence"
+  },
+  "submit_form": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Submit a form as the caller, creating a task (returns the submission).",
+    "input_schema": {
+      "$defs": {
+        "FormAnswerInput": {
+          "additionalProperties": false,
+          "description": "One answer: a field id from the form read plus its value.",
+          "properties": {
+            "field_id": {
+              "title": "Field Id",
+              "type": "integer"
+            },
+            "value": {
+              "title": "Value"
+            }
+          },
+          "required": [
+            "field_id"
+          ],
+          "title": "FormAnswerInput",
+          "type": "object"
+        },
+        "FormAttachmentInput": {
+          "additionalProperties": false,
+          "description": "One inline attachment for an internal submission.",
+          "properties": {
+            "content_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Content Type"
+            },
+            "data_base64": {
+              "title": "Data Base64",
+              "type": "string"
+            },
+            "filename": {
+              "title": "Filename",
+              "type": "string"
+            }
+          },
+          "required": [
+            "filename",
+            "data_base64"
+          ],
+          "title": "FormAttachmentInput",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "attachments": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FormAttachmentInput"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attachments"
+        },
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/FormAnswerInput"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id",
+        "values"
+      ],
+      "title": "submit_formArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Source1": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "title": "Source1",
+          "type": "string"
+        },
+        "Status2": {
+          "enum": [
+            "accepted",
+            "spam"
+          ],
+          "title": "Status2",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "form_id": {
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/Source1",
+          "title": "Source"
+        },
+        "status": {
+          "$ref": "#/$defs/Status2",
+          "title": "Status"
+        },
+        "submitted_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submitted By Id"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "task_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Key"
+        },
+        "values": {
+          "additionalProperties": true,
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "created_at",
+        "form_id",
+        "id",
+        "source",
+        "status",
+        "submitted_by_id",
+        "task_id",
+        "task_key",
+        "values"
+      ],
+      "title": "FormSubmissionRead",
+      "type": "object"
+    },
+    "title": "Submit form"
   },
   "test_webhook": {
     "annotations": {
@@ -38327,6 +40641,653 @@
       "type": "object"
     },
     "title": "Update dashboard widget"
+  },
+  "update_form": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Edit a form (>=1 field); fields replaces the ordered list, clear nulls.",
+    "input_schema": {
+      "$defs": {
+        "FormFieldInput": {
+          "additionalProperties": false,
+          "description": "One builder question (position in the list is the display order).",
+          "properties": {
+            "custom_field_id": {
+              "title": "Custom Field Id",
+              "type": "integer"
+            },
+            "help_text": {
+              "title": "Help Text",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_required": {
+              "title": "Is Required",
+              "type": "boolean"
+            },
+            "kind": {
+              "enum": [
+                "title",
+                "description",
+                "custom_field"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "title": "FormFieldInput",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "clear": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clear"
+        },
+        "confirmation_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confirmation Message"
+        },
+        "default_assignee_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Assignee Id"
+        },
+        "default_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Description"
+        },
+        "default_due_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Due Days"
+        },
+        "default_priority": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Priority"
+        },
+        "default_tag_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Tag Ids"
+        },
+        "default_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FormFieldInput"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fields"
+        },
+        "form_id": {
+          "description": "Intake form id within its project.",
+          "minimum": 1,
+          "title": "Form Id",
+          "type": "integer"
+        },
+        "is_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Active"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "redirect_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redirect Url"
+        },
+        "submission_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Limit"
+        }
+      },
+      "required": [
+        "project_id",
+        "form_id"
+      ],
+      "title": "update_formArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Color": {
+          "maxLength": 20,
+          "title": "Color",
+          "type": "string"
+        },
+        "CustomFieldOption": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "CustomFieldOption",
+          "type": "object"
+        },
+        "DefaultPriority": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "title": "DefaultPriority",
+          "type": "string"
+        },
+        "FieldType": {
+          "enum": [
+            "text",
+            "number",
+            "date",
+            "single_select",
+            "multi_select",
+            "checkbox"
+          ],
+          "title": "FieldType",
+          "type": "string"
+        },
+        "FormFieldRead": {
+          "properties": {
+            "custom_field_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field Id"
+            },
+            "field_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FieldType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Type"
+            },
+            "help_text": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Help Text"
+            },
+            "id": {
+              "title": "Id",
+              "type": "integer"
+            },
+            "is_required": {
+              "title": "Is Required",
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/Kind2",
+              "title": "Kind"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "options": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/CustomFieldOption"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": [],
+              "title": "Options"
+            },
+            "position_key": {
+              "title": "Position Key",
+              "type": "string"
+            }
+          },
+          "required": [
+            "custom_field_id",
+            "help_text",
+            "id",
+            "is_required",
+            "kind",
+            "label",
+            "position_key"
+          ],
+          "title": "FormFieldRead",
+          "type": "object"
+        },
+        "Kind2": {
+          "enum": [
+            "title",
+            "description",
+            "custom_field"
+          ],
+          "title": "Kind2",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "confirmation_message": {
+          "title": "Confirmation Message",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created By Id"
+        },
+        "default_assignee_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Assignee Id"
+        },
+        "default_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Description"
+        },
+        "default_due_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Due Days"
+        },
+        "default_priority": {
+          "$ref": "#/$defs/DefaultPriority",
+          "title": "Default Priority"
+        },
+        "default_tag_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Default Tag Ids",
+          "type": "array"
+        },
+        "default_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FormFieldRead"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "has_public_token": {
+          "title": "Has Public Token",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "public_token_last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token Last Used At"
+        },
+        "public_token_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Token Prefix"
+        },
+        "redirect_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redirect Url"
+        },
+        "submission_count": {
+          "title": "Submission Count",
+          "type": "integer"
+        },
+        "submission_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Limit"
+        },
+        "token_created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Token Created At"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confirmation_message",
+        "created_at",
+        "created_by_id",
+        "default_assignee_id",
+        "default_description",
+        "default_due_days",
+        "default_priority",
+        "default_tag_ids",
+        "default_title",
+        "description",
+        "expires_at",
+        "fields",
+        "has_public_token",
+        "id",
+        "is_active",
+        "name",
+        "project_id",
+        "public_token_last_used_at",
+        "public_token_prefix",
+        "redirect_url",
+        "submission_count",
+        "submission_limit",
+        "token_created_at",
+        "updated_at"
+      ],
+      "title": "FormRead",
+      "type": "object"
+    },
+    "title": "Update form"
   },
   "update_notification_preferences": {
     "annotations": {
@@ -42000,6 +44961,7 @@
             "task.approval_requested",
             "task.approval_decided",
             "task.approval_cancelled",
+            "form.submitted",
             "webhook.test",
             "automation.rule_fired",
             "automation.rule_failed"

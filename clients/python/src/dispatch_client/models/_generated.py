@@ -462,6 +462,23 @@ class BodyImportProjectApiV1ProjectsImportPost(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class BodySubmitPublicFormApiV1PublicFormsTokenSubmissionsPost(BaseModel):
+    files: Annotated[
+        list[bytes] | None,
+        Field(
+            description="Optional attachments (bounded by count and the instance size cap).",
+            title="Files",
+        ),
+    ] = None
+    values: Annotated[
+        str, Field(description="JSON array of {field_id, value} answers.", title="Values")
+    ]
+    website: Annotated[
+        str | None,
+        Field(description="Honeypot field; real submitters leave it empty.", title="Website"),
+    ] = ""
+
+
 class BodyUploadAttachmentApiV1TasksTaskIdAttachmentsPost(BaseModel):
     comment_id: Annotated[int | None, Field(title="Comment Id")] = None
     file: Annotated[
@@ -786,6 +803,192 @@ class FieldError(BaseModel):
     field: Annotated[str, Field(title="Field")]
 
 
+class FormAnswerInput(BaseModel):
+    field_id: Annotated[int, Field(title="Field Id")]
+    value: Annotated[Any | None, Field(title="Value")] = None
+
+
+class ContentType(RootModel[str]):
+    root: Annotated[str, Field(max_length=100, title="Content Type")]
+
+
+class FormAttachmentInput(BaseModel):
+    content_type: Annotated[ContentType | None, Field(title="Content Type")] = None
+    data_base64: Annotated[str, Field(min_length=1, title="Data Base64")]
+    filename: Annotated[str, Field(max_length=255, min_length=1, title="Filename")]
+
+
+class DefaultDescription(RootModel[str]):
+    root: Annotated[str, Field(max_length=10000, title="Default Description")]
+
+
+class DefaultDueDays(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=3650, title="Default Due Days")]
+
+
+class DefaultPriority(StrEnum):
+    none = "none"
+    low = "low"
+    medium = "medium"
+    high = "high"
+    urgent = "urgent"
+
+
+class DefaultTitle(RootModel[str]):
+    root: Annotated[str, Field(max_length=500, min_length=1, title="Default Title")]
+
+
+class Description4(RootModel[str]):
+    root: Annotated[str, Field(max_length=5000, title="Description")]
+
+
+class RedirectUrl(RootModel[str]):
+    root: Annotated[str, Field(max_length=500, title="Redirect Url")]
+
+
+class SubmissionLimit(RootModel[int]):
+    root: Annotated[int, Field(gt=0, le=100000, title="Submission Limit")]
+
+
+class HelpText(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, title="Help Text")]
+
+
+class Kind2(StrEnum):
+    title = "title"
+    description = "description"
+    custom_field = "custom_field"
+
+
+class Label(RootModel[str]):
+    root: Annotated[str, Field(max_length=150, min_length=1, title="Label")]
+
+
+class FormFieldInput(BaseModel):
+    custom_field_id: Annotated[int | None, Field(title="Custom Field Id")] = None
+    help_text: Annotated[HelpText | None, Field(title="Help Text")] = None
+    id: Annotated[int | None, Field(title="Id")] = None
+    is_required: Annotated[bool | None, Field(title="Is Required")] = False
+    kind: Annotated[Kind2, Field(title="Kind")]
+    label: Annotated[Label | None, Field(title="Label")] = None
+
+
+class FormFieldRead(BaseModel):
+    custom_field_id: Annotated[int | None, Field(title="Custom Field Id")]
+    field_type: Annotated[FieldType | None, Field(title="Field Type")] = None
+    help_text: Annotated[str | None, Field(title="Help Text")]
+    id: Annotated[int, Field(title="Id")]
+    is_required: Annotated[bool, Field(title="Is Required")]
+    kind: Annotated[Kind2, Field(title="Kind")]
+    label: Annotated[str, Field(title="Label")]
+    options: Annotated[
+        list[CustomFieldOption] | None, Field(title="Options", validate_default=True)
+    ] = []
+    position_key: Annotated[str, Field(title="Position Key")]
+
+
+class ConfirmationMessage(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, title="Confirmation Message")]
+
+
+class DefaultTagIds(RootModel[list[int]]):
+    root: Annotated[list[int], Field(max_length=100, title="Default Tag Ids")]
+
+
+class Fields(RootModel[list[FormFieldInput]]):
+    root: Annotated[list[FormFieldInput], Field(max_length=50, min_length=1, title="Fields")]
+
+
+class Name4(RootModel[str]):
+    root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+
+
+class FormPatch(BaseModel):
+    confirmation_message: Annotated[
+        ConfirmationMessage | None, Field(title="Confirmation Message")
+    ] = None
+    default_assignee_id: Annotated[int | None, Field(title="Default Assignee Id")] = None
+    default_description: Annotated[
+        DefaultDescription | None, Field(title="Default Description")
+    ] = None
+    default_due_days: Annotated[DefaultDueDays | None, Field(title="Default Due Days")] = None
+    default_priority: Annotated[DefaultPriority | None, Field(title="Default Priority")] = None
+    default_tag_ids: Annotated[DefaultTagIds | None, Field(title="Default Tag Ids")] = None
+    default_title: Annotated[DefaultTitle | None, Field(title="Default Title")] = None
+    description: Annotated[Description4 | None, Field(title="Description")] = None
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")] = None
+    fields: Annotated[Fields | None, Field(title="Fields")] = None
+    is_active: Annotated[bool | None, Field(title="Is Active")] = None
+    name: Annotated[Name4 | None, Field(title="Name")] = None
+    redirect_url: Annotated[RedirectUrl | None, Field(title="Redirect Url")] = None
+    submission_limit: Annotated[SubmissionLimit | None, Field(title="Submission Limit")] = None
+
+
+class FormRead(BaseModel):
+    confirmation_message: Annotated[str, Field(title="Confirmation Message")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    default_assignee_id: Annotated[int | None, Field(title="Default Assignee Id")]
+    default_description: Annotated[str | None, Field(title="Default Description")]
+    default_due_days: Annotated[int | None, Field(title="Default Due Days")]
+    default_priority: Annotated[DefaultPriority, Field(title="Default Priority")]
+    default_tag_ids: Annotated[list[int], Field(title="Default Tag Ids")]
+    default_title: Annotated[str | None, Field(title="Default Title")]
+    description: Annotated[str | None, Field(title="Description")]
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")]
+    fields: Annotated[list[FormFieldRead], Field(title="Fields")]
+    has_public_token: Annotated[bool, Field(title="Has Public Token")]
+    id: Annotated[int, Field(title="Id")]
+    is_active: Annotated[bool, Field(title="Is Active")]
+    name: Annotated[str, Field(title="Name")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    public_token_last_used_at: Annotated[
+        AwareDatetime | None, Field(title="Public Token Last Used At")
+    ]
+    public_token_prefix: Annotated[str | None, Field(title="Public Token Prefix")]
+    redirect_url: Annotated[str | None, Field(title="Redirect Url")]
+    submission_count: Annotated[int, Field(title="Submission Count")]
+    submission_limit: Annotated[int | None, Field(title="Submission Limit")]
+    token_created_at: Annotated[AwareDatetime | None, Field(title="Token Created At")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+
+
+class Source1(StrEnum):
+    public = "public"
+    internal = "internal"
+
+
+class Status2(StrEnum):
+    accepted = "accepted"
+    spam = "spam"
+
+
+class FormSubmissionRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    form_id: Annotated[int, Field(title="Form Id")]
+    id: Annotated[int, Field(title="Id")]
+    source: Annotated[Source1, Field(title="Source")]
+    status: Annotated[Status2, Field(title="Status")]
+    submitted_by_id: Annotated[int | None, Field(title="Submitted By Id")]
+    task_id: Annotated[int | None, Field(title="Task Id")]
+    task_key: Annotated[str | None, Field(title="Task Key")]
+    values: Annotated[dict[str, Any], Field(title="Values")]
+
+
+class FormSubmit(BaseModel):
+    attachments: Annotated[
+        list[FormAttachmentInput] | None, Field(max_length=5, title="Attachments")
+    ] = None
+    values: Annotated[list[FormAnswerInput] | None, Field(max_length=100, title="Values")] = None
+
+
+class FormTokenRead(BaseModel):
+    public_path: Annotated[str, Field(title="Public Path")]
+    public_token: Annotated[str, Field(title="Public Token")]
+    token_created_at: Annotated[AwareDatetime, Field(title="Token Created At")]
+    token_prefix: Annotated[str, Field(title="Token Prefix")]
+
+
 class ImportCounts(BaseModel):
     attachments: Annotated[int | None, Field(title="Attachments")] = 0
     boards: Annotated[int | None, Field(title="Boards")] = 0
@@ -864,6 +1067,14 @@ class ItemsDashboardRead(BaseModel):
 
 class ItemsEmailOutboxRead(BaseModel):
     items: Annotated[list[EmailOutboxRead], Field(title="Items")]
+
+
+class ItemsFormRead(BaseModel):
+    items: Annotated[list[FormRead], Field(title="Items")]
+
+
+class ItemsFormSubmissionRead(BaseModel):
+    items: Annotated[list[FormSubmissionRead], Field(title="Items")]
 
 
 class KeyFact(BaseModel):
@@ -1087,10 +1298,6 @@ class DependencyEnforcement(StrEnum):
     block = "block"
 
 
-class Name4(RootModel[str]):
-    root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
-
-
 class ProjectPatch(BaseModel):
     dependency_enforcement: Annotated[
         DependencyEnforcement | None, Field(title="Dependency Enforcement")
@@ -1123,10 +1330,6 @@ class ProjectResourceCreate(BaseModel):
 
 class ProjectResourceOrder(BaseModel):
     resource_ids: Annotated[list[int] | None, Field(title="Resource Ids")] = None
-
-
-class Label(RootModel[str]):
-    root: Annotated[str, Field(max_length=150, min_length=1, title="Label")]
 
 
 class Url(RootModel[str]):
@@ -1186,6 +1389,31 @@ class ProjectTemplateRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class PublicFormField(BaseModel):
+    field_type: Annotated[FieldType | None, Field(title="Field Type")] = None
+    help_text: Annotated[str | None, Field(title="Help Text")]
+    id: Annotated[int, Field(title="Id")]
+    is_required: Annotated[bool, Field(title="Is Required")]
+    kind: Annotated[Kind2, Field(title="Kind")]
+    label: Annotated[str, Field(title="Label")]
+    options: Annotated[
+        list[CustomFieldOption] | None, Field(title="Options", validate_default=True)
+    ] = []
+
+
+class PublicFormRead(BaseModel):
+    confirmation_message: Annotated[str, Field(title="Confirmation Message")]
+    description: Annotated[str | None, Field(title="Description")]
+    fields: Annotated[list[PublicFormField], Field(title="Fields")]
+    name: Annotated[str, Field(title="Name")]
+
+
+class PublicFormSubmitRead(BaseModel):
+    confirmation_message: Annotated[str, Field(title="Confirmation Message")]
+    redirect_url: Annotated[str | None, Field(title="Redirect Url")] = None
+    submitted: Annotated[bool | None, Field(title="Submitted")] = True
+
+
 class Database(StrEnum):
     ok = "ok"
     unavailable = "unavailable"
@@ -1196,14 +1424,14 @@ class ReadinessChecks(BaseModel):
     database: Annotated[Database | None, Field(title="Database")] = Database.unavailable
 
 
-class Status2(StrEnum):
+class Status3(StrEnum):
     ready = "ready"
     not_ready = "not_ready"
 
 
 class ReadinessOut(BaseModel):
     checks: ReadinessChecks
-    status: Annotated[Status2, Field(title="Status")]
+    status: Annotated[Status3, Field(title="Status")]
     version: Annotated[str | None, Field(title="Version")] = "0.1.0"
 
 
@@ -1315,7 +1543,7 @@ class SavedFilterCreate(BaseModel):
     visible_columns: Annotated[list[str] | None, Field(title="Visible Columns")] = None
 
 
-class Name7(RootModel[str]):
+class Name8(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
 
 
@@ -1323,7 +1551,7 @@ class SavedFilterPatch(BaseModel):
     criteria: Annotated[dict[str, Any] | None, Field(title="Criteria")] = None
     group_by: Annotated[str | None, Field(title="Group By")] = None
     layout: Annotated[Layout | None, Field(title="Layout")] = None
-    name: Annotated[Name7 | None, Field(title="Name")] = None
+    name: Annotated[Name8 | None, Field(title="Name")] = None
     project_id: Annotated[int | None, Field(title="Project Id")] = None
     sharing: Annotated[Sharing4 | None, Field(title="Sharing")] = None
     sort: Annotated[str | None, Field(title="Sort")] = None
@@ -1349,7 +1577,7 @@ class SavedFilterRead(BaseModel):
     visible_columns: Annotated[list[str], Field(title="Visible Columns")]
 
 
-class Status3(StrEnum):
+class Status4(StrEnum):
     pending = "pending"
     running = "running"
     succeeded = "succeeded"
@@ -1370,7 +1598,7 @@ class SchedulerJobRead(BaseModel):
     max_attempts: Annotated[int, Field(title="Max Attempts")]
     payload: Annotated[dict[str, Any], Field(title="Payload")]
     run_at: Annotated[AwareDatetime, Field(title="Run At")]
-    status: Annotated[Status3, Field(title="Status")]
+    status: Annotated[Status4, Field(title="Status")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
@@ -1491,7 +1719,7 @@ class StatusPatch(BaseModel):
     category: Annotated[Category | None, Field(title="Category")] = None
     color: Annotated[Color | None, Field(title="Color")] = None
     is_default: Annotated[bool | None, Field(title="Is Default")] = None
-    name: Annotated[Name7 | None, Field(title="Name")] = None
+    name: Annotated[Name8 | None, Field(title="Name")] = None
     wip_limit: Annotated[WipLimit | None, Field(title="Wip Limit")] = None
 
 
@@ -1714,7 +1942,7 @@ class TaskTemplateInstantiate(BaseModel):
     title: Annotated[Title4 | None, Field(title="Title")] = None
 
 
-class Name9(RootModel[str]):
+class Name10(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
 
 
@@ -1890,13 +2118,14 @@ class EventType(StrEnum):
     task_approval_requested = "task.approval_requested"
     task_approval_decided = "task.approval_decided"
     task_approval_cancelled = "task.approval_cancelled"
+    form_submitted = "form.submitted"
     webhook_test = "webhook.test"
     automation_rule_fired = "automation.rule_fired"
     automation_rule_failed = "automation.rule_failed"
 
 
 class WebhookSubscriptionCreate(BaseModel):
-    event_types: Annotated[list[EventType], Field(max_length=26, min_length=1, title="Event Types")]
+    event_types: Annotated[list[EventType], Field(max_length=27, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -1915,7 +2144,7 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-    root: Annotated[list[EventType], Field(max_length=26, min_length=1, title="Event Types")]
+    root: Annotated[list[EventType], Field(max_length=27, min_length=1, title="Event Types")]
 
 
 class Url1(RootModel[str]):
@@ -1938,6 +2167,13 @@ class WebhookSubscriptionRead(BaseModel):
     secret_set: Annotated[bool, Field(title="Secret Set")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     url: Annotated[str, Field(title="Url")]
+
+
+class Kind5(StrEnum):
+    count = "count"
+    completion = "completion"
+    overdue = "overdue"
+    workload = "workload"
 
 
 class WorkloadRow(BaseModel):
@@ -1974,7 +2210,7 @@ class WorkspaceMemberRead(BaseModel):
 
 class WorkspacePatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
-    name: Annotated[Name9 | None, Field(title="Name")] = None
+    name: Annotated[Name10 | None, Field(title="Name")] = None
 
 
 class WorkspaceRead(BaseModel):
@@ -2178,6 +2414,62 @@ class ErrorResponse(BaseModel):
     status: Annotated[int, Field(title="Status")]
     title: Annotated[str, Field(title="Title")]
     type: Annotated[str | None, Field(title="Type")] = "about:blank"
+
+
+class FormCreate(BaseModel):
+    confirmation_message: Annotated[
+        str | None, Field(max_length=2000, title="Confirmation Message")
+    ] = "Thanks! Your request was received."
+    default_assignee_id: Annotated[int | None, Field(title="Default Assignee Id")] = None
+    default_description: Annotated[
+        DefaultDescription | None, Field(title="Default Description")
+    ] = None
+    default_due_days: Annotated[DefaultDueDays | None, Field(title="Default Due Days")] = None
+    default_priority: Annotated[DefaultPriority | None, Field(title="Default Priority")] = (
+        DefaultPriority.none
+    )
+    default_tag_ids: Annotated[list[int] | None, Field(max_length=100, title="Default Tag Ids")] = (
+        None
+    )
+    default_title: Annotated[DefaultTitle | None, Field(title="Default Title")] = None
+    description: Annotated[Description4 | None, Field(title="Description")] = None
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")] = None
+    fields: Annotated[list[FormFieldInput], Field(max_length=50, min_length=1, title="Fields")]
+    is_active: Annotated[bool | None, Field(title="Is Active")] = True
+    name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+    redirect_url: Annotated[RedirectUrl | None, Field(title="Redirect Url")] = None
+    submission_limit: Annotated[SubmissionLimit | None, Field(title="Submission Limit")] = None
+
+
+class FormCreated(BaseModel):
+    confirmation_message: Annotated[str, Field(title="Confirmation Message")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    default_assignee_id: Annotated[int | None, Field(title="Default Assignee Id")]
+    default_description: Annotated[str | None, Field(title="Default Description")]
+    default_due_days: Annotated[int | None, Field(title="Default Due Days")]
+    default_priority: Annotated[DefaultPriority, Field(title="Default Priority")]
+    default_tag_ids: Annotated[list[int], Field(title="Default Tag Ids")]
+    default_title: Annotated[str | None, Field(title="Default Title")]
+    description: Annotated[str | None, Field(title="Description")]
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")]
+    fields: Annotated[list[FormFieldRead], Field(title="Fields")]
+    has_public_token: Annotated[bool, Field(title="Has Public Token")]
+    id: Annotated[int, Field(title="Id")]
+    is_active: Annotated[bool, Field(title="Is Active")]
+    name: Annotated[str, Field(title="Name")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    public_path: Annotated[str | None, Field(title="Public Path")] = None
+    public_token: Annotated[str | None, Field(title="Public Token")] = None
+    public_token_last_used_at: Annotated[
+        AwareDatetime | None, Field(title="Public Token Last Used At")
+    ]
+    public_token_prefix: Annotated[str | None, Field(title="Public Token Prefix")]
+    redirect_url: Annotated[str | None, Field(title="Redirect Url")]
+    submission_count: Annotated[int, Field(title="Submission Count")]
+    submission_limit: Annotated[int | None, Field(title="Submission Limit")]
+    token_created_at: Annotated[AwareDatetime | None, Field(title="Token Created At")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
 class InboxEntryRead(BaseModel):
@@ -2472,7 +2764,7 @@ class TaskTemplatePatch(BaseModel):
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name9 | None, Field(title="Name")] = None
+    name: Annotated[Name10 | None, Field(title="Name")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
     status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
     subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
@@ -2512,7 +2804,7 @@ class TemplateField(BaseModel):
 class WidgetDataRead(BaseModel):
     buckets: Annotated[list[BreakdownBucket] | None, Field(title="Buckets")] = None
     completion: Annotated[list[CompletionPoint] | None, Field(title="Completion")] = None
-    kind: Annotated[Kind, Field(title="Kind")]
+    kind: Annotated[Kind5, Field(title="Kind")]
     overdue: OverdueData | None = None
     title: Annotated[str, Field(title="Title")]
     total: Annotated[int | None, Field(title="Total")] = None

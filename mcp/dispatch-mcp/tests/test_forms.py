@@ -138,7 +138,7 @@ class TestWrites:
             ]
         )
         assert do_regenerate_form_token(client, 3, 5)["public_token"] == "new"
-        assert do_revoke_form_token(client, 3, 5)["success"] is True
+        assert do_revoke_form_token(client, 3, 5) == {"deleted": True, "status": 204}
         assert [(call.method, call.path) for call in client.calls] == [
             ("POST", "/projects/3/forms/5/token"),
             ("DELETE", "/projects/3/forms/5/token"),

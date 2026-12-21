@@ -57,7 +57,7 @@ unknown `DISPATCH_TOOLS` entries abort with close/substring suggestions
 (run `search_tools` or see the tool tables below for valid names).
 
 Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
-`tasks`, `comments`, `custom_fields`, `templates`, `saved_filters`, `search`,
+`tasks`, `comments`, `custom_fields`, `templates`, `forms`, `saved_filters`, `search`,
 `inbox`, `notifications`, `dashboards`, `approvals`, `automations`, `webhooks`,
 `export`. A narrowed
 scope is reflected in `tools/list`, `tools/call` (out-of-scope names are

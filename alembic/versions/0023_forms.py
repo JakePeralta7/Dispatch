@@ -1,7 +1,7 @@
 """Project forms, builder fields and submission history.
 
-Additive migration on the 0016 head (provisional number: the orchestrator
-renumbers it on rebase):
+Additive migration on the 0022 head (renumbered from the provisional 0017
+after rebasing onto main's 0017-0022 chain):
 
 * ``form`` -- a project intake definition with task defaults, an optional
   hashed public capability token (plaintext never stored), expiry, submission
@@ -13,8 +13,8 @@ renumbers it on rebase):
 
 Downgrade drops the three tables and nothing pre-existing.
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0023
+Revises: 0022
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0017"
-down_revision: str | None = "0016"
+revision: str = "0023"
+down_revision: str | None = "0022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
