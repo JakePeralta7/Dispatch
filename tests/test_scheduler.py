@@ -561,9 +561,7 @@ async def test_bulk_category_completion_materialises_one_successor(
     tasks = await _tasks(db_session, env["project"])
     # source + blocked task + exactly one successor
     assert len(tasks) == 3
-    successor = next(
-        task for task in tasks if task.id not in (source["id"], blocked["id"])
-    )
+    successor = next(task for task in tasks if task.id not in (source["id"], blocked["id"]))
     assert successor.due_date == due + timedelta(days=1)
     rule = await db_session.scalar(
         select(TaskRecurrence)

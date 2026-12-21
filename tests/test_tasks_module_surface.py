@@ -27,10 +27,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 
 # Post-split sizes. Every budget is the module's actual size, so growth fails
-# until it is deliberately accounted for. EAB82 moved the custom-field
-# planning out of mutations into app.services.custom_fields; reads keeps only
-# one query object param, the batched value read and one helper call. The
-# package total (1997) is still below the pre-EAB87 ceiling (2009).
+# until it is deliberately accounted for. The package total is the sum of the
+# per-module budgets (3394 after bulk operations, recurrence materialisation
+# and dependencies landed) and only falls when a budget is lowered.
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 103,
     "activity.py": 95,
