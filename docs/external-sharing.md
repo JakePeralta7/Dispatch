@@ -67,8 +67,8 @@ A ShareLink is a bearer capability for exactly one target:
 - `task` -- one task of the project.
 
 Creation is project admin+ and lives under
-`/api/v1/projects/{project_id}/share-links` (list/get are viewer+; create and
-revoke are admin+). The token is a 256-bit URL-safe secret shown **once** in
+`/api/v1/projects/{project_id}/share-links` (list/get/create/revoke are
+admin+). The token is a 256-bit URL-safe secret shown **once** in
 the create response; only its SHA-256 hex is stored (`token_hash`), with a
 short display `token_prefix`.
 

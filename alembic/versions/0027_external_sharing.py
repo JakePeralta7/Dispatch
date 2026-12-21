@@ -1,6 +1,7 @@
 """External sharing (E19): public share links and the guest membership roles.
 
-Additive migration on the 0024 head:
+Additive migration on the 0026 head (renumbered from the provisional 0025
+after rebasing onto EAB-101 time tracking 0025 and EAB-100 workload 0026):
 
 * ``share_link`` -- one hashed-token, read-only capability per target
   (project, board or task), with optional password hash, expiry and
@@ -15,8 +16,8 @@ workspace memberships and their project grants are removed (never silently
 promoted to viewer, which would grant workspace-wide access) and commenter
 project rows become viewer (read-only).
 
-Revision ID: 0025
-Revises: 0024
+Revision ID: 0027
+Revises: 0026
 Create Date: 2026-12-21 00:00:00.000000
 """
 
@@ -28,8 +29,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0025"
-down_revision: str | None = "0024"
+revision: str = "0027"
+down_revision: str | None = "0026"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

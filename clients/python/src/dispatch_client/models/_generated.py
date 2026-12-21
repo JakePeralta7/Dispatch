@@ -1100,6 +1100,39 @@ class GoalSummaryRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class Access(StrEnum):
+    read = "read"
+    comment = "comment"
+
+
+class GuestProjectGrant(BaseModel):
+    access: Annotated[Access | None, Field(title="Access")] = Access.read
+    project_id: Annotated[int, Field(title="Project Id")]
+
+
+class Role(StrEnum):
+    viewer = "viewer"
+    commenter = "commenter"
+
+
+class GuestProjectGrantRead(BaseModel):
+    access: Annotated[Access, Field(title="Access")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    project_key: Annotated[str, Field(title="Project Key")]
+    project_name: Annotated[str, Field(title="Project Name")]
+    role: Annotated[Role, Field(title="Role")]
+
+
+class GuestRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    display_name: Annotated[str, Field(title="Display Name")]
+    project_grants: Annotated[list[GuestProjectGrantRead], Field(title="Project Grants")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    user_id: Annotated[int, Field(title="User Id")]
+    username: Annotated[str, Field(title="Username")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
 class ImportCounts(BaseModel):
     attachments: Annotated[int | None, Field(title="Attachments")] = 0
     boards: Annotated[int | None, Field(title="Boards")] = 0
@@ -1192,6 +1225,10 @@ class ItemsFormSubmissionRead(BaseModel):
 
 class ItemsGoalSummaryRead(BaseModel):
     items: Annotated[list[GoalSummaryRead], Field(title="Items")]
+
+
+class ItemsGuestRead(BaseModel):
+    items: Annotated[list[GuestRead], Field(title="Items")]
 
 
 class KeyFact(BaseModel):
@@ -1419,26 +1456,28 @@ class ProjectCustomFieldRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
-class Role(StrEnum):
+class Role1(StrEnum):
     owner = "owner"
     admin = "admin"
     member = "member"
+    commenter = "commenter"
     viewer = "viewer"
+    guest = "guest"
 
 
 class ProjectMemberCreate(BaseModel):
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
     user_id: Annotated[int, Field(title="User Id")]
 
 
 class ProjectMemberPatch(BaseModel):
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
 
 
 class ProjectMemberRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     display_name: Annotated[str, Field(title="Display Name")]
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
     user_id: Annotated[int, Field(title="User Id")]
     username: Annotated[str, Field(title="Username")]
 
@@ -1490,7 +1529,7 @@ class ProjectRead(BaseModel):
     is_archived: Annotated[bool, Field(title="Is Archived")]
     key_prefix: Annotated[str, Field(title="Key Prefix")]
     name: Annotated[str, Field(title="Name")]
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
     slug: Annotated[str, Field(title="Slug")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]
@@ -1583,6 +1622,10 @@ class ProjectTemplateRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class PublicBoardInfo(BaseModel):
+    name: Annotated[str, Field(title="Name")]
+
+
 class Kind8(StrEnum):
     title = "title"
     description = "description"
@@ -1612,6 +1655,35 @@ class PublicFormSubmitRead(BaseModel):
     confirmation_message: Annotated[str, Field(title="Confirmation Message")]
     redirect_url: Annotated[str | None, Field(title="Redirect Url")] = None
     submitted: Annotated[bool | None, Field(title="Submitted")] = True
+
+
+class PublicProjectInfo(BaseModel):
+    description: Annotated[str | None, Field(title="Description")]
+    key: Annotated[str, Field(title="Key")]
+    name: Annotated[str, Field(title="Name")]
+
+
+class Scope(StrEnum):
+    project = "project"
+    board = "board"
+    task = "task"
+
+
+class PublicStatusInfo(BaseModel):
+    category: Annotated[str, Field(title="Category")]
+    name: Annotated[str, Field(title="Name")]
+
+
+class PublicTaskSummary(BaseModel):
+    assignee: Annotated[str | None, Field(title="Assignee")]
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")]
+    is_completed: Annotated[bool, Field(title="Is Completed")]
+    key: Annotated[str, Field(title="Key")]
+    priority: Annotated[str, Field(title="Priority")]
+    status: Annotated[str, Field(title="Status")]
+    status_category: Annotated[str, Field(title="Status Category")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
 class Database(StrEnum):
@@ -1895,6 +1967,70 @@ class SetupStatusRead(BaseModel):
     setup_completed: Annotated[bool, Field(title="Setup Completed")]
 
 
+class Password(RootModel[str]):
+    root: Annotated[str, Field(max_length=128, min_length=8, title="Password")]
+
+
+class ShareLinkCreate(BaseModel):
+    board_id: Annotated[int | None, Field(title="Board Id")] = None
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")] = None
+    label: Annotated[Label | None, Field(title="Label")] = None
+    password: Annotated[Password | None, Field(title="Password")] = None
+    scope: Annotated[Scope, Field(title="Scope")]
+    task_id: Annotated[int | None, Field(title="Task Id")] = None
+
+
+class ShareLinkCreated(BaseModel):
+    access_count: Annotated[int, Field(title="Access Count")]
+    board_id: Annotated[int | None, Field(title="Board Id")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")]
+    has_password: Annotated[bool, Field(title="Has Password")]
+    id: Annotated[int, Field(title="Id")]
+    is_expired: Annotated[bool, Field(title="Is Expired")]
+    label: Annotated[str | None, Field(title="Label")]
+    last_used_at: Annotated[AwareDatetime | None, Field(title="Last Used At")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    public_path: Annotated[str, Field(title="Public Path")]
+    revoked_at: Annotated[AwareDatetime | None, Field(title="Revoked At")]
+    scope: Annotated[Scope, Field(title="Scope")]
+    task_id: Annotated[int | None, Field(title="Task Id")]
+    token: Annotated[str, Field(title="Token")]
+    token_prefix: Annotated[str, Field(title="Token Prefix")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class ShareLinkRead(BaseModel):
+    access_count: Annotated[int, Field(title="Access Count")]
+    board_id: Annotated[int | None, Field(title="Board Id")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    expires_at: Annotated[AwareDatetime | None, Field(title="Expires At")]
+    has_password: Annotated[bool, Field(title="Has Password")]
+    id: Annotated[int, Field(title="Id")]
+    is_expired: Annotated[bool, Field(title="Is Expired")]
+    label: Annotated[str | None, Field(title="Label")]
+    last_used_at: Annotated[AwareDatetime | None, Field(title="Last Used At")]
+    project_id: Annotated[int, Field(title="Project Id")]
+    revoked_at: Annotated[AwareDatetime | None, Field(title="Revoked At")]
+    scope: Annotated[Scope, Field(title="Scope")]
+    task_id: Annotated[int | None, Field(title="Task Id")]
+    token_prefix: Annotated[str, Field(title="Token Prefix")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class ShareUnlockRead(BaseModel):
+    expires_at: Annotated[AwareDatetime, Field(title="Expires At")]
+    unlock_token: Annotated[str, Field(title="Unlock Token")]
+
+
+class ShareUnlockRequest(BaseModel):
+    password: Annotated[str, Field(max_length=1024, min_length=1, title="Password")]
+
+
 class Category(StrEnum):
     todo = "todo"
     in_progress = "in_progress"
@@ -2172,7 +2308,7 @@ class TaskTimeSummaryRead(BaseModel):
 
 
 class TemplateAssignee(BaseModel):
-    role: Annotated[Role | None, Field(title="Role")] = None
+    role: Annotated[Role1 | None, Field(title="Role")] = None
     user_id: Annotated[int, Field(title="User Id")]
 
 
@@ -2556,7 +2692,7 @@ class Granularity(StrEnum):
     month = "month"
 
 
-class Scope(StrEnum):
+class Scope4(StrEnum):
     project = "project"
     workspace = "workspace"
 
@@ -2615,18 +2751,18 @@ class WorkspaceCreate(BaseModel):
 
 
 class WorkspaceMemberCreate(BaseModel):
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
     user_id: Annotated[int, Field(title="User Id")]
 
 
 class WorkspaceMemberPatch(BaseModel):
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
 
 
 class WorkspaceMemberRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     display_name: Annotated[str, Field(title="Display Name")]
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
     user_id: Annotated[int, Field(title="User Id")]
     username: Annotated[str, Field(title="Username")]
 
@@ -2641,7 +2777,7 @@ class WorkspaceRead(BaseModel):
     description: Annotated[str | None, Field(title="Description")]
     id: Annotated[int, Field(title="Id")]
     name: Annotated[str, Field(title="Name")]
-    role: Annotated[Role, Field(title="Role")]
+    role: Annotated[Role1, Field(title="Role")]
     slug: Annotated[str, Field(title="Slug")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
@@ -2921,6 +3057,18 @@ class GoalRead(BaseModel):
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 
+class GuestCreate(BaseModel):
+    project_grants: Annotated[
+        list[GuestProjectGrant] | None, Field(title="Project Grants", validate_default=True)
+    ] = []
+    send_invitation: Annotated[bool | None, Field(title="Send Invitation")] = False
+    user_id: Annotated[int, Field(title="User Id")]
+
+
+class GuestPatch(BaseModel):
+    project_grants: Annotated[list[GuestProjectGrant], Field(title="Project Grants")]
+
+
 class InboxEntryRead(BaseModel):
     actor: UserRef | None
     actor_id: Annotated[int | None, Field(title="Actor Id")]
@@ -2995,6 +3143,10 @@ class ItemsSchedulerJobRead(BaseModel):
 
 class ItemsSessionRead(BaseModel):
     items: Annotated[list[SessionRead], Field(title="Items")]
+
+
+class ItemsShareLinkRead(BaseModel):
+    items: Annotated[list[ShareLinkRead], Field(title="Items")]
 
 
 class ItemsStatusRead(BaseModel):
@@ -3109,6 +3261,21 @@ class ProjectTemplateInstantiateRead(BaseModel):
     replayed: Annotated[bool | None, Field(title="Replayed")] = False
     task_keys: Annotated[dict[str, str] | None, Field(title="Task Keys")] = None
     warnings: Annotated[list[ImportMessage] | None, Field(title="Warnings")] = None
+
+
+class PublicTaskDetail(BaseModel):
+    assignee: Annotated[str | None, Field(title="Assignee")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    description_text: Annotated[str | None, Field(title="Description Text")]
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")]
+    is_completed: Annotated[bool, Field(title="Is Completed")]
+    key: Annotated[str, Field(title="Key")]
+    priority: Annotated[str, Field(title="Priority")]
+    status: Annotated[str, Field(title="Status")]
+    status_category: Annotated[str, Field(title="Status Category")]
+    subtasks: Annotated[list[PublicTaskSummary], Field(title="Subtasks")]
+    title: Annotated[str, Field(title="Title")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
 class RunningTimerRead(BaseModel):
@@ -3415,6 +3582,20 @@ class ProjectTemplateSnapshot(BaseModel):
     tasks: Annotated[list[TemplateTask] | None, Field(title="Tasks")] = None
 
 
+class PublicShareRead(BaseModel):
+    board: PublicBoardInfo | None = None
+    project: PublicProjectInfo
+    scope: Annotated[Scope, Field(title="Scope")]
+    statuses: Annotated[
+        list[PublicStatusInfo] | None, Field(title="Statuses", validate_default=True)
+    ] = []
+    task: PublicTaskDetail | None = None
+    tasks: Annotated[
+        list[PublicTaskSummary] | None, Field(title="Tasks", validate_default=True)
+    ] = []
+    truncated: Annotated[bool | None, Field(title="Truncated")] = False
+
+
 class SearchItems(BaseModel):
     items: Annotated[list[SearchResultRead], Field(title="Items")]
     next_cursor: Annotated[str | None, Field(title="Next Cursor")] = None
@@ -3493,7 +3674,7 @@ class WorkloadRead(BaseModel):
     project_id: Annotated[int | None, Field(title="Project Id")]
     rows: Annotated[list[WorkloadRowRead], Field(title="Rows")]
     rows_truncated: Annotated[bool, Field(title="Rows Truncated")]
-    scope: Annotated[Scope, Field(title="Scope")]
+    scope: Annotated[Scope4, Field(title="Scope")]
     workspace_id: Annotated[int, Field(title="Workspace Id")]
 
 

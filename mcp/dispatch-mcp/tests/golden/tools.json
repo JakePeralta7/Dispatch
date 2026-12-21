@@ -22955,12 +22955,12 @@
           "title": "PriorityEnum",
           "type": "string"
         },
-        "Scope": {
+        "Scope4": {
           "enum": [
             "project",
             "workspace"
           ],
-          "title": "Scope",
+          "title": "Scope4",
           "type": "string"
         },
         "WorkloadBucketRead": {
@@ -23349,7 +23349,8 @@
           "type": "boolean"
         },
         "scope": {
-          "$ref": "#/$defs/Scope"
+          "$ref": "#/$defs/Scope4",
+          "title": "Scope"
         },
         "workspace_id": {
           "title": "Workspace Id",
@@ -28677,12 +28678,12 @@
           "title": "PriorityEnum",
           "type": "string"
         },
-        "Scope": {
+        "Scope4": {
           "enum": [
             "project",
             "workspace"
           ],
-          "title": "Scope",
+          "title": "Scope4",
           "type": "string"
         },
         "WorkloadBucketRead": {
@@ -29071,7 +29072,8 @@
           "type": "boolean"
         },
         "scope": {
-          "$ref": "#/$defs/Scope"
+          "$ref": "#/$defs/Scope4",
+          "title": "Scope"
         },
         "workspace_id": {
           "title": "Workspace Id",

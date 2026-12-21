@@ -59,7 +59,7 @@ unknown `DISPATCH_TOOLS` entries abort with close/substring suggestions
 Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
 `tasks`, `comments`, `custom_fields`, `templates`, `forms`, `saved_filters`, `search`,
 `inbox`, `notifications`, `dashboards`, `approvals`, `automations`, `webhooks`,
-`export`, `sharing`. A narrowed
+`export`, `goals`, `overview`, `sharing`, `time_tracking`, `workload`. A narrowed
 scope is reflected in `tools/list`, `tools/call` (out-of-scope names are
 unknown), and `search_tools`/`get_tool_details` (they only see exposed
 tools).
