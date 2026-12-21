@@ -59,7 +59,7 @@ unknown `DISPATCH_TOOLS` entries abort with close/substring suggestions
 Available toolsets: `core`, `workspaces`, `projects`, `boards`, `statuses`,
 `tasks`, `comments`, `custom_fields`, `templates`, `forms`, `saved_filters`, `search`,
 `inbox`, `notifications`, `dashboards`, `approvals`, `automations`, `webhooks`,
-`export`. A narrowed
+`export`, `sharing`. A narrowed
 scope is reflected in `tools/list`, `tools/call` (out-of-scope names are
 unknown), and `search_tools`/`get_tool_details` (they only see exposed
 tools).
@@ -324,6 +324,10 @@ mode and toolset scope):
 | `list_workspace_members` | `GET /workspaces/{id}/members` |
 | `list_workspace_custom_fields` | `GET /workspaces/{workspace_id}/custom-fields` (optional `include_archived`) |
 | `get_workspace_custom_field` | `GET /workspaces/{workspace_id}/custom-fields/{field_id}` |
+| `list_share_links` | `GET /projects/{project_id}/share-links` (metadata only; never the token) |
+| `get_share_link` | `GET /projects/{project_id}/share-links/{share_link_id}` |
+| `list_guests` | `GET /workspaces/{workspace_id}/guests` (guests and their project grants) |
+| `get_guest` | `GET /workspaces/{workspace_id}/guests/{user_id}` |
 | `list_projects` | `GET /projects`, or `GET /workspaces/{workspace_id}/projects` when `workspace_id` is given |
 | `get_project` | `GET /projects/{id}` |
 | `get_project_overview` | `GET /projects/{project_id}/overview` (brief, key facts, resources, health chip) |
@@ -404,6 +408,11 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `add_workspace_member` | `POST /workspaces/{id}/members` |
 | `update_workspace_member` | `PATCH /workspaces/{id}/members/{user_id}` |
 | `remove_workspace_member` | `DELETE /workspaces/{id}/members/{user_id} (destructive, confirm=true)` |
+| `create_share_link` | `POST /projects/{project_id}/share-links` (token returned once) |
+| `revoke_share_link` | `DELETE /projects/{project_id}/share-links/{share_link_id} (destructive, confirm=true)` |
+| `invite_guest` | `POST /workspaces/{workspace_id}/guests` |
+| `update_guest` | `PATCH /workspaces/{workspace_id}/guests/{user_id}` (replaces project grants) |
+| `revoke_guest` | `DELETE /workspaces/{workspace_id}/guests/{user_id} (destructive, confirm=true)` |
 | `create_workspace_custom_field` | `POST /workspaces/{workspace_id}/custom-fields` |
 | `update_workspace_custom_field` | `PATCH /workspaces/{workspace_id}/custom-fields/{field_id}` |
 | `delete_workspace_custom_field` | `DELETE /workspaces/{workspace_id}/custom-fields/{field_id} (destructive, confirm=true)` |

@@ -11,7 +11,51 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-Role = Literal["owner", "admin", "member", "viewer"]
+#: Workspace roles (owner/admin/member/viewer/guest) plus the project-only
+#: commenter grant.
+Role = Literal["owner", "admin", "member", "commenter", "viewer", "guest"]
+
+ShareScope = Literal["project", "board", "task"]
+
+GuestAccess = Literal["read", "comment"]
+
+ShareLinkId = Annotated[
+    int,
+    Field(description="Share-link id within its project.", ge=1),
+]
+
+ExpiresAt = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optional ISO 8601 expiry timestamp with timezone (for example "
+            "2027-01-31T12:00:00+00:00); after it the link is a uniform 404."
+        )
+    ),
+]
+
+SharePassword = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optional link password (8-128 characters). It is hashed at rest and "
+            "never returned; visitors unlock with it."
+        ),
+        min_length=8,
+        max_length=128,
+    ),
+]
+
+ProjectGrants = Annotated[
+    list[dict[str, Any]] | None,
+    Field(
+        description=(
+            "Project grants: objects {project_id, access} where access is 'read' "
+            "(read-only) or 'comment' (read plus comment). Only live projects of "
+            "the guest's workspace are accepted."
+        )
+    ),
+]
 
 WorkspaceId = Annotated[
     int,
@@ -333,6 +377,8 @@ __all__ = [
     "DryRun",
     "Emoji",
     "ExpectedUpdatedAt",
+    "ExpiresAt",
+    "GuestAccess",
     "ExportDocument",
     "GoalId",
     "IdempotencyKey",
@@ -343,10 +389,14 @@ __all__ = [
     "ParentCommentId",
     "PlanToken",
     "PortfolioId",
+    "ProjectGrants",
     "ProjectId",
     "ResolvedFilter",
     "RelationId",
     "Role",
+    "ShareLinkId",
+    "SharePassword",
+    "ShareScope",
     "StatusId",
     "TagId",
     "AssigneeIds",

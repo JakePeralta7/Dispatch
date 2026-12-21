@@ -246,6 +246,16 @@ TOOL_TOOLSET: dict[str, str] = {
     "rotate_webhook_secret": "webhooks",
     "test_webhook": "webhooks",
     "update_webhook": "webhooks",
+    # sharing
+    "create_share_link": "sharing",
+    "get_guest": "sharing",
+    "get_share_link": "sharing",
+    "invite_guest": "sharing",
+    "list_guests": "sharing",
+    "list_share_links": "sharing",
+    "revoke_guest": "sharing",
+    "revoke_share_link": "sharing",
+    "update_guest": "sharing",
     # workspaces
     "add_workspace_member": "workspaces",
     "create_workspace": "workspaces",

@@ -14,6 +14,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `timesheets.list/get/submit/withdraw/approve/reject`) with a typed
   `time_tracking` resource, regenerated wire models and registry coverage
   (136 operations).
+- External-sharing operations: `share_links.list/create/get/revoke` and
+  `guests.list/invite/get/update/revoke` plus `guests.projects.grant/revoke`,
+  with typed `ShareLinksResource`/`GuestsResource` methods, generated wire
+  models and registry coverage. Share-link creation returns the capability
+  token exactly once; guest grants are read or comment only.
 - Approval operations (`approvals.list`, `tasks.approval.get`,
   `tasks.approval.request`, `tasks.approval.decide`,
   `tasks.approval.cancel`) with typed `TasksResource` methods, generated
