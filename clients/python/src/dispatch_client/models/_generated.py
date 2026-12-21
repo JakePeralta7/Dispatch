@@ -5,7 +5,7 @@ from datetime import date as date_aliased
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, RootModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
 
 
 class ActionStatus(BaseModel):
@@ -76,13 +76,280 @@ class ApiTokenRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
-class BoardCreate(BaseModel):
-    is_default: Annotated[bool | None, Field(title="Is Default")] = False
-    name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+class CommentBody(RootModel[str]):
+    root: Annotated[str, Field(max_length=5000, min_length=1, title="Comment Body")]
+
+
+class DateOffsetDays(RootModel[int]):
+    root: Annotated[int, Field(ge=-3650, le=3650, title="Date Offset Days")]
+
+
+class Priority(StrEnum):
+    none = "none"
+    low = "low"
+    medium = "medium"
+    high = "high"
+    urgent = "urgent"
+
+
+class TagIds(RootModel[list[int]]):
+    root: Annotated[list[int], Field(max_length=100, title="Tag Ids")]
+
+
+class Title(RootModel[str]):
+    root: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
+
+
+class Type(StrEnum):
+    assign = "assign"
+    add_assignee = "add_assignee"
+    set_status = "set_status"
+    set_priority = "set_priority"
+    set_due_date = "set_due_date"
+    set_start_date = "set_start_date"
+    add_tags = "add_tags"
+    remove_tags = "remove_tags"
+    add_watcher = "add_watcher"
+    add_comment = "add_comment"
+    notify = "notify"
+    create_task = "create_task"
+    call_webhook = "call_webhook"
+    set_board = "set_board"
+    set_custom_field = "set_custom_field"
+
+
+class UserIds(RootModel[list[int]]):
+    root: Annotated[list[int], Field(max_length=100, title="User Ids")]
+
+
+class Value(RootModel[list[str | int]]):
+    root: Annotated[list[str | int], Field(max_length=100, title="Value")]
+
+
+class AutomationAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    acknowledge_blockers: Annotated[bool | None, Field(title="Acknowledge Blockers")] = None
+    board_id: Annotated[int | None, Field(title="Board Id")] = None
+    comment_body: Annotated[CommentBody | None, Field(title="Comment Body")] = None
+    date: Annotated[date_aliased | None, Field(title="Date")] = None
+    date_offset_days: Annotated[DateOffsetDays | None, Field(title="Date Offset Days")] = None
+    key: Annotated[str | None, Field(title="Key")] = None
+    priority: Annotated[Priority | None, Field(title="Priority")] = None
+    status_id: Annotated[int | None, Field(title="Status Id")] = None
+    subtask: Annotated[bool | None, Field(title="Subtask")] = None
+    tag_ids: Annotated[TagIds | None, Field(title="Tag Ids")] = None
+    title: Annotated[Title | None, Field(title="Title")] = None
+    type: Annotated[Type, Field(title="Type")]
+    user_id: Annotated[int | None, Field(title="User Id")] = None
+    user_ids: Annotated[UserIds | None, Field(title="User Ids")] = None
+    value: Annotated[str | int | float | bool | Value | None, Field(title="Value")] = None
+    webhook_id: Annotated[int | None, Field(title="Webhook Id")] = None
+
+
+class AutomationActionPreview(BaseModel):
+    detail: Annotated[str | None, Field(title="Detail")] = None
+    index: Annotated[int, Field(title="Index")]
+    type: Annotated[str, Field(title="Type")]
+    valid: Annotated[bool, Field(title="Valid")]
+
+
+class AutomationCatalogRead(BaseModel):
+    action_types: Annotated[list[str], Field(title="Action Types")]
+    condition_fields: Annotated[list[str], Field(title="Condition Fields")]
+    operators: Annotated[list[str], Field(title="Operators")]
+    run_statuses: Annotated[list[str], Field(title="Run Statuses")]
+    triggers: Annotated[list[str], Field(title="Triggers")]
+
+
+class FieldModel(StrEnum):
+    status = "status"
+    category = "category"
+    assignee = "assignee"
+    co_assignee = "co_assignee"
+    priority = "priority"
+    tags = "tags"
+    custom_field = "custom_field"
+    due_date = "due_date"
+    start_date = "start_date"
+    title = "title"
+    description = "description"
+
+
+class Op(StrEnum):
+    eq = "eq"
+    ne = "ne"
+    in_ = "in"
+    not_in = "not_in"
+    contains = "contains"
+    not_contains = "not_contains"
+    is_empty = "is_empty"
+    is_not_empty = "is_not_empty"
+    before = "before"
+    after = "after"
+    within_days = "within_days"
+
+
+class AutomationCondition(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    field: Annotated[FieldModel, Field(title="Field")]
+    key: Annotated[str | None, Field(title="Key")] = None
+    op: Annotated[Op, Field(title="Op")]
+    value: Annotated[str | int | float | bool | Value | None, Field(title="Value")] = None
+
+
+class AutomationConditionResult(BaseModel):
+    actual: Annotated[str | None, Field(title="Actual")] = None
+    field: Annotated[str, Field(title="Field")]
+    index: Annotated[int, Field(title="Index")]
+    matched: Annotated[bool, Field(title="Matched")]
+    op: Annotated[str, Field(title="Op")]
+
+
+class Match(StrEnum):
+    all = "all"
+    any = "any"
+
+
+class AutomationConditions(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    items: Annotated[list[AutomationCondition] | None, Field(max_length=20, title="Items")] = None
+    match: Annotated[Match | None, Field(title="Match")] = Match.all
+
+
+class AutomationDryRunRead(BaseModel):
+    actions: Annotated[list[AutomationActionPreview], Field(title="Actions")]
+    conditions: Annotated[list[AutomationConditionResult], Field(title="Conditions")]
+    matched: Annotated[bool, Field(title="Matched")]
+    rule_id: Annotated[int, Field(title="Rule Id")]
+    score: Annotated[float, Field(title="Score")]
+
+
+class AutomationDryRunSample(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assignee_ids: Annotated[list[int] | None, Field(max_length=100, title="Assignee Ids")] = None
+    custom_fields: Annotated[dict[str, Any] | None, Field(title="Custom Fields")] = None
+    description: Annotated[str | None, Field(title="Description")] = None
+    due_date: Annotated[date_aliased | None, Field(title="Due Date")] = None
+    priority: Annotated[Priority | None, Field(title="Priority")] = None
+    start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
+    status_id: Annotated[int | None, Field(title="Status Id")] = None
+    tag_ids: Annotated[list[int] | None, Field(max_length=100, title="Tag Ids")] = None
+    title: Annotated[str | None, Field(title="Title")] = None
+
+
+class Description(RootModel[str]):
+    root: Annotated[str, Field(max_length=2000, title="Description")]
+
+
+class Position(RootModel[int]):
+    root: Annotated[int, Field(ge=0, title="Position")]
+
+
+class Trigger(StrEnum):
+    task_created = "task.created"
+    task_updated = "task.updated"
+    task_status_changed = "task.status_changed"
+    task_due_soon = "task.due_soon"
+    task_overdue = "task.overdue"
+    comment_added = "comment.added"
+    form_submitted = "form.submitted"
+    scheduled = "scheduled"
+
+
+class Actions(RootModel[list[AutomationAction]]):
+    root: Annotated[list[AutomationAction], Field(max_length=25, min_length=1, title="Actions")]
 
 
 class Name(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+
+
+class AutomationRuleRead(BaseModel):
+    actions: Annotated[list[AutomationAction], Field(title="Actions")]
+    conditions: AutomationConditions
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    created_by_id: Annotated[int | None, Field(title="Created By Id")]
+    description: Annotated[str | None, Field(title="Description")]
+    id: Annotated[int, Field(title="Id")]
+    is_enabled: Annotated[bool, Field(title="Is Enabled")]
+    last_run_at: Annotated[AwareDatetime | None, Field(title="Last Run At")]
+    last_triggered_at: Annotated[AwareDatetime | None, Field(title="Last Triggered At")]
+    name: Annotated[str, Field(title="Name")]
+    position: Annotated[int, Field(title="Position")]
+    project_id: Annotated[int | None, Field(title="Project Id")]
+    run_as_user_id: Annotated[int | None, Field(title="Run As User Id")]
+    trigger: Annotated[Trigger, Field(title="Trigger")]
+    trigger_config: Annotated[dict[str, Any], Field(title="Trigger Config")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    updated_by_id: Annotated[int | None, Field(title="Updated By Id")]
+    version: Annotated[int, Field(title="Version")]
+    workspace_id: Annotated[int, Field(title="Workspace Id")]
+
+
+class Source(StrEnum):
+    activity = "activity"
+    scheduler = "scheduler"
+    manual = "manual"
+
+
+class Status(StrEnum):
+    pending = "pending"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+    skipped = "skipped"
+    dead_letter = "dead_letter"
+
+
+class AutomationRunRead(BaseModel):
+    actions: Annotated[list[dict[str, Any]], Field(title="Actions")]
+    activity_id: Annotated[int | None, Field(title="Activity Id")]
+    actor_id: Annotated[int | None, Field(title="Actor Id")]
+    attempt: Annotated[int, Field(title="Attempt")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    depth: Annotated[int, Field(title="Depth")]
+    duration_ms: Annotated[int | None, Field(title="Duration Ms")]
+    error: Annotated[str | None, Field(title="Error")]
+    finished_at: Annotated[AwareDatetime | None, Field(title="Finished At")]
+    id: Annotated[int, Field(title="Id")]
+    rule_id: Annotated[int, Field(title="Rule Id")]
+    rule_version: Annotated[int, Field(title="Rule Version")]
+    scheduled_for: Annotated[AwareDatetime | None, Field(title="Scheduled For")]
+    source: Annotated[Source, Field(title="Source")]
+    started_at: Annotated[AwareDatetime | None, Field(title="Started At")]
+    status: Annotated[Status, Field(title="Status")]
+    task_id: Annotated[int | None, Field(title="Task Id")]
+    trigger: Annotated[Trigger, Field(title="Trigger")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+
+
+class DueWithinDays(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=30, title="Due Within Days")]
+
+
+class IntervalMinutes(RootModel[int]):
+    root: Annotated[int, Field(ge=15, le=10080, title="Interval Minutes")]
+
+
+class AutomationTriggerConfig(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    due_within_days: Annotated[DueWithinDays | None, Field(title="Due Within Days")] = None
+    interval_minutes: Annotated[IntervalMinutes | None, Field(title="Interval Minutes")] = None
+
+
+class BoardCreate(BaseModel):
+    is_default: Annotated[bool | None, Field(title="Is Default")] = False
+    name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
 
 
 class BoardPatch(BaseModel):
@@ -173,14 +440,6 @@ class Assignees(RootModel[list[int]]):
     root: Annotated[list[int], Field(max_length=100, title="Assignees")]
 
 
-class Priority(StrEnum):
-    none = "none"
-    low = "low"
-    medium = "medium"
-    high = "high"
-    urgent = "urgent"
-
-
 class RemoveTagIds(RootModel[list[int]]):
     root: Annotated[list[int], Field(max_length=100, title="Remove Tag Ids")]
 
@@ -267,14 +526,14 @@ class CustomFieldOption(BaseModel):
     label: Annotated[str, Field(max_length=100, min_length=1, title="Label")]
 
 
-class Name1(RootModel[str]):
+class Name2(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
 
 
 class CustomFieldPatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name1 | None, Field(title="Name")] = None
+    name: Annotated[Name2 | None, Field(title="Name")] = None
     options: Annotated[list[CustomFieldOption] | None, Field(title="Options")] = None
 
 
@@ -293,10 +552,6 @@ class CustomFieldRead(BaseModel):
 class CustomFieldValueInput(BaseModel):
     field_id: Annotated[int, Field(title="Field Id")]
     value: Annotated[Any | None, Field(title="Value")] = None
-
-
-class Description(RootModel[str]):
-    root: Annotated[str, Field(max_length=2000, title="Description")]
 
 
 class Sharing(StrEnum):
@@ -331,7 +586,7 @@ class Version(RootModel[int]):
 class DashboardPatch(BaseModel):
     description: Annotated[Description | None, Field(title="Description")] = None
     filters: DashboardFilters | None = None
-    name: Annotated[Name1 | None, Field(title="Name")] = None
+    name: Annotated[Name2 | None, Field(title="Name")] = None
     project_id: Annotated[int | None, Field(title="Project Id")] = None
     sharing: Annotated[Sharing | None, Field(title="Sharing")] = None
     version: Annotated[Version | None, Field(title="Version")] = None
@@ -362,11 +617,7 @@ class Kind(StrEnum):
     workload = "workload"
 
 
-class Position(RootModel[int]):
-    root: Annotated[int, Field(ge=0, title="Position")]
-
-
-class Title(RootModel[str]):
+class Title1(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Title")]
 
 
@@ -374,13 +625,13 @@ class DashboardWidgetCreate(BaseModel):
     config: Annotated[dict[str, Any] | None, Field(title="Config")] = None
     kind: Annotated[Kind, Field(title="Kind")]
     position: Annotated[Position | None, Field(title="Position")] = None
-    title: Annotated[Title | None, Field(title="Title")] = None
+    title: Annotated[Title1 | None, Field(title="Title")] = None
 
 
 class DashboardWidgetPatch(BaseModel):
     config: Annotated[dict[str, Any] | None, Field(title="Config")] = None
     position: Annotated[Position | None, Field(title="Position")] = None
-    title: Annotated[Title | None, Field(title="Title")] = None
+    title: Annotated[Title1 | None, Field(title="Title")] = None
     version: Annotated[Version | None, Field(title="Version")] = None
 
 
@@ -396,7 +647,7 @@ class DashboardWidgetRead(BaseModel):
     version: Annotated[int, Field(title="Version")]
 
 
-class Status(StrEnum):
+class Status1(StrEnum):
     pending = "pending"
     sent = "sent"
     failed = "failed"
@@ -413,7 +664,7 @@ class EmailOutboxRead(BaseModel):
     max_attempts: Annotated[int, Field(title="Max Attempts")]
     next_attempt_at: Annotated[AwareDatetime, Field(title="Next Attempt At")]
     sent_at: Annotated[AwareDatetime | None, Field(title="Sent At")]
-    status: Annotated[Status, Field(title="Status")]
+    status: Annotated[Status1, Field(title="Status")]
     subject: Annotated[str, Field(title="Subject")]
     template_key: Annotated[str, Field(title="Template Key")]
     template_version: Annotated[int, Field(title="Template Version")]
@@ -506,6 +757,14 @@ class InvitationSendResult(BaseModel):
 
 class ItemsApiTokenRead(BaseModel):
     items: Annotated[list[ApiTokenRead], Field(title="Items")]
+
+
+class ItemsAutomationRuleRead(BaseModel):
+    items: Annotated[list[AutomationRuleRead], Field(title="Items")]
+
+
+class ItemsAutomationRunRead(BaseModel):
+    items: Annotated[list[AutomationRunRead], Field(title="Items")]
 
 
 class ItemsBoardRead(BaseModel):
@@ -680,7 +939,7 @@ class DependencyEnforcement(StrEnum):
     block = "block"
 
 
-class Name3(RootModel[str]):
+class Name4(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
 
 
@@ -690,7 +949,7 @@ class ProjectPatch(BaseModel):
     ] = None
     description: Annotated[str | None, Field(title="Description")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name3 | None, Field(title="Name")] = None
+    name: Annotated[Name4 | None, Field(title="Name")] = None
 
 
 class ProjectRead(BaseModel):
@@ -727,7 +986,7 @@ class ProjectTemplateInstantiate(BaseModel):
         AssigneePolicy.drop
     )
     key_prefix: Annotated[str | None, Field(title="Key Prefix")] = None
-    name: Annotated[Name3 | None, Field(title="Name")] = None
+    name: Annotated[Name4 | None, Field(title="Name")] = None
     owner_id: Annotated[int | None, Field(title="Owner Id")] = None
     skip_weekends: Annotated[bool | None, Field(title="Skip Weekends")] = False
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
@@ -736,7 +995,7 @@ class ProjectTemplateInstantiate(BaseModel):
 class ProjectTemplatePatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name3 | None, Field(title="Name")] = None
+    name: Annotated[Name4 | None, Field(title="Name")] = None
 
 
 class ProjectTemplateRead(BaseModel):
@@ -767,14 +1026,14 @@ class ReadinessChecks(BaseModel):
     database: Annotated[Database | None, Field(title="Database")] = Database.unavailable
 
 
-class Status1(StrEnum):
+class Status2(StrEnum):
     ready = "ready"
     not_ready = "not_ready"
 
 
 class ReadinessOut(BaseModel):
     checks: ReadinessChecks
-    status: Annotated[Status1, Field(title="Status")]
+    status: Annotated[Status2, Field(title="Status")]
     version: Annotated[str | None, Field(title="Version")] = "0.1.0"
 
 
@@ -882,7 +1141,7 @@ class SavedFilterCreate(BaseModel):
     visible_columns: Annotated[list[str] | None, Field(title="Visible Columns")] = None
 
 
-class Name6(RootModel[str]):
+class Name7(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1, title="Name")]
 
 
@@ -890,7 +1149,7 @@ class SavedFilterPatch(BaseModel):
     criteria: Annotated[dict[str, Any] | None, Field(title="Criteria")] = None
     group_by: Annotated[str | None, Field(title="Group By")] = None
     layout: Annotated[Layout | None, Field(title="Layout")] = None
-    name: Annotated[Name6 | None, Field(title="Name")] = None
+    name: Annotated[Name7 | None, Field(title="Name")] = None
     project_id: Annotated[int | None, Field(title="Project Id")] = None
     sharing: Annotated[Sharing4 | None, Field(title="Sharing")] = None
     sort: Annotated[str | None, Field(title="Sort")] = None
@@ -916,7 +1175,7 @@ class SavedFilterRead(BaseModel):
     visible_columns: Annotated[list[str], Field(title="Visible Columns")]
 
 
-class Status2(StrEnum):
+class Status3(StrEnum):
     pending = "pending"
     running = "running"
     succeeded = "succeeded"
@@ -937,7 +1196,7 @@ class SchedulerJobRead(BaseModel):
     max_attempts: Annotated[int, Field(title="Max Attempts")]
     payload: Annotated[dict[str, Any], Field(title="Payload")]
     run_at: Annotated[AwareDatetime, Field(title="Run At")]
-    status: Annotated[Status2, Field(title="Status")]
+    status: Annotated[Status3, Field(title="Status")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
@@ -960,7 +1219,7 @@ class MatchedIn(StrEnum):
     comment = "comment"
 
 
-class Type(StrEnum):
+class Type1(StrEnum):
     boolean = "boolean"
     string = "string"
     integer = "integer"
@@ -979,7 +1238,7 @@ class SettingsFieldRead(BaseModel):
     options: Annotated[list[str] | None, Field(title="Options")] = None
     restart_required: Annotated[bool | None, Field(title="Restart Required")] = False
     secret: Annotated[bool | None, Field(title="Secret")] = False
-    type: Annotated[Type, Field(title="Type")]
+    type: Annotated[Type1, Field(title="Type")]
 
 
 class SettingsSectionRead(BaseModel):
@@ -1034,7 +1293,7 @@ class StatusPatch(BaseModel):
     category: Annotated[Category | None, Field(title="Category")] = None
     color: Annotated[Color | None, Field(title="Color")] = None
     is_default: Annotated[bool | None, Field(title="Is Default")] = None
-    name: Annotated[Name6 | None, Field(title="Name")] = None
+    name: Annotated[Name7 | None, Field(title="Name")] = None
     wip_limit: Annotated[WipLimit | None, Field(title="Wip Limit")] = None
 
 
@@ -1153,7 +1412,7 @@ class Assignees2(RootModel[list[int]]):
     ]
 
 
-class Title2(RootModel[str]):
+class Title3(RootModel[str]):
     root: Annotated[str, Field(max_length=500, min_length=1, title="Title")]
 
 
@@ -1180,7 +1439,7 @@ class TaskPatch(BaseModel):
     ] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
-    title: Annotated[Title2 | None, Field(title="Title")] = None
+    title: Annotated[Title3 | None, Field(title="Title")] = None
     version: Annotated[int | None, Field(title="Version")] = None
 
 
@@ -1196,10 +1455,10 @@ class TaskTemplateInstantiate(BaseModel):
     parent_task_id: Annotated[int | None, Field(title="Parent Task Id")] = None
     start_date: Annotated[date_aliased | None, Field(title="Start Date")] = None
     status_id: Annotated[int | None, Field(title="Status Id")] = None
-    title: Annotated[Title2 | None, Field(title="Title")] = None
+    title: Annotated[Title3 | None, Field(title="Title")] = None
 
 
-class Name8(RootModel[str]):
+class Name9(RootModel[str]):
     root: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
 
 
@@ -1372,10 +1631,12 @@ class EventType(StrEnum):
     status_updated = "status.updated"
     status_deleted = "status.deleted"
     webhook_test = "webhook.test"
+    automation_rule_fired = "automation.rule_fired"
+    automation_rule_failed = "automation.rule_failed"
 
 
 class WebhookSubscriptionCreate(BaseModel):
-    event_types: Annotated[list[EventType], Field(max_length=20, min_length=1, title="Event Types")]
+    event_types: Annotated[list[EventType], Field(max_length=22, min_length=1, title="Event Types")]
     is_active: Annotated[bool | None, Field(title="Is Active")] = True
     url: Annotated[str, Field(max_length=2000, min_length=1, title="Url")]
 
@@ -1394,7 +1655,7 @@ class WebhookSubscriptionCreated(BaseModel):
 
 
 class EventTypes(RootModel[list[EventType]]):
-    root: Annotated[list[EventType], Field(max_length=20, min_length=1, title="Event Types")]
+    root: Annotated[list[EventType], Field(max_length=22, min_length=1, title="Event Types")]
 
 
 class Url(RootModel[str]):
@@ -1453,7 +1714,7 @@ class WorkspaceMemberRead(BaseModel):
 
 class WorkspacePatch(BaseModel):
     description: Annotated[str | None, Field(title="Description")] = None
-    name: Annotated[Name8 | None, Field(title="Name")] = None
+    name: Annotated[Name9 | None, Field(title="Name")] = None
 
 
 class WorkspaceRead(BaseModel):
@@ -1490,6 +1751,45 @@ class AttachmentRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     uploaded_by: Annotated[int, Field(title="Uploaded By")]
     uploader: UserRef
+
+
+class AutomationDryRunRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    sample: AutomationDryRunSample | None = None
+    task_id: Annotated[int | None, Field(title="Task Id")] = None
+
+
+class AutomationRuleCreate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    actions: Annotated[list[AutomationAction], Field(max_length=25, min_length=1, title="Actions")]
+    conditions: AutomationConditions | None = None
+    description: Annotated[Description | None, Field(title="Description")] = None
+    is_enabled: Annotated[bool | None, Field(title="Is Enabled")] = True
+    name: Annotated[str, Field(max_length=150, min_length=1, title="Name")]
+    position: Annotated[Position | None, Field(title="Position")] = None
+    run_as_user_id: Annotated[int | None, Field(title="Run As User Id")] = None
+    trigger: Annotated[Trigger, Field(title="Trigger")]
+    trigger_config: AutomationTriggerConfig | None = None
+
+
+class AutomationRulePatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    actions: Annotated[Actions | None, Field(title="Actions")] = None
+    conditions: AutomationConditions | None = None
+    description: Annotated[Description | None, Field(title="Description")] = None
+    is_enabled: Annotated[bool | None, Field(title="Is Enabled")] = None
+    name: Annotated[Name | None, Field(title="Name")] = None
+    position: Annotated[Position | None, Field(title="Position")] = None
+    run_as_user_id: Annotated[int | None, Field(title="Run As User Id")] = None
+    trigger: Annotated[Trigger | None, Field(title="Trigger")] = None
+    trigger_config: AutomationTriggerConfig | None = None
+    version: Annotated[int | None, Field(title="Version")] = None
 
 
 class BulkTaskDelete(BaseModel):
@@ -1788,12 +2088,12 @@ class TaskTemplatePatch(BaseModel):
     description_json: Annotated[dict[str, Any] | None, Field(title="Description Json")] = None
     estimate: Annotated[Estimate | None, Field(title="Estimate")] = None
     is_archived: Annotated[bool | None, Field(title="Is Archived")] = None
-    name: Annotated[Name8 | None, Field(title="Name")] = None
+    name: Annotated[Name9 | None, Field(title="Name")] = None
     priority: Annotated[Priority | None, Field(title="Priority")] = None
     status_name: Annotated[StatusName | None, Field(title="Status Name")] = None
     subtasks: Annotated[list[TaskTemplateSubtask] | None, Field(title="Subtasks")] = None
     tag_names: Annotated[list[str] | None, Field(title="Tag Names")] = None
-    title: Annotated[Title2 | None, Field(title="Title")] = None
+    title: Annotated[Title3 | None, Field(title="Title")] = None
 
 
 class TaskTemplateRead(BaseModel):

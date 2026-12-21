@@ -730,6 +730,7 @@ OPERATIONS: tuple[Operation, ...] = (
         retry_safe=True,
         path_params=("dashboard_id", "widget_id"),
         summary="Evaluate one dashboard widget.",
+    ),
     # --- automation rules (EAB-91) ---------------------------------------
     Operation(
         id="automation_catalog.list",

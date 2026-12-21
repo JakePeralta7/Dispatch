@@ -636,6 +636,130 @@
     },
     "title": "Clear default saved filter"
   },
+  "create_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create a project automation rule; the API validates every reference.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Ordered actions, each an object with a type (assign, add_assignee, set_status, set_priority, set_due_date, set_start_date, add_tags, remove_tags, add_watcher, add_comment, notify, create_task, call_webhook, set_board, set_custom_field) and that type's fields. The API validates every referenced id against the project.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 25,
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "conditions": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condition tree: {match: all|any, items: [{field, op, value, key?}]}. Fields: status, category, assignee, co_assignee, priority, tags, custom_field, due_date, start_date, title, description.",
+          "title": "Conditions"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional rule description (max 2000 characters).",
+          "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "is_enabled": {
+          "default": true,
+          "title": "Is Enabled",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "run_as_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run As User Id"
+        },
+        "trigger": {
+          "description": "Trigger: task.created, task.updated, task.status_changed, task.due_soon, task.overdue, comment.added, form.submitted (reserved) or scheduled. Call get_automation_catalog for the current list.",
+          "maxLength": 50,
+          "minLength": 1,
+          "title": "Trigger",
+          "type": "string"
+        },
+        "trigger_config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Time-trigger options: interval_minutes (15-10080) for scheduled, due_within_days (1-30) for task.due_soon.",
+          "title": "Trigger Config"
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "trigger",
+        "actions"
+      ],
+      "title": "create_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Create automation rule"
+  },
   "create_board": {
     "annotations": {
       "destructive_hint": false,
@@ -2017,6 +2141,130 @@
     },
     "title": "Create workspace"
   },
+  "create_workspace_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create a workspace-wide rule that applies to every project (admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Ordered actions, each an object with a type (assign, add_assignee, set_status, set_priority, set_due_date, set_start_date, add_tags, remove_tags, add_watcher, add_comment, notify, create_task, call_webhook, set_board, set_custom_field) and that type's fields. The API validates every referenced id against the project.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 25,
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "conditions": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condition tree: {match: all|any, items: [{field, op, value, key?}]}. Fields: status, category, assignee, co_assignee, priority, tags, custom_field, due_date, start_date, title, description.",
+          "title": "Conditions"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional rule description (max 2000 characters).",
+          "title": "Description"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "is_enabled": {
+          "default": true,
+          "title": "Is Enabled",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "run_as_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run As User Id"
+        },
+        "trigger": {
+          "description": "Trigger: task.created, task.updated, task.status_changed, task.due_soon, task.overdue, comment.added, form.submitted (reserved) or scheduled. Call get_automation_catalog for the current list.",
+          "maxLength": 50,
+          "minLength": 1,
+          "title": "Trigger",
+          "type": "string"
+        },
+        "trigger_config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Time-trigger options: interval_minutes (15-10080) for scheduled, due_within_days (1-30) for task.due_soon.",
+          "title": "Trigger Config"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "trigger",
+        "actions"
+      ],
+      "title": "create_workspace_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "create_workspace_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Create workspace automation rule"
+  },
   "create_workspace_custom_field": {
     "annotations": {
       "destructive_hint": false,
@@ -2217,6 +2465,93 @@
       "type": "object"
     },
     "title": "Delete attachment"
+  },
+  "delete_automation_rule": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a rule and its run log; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "rule_id"
+      ],
+      "title": "delete_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete automation rule"
   },
   "delete_board": {
     "annotations": {
@@ -3478,6 +3813,93 @@
     },
     "title": "Delete workspace"
   },
+  "delete_workspace_automation_rule": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Delete a workspace rule and its run log; dry_run previews first.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "rule_id"
+      ],
+      "title": "delete_workspace_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "additionalProperties": true,
+          "title": "Plan",
+          "type": "object"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Delete workspace automation rule"
+  },
   "delete_workspace_custom_field": {
     "annotations": {
       "destructive_hint": true,
@@ -3651,6 +4073,100 @@
       "type": "object"
     },
     "title": "Disable project custom field"
+  },
+  "dry_run_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Score conditions and validate actions against a task (or a sample).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sample"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "description": "Task id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        }
+      },
+      "required": [
+        "rule_id"
+      ],
+      "title": "dry_run_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "dry_run_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Dry run automation rule"
+  },
+  "duplicate_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Copy a rule as a paused draft so it can be reviewed before enabling.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "rule_id"
+      ],
+      "title": "duplicate_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "duplicate_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Duplicate automation rule"
   },
   "duplicate_task": {
     "annotations": {
@@ -3849,6 +4365,103 @@
       "type": "object"
     },
     "title": "Export workspace"
+  },
+  "get_automation_catalog": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get the trigger, condition-field, operator and action vocabulary.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "get_automation_catalogArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_automation_catalogDictOutput",
+      "type": "object"
+    },
+    "title": "Get automation catalog"
+  },
+  "get_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one project automation rule with its trigger, conditions and actions.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "rule_id"
+      ],
+      "title": "get_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Get automation rule"
+  },
+  "get_automation_run": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one run with per-action results, duration and error.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "run_id": {
+          "description": "Automation run id within the rule.",
+          "minimum": 1,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rule_id",
+        "run_id"
+      ],
+      "title": "get_automation_runArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_automation_runDictOutput",
+      "type": "object"
+    },
+    "title": "Get automation run"
   },
   "get_dashboard": {
     "annotations": {
@@ -4359,6 +4972,44 @@
     },
     "title": "Get workspace"
   },
+  "get_workspace_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one workspace-wide automation rule (workspace admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "rule_id"
+      ],
+      "title": "get_workspace_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_workspace_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Get workspace automation rule"
+  },
   "get_workspace_custom_field": {
     "annotations": {
       "destructive_hint": false,
@@ -4825,6 +5476,212 @@
       "type": "object"
     },
     "title": "Instantiate task template"
+  },
+  "list_automation_rules": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a project's rules plus applicable workspace-wide rules (admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "list_automation_rulesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List automation rules"
+  },
+  "list_automation_runs": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a rule's run log, newest first, with an optional status filter.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional run status filter: pending, running, succeeded, failed, skipped or dead_letter.",
+          "title": "Status"
+        }
+      },
+      "required": [
+        "rule_id"
+      ],
+      "title": "list_automation_runsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List automation runs"
   },
   "list_boards": {
     "annotations": {
@@ -7091,6 +7948,103 @@
     },
     "title": "List webhooks"
   },
+  "list_workspace_automation_rules": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List workspace-wide automation rules (workspace admin+).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum items to return (default 50). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_workspace_automation_rulesArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List workspace automation rules"
+  },
   "list_workspace_custom_fields": {
     "annotations": {
       "destructive_hint": false,
@@ -8117,6 +9071,44 @@
     },
     "title": "Restore task"
   },
+  "retry_automation_run": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Requeue a finished run as a new attempt.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "run_id": {
+          "description": "Automation run id within the rule.",
+          "minimum": 1,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rule_id",
+        "run_id"
+      ],
+      "title": "retry_automation_runArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "retry_automation_runDictOutput",
+      "type": "object"
+    },
+    "title": "Retry automation run"
+  },
   "rotate_webhook_secret": {
     "annotations": {
       "destructive_hint": true,
@@ -8180,6 +9172,50 @@
       "type": "object"
     },
     "title": "Rotate webhook secret"
+  },
+  "run_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Queue a manual run (executed by the scheduler), optionally on one task.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "description": "Task id.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        }
+      },
+      "required": [
+        "rule_id"
+      ],
+      "title": "run_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "run_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Run automation rule"
   },
   "search": {
     "annotations": {
@@ -8662,6 +9698,164 @@
       "type": "object"
     },
     "title": "Unresolve comment"
+  },
+  "update_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a rule (>=1 field); version is the concurrency token.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "description": "Ordered actions, each an object with a type (assign, add_assignee, set_status, set_priority, set_due_date, set_start_date, add_tags, remove_tags, add_watcher, add_comment, notify, create_task, call_webhook, set_board, set_custom_field) and that type's fields. The API validates every referenced id against the project.",
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "maxItems": 25,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Actions"
+        },
+        "clear_description": {
+          "default": false,
+          "title": "Clear Description",
+          "type": "boolean"
+        },
+        "clear_run_as": {
+          "default": false,
+          "title": "Clear Run As",
+          "type": "boolean"
+        },
+        "conditions": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condition tree: {match: all|any, items: [{field, op, value, key?}]}. Fields: status, category, assignee, co_assignee, priority, tags, custom_field, due_date, start_date, title, description.",
+          "title": "Conditions"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional rule description (max 2000 characters).",
+          "title": "Description"
+        },
+        "is_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Enabled"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "run_as_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run As User Id"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "description": "Trigger: task.created, task.updated, task.status_changed, task.due_soon, task.overdue, comment.added, form.submitted (reserved) or scheduled. Call get_automation_catalog for the current list.",
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trigger"
+        },
+        "trigger_config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Time-trigger options: interval_minutes (15-10080) for scheduled, due_within_days (1-30) for task.due_soon.",
+          "title": "Trigger Config"
+        },
+        "version": {
+          "description": "The rule version you last read (optimistic concurrency); a stale version returns CONFLICT with the current state.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "rule_id",
+        "version"
+      ],
+      "title": "update_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Update automation rule"
   },
   "update_board": {
     "annotations": {
@@ -10368,6 +11562,164 @@
       "type": "object"
     },
     "title": "Update workspace"
+  },
+  "update_workspace_automation_rule": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Update a workspace-wide rule (>=1 field); version is the token.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "description": "Ordered actions, each an object with a type (assign, add_assignee, set_status, set_priority, set_due_date, set_start_date, add_tags, remove_tags, add_watcher, add_comment, notify, create_task, call_webhook, set_board, set_custom_field) and that type's fields. The API validates every referenced id against the project.",
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "maxItems": 25,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Actions"
+        },
+        "clear_description": {
+          "default": false,
+          "title": "Clear Description",
+          "type": "boolean"
+        },
+        "clear_run_as": {
+          "default": false,
+          "title": "Clear Run As",
+          "type": "boolean"
+        },
+        "conditions": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condition tree: {match: all|any, items: [{field, op, value, key?}]}. Fields: status, category, assignee, co_assignee, priority, tags, custom_field, due_date, start_date, title, description.",
+          "title": "Conditions"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional rule description (max 2000 characters).",
+          "title": "Description"
+        },
+        "is_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Enabled"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "rule_id": {
+          "description": "Automation rule id.",
+          "minimum": 1,
+          "title": "Rule Id",
+          "type": "integer"
+        },
+        "run_as_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run As User Id"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "description": "Trigger: task.created, task.updated, task.status_changed, task.due_soon, task.overdue, comment.added, form.submitted (reserved) or scheduled. Call get_automation_catalog for the current list.",
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trigger"
+        },
+        "trigger_config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Time-trigger options: interval_minutes (15-10080) for scheduled, due_within_days (1-30) for task.due_soon.",
+          "title": "Trigger Config"
+        },
+        "version": {
+          "description": "The rule version you last read (optimistic concurrency); a stale version returns CONFLICT with the current state.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "rule_id",
+        "version"
+      ],
+      "title": "update_workspace_automation_ruleArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "update_workspace_automation_ruleDictOutput",
+      "type": "object"
+    },
+    "title": "Update workspace automation rule"
   },
   "update_workspace_custom_field": {
     "annotations": {
