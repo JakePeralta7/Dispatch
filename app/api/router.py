@@ -12,6 +12,7 @@ from app.api import (
     comments,
     custom_fields,
     email_admin,
+    dashboards,
     export,
     inbox,
     notifications,
@@ -45,6 +46,7 @@ api_router.include_router(comments.router)
 api_router.include_router(attachments.router)
 api_router.include_router(search.router)
 api_router.include_router(saved_filters.router)
+api_router.include_router(dashboards.router)
 api_router.include_router(inbox.router)
 api_router.include_router(notifications.router)
 api_router.include_router(export.router)

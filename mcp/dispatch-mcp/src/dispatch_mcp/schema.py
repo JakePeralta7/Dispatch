@@ -97,6 +97,16 @@ TemplateId = Annotated[
     Field(description="Project or task template id.", ge=1),
 ]
 
+DashboardId = Annotated[
+    int,
+    Field(description="Dashboard id.", ge=1),
+]
+
+DashboardWidgetId = Annotated[
+    int,
+    Field(description="Dashboard widget id.", ge=1),
+]
+
 DateString = Annotated[
     str,
     Field(description="Calendar date as YYYY-MM-DD.", pattern=r"^\d{4}-\d{2}-\d{2}$"),
@@ -266,6 +276,8 @@ __all__ = [
     "Confirm",
     "AssigneePolicy",
     "CustomFieldId",
+    "DashboardId",
+    "DashboardWidgetId",
     "DateString",
     "DestructiveDryRun",
     "DryRun",

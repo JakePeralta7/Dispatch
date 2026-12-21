@@ -1,0 +1,241 @@
+/**
+ * Widget create/edit dialog (EAB-96). The form is driven by the widget kind:
+ * each kind exposes only its documented config keys, which the server
+ * validates again (app/services/dashboards.py).
+ */
+
+import { Button, Dialog, FormField, SelectField } from '@ui';
+import { type FormEvent, useState } from 'react';
+import {
+  type DashboardWidgetCreatePayload,
+  type DashboardWidgetKind,
+  type DashboardWidgetPatchPayload,
+  type DashboardWidgetRead,
+  useWorkspaceCustomFields,
+} from '../../api/hooks';
+import {
+  COUNT_GROUP_LABELS,
+  COUNT_GROUPS,
+  type CountGroup,
+  type DashboardInterval,
+  INTERVALS,
+  OVERDUE_MODES,
+  type OverdueMode,
+  WIDGET_KIND_LABELS,
+  WIDGET_KINDS,
+} from '../../features/dashboards';
+
+interface WidgetDialogProps {
+  widget: DashboardWidgetRead | null;
+  workspaceId: number;
+  onClose: () => void;
+  onSubmit: (payload: DashboardWidgetCreatePayload | DashboardWidgetPatchPayload) => void;
+  pending: boolean;
+}
+
+export function WidgetDialog({
+  widget,
+  workspaceId,
+  onClose,
+  onSubmit,
+  pending,
+}: WidgetDialogProps) {
+  const config = widget?.config ?? {};
+  const [kind, setKind] = useState<DashboardWidgetKind>(widget?.kind ?? 'count');
+  const [title, setTitle] = useState(widget?.title ?? '');
+  const [countGroup, setCountGroup] = useState<CountGroup>(
+    (config.group_by as CountGroup | undefined) ?? 'status',
+  );
+  const [fieldId, setFieldId] = useState(
+    config.field_id === undefined ? '' : String(config.field_id),
+  );
+  const [interval, setInterval] = useState<DashboardInterval>(
+    (config.interval as DashboardInterval | undefined) ?? 'day',
+  );
+  const [windowDays, setWindowDays] = useState(String(config.window_days ?? 30));
+  const [mode, setMode] = useState<OverdueMode>(
+    (config.mode as OverdueMode | undefined) ?? 'overdue',
+  );
+  const [horizonDays, setHorizonDays] = useState(String(config.horizon_days ?? 7));
+  const [limit, setLimit] = useState(String(config.limit ?? 10));
+  const [includeEstimate, setIncludeEstimate] = useState(
+    config.include_estimate === undefined ? true : config.include_estimate === true,
+  );
+  const fields = useWorkspaceCustomFields(workspaceId);
+
+  const buildConfig = (): Record<string, unknown> => {
+    if (kind === 'count') {
+      return countGroup === 'custom_field'
+        ? { group_by: countGroup, field_id: Number(fieldId) }
+        : { group_by: countGroup };
+    }
+    if (kind === 'completion') {
+      return { interval, window_days: Number(windowDays) };
+    }
+    if (kind === 'overdue') {
+      return { mode, horizon_days: Number(horizonDays), limit: Number(limit) };
+    }
+    return { include_estimate: includeEstimate };
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const nextConfig = buildConfig();
+    const trimmed = title.trim();
+    if (widget !== null) {
+      onSubmit({
+        ...(trimmed !== '' ? { title: trimmed } : {}),
+        config: nextConfig,
+        version: widget.version,
+      });
+      return;
+    }
+    onSubmit({
+      kind,
+      ...(trimmed !== '' ? { title: trimmed } : {}),
+      config: nextConfig,
+    });
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pending) onClose();
+      }}
+      title={widget === null ? 'Add widget' : 'Edit widget'}
+      description="Widgets aggregate the dashboard's filtered task scope."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {widget === null ? (
+          <SelectField
+            id="widget-kind"
+            label="Kind"
+            value={kind}
+            onChange={(value) => setKind(value as DashboardWidgetKind)}
+            options={WIDGET_KINDS.map((value) => ({
+              value,
+              label: WIDGET_KIND_LABELS[value],
+            }))}
+          />
+        ) : (
+          <p className="text-small text-fg-muted">
+            Kind: <span className="font-medium text-fg">{WIDGET_KIND_LABELS[kind]}</span>
+          </p>
+        )}
+        <FormField
+          id="widget-title"
+          label="Title"
+          value={title}
+          onChange={setTitle}
+          placeholder="Optional; a kind-specific default is used"
+          autoComplete="off"
+        />
+        {kind === 'count' ? (
+          <>
+            <SelectField
+              id="widget-count-group"
+              label="Group by"
+              value={countGroup}
+              onChange={(value) => setCountGroup(value as CountGroup)}
+              options={COUNT_GROUPS.map((value) => ({
+                value,
+                label: COUNT_GROUP_LABELS[value],
+              }))}
+            />
+            {countGroup === 'custom_field' ? (
+              <SelectField
+                id="widget-field"
+                label="Custom field"
+                value={fieldId}
+                onChange={setFieldId}
+                options={[
+                  { value: '', label: 'Choose a field…' },
+                  ...(fields.data?.items ?? [])
+                    .filter((field) => !field.is_archived)
+                    .map((field) => ({ value: String(field.id), label: field.name })),
+                ]}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {kind === 'completion' ? (
+          <>
+            <SelectField
+              id="widget-interval"
+              label="Bucket"
+              value={interval}
+              onChange={(value) => setInterval(value as DashboardInterval)}
+              options={INTERVALS.map((value) => ({ value, label: value }))}
+            />
+            <FormField
+              id="widget-window"
+              label="Window (days)"
+              type="number"
+              min={1}
+              value={windowDays}
+              onChange={setWindowDays}
+            />
+          </>
+        ) : null}
+        {kind === 'overdue' ? (
+          <>
+            <SelectField
+              id="widget-mode"
+              label="List"
+              value={mode}
+              onChange={(value) => setMode(value as OverdueMode)}
+              options={OVERDUE_MODES.map((value) => ({ value, label: value }))}
+            />
+            <FormField
+              id="widget-horizon"
+              label="Upcoming horizon (days)"
+              type="number"
+              min={1}
+              value={horizonDays}
+              onChange={setHorizonDays}
+            />
+            <FormField
+              id="widget-limit"
+              label="Rows"
+              type="number"
+              min={1}
+              value={limit}
+              onChange={setLimit}
+            />
+          </>
+        ) : null}
+        {kind === 'workload' ? (
+          <label className="flex items-center gap-2 text-small text-fg">
+            <input
+              type="checkbox"
+              className="size-4 rounded border-border"
+              checked={includeEstimate}
+              onChange={(event) => setIncludeEstimate(event.target.checked)}
+            />
+            Sum task estimates per assignee
+          </label>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            className="touch-target"
+            onClick={onClose}
+            disabled={pending}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            className="touch-target"
+            loading={pending}
+            disabled={kind === 'count' && countGroup === 'custom_field' && fieldId === ''}
+          >
+            {widget === null ? 'Add widget' : 'Save widget'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

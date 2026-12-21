@@ -172,6 +172,26 @@ export type ApiTokenRead = Schemas['ApiTokenRead'];
 export type ApiTokenCreatedRead = Schemas['ApiTokenCreatedRead'];
 export type ApiTokenCreatePayload = Schemas['ApiTokenCreate'];
 
+// --- dashboards (EAB-96) ------------------------------------------------------
+
+export type DashboardRead = Schemas['DashboardRead'];
+export type DashboardDetailRead = Schemas['DashboardDetailRead'];
+export type DashboardWidgetRead = Schemas['DashboardWidgetRead'];
+export type DashboardDataRead = Schemas['DashboardDataRead'];
+export type WidgetDataRead = Schemas['WidgetDataRead'];
+export type DashboardFilters = Schemas['DashboardFilters'];
+export type DashboardCreatePayload = Schemas['DashboardCreate'];
+export type DashboardPatchPayload = Schemas['DashboardPatch'];
+export type DashboardWidgetCreatePayload = Schemas['DashboardWidgetCreate'];
+export type DashboardWidgetPatchPayload = Schemas['DashboardWidgetPatch'];
+export type BreakdownBucket = Schemas['BreakdownBucket'];
+export type CompletionPoint = Schemas['CompletionPoint'];
+export type OverdueData = Schemas['OverdueData'];
+export type OverdueTask = Schemas['OverdueTask'];
+export type WorkloadRow = Schemas['WorkloadRow'];
+export type DashboardSharing = DashboardRead['sharing'];
+export type DashboardWidgetKind = DashboardWidgetRead['kind'];
+
 // --- outbound webhooks (E10) -------------------------------------------------
 
 export type WebhookSubscriptionRead = Schemas['WebhookSubscriptionRead'];

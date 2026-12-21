@@ -24,6 +24,7 @@ from app.models.content import (
     CommentReaction,
 )
 from app.models.custom_fields import CustomField, ProjectCustomField, TaskCustomFieldValue
+from app.models.dashboards import Dashboard, DashboardDefault, DashboardWidget
 from app.models.idempotency import TaskIdempotency
 from app.models.identity import (
     ApiToken,
@@ -87,6 +88,9 @@ __all__ = [
     "CustomField",
     "EmailActionToken",
     "EmailOutbox",
+    "Dashboard",
+    "DashboardDefault",
+    "DashboardWidget",
     "InboxRead",
     "Notification",
     "NotificationMute",

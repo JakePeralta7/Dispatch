@@ -29,6 +29,7 @@ from .plugins.builtin import (
 from .registry import OperationRegistry
 from .resources import (
     AuthResource,
+    DashboardsResource,
     NotificationsResource,
     ProjectsResource,
     Resources,
@@ -154,6 +155,9 @@ class DispatchClient:
     @property
     def notifications(self) -> NotificationsResource:
         return self._resources.notifications
+
+    def dashboards(self) -> DashboardsResource:
+        return self._resources.dashboards
 
     @property
     def projects(self) -> ProjectsResource:

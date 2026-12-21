@@ -14,6 +14,7 @@ from dispatch_mcp.helpers import (
     boards,
     comments,
     custom_fields,
+    dashboards,
     export,
     inbox,
     notifications,
@@ -43,6 +44,7 @@ _MODULES = (
     notifications,
     saved_filters,
     export,
+    dashboards,
     webhooks,
 )
 

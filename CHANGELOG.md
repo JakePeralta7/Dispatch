@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Dashboards and reporting (E16/EAB-96, migration `0018`): workspace-scoped saved dashboards with an extensible widget model (`count` by status/assignee/priority/custom field, `completion` over time, `overdue`/`upcoming` with a bounded task list, `workload` by assignee from open tasks, due dates and estimates), validated filters (project(s), status(es), assignee(s), priority, due/completion date range, subtasks, IANA timezone) and private/project/workspace sharing with per-user defaults. Every aggregate runs under the project-private visibility scope, so cross-project dashboards only include projects the caller can see; soft-deleted tasks never count. The API, OpenAPI/TypeScript types, `dispatch-client` (new `dashboards` resource) and `dispatch-mcp` tools (read data, CRUD, widgets, CSV with the usual dry-run/confirm/idempotency hardening) are updated together, and the web app adds lazy-loaded dashboard pages (workspace index, saved dashboard with filter form and accessible table/bar widgets, built-in project dashboard) with CSV downloads. See `docs/dashboards.md` for the widget config, aggregate semantics and the query budget (one scope resolution plus at most four statements per widget).
 - Project and task templates (E13/EAB-93, migration `0012`): a
   workspace-scoped project-template library that snapshots statuses, boards,
   custom-field definitions/enablement, tasks, subtasks, tags and

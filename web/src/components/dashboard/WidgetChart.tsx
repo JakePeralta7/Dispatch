@@ -1,0 +1,246 @@
+/**
+ * One dashboard widget's result, rendered as an accessible table plus a
+ * colour-bar visual (the number is always text, so meaning never depends on
+ * colour alone). No chart library: plain tables and CSS bars keep the lazy
+ * dashboard chunk inside the bundle budget.
+ */
+
+import { Badge, Card } from '@ui';
+import type { ReactNode } from 'react';
+import type { WidgetDataRead } from '../../api/hooks';
+import { WIDGET_KIND_LABELS } from '../../features/dashboards';
+
+interface WidgetChartProps {
+  widget: WidgetDataRead;
+  /** Header controls (edit/delete/export) supplied by the owning page. */
+  actions?: ReactNode;
+}
+
+interface BarRow {
+  key: string;
+  label: string;
+  count: number;
+}
+
+function BarTable({ caption, rows }: { caption: string; rows: BarRow[] }) {
+  if (rows.length === 0) {
+    return (
+      <p role="status" className="text-small text-fg-muted">
+        No matching tasks.
+      </p>
+    );
+  }
+  const max = Math.max(1, ...rows.map((row) => row.count));
+  return (
+    <table className="w-full text-small">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr className="text-left text-caption uppercase text-fg-muted">
+          <th scope="col" className="py-1 pe-2 font-medium">
+            Group
+          </th>
+          <th scope="col" className="py-1 font-medium">
+            Tasks
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className="border-t border-border align-middle">
+            <th scope="row" className="max-w-64 truncate py-1 pe-2 text-left font-normal text-fg">
+              {row.label}
+            </th>
+            <td className="py-1">
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="h-2 rounded-full bg-accent-500"
+                  style={{ width: Math.max(4, (row.count / max) * 100) + '%', maxWidth: '10rem' }}
+                />
+                <span className="tabular-nums text-fg">{row.count}</span>
+              </span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function OverduePanel({ widget }: { widget: WidgetDataRead }) {
+  const overdue = widget.overdue;
+  if (!overdue) return null;
+  return (
+    <div className="space-y-3">
+      <dl className="flex flex-wrap gap-4 text-small">
+        <div>
+          <dt className="text-fg-muted">Overdue</dt>
+          <dd className="text-lg font-semibold text-fg">{overdue.overdue_count}</dd>
+        </div>
+        <div>
+          <dt className="text-fg-muted">Upcoming</dt>
+          <dd className="text-lg font-semibold text-fg">{overdue.upcoming_count}</dd>
+        </div>
+      </dl>
+      {overdue.tasks.length === 0 ? (
+        <p role="status" className="text-small text-fg-muted">
+          Nothing {overdue.mode === 'overdue' ? 'overdue' : 'upcoming'}.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-small">
+            <caption className="sr-only">
+              {overdue.mode === 'overdue' ? 'Overdue' : 'Upcoming'} tasks
+            </caption>
+            <thead>
+              <tr className="text-left text-caption uppercase text-fg-muted">
+                <th scope="col" className="py-1 pe-2 font-medium">
+                  Key
+                </th>
+                <th scope="col" className="py-1 pe-2 font-medium">
+                  Title
+                </th>
+                <th scope="col" className="py-1 pe-2 font-medium">
+                  Project
+                </th>
+                <th scope="col" className="py-1 pe-2 font-medium">
+                  Due
+                </th>
+                <th scope="col" className="py-1 pe-2 font-medium">
+                  Status
+                </th>
+                <th scope="col" className="py-1 font-medium">
+                  Assignees
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {overdue.tasks.map((task) => (
+                <tr key={task.id} className="border-t border-border">
+                  <td className="py-1 pe-2 font-mono">{task.key}</td>
+                  <td className="max-w-64 truncate py-1 pe-2">{task.title}</td>
+                  <td className="py-1 pe-2">{task.project_name}</td>
+                  <td className="py-1 pe-2 tabular-nums">{task.due_date}</td>
+                  <td className="py-1 pe-2">{task.status_name}</td>
+                  <td className="py-1">{task.assignee_names.join(', ') || 'Unassigned'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WorkloadTable({ widget }: { widget: WidgetDataRead }) {
+  const workload = widget.workload ?? [];
+  if (workload.length === 0) {
+    return (
+      <p role="status" className="text-small text-fg-muted">
+        No open tasks in scope.
+      </p>
+    );
+  }
+  const max = Math.max(1, ...workload.map((row) => row.open_tasks));
+  // include_estimate=false reports null for every row: omit the column
+  // instead of showing a meaningless zero.
+  const showEstimate = workload.some((row) => row.estimate_total !== null);
+  return (
+    <table className="w-full text-small">
+      <caption className="sr-only">Open workload by assignee</caption>
+      <thead>
+        <tr className="text-left text-caption uppercase text-fg-muted">
+          <th scope="col" className="py-1 pe-2 font-medium">
+            Assignee
+          </th>
+          <th scope="col" className="py-1 pe-2 font-medium">
+            Open
+          </th>
+          {showEstimate ? (
+            <th scope="col" className="py-1 pe-2 font-medium">
+              Estimate
+            </th>
+          ) : null}
+          <th scope="col" className="py-1 pe-2 font-medium">
+            Overdue
+          </th>
+          <th scope="col" className="py-1 font-medium">
+            Next due
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {workload.map((row) => (
+          <tr key={row.user_id ?? 'unassigned'} className="border-t border-border">
+            <th scope="row" className="py-1 pe-2 text-left font-normal text-fg">
+              {row.display_name}
+            </th>
+            <td className="py-1 pe-2">
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="h-2 rounded-full bg-accent-500"
+                  style={{
+                    width: Math.max(4, (row.open_tasks / max) * 100) + '%',
+                    maxWidth: '7rem',
+                  }}
+                />
+                <span className="tabular-nums">{row.open_tasks}</span>
+              </span>
+            </td>
+            {showEstimate ? (
+              <td className="py-1 pe-2 tabular-nums">{row.estimate_total ?? '—'}</td>
+            ) : null}
+            <td className="py-1 pe-2 tabular-nums">{row.overdue_tasks}</td>
+            <td className="py-1 tabular-nums">{row.next_due_date ?? '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Render one widget result; the kind picks the section. */
+export function WidgetChart({ widget, actions }: WidgetChartProps) {
+  return (
+    <Card className="flex h-full flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="truncate text-base font-semibold text-fg">{widget.title}</h3>
+          <p className="text-caption text-fg-muted">
+            <Badge variant="neutral">{WIDGET_KIND_LABELS[widget.kind]}</Badge>
+            {widget.total !== null ? (
+              <span className="ms-2 tabular-nums">{widget.total} total</span>
+            ) : null}
+          </p>
+        </div>
+        {actions}
+      </div>
+      <div className="min-h-0 flex-1">
+        {widget.kind === 'count' ? (
+          <BarTable
+            caption={widget.title + ' by group'}
+            rows={(widget.buckets ?? []).map((bucket) => ({
+              key: bucket.key ?? 'none',
+              label: bucket.label,
+              count: bucket.count,
+            }))}
+          />
+        ) : null}
+        {widget.kind === 'completion' ? (
+          <BarTable
+            caption={widget.title + ' per period'}
+            rows={(widget.completion ?? []).map((point) => ({
+              key: point.bucket,
+              label: point.bucket,
+              count: point.completed,
+            }))}
+          />
+        ) : null}
+        {widget.kind === 'overdue' ? <OverduePanel widget={widget} /> : null}
+        {widget.kind === 'workload' ? <WorkloadTable widget={widget} /> : null}
+      </div>
+    </Card>
+  );
+}
