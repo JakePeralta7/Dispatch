@@ -45,7 +45,12 @@ export function getOfflineQueue(): OfflineQueue {
   return fallbackQueue ?? offlineQueueForUser(null);
 }
 
-const OfflineQueueContext = createContext<OfflineQueue | null>(null);
+interface OfflineQueueContextValue {
+  queue: OfflineQueue;
+  readOnly: boolean;
+}
+
+const OfflineQueueContext = createContext<OfflineQueueContextValue | null>(null);
 
 /**
  * Provides the signed-in user's queue; mounted by AppShell with the id from
@@ -54,12 +59,16 @@ const OfflineQueueContext = createContext<OfflineQueue | null>(null);
  */
 export function OfflineQueueProvider({
   userId,
+  readOnly = false,
   children,
 }: {
   userId: number | null;
+  /** Cold offline reopen: no queued writes until the session is verified. */
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const queue = useMemo(() => offlineQueueForUser(userId), [userId]);
+  const value = useMemo(() => ({ queue, readOnly }), [queue, readOnly]);
 
   // A different account than the one that filled the HTTP cache: drop the
   // cached private JSON and the offline identity before anything renders.
@@ -72,12 +81,20 @@ export function OfflineQueueProvider({
     writeCacheOwner(userId);
   }, [userId]);
 
-  return <OfflineQueueContext.Provider value={queue}>{children}</OfflineQueueContext.Provider>;
+  return <OfflineQueueContext.Provider value={value}>{children}</OfflineQueueContext.Provider>;
 }
 
 /** The queue of the surrounding provider, or the default one in tests. */
 export function useOfflineQueueInstance(): OfflineQueue {
-  return useContext(OfflineQueueContext) ?? getOfflineQueue();
+  return useContext(OfflineQueueContext)?.queue ?? getOfflineQueue();
+}
+
+/**
+ * Whether writes must be refused (cold offline reopen, identity not yet
+ * verified by /auth/me). Reads and the queue panel stay available.
+ */
+export function useOfflineQueueReadOnly(): boolean {
+  return useContext(OfflineQueueContext)?.readOnly ?? false;
 }
 
 /**

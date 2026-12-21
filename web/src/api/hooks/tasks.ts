@@ -5,7 +5,7 @@ import {
   type BoardColumns,
   type TaskMovePayload,
 } from '../../features/board/board';
-import { useOfflineQueueInstance } from '../../lib/offline/queueClient';
+import { useOfflineQueueInstance, useOfflineQueueReadOnly } from '../../lib/offline/queueClient';
 import {
   createTaskOperation,
   isQueuedWrite,
@@ -119,6 +119,7 @@ export async function fetchProjectActivity(
 export function useCreateTask(projectId: number) {
   const queryClient = useQueryClient();
   const offlineQueue = useOfflineQueueInstance();
+  const offlineReadOnly = useOfflineQueueReadOnly();
   return useMutation({
     mutationFn: async (payload: TaskCreatePayload) =>
       runOrQueue<TaskRead>({
@@ -128,6 +129,7 @@ export function useCreateTask(projectId: number) {
         },
         queue: () => createTaskOperation(projectId, payload, newIdempotencyKey()),
         offlineQueue,
+        allowQueue: !offlineReadOnly,
       }),
     // A queued write changed nothing server-side: skip the offline refetch
     // churn. The replay refreshes every query once it actually syncs.
@@ -286,6 +288,7 @@ function applyQueuedPatch(
 export function usePatchTask(projectId: number) {
   const queryClient = useQueryClient();
   const offlineQueue = useOfflineQueueInstance();
+  const offlineReadOnly = useOfflineQueueReadOnly();
   return useMutation({
     mutationFn: async ({ taskId, payload }: PatchTaskVariables) =>
       runOrQueue<TaskRead>({
@@ -295,6 +298,7 @@ export function usePatchTask(projectId: number) {
         },
         queue: () => updateTaskOperation(taskId, projectId, payload),
         offlineQueue,
+        allowQueue: !offlineReadOnly,
       }),
     onSuccess: (result, { taskId, payload }) => {
       if (isQueuedWrite(result)) {

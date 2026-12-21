@@ -71,3 +71,25 @@ export function clearOfflineProfile(): void {
     // Nothing to do.
   }
 }
+
+/** Who the offline queue belongs to, and whether writes are allowed. */
+export interface OfflineQueueIdentity {
+  userId: number | null;
+  readOnly: boolean;
+}
+
+/**
+ * Queue identity for the shell: the signed-in user when /auth/me succeeded,
+ * otherwise the verified offline profile's user id - never a shared
+ * anonymous queue. Cold offline (profile only, no live session) is
+ * read-only: queued writes would be sent as whichever account signs in
+ * later, so they are refused instead of being attributed to the wrong user.
+ */
+export function resolveOfflineQueueIdentity(
+  user: { id: number } | null,
+  profile: OfflineProfile | null,
+): OfflineQueueIdentity {
+  if (user !== null) return { userId: user.id, readOnly: false };
+  if (profile !== null) return { userId: profile.id, readOnly: true };
+  return { userId: null, readOnly: false };
+}

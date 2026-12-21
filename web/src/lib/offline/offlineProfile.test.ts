@@ -3,6 +3,7 @@ import {
   clearOfflineProfile,
   OFFLINE_PROFILE_MAX_AGE_MS,
   readOfflineProfile,
+  resolveOfflineQueueIdentity,
   saveOfflineProfile,
 } from './offlineProfile';
 
@@ -32,6 +33,16 @@ describe('offline profile', () => {
 
     expect(readOfflineProfile(1_000 + OFFLINE_PROFILE_MAX_AGE_MS)).not.toBeNull();
     expect(readOfflineProfile(1_000 + OFFLINE_PROFILE_MAX_AGE_MS + 1)).toBeNull();
+  });
+
+  it('resolves the queue identity: live user, else the profile read-only', () => {
+    const profile = { ...user, verifiedAt: 1_000 };
+    expect(resolveOfflineQueueIdentity({ id: 9 }, profile)).toEqual({
+      userId: 9,
+      readOnly: false,
+    });
+    expect(resolveOfflineQueueIdentity(null, profile)).toEqual({ userId: 1, readOnly: true });
+    expect(resolveOfflineQueueIdentity(null, null)).toEqual({ userId: null, readOnly: false });
   });
 
   it('ignores malformed records', () => {

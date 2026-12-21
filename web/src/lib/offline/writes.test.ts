@@ -91,6 +91,31 @@ describe('runOrQueue', () => {
     expect(queue.getSnapshot().pending).toBe(1);
   });
 
+  it('refuses to queue when the offline identity is not verified (read-only)', async () => {
+    setOnline(false);
+    const request = vi.fn(async () => 'live');
+
+    await expect(
+      runOrQueue({
+        request,
+        queue: () => ({
+          kind: 'create-task',
+          label: 'Create task "x"',
+          projectId: 1,
+          taskId: null,
+          method: 'POST',
+          path: '/projects/1/tasks',
+          body: { title: 'x' },
+          idempotencyKey: 'key-1',
+        }),
+        allowQueue: false,
+      }),
+    ).rejects.toThrow(/Reconnect to make changes/);
+
+    expect(request).not.toHaveBeenCalled();
+    expect(queue.getSnapshot().total).toBe(0);
+  });
+
   it('propagates non-network failures (a 409 still reaches the conflict UI)', async () => {
     setOnline(true);
     const conflict = Object.assign(new Error('version conflict'), { status: 409 });

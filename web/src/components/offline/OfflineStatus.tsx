@@ -10,7 +10,12 @@
 import { Alert, Button } from '@ui';
 import { lazy, Suspense, useState } from 'react';
 import { useApiCacheFreshness } from '../../lib/offline/cacheStatus';
-import { useOfflineQueue, useOfflineSync, useOnlineStatus } from '../../lib/offline/queueClient';
+import {
+  useOfflineQueue,
+  useOfflineQueueReadOnly,
+  useOfflineSync,
+  useOnlineStatus,
+} from '../../lib/offline/queueClient';
 
 // The panel is opened on demand; keeping it out of the entry chunk matches
 // the router's lazy-page pattern.
@@ -22,6 +27,7 @@ export function OfflineStatus() {
   // Mounted once in the shell: owns replay-on-reconnect for this user's queue.
   useOfflineSync();
   const online = useOnlineStatus();
+  const readOnly = useOfflineQueueReadOnly();
   const queue = useOfflineQueue();
   const freshness = useApiCacheFreshness();
   const [panelOpen, setPanelOpen] = useState(false);
@@ -45,6 +51,9 @@ export function OfflineStatus() {
     parts.push(
       `${needsAttention} ${needsAttention === 1 ? 'change needs' : 'changes need'} attention.`,
     );
+  }
+  if (!online && readOnly) {
+    parts.push('Changes are disabled until you reconnect.');
   }
   if (queue.storageError !== null) {
     parts.push(`Offline changes are unavailable: ${queue.storageError}`);

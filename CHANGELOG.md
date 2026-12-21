@@ -218,6 +218,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cold offline reopen (EAB-105): the shell resolves the offline queue from the
+  stored profile's verified user id (never the shared anonymous namespace) and
+  refuses new queued writes until `/auth/me` succeeds again, so an offline
+  write can neither be stranded nor replayed under a different account;
+  pending writes stay with their owner and replay after that user signs in.
+
 - PWA/offline review follow-ups (EAB-105): only SPA HTML navigations refresh
   the app shell; 409 handling distinguishes `version_conflict` from
   retryable conflicts (backoff instead of a dead end); enqueue/cancel/retry/

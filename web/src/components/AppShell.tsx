@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useLogout, useMe } from '../api/hooks';
+import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
 import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
@@ -63,6 +64,14 @@ export function AppShell() {
   }, []);
 
   const user = me.data ?? null;
+  // Cold offline reopen: the guard trusts the stored profile, so the queue
+  // must be that profile's (never the shared anonymous one) and writes are
+  // read-only until /auth/me verifies the session again.
+  const offlineProfile =
+    user === null && typeof navigator !== 'undefined' && navigator.onLine === false
+      ? readOfflineProfile()
+      : null;
+  const queueIdentity = resolveOfflineQueueIdentity(user, offlineProfile);
   const items: NavItem[] = user?.is_instance_admin
     ? [
         ...baseItems,
@@ -79,7 +88,7 @@ export function AppShell() {
   };
 
   return (
-    <OfflineQueueProvider userId={user?.id ?? null}>
+    <OfflineQueueProvider userId={queueIdentity.userId} readOnly={queueIdentity.readOnly}>
       <AppLayout
         items={items}
         brand={

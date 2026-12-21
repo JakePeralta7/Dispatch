@@ -99,7 +99,17 @@ export interface RunOrQueueOptions<T> {
   isOnline?: () => boolean;
   /** Queue instance (the per-user one from context in the app). */
   offlineQueue?: OfflineQueue;
+  /**
+   * Whether a failed/offline write may be queued. False in cold offline
+   * reopen, where the identity is only the stored profile: a queued write
+   * would later be sent as whichever account signs in.
+   */
+  allowQueue?: boolean;
 }
+
+/** Shown when a write is refused because the session is not verified. */
+export const OFFLINE_READ_ONLY_MESSAGE =
+  "You're offline. Reconnect to make changes - nothing is saved until then.";
 
 /**
  * Run `request`, or enqueue `queue()` when offline / on a network failure.
@@ -109,8 +119,10 @@ export interface RunOrQueueOptions<T> {
 export async function runOrQueue<T>(options: RunOrQueueOptions<T>): Promise<T | QueuedWrite> {
   const isOnline =
     options.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  const allowQueue = options.allowQueue ?? true;
 
   const enqueue = async (): Promise<QueuedWrite> => {
+    if (!allowQueue) throw new Error(OFFLINE_READ_ONLY_MESSAGE);
     const operation = await enqueueOfflineOperation(
       options.offlineQueue ?? getOfflineQueue(),
       options.queue(),

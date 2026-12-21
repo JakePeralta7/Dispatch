@@ -93,7 +93,11 @@ const board = {
 };
 const task = makeTask();
 
-async function mockApi(page: Page) {
+interface NetworkState {
+  offline: boolean;
+}
+
+async function mockApi(page: Page, state: NetworkState = { offline: false }) {
   const createdTasks: string[] = [];
   await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     socket.onMessage(() => {});
@@ -105,6 +109,11 @@ async function mockApi(page: Page) {
     const method = request.method();
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    // Cold-offline split: the network-only session probes fail, while reads
+    // the service worker would have cached still answer.
+    if (state.offline && (path === '/api/v1/auth/me' || path === '/api/v1/setup/status')) {
+      return route.abort('internetdisconnected');
+    }
     if (path === '/api/v1/setup/status') return json({ needs_admin: false, setup_completed: true });
     if (path === '/api/v1/auth/csrf') {
       return route.fulfill({
@@ -203,11 +212,22 @@ async function mockApi(page: Page) {
     }
     return json({ code: 'not_found', detail: 'Not Found' }, 404);
   });
-  return { createdTasks };
+  return { createdTasks, state };
 }
 
-async function setOnline(page: Page, online: boolean) {
+/**
+ * Toggle connectivity for the page and (optionally) for the mocked network.
+ * The flag also survives a reload through localStorage, so a cold offline
+ * reopen starts with navigator.onLine already false.
+ */
+async function setOnline(page: Page, online: boolean, state?: NetworkState) {
+  if (state) state.offline = !online;
   await page.evaluate((next) => {
+    try {
+      window.localStorage.setItem('e2e:offline', next ? '0' : '1');
+    } catch {
+      // about:blank has no storage
+    }
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => next });
     window.dispatchEvent(new Event(next ? 'online' : 'offline'));
   }, online);
@@ -240,6 +260,61 @@ test('queues a task created offline and syncs it when back online', async ({ pag
 
   // The banner (and the panel it owns) disappears once the queue drains.
   await expect(page.getByText(/waiting to sync/)).toBeHidden();
+  await expect.poll(() => createdTasks).toEqual(['Offline created task']);
+});
+
+test('cold offline reopen keeps the user queue, blocks writes and replays after reconnect', async ({
+  page,
+}) => {
+  const { createdTasks, state } = await mockApi(page);
+  await page.addInitScript(() => {
+    try {
+      const offline = window.localStorage.getItem('e2e:offline') === '1';
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => !offline });
+    } catch {
+      // about:blank has no storage
+    }
+  });
+  await page.goto('/projects/1?view=list');
+  await expect(page.getByRole('button', { name: 'New task' })).toBeVisible();
+
+  // Queue one write while the session is still live.
+  await setOnline(page, false, state);
+  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('textbox', { name: 'Title' }).fill('Offline created task');
+  await page.getByRole('button', { name: 'Create task' }).click();
+  await expect(page.getByText(/1 change waiting to sync/)).toBeVisible();
+
+  // Cold reopen: the session probe fails, only the stored profile and the
+  // cached reads (mocked here) remain.
+  await page.reload();
+  await expect(page.getByText(/1 change waiting to sync/)).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.getByText(/Changes are disabled until you reconnect/)).toBeVisible();
+
+  // A write here must be refused, never queued into a shared anonymous queue.
+  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('textbox', { name: 'Title' }).fill('Should not queue');
+  await page.getByRole('button', { name: 'Create task' }).click();
+  await expect(page.getByText(/Reconnect to make changes/)).toBeVisible();
+  const queueKeys = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('dispatch-offline', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const request = db.transaction('queue', 'readonly').objectStore('queue').getAllKeys();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return keys.map(String);
+  });
+  expect(queueKeys).toEqual(['operations:1']);
+
+  // Reconnect: the same user's queue replays (and the refused write did not).
+  await setOnline(page, true, state);
+  await expect(page.getByText(/waiting to sync/)).toBeHidden({ timeout: 20_000 });
   await expect.poll(() => createdTasks).toEqual(['Offline created task']);
 });
 
