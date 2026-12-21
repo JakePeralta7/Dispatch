@@ -185,6 +185,16 @@ async def update_settings(
         except ValueError as exc:
             errors.setdefault(key, []).append(str(exc))
 
+    enforcement = normalized_updates.get("mfa_enforcement")
+    if (
+        isinstance(enforcement, str)
+        and enforcement != "off"
+        and not _settings_key_usable(settings_key)
+    ):
+        errors.setdefault("mfa_enforcement", []).append(
+            "Set DISPATCH_SETTINGS_KEY before enabling MFA enforcement: "
+            "without it users cannot enroll and could be locked out."
+        )
     if errors:
         raise _validation_error(errors)
 

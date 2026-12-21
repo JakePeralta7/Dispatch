@@ -14,6 +14,7 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.mfa_policy import live_setup_required
 from app.auth.sessions import SESSION_COOKIE, authenticate_session
 from app.auth.tokens import (
     SAFE_METHODS,
@@ -21,9 +22,10 @@ from app.auth.tokens import (
     bearer_plaintext,
     is_token_forbidden_path,
 )
+from app.config import Settings
 from app.db import get_session
 from app.errors import AppError, forbidden
-from app.models import Session, User
+from app.models import Session, User, utcnow
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +78,11 @@ async def load_user_locked(
 
 def _unauthorized() -> AppError:
     return AppError("unauthorized", "Authentication required.", 401)
+
+
+def _settings(request: Request) -> Settings:
+    current: Settings | None = getattr(request.app.state, "settings", None)
+    return current if current is not None else Settings()
 
 
 #: Paths a half-authenticated session may still call. Management itself is
@@ -142,6 +149,12 @@ async def get_current_user(
                 "This token is read-only; a write-scope token is required.",
                 403,
             )
+        if await live_setup_required(db, token_user, _settings(request), utcnow()):
+            raise AppError(
+                "mfa_setup_required",
+                "Set up multi-factor authentication to continue.",
+                403,
+            )
         return CurrentUser(
             user=token_user,
             session=None,
@@ -158,24 +171,27 @@ async def get_current_user(
     session, user = resolved
     if user.is_disabled:
         raise AppError("account_disabled", "This account is disabled.", 401)
-    if session.mfa_verified_at is None:
-        # Two restricted states share the NULL stamp: a login waiting for its
-        # second factor, and the post-grace setup-required session.
-        if session.mfa_setup_required:
-            if not _mfa_path_allowed(request.url.path, setup_required=True):
-                raise AppError(
-                    "mfa_setup_required",
-                    "Set up multi-factor authentication to continue.",
-                    403,
-                )
-        elif not _mfa_path_allowed(request.url.path, setup_required=False):
-            # 401, not 403: the session is not authenticated yet, and the
-            # SPA guard must send the browser back to the challenge page.
+    # The setup restriction is evaluated live, not read from the session
+    # stamp: a session created during grace (or before a policy change) must
+    # lose access when the grace window lapses, and a stamped
+    # mfa_verified_at must never override it.
+    if await live_setup_required(db, user, _settings(request), utcnow()):
+        if not _mfa_path_allowed(request.url.path, setup_required=True):
             raise AppError(
-                "mfa_required",
-                "Enter your authentication code to continue.",
-                401,
+                "mfa_setup_required",
+                "Set up multi-factor authentication to continue.",
+                403,
             )
+    elif session.mfa_verified_at is None and not _mfa_path_allowed(
+        request.url.path, setup_required=False
+    ):
+        # 401, not 403: the session is not authenticated yet, and the SPA
+        # guard must send the browser back to the challenge page.
+        raise AppError(
+            "mfa_required",
+            "Enter your authentication code to continue.",
+            401,
+        )
     return CurrentUser(user=user, session=session, session_token_hash=session.token_hash)
 
 

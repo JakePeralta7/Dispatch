@@ -52,8 +52,11 @@ describe('SecurityAuditPage', () => {
     fireEvent.change(screen.getByLabelText('Event type'), {
       target: { value: 'auth.login' },
     });
+    fireEvent.change(screen.getByLabelText('Actor id'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
-    const filtered = urls.some((url) => url.includes('event_type=auth.login'));
+    const filtered = urls.some(
+      (url) => url.includes('event_type=auth.login') && url.includes('actor_id=3'),
+    );
     expect(filtered).toBe(true);
   });
 

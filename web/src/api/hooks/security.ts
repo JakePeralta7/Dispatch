@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPost } from '../client';
 import {
+  adminUserSessionsQueryKey,
   meQueryKey,
   mfaStatusQueryKey,
   securityEventsQueryKey,
@@ -20,6 +21,7 @@ import type {
   SecurityEventPage,
   Session,
 } from '../types';
+import { purgeOfflineCaches } from '../../lib/offline/session';
 import { primeCsrf } from './common';
 
 /** Current MFA state of this session (200 for pending/setup-required too). */
@@ -120,6 +122,9 @@ export function useRevokeSession() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
+      // A revoked session (especially the current one) must not survive in
+      // the me cache or the login page bounces straight back into the shell.
+      queryClient.removeQueries({ queryKey: meQueryKey });
     },
   });
 }
@@ -148,6 +153,49 @@ export function useRevokeAllSessions() {
     },
     onSuccess: () => {
       queryClient.clear();
+      // Same cleanup as logout: an explicit sign-out-all must not leave the
+      // offline identity or API cache behind.
+      void purgeOfflineCaches();
+    },
+  });
+}
+
+/** Admin view of one user's live sessions. */
+export function useAdminUserSessions(userId: number | null) {
+  return useQuery({
+    queryKey: adminUserSessionsQueryKey(userId ?? 0),
+    queryFn: ({ signal }) =>
+      apiGet<Items<Session>>(`/admin/users/${userId ?? 0}/sessions`, { signal }),
+    enabled: userId !== null,
+  });
+}
+
+/** Admin revoke one session of another user. */
+export function useAdminRevokeUserSession(userId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (sessionId: number) => {
+      await primeCsrf();
+      await apiDelete<void>(`/admin/users/${userId}/sessions/${sessionId}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminUserSessionsQueryKey(userId) });
+      void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
+    },
+  });
+}
+
+/** Admin revoke every session of another user. */
+export function useAdminRevokeAllUserSessions(userId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      await primeCsrf();
+      await apiPost<void>(`/admin/users/${userId}/sessions/revoke-all`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminUserSessionsQueryKey(userId) });
+      void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
     },
   });
 }
@@ -156,6 +204,7 @@ export interface SecurityEventFilters {
   event_type?: string;
   outcome?: string;
   user_id?: number;
+  actor_id?: number;
   since?: string;
   until?: string;
   before_id?: number;

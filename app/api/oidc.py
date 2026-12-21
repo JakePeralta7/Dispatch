@@ -47,6 +47,24 @@ def _not_configured() -> AppError:
     return AppError("oidc_not_configured", "Single sign-on is not configured.", 404)
 
 
+async def _audit_failure(
+    db: DbSession, request: Request, reason: str, *, outcome: str = "failure"
+) -> None:
+    """Record an OIDC failure without ever masking the original error."""
+    try:
+        await security_audit.record_security_event(
+            db,
+            security_audit.AUTH_OIDC_LOGIN,
+            outcome,
+            request=request,
+            detail={"reason": reason},
+            commit=True,
+        )
+    except Exception:  # noqa: BLE001 - audit must not change the auth response
+        await db.rollback()
+        logger.exception("could not record OIDC failure audit event")
+
+
 def post_login_location(next_target: str, decision: mfa_service.LoginMfaDecision) -> str:
     """Where the callback sends the browser after establishing a session.
 
@@ -91,7 +109,7 @@ async def oidc_config(request: Request) -> OidcConfigRead:
 
 
 @router.get("/auth/oidc/login")
-async def oidc_login(request: Request, next: str | None = None) -> Response:
+async def oidc_login(request: Request, db: DbSession, next: str | None = None) -> Response:
     """Start the authorization-code flow: discovery, PKCE, state cookie."""
     settings = _settings(request)
     if not settings.oidc_configured:
@@ -100,6 +118,7 @@ async def oidc_login(request: Request, next: str | None = None) -> Response:
         doc = await oidc.fetch_discovery(settings.oidc_issuer_url)
     except oidc.OidcDiscoveryError as exc:
         logger.warning("OIDC discovery failed: %s", exc)
+        await _audit_failure(db, request, "discovery_failed")
         raise AppError("oidc_discovery_failed", "Single sign-on is unavailable.", 502) from exc
     verifier, challenge = oidc.new_pkce_pair()
     state = secrets.token_urlsafe(32)
@@ -147,8 +166,10 @@ async def oidc_callback(
         raise _not_configured()
     if error:
         logger.warning("OIDC callback returned error: %s", error[:100])
+        await _audit_failure(db, request, "provider_error", outcome="denied")
         raise AppError("oidc_error", "Single sign-on failed.", 400)
     if not code:
+        await _audit_failure(db, request, "missing_code", outcome="denied")
         raise AppError("oidc_error", "Single sign-on failed.", 400)
 
     cookie_value = request.cookies.get(oidc.OIDC_STATE_COOKIE, "")
@@ -170,16 +191,19 @@ async def oidc_callback(
         or not stored_state.isascii()
         or not hmac.compare_digest(state, stored_state)
     ):
+        await _audit_failure(db, request, "state_invalid", outcome="denied")
         raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)
     verifier = state_data.get("verifier")
     nonce = state_data.get("nonce")
     if not isinstance(verifier, str) or not verifier or not isinstance(nonce, str) or not nonce:
+        await _audit_failure(db, request, "state_invalid", outcome="denied")
         raise AppError("oidc_state_invalid", "Single sign-on failed.", 400)
 
     try:
         doc = await oidc.fetch_discovery(settings.oidc_issuer_url)
     except oidc.OidcDiscoveryError as exc:
         logger.warning("OIDC discovery failed: %s", exc)
+        await _audit_failure(db, request, "discovery_failed")
         raise AppError("oidc_discovery_failed", "Single sign-on is unavailable.", 502) from exc
     try:
         token_data = await oidc.exchange_code(
@@ -192,9 +216,11 @@ async def oidc_callback(
         )
     except oidc.OidcTokenError as exc:
         logger.warning("OIDC token exchange failed: %s", exc)
+        await _audit_failure(db, request, "exchange_failed")
         raise AppError("oidc_exchange_failed", "Single sign-on failed.", 502) from exc
     id_token = token_data.get("id_token")
     if not isinstance(id_token, str) or not id_token:
+        await _audit_failure(db, request, "token_invalid")
         raise AppError("oidc_token_invalid", "Single sign-on failed.", 502)
 
     try:
@@ -207,9 +233,11 @@ async def oidc_callback(
         )
     except oidc.OidcTokenError as exc:
         logger.warning("OIDC JWKS fetch failed: %s", exc)
+        await _audit_failure(db, request, "token_invalid")
         raise AppError("oidc_token_invalid", "Single sign-on failed.", 502) from exc
     except oidc.InvalidIdTokenError as exc:
         logger.warning("OIDC id_token validation failed: %s", exc)
+        await _audit_failure(db, request, "token_invalid")
         raise AppError("oidc_token_invalid", "Single sign-on failed.", 502) from exc
 
     merged: dict[str, object] = dict(claims)
@@ -219,10 +247,12 @@ async def oidc_callback(
             userinfo = await oidc.fetch_userinfo(doc, access_token)
         except oidc.OidcTokenError as exc:
             logger.warning("OIDC userinfo fetch failed: %s", exc)
+            await _audit_failure(db, request, "userinfo_failed")
             raise AppError("oidc_userinfo_failed", "Single sign-on failed.", 502) from exc
         userinfo_sub = userinfo.get("sub")
         if userinfo_sub is not None and userinfo_sub != claims.get("sub"):
             logger.warning("OIDC userinfo subject does not match id_token subject")
+            await _audit_failure(db, request, "subject_mismatch")
             raise AppError("oidc_token_invalid", "Single sign-on failed.", 502)
         for key, value in userinfo.items():
             merged.setdefault(key, value)
@@ -232,14 +262,16 @@ async def oidc_callback(
     except users_service.UserProvisioningError as exc:
         await db.rollback()
         logger.warning("OIDC provisioning failed: %s", exc)
+        await _audit_failure(db, request, "provisioning_failed")
         raise AppError("oidc_provisioning_failed", "Single sign-on failed.", 502) from exc
     if user.is_disabled:
+        disabled_user_id = user.id
         await db.rollback()
         await security_audit.record_security_event(
             db,
             security_audit.AUTH_OIDC_LOGIN,
             "denied",
-            user_id=user.id,
+            user_id=disabled_user_id,
             request=request,
             detail={"reason": "account_disabled"},
             commit=True,
@@ -252,7 +284,7 @@ async def oidc_callback(
     _session_row, raw_token = await create_session(
         db,
         user,
-        mfa_verified=not decision.challenge_required,
+        mfa_verified=not decision.challenge_required and not decision.setup_required,
         mfa_setup_required=decision.setup_required,
         ip_address=client_ip(request, settings),
         user_agent=request.headers.get("user-agent"),

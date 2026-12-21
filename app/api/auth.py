@@ -82,14 +82,9 @@ async def login(
     # existence -- the 401 body stays uniform). The dummy verify for
     # unknown users therefore runs only on the unlocked path below.
     if throttle.is_locked(source):
-        await security_audit.record_security_event(
-            db,
-            security_audit.AUTH_LOGIN,
-            "denied",
-            request=request,
-            detail={"reason": "locked_out"},
-            commit=True,
-        )
+        # The failures that caused the lockout are already audited; recording
+        # every blocked attempt would let one source grow the audit table
+        # without bound.
         raise _invalid_credentials()
     # Lock the user row before verifying: Argon2 takes long enough that an
     # unlocked verify could race a password reset/disable and mint a
@@ -135,7 +130,7 @@ async def login(
     _session_row, raw_token = await create_session(
         db,
         user,
-        mfa_verified=not decision.challenge_required,
+        mfa_verified=not decision.challenge_required and not decision.setup_required,
         mfa_setup_required=decision.setup_required,
         ip_address=source,
         user_agent=request.headers.get("user-agent"),

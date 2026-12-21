@@ -170,6 +170,26 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('heading', { name: 'Inbox landing' })).toBeInTheDocument();
   });
 
+  it('cancels a pending MFA challenge back to the password form', async () => {
+    let pending = true;
+    installFetchStub({
+      ...authRoutes(() => ({
+        status: 401,
+        body: errorBody('unauthorized', 'Not signed in.'),
+      })),
+      '/auth/logout': () => {
+        pending = false;
+        return { body: {} };
+      },
+      '/auth/mfa': () => ({ body: pending ? pendingMfaStatus : idleMfaStatus }),
+    });
+    renderLogin('/login');
+
+    await screen.findByLabelText('Authentication code');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
+  });
+
   it('hides the single sign-on button while SSO is disabled', async () => {
     stubLogin(null);
     renderLogin('/login');

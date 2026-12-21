@@ -16,6 +16,7 @@ from app.api.deps import CurrentUser, get_current_user
 from app.auth.tokens import hash_token
 from app.config import Settings
 from app.db import get_session
+from app.errors import AppError
 from app.main import create_app
 from app.models import ApiToken, User
 from app.services.settings import update_settings as service_update_settings
@@ -611,3 +612,28 @@ async def test_oidc_stored_config_is_live_and_fail_closed(
         login = await public.get("/api/v1/auth/oidc/login")
         assert login.status_code == 404, login.text
         assert login.json()["code"] == "oidc_not_configured"
+
+
+async def test_mfa_enforcement_requires_a_settings_key(db_session: AsyncSession) -> None:
+    """M3: enabling enforcement without the key is rejected upfront."""
+    admin, _member = await _users(db_session)
+    with pytest.raises(AppError) as rejected:
+        await service_update_settings(
+            db_session,
+            expected_revision=0,
+            raw_values={"mfa_enforcement": "all"},
+            actor_user_id=admin.id,
+            settings_key=None,
+        )
+    assert rejected.value.code == "validation_error"
+    assert rejected.value.fields is not None
+    assert "mfa_enforcement" in rejected.value.fields
+
+    saved = await service_update_settings(
+        db_session,
+        expected_revision=0,
+        raw_values={"mfa_enforcement": "all"},
+        actor_user_id=admin.id,
+        settings_key=SETTINGS_KEY,
+    )
+    assert saved.snapshot.values["mfa_enforcement"] == "all"

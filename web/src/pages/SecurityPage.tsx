@@ -64,6 +64,7 @@ export function SecurityPage() {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [disableCode, setDisableCode] = useState('');
+  const [regenCode, setRegenCode] = useState('');
   const [pendingRevoke, setPendingRevoke] = useState<PendingRevoke | null>(null);
 
   const status = mfa.data;
@@ -113,11 +114,12 @@ export function SecurityPage() {
   const handleRegenerate = (event: FormEvent) => {
     event.preventDefault();
     regenerate.mutate(
-      { password },
+      { password, code: regenCode.trim() || undefined },
       {
         onSuccess: (result) => {
           setShownCodes(result.recovery_codes);
           setPassword('');
+          setRegenCode('');
           toast.success('Recovery codes regenerated');
         },
         onError: (error) => toast.error(errorMessage(error, 'Could not regenerate codes.')),
@@ -262,13 +264,19 @@ export function SecurityPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={setPassword}
-                  required
+                />
+                <FormField
+                  id="mfa-regen-code"
+                  label="Authentication code (SSO-only accounts)"
+                  autoComplete="one-time-code"
+                  value={regenCode}
+                  onChange={setRegenCode}
                 />
                 <Button
                   type="submit"
                   variant="secondary"
                   className="touch-target"
-                  disabled={password === ''}
+                  disabled={password === '' && regenCode.trim() === ''}
                   loading={regenerate.isPending}
                 >
                   Regenerate recovery codes
@@ -281,7 +289,7 @@ export function SecurityPage() {
               >
                 <FormField
                   id="mfa-disable-password"
-                  label="Password"
+                  label="Password to disable MFA"
                   type="password"
                   autoComplete="current-password"
                   value={password}
@@ -300,7 +308,7 @@ export function SecurityPage() {
                   type="submit"
                   variant="danger-outline"
                   className="touch-target"
-                  disabled={password === '' || disableCode.trim() === ''}
+                  disabled={disableCode.trim() === ''}
                   loading={disable.isPending}
                 >
                   Disable MFA

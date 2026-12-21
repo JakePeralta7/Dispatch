@@ -30,6 +30,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import totp
+from app.auth.mfa_policy import mfa_required_for
 from app.config import Settings
 from app.errors import AppError, conflict
 from app.models import MfaRecoveryCode, User, UserMfa, utcnow
@@ -42,10 +43,6 @@ from app.services.settings_crypto import (
 )
 
 RECOVERY_CODE_COUNT = 10
-ENFORCEMENT_OFF = "off"
-ENFORCEMENT_ADMINS = "admins"
-ENFORCEMENT_ALL = "all"
-ENFORCEMENTS = (ENFORCEMENT_OFF, ENFORCEMENT_ADMINS, ENFORCEMENT_ALL)
 
 _RECOVERY_CODE_RE = re.compile(r"^[A-Z0-9]{10}$")
 
@@ -69,16 +66,6 @@ class MfaState:
     pending_challenge: bool
     grace_expires_at: datetime | None
     recovery_codes_remaining: int
-
-
-def mfa_required_for(user: User, settings: Settings) -> bool:
-    """Whether the enforcement policy covers *user*."""
-    policy = settings.mfa_enforcement
-    if policy == ENFORCEMENT_ADMINS:
-        return bool(user.is_instance_admin)
-    if policy == ENFORCEMENT_ALL:
-        return True
-    return False
 
 
 def normalize_recovery_code(code: str) -> str:

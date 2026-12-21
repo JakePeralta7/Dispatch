@@ -30,16 +30,14 @@ async def create_user(
     request: Request,
 ) -> UserRead:
     user = await admin_users.create_user(db, payload)
-    await security_audit.record_security_event(
+    await admin_users.record_admin_action(
         db,
-        security_audit.ADMIN_USER_CREATE,
-        "success",
+        event_type=security_audit.ADMIN_USER_CREATE,
+        request=request,
         user_id=user.id,
         actor_id=current.user.id,
-        request=request,
         detail={"username": user.username, "instance_admin": user.is_instance_admin},
     )
-    await db.commit()
     return user
 
 
@@ -52,16 +50,14 @@ async def patch_user(
     request: Request,
 ) -> UserRead:
     user = await admin_users.patch_user(db, user_id, payload)
-    await security_audit.record_security_event(
+    await admin_users.record_admin_action(
         db,
-        security_audit.ADMIN_USER_UPDATE,
-        "success",
+        event_type=security_audit.ADMIN_USER_UPDATE,
+        request=request,
         user_id=user.id,
         actor_id=current.user.id,
-        request=request,
         detail={"changed": sorted(payload.model_dump(exclude_unset=True))},
     )
-    await db.commit()
     return user
 
 
@@ -74,15 +70,13 @@ async def reset_password(
     request: Request,
 ) -> UserRead:
     user = await admin_users.reset_password(db, user_id, payload, current)
-    await security_audit.record_security_event(
+    await admin_users.record_admin_action(
         db,
-        security_audit.ADMIN_USER_PASSWORD_RESET,
-        "success",
+        event_type=security_audit.ADMIN_USER_PASSWORD_RESET,
+        request=request,
         user_id=user.id,
         actor_id=current.user.id,
-        request=request,
     )
-    await db.commit()
     return user
 
 
@@ -95,13 +89,11 @@ async def reset_mfa(
 ) -> Response:
     """Break-glass MFA reset for a user who lost their authenticator."""
     await admin_users.reset_mfa(db, user_id)
-    await security_audit.record_security_event(
+    await admin_users.record_admin_action(
         db,
-        security_audit.MFA_ADMIN_RESET,
-        "success",
+        event_type=security_audit.MFA_ADMIN_RESET,
+        request=request,
         user_id=user_id,
         actor_id=current.user.id,
-        request=request,
     )
-    await db.commit()
     return Response(status_code=204)

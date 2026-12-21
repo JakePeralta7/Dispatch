@@ -53,11 +53,19 @@ async def create_session(
     return row, raw_token
 
 
-async def mark_mfa_verified(db: AsyncSession, row: Session) -> None:
-    """Stamp the session as having passed its second factor."""
+async def mark_mfa_verified(db: AsyncSession, row: Session) -> str:
+    """Stamp the session as verified, rotate its id and return the raw id.
+
+    Rotation is deliberate: a stolen pre-MFA cookie must not become a fully
+    authenticated session when the legitimate user completes the challenge.
+    The caller sets the new cookie on the response.
+    """
     row.mfa_verified_at = utcnow()
     row.mfa_setup_required = False
+    raw_token = new_session_token()
+    row.token_hash = hash_session_token(raw_token)
     await db.flush()
+    return raw_token
 
 
 async def live_sessions(db: AsyncSession, user_id: int) -> list[Session]:
@@ -69,6 +77,9 @@ async def live_sessions(db: AsyncSession, user_id: int) -> list[Session]:
             Session.user_id == user_id,
             Session.revoked_at.is_(None),
             Session.expires_at > now,
+            # Idle-expired rows no longer authenticate (12 h), so the list
+            # must not present them as live.
+            Session.last_seen_at > now - IDLE_EXPIRY,
         )
         .order_by(Session.id.desc())
     )

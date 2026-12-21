@@ -53,14 +53,25 @@ class MfaChallengeResult(BaseModel):
 
 
 class MfaDisableRequest(BaseModel):
-    """Re-authenticate before turning MFA off."""
+    """Re-authenticate before turning MFA off.
 
-    password: str = Field(min_length=1, max_length=1024)
+    Password accounts send the password; SSO-only accounts (no password)
+    send only a current TOTP/recovery code.
+    """
+
+    password: str = Field(default="", max_length=1024)
     code: str = Field(min_length=1, max_length=64)
 
 
 class MfaPasswordConfirm(BaseModel):
-    password: str = Field(min_length=1, max_length=1024)
+    """Re-auth for recovery-code regeneration.
+
+    Password accounts prove the password; SSO-only accounts (no password)
+    prove a current TOTP or recovery code instead.
+    """
+
+    password: str = Field(default="", max_length=1024)
+    code: str | None = Field(default=None, max_length=64)
 
 
 class RecoveryCodesRead(BaseModel):

@@ -40,7 +40,7 @@ def _read(row: Session, *, current_id: int | None) -> SessionRead:
         last_seen_at=row.last_seen_at,
         expires_at=row.expires_at,
         is_current=row.id == current_id,
-        mfa_verified=row.mfa_verified_at is not None,
+        mfa_verified=row.mfa_verified_at is not None and not row.mfa_setup_required,
         ip_address=row.ip_address,
         user_agent=row.user_agent,
     )
@@ -151,6 +151,7 @@ async def admin_revoke_session(
     row = await revoke_session_by_id(db, user_id=user_id, session_id=session_id)
     if row is None:
         raise not_found("Session")
+    is_current = current.session is not None and row.id == current.session.id
     await security_audit.record_security_event(
         db,
         security_audit.SESSION_REVOKE,
@@ -158,10 +159,13 @@ async def admin_revoke_session(
         user_id=user_id,
         actor_id=current.user.id,
         request=request,
-        detail={"session_id": row.id, "scope": "admin"},
+        detail={"session_id": row.id, "scope": "admin", "current": is_current},
     )
     await db.commit()
-    return Response(status_code=204)
+    response = Response(status_code=204)
+    if is_current:
+        _clear_auth_cookies(response, request)
+    return response
 
 
 @router.post("/admin/users/{user_id}/sessions/revoke-all", status_code=204)

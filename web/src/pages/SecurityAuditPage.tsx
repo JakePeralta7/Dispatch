@@ -33,6 +33,8 @@ const KNOWN_EVENT_TYPES = [
   'auth.password_change',
   'auth.password_reset_request',
   'auth.password_reset',
+  'auth.invitation_accept',
+  'admin.invitation_send',
   'session.revoke',
   'session.revoke_all',
   'token.create',
@@ -65,6 +67,7 @@ export function SecurityAuditPage() {
   const [eventType, setEventType] = useState('');
   const [outcome, setOutcome] = useState('');
   const [userId, setUserId] = useState('');
+  const [actorId, setActorId] = useState('');
   const [since, setSince] = useState('');
   const [until, setUntil] = useState('');
   const [applied, setApplied] = useState<SecurityEventFilters>({});
@@ -91,6 +94,7 @@ export function SecurityAuditPage() {
       event_type: eventType.trim() || undefined,
       outcome: outcome || undefined,
       user_id: userId.trim() === '' ? undefined : Number(userId),
+      actor_id: actorId.trim() === '' ? undefined : Number(actorId),
       since: isoFromLocal(since),
       until: isoFromLocal(until),
     });
@@ -100,6 +104,7 @@ export function SecurityAuditPage() {
     setEventType('');
     setOutcome('');
     setUserId('');
+    setActorId('');
     setSince('');
     setUntil('');
     setApplied({});
@@ -161,6 +166,13 @@ export function SecurityAuditPage() {
             autoComplete="off"
             value={userId}
             onChange={setUserId}
+          />
+          <FormField
+            id="audit-actor-id"
+            label="Actor id"
+            autoComplete="off"
+            value={actorId}
+            onChange={setActorId}
           />
           <div className="space-y-1">
             <label htmlFor="audit-since" className="block text-sm font-medium text-fg-muted">

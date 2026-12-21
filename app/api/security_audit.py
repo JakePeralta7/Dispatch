@@ -158,7 +158,10 @@ async def export_security_events(
         since=since,
         until=until,
     )
-    rows = list((await db.scalars(stmt.order_by(SecurityEvent.id.asc()).limit(cap))).all())
+    # Take the NEWEST cap rows (a capped export must not silently lose the
+    # most recent events), then render them oldest-first.
+    rows = list((await db.scalars(stmt.order_by(SecurityEvent.id.desc()).limit(cap))).all())
+    rows.reverse()
     stamp = datetime.now(UTC).strftime("%Y%m%d")
     if format == "ndjson":
         lines = [

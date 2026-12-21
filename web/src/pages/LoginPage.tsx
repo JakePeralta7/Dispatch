@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { toErrorSummaryItems } from '../api/errors';
 import {
   useLogin,
+  useLogout,
   useMe,
   useMfaChallenge,
   useMfaStatus,
@@ -28,6 +29,7 @@ export function LoginPage() {
   const status = useSetupStatus();
   const me = useMe();
   const login = useLogin();
+  const logout = useLogout();
   const challenge = useMfaChallenge();
   const mfaStatus = useMfaStatus();
   const oidcConfig = useOidcConfig();
@@ -74,6 +76,16 @@ export function LoginPage() {
     });
   };
 
+  const handleCancelChallenge = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        setChallengePending(false);
+        setCode('');
+        setErrors([]);
+      },
+    });
+  };
+
   const handleChallenge = (event: FormEvent) => {
     event.preventDefault();
     setErrors([]);
@@ -105,14 +117,25 @@ export function LoginPage() {
             onChange={setCode}
             required
           />
-          <Button
-            type="submit"
-            className="touch-target w-full"
-            disabled={code.trim() === ''}
-            loading={challenge.isPending}
-          >
-            Verify
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              className="touch-target flex-1"
+              disabled={code.trim() === ''}
+              loading={challenge.isPending}
+            >
+              Verify
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="touch-target"
+              loading={logout.isPending}
+              onClick={handleCancelChallenge}
+            >
+              Cancel
+            </Button>
+          </div>
         </form>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>

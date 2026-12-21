@@ -23,14 +23,20 @@ configure and what is deliberately out of scope.
   code cannot be replayed. Recovery codes are single-use and equally
   replay-proof.
 - **Session state**: a login with MFA enabled creates a session whose
-  `mfa_verified_at` is NULL. Only the challenge endpoints, `/auth/mfa`,
-  `/auth/me`, logout, CSRF and own-session management are reachable until the
-  challenge succeeds (`403 mfa_required` elsewhere). Completing it stamps the
-  session and clears any setup restriction. Enabling MFA also revokes every
-  other session; disabling it revokes everything but the current session.
-- **Throttling**: challenge and disable attempts are counted per user + source
-  IP in the same in-process throttle as password login (5 failures, 60-second
-  lockout), and lockouts are audited.
+  `mfa_verified_at` is NULL. Only `/auth/mfa*`, logout and CSRF are reachable
+  until the challenge succeeds (`401 mfa_required` elsewhere); `/auth/me` and
+  session management are deliberately not part of that half-authenticated
+  state. Completing the challenge stamps the session **and rotates its opaque
+  id**, so a stolen pre-MFA cookie cannot become a fully authenticated session.
+  Enabling MFA also revokes every other session; disabling it revokes
+  everything but the current session.
+- **Throttling**: challenge, disable and recovery-code attempts are counted
+  per user + source IP in the same in-process throttle as password login
+  (5 failures, 60-second lockout). The failures that cause a lockout are
+  audited; further blocked attempts are not, so one source cannot grow the
+  audit table without bound.
+- **SSO-only accounts**: an account without a password (OIDC-provisioned)
+  proves MFA changes with a current TOTP/recovery code instead of a password.
 - **Admin reset**: an instance admin can call
   `POST /api/v1/admin/users/{id}/mfa/reset` (UI: Users → Reset MFA) when a user
   loses both authenticator and recovery codes. It removes MFA, revokes every
@@ -46,16 +52,29 @@ configure and what is deliberately out of scope.
 | `admins` | Instance administrators only. Workspace/project roles are not instance identities, so they are not targeted separately. |
 | `all` | Every user. |
 
-`mfa_grace_days` (default 7, 0–90) starts on the first successful interactive
-login under the policy. Inside the window the session is normal but the login
-response and `/auth/mfa` carry `mfa_grace_expires_at` (the UI shows a warning).
-After it, the session is restricted to MFA management (`403
-mfa_setup_required` elsewhere) until enrollment completes. `0` restricts
-immediately.
+`mfa_grace_days` (default 7, 0–90) starts on the first interactive login
+or protected request under the policy and is persisted per user, so every
+session and token shares one clock. Inside the window access is normal but the
+login response and `/auth/mfa` carry `mfa_grace_expires_at` (the UI shows a
+warning). After it, the restriction is evaluated **on every request** against
+the live policy: sessions and API tokens created earlier are restricted to MFA
+management (`403 mfa_setup_required` elsewhere) until enrollment completes.
+`0` restricts immediately. This closes the gap where a session or a
+long-lived token minted during grace kept full access forever.
 
-API tokens are a separate credential and are **not** challenged for MFA. A
-read/write token keeps working under any enforcement policy; MFA protects
-interactive (cookie) sessions.
+Enabling enforcement requires a usable `DISPATCH_SETTINGS_KEY`: the Settings
+API rejects a non-`off` value with a field error when the key is missing,
+because enrollment would fail with 409 and an admin could be locked out. If
+the key later becomes unusable (removed or rotated), the restriction is
+deliberately not applied -- enrollment is impossible in that state -- and the
+operator must restore the key. Changing the key makes stored TOTP secrets and
+recovery-code hashes unreadable: an instance admin must Reset MFA for each
+affected user, who then re-enrolls.
+
+API tokens are a separate credential and are **not** challenged for a second
+factor, but the enforcement restriction above applies to them too: after grace
+an unenrolled user's tokens answer `403 mfa_setup_required` until the user
+enrolls in a browser. MFA protects the account, not one transport.
 
 ### OIDC handoff
 

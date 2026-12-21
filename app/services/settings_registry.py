@@ -593,7 +593,8 @@ _SECURITY_FIELDS = (
         description=(
             "Who must use TOTP multi-factor authentication: off leaves enrollment "
             "optional, admins requires it of instance administrators, all requires "
-            "it of every user. Users outside the policy can still enroll voluntarily."
+            "it of every user. Users outside the policy can still enroll voluntarily. "
+            "A non-off value requires DISPATCH_SETTINGS_KEY so users can enroll."
         ),
         default="off",
         options=("off", "admins", "all"),

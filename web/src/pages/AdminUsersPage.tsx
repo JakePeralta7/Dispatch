@@ -18,6 +18,9 @@ import { toast } from 'sonner';
 import { toErrorSummaryItems } from '../api/errors';
 import {
   type User,
+  useAdminRevokeAllUserSessions,
+  useAdminRevokeUserSession,
+  useAdminUserSessions,
   useAdminUsers,
   useCreateAdminUser,
   useMe,
@@ -26,6 +29,7 @@ import {
   useResetAdminUserPassword,
   useSendAdminUserInvitation,
 } from '../api/hooks';
+import { formatDateTime } from '../features/shared/dates';
 
 function DialogActions({
   cancelLabel,
@@ -338,6 +342,76 @@ function ResetPasswordDialog({ user, onClose }: { user: User; onClose: () => voi
  * hidden for everyone else, this guard redirects non-admins away, and the
  * API enforces the same rule server-side.
  */
+function SessionsDialog({ user, onClose }: { user: User; onClose: () => void }) {
+  const sessions = useAdminUserSessions(user.id);
+  const revoke = useAdminRevokeUserSession(user.id);
+  const revokeAll = useAdminRevokeAllUserSessions(user.id);
+  const items = sessions.data?.items ?? [];
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`Sessions for ${user.username}`}
+      description="Live browser sessions for this account. Revoking signs that device out."
+    >
+      <div className="space-y-4">
+        {sessions.isLoading ? (
+          <Skeleton lines={3} />
+        ) : sessions.isError ? (
+          <p role="alert" className="text-small text-danger-700">
+            Could not load sessions.
+          </p>
+        ) : items.length === 0 ? (
+          <p className="text-small text-fg-muted">No live sessions.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {items.map((session) => (
+              <li key={session.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="text-small text-fg-muted">#{session.id}</span>
+                {session.is_current ? <Badge variant="info">This device</Badge> : null}
+                {session.mfa_verified ? <Badge variant="success">MFA</Badge> : null}
+                <span className="text-small text-fg-muted">
+                  Last seen {formatDateTime(session.last_seen_at)}
+                </span>
+                <span className="ms-auto">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger-outline"
+                    className="touch-target"
+                    aria-label={`Revoke session ${session.id}`}
+                    loading={revoke.isPending}
+                    onClick={() => revoke.mutate(session.id)}
+                  >
+                    Revoke
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+          <Button
+            type="button"
+            variant="danger-outline"
+            className="touch-target"
+            loading={revokeAll.isPending}
+            disabled={items.length === 0}
+            onClick={() => revokeAll.mutate()}
+          >
+            Revoke all sessions
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 export function AdminUsersPage() {
   const me = useMe();
   const isAdmin = me.data?.is_instance_admin === true;
@@ -349,6 +423,7 @@ export function AdminUsersPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resettingUser, setResettingUser] = useState<User | null>(null);
   const [resettingMfaUser, setResettingMfaUser] = useState<User | null>(null);
+  const [sessionsUser, setSessionsUser] = useState<User | null>(null);
 
   if (me.isLoading) {
     return (
@@ -382,6 +457,16 @@ export function AdminUsersPage() {
         onClick={() => setResettingUser(user)}
       >
         Reset password
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="touch-target"
+        aria-label={`Sessions for ${user.username}`}
+        onClick={() => setSessionsUser(user)}
+      >
+        Sessions
       </Button>
       {user.has_password ? null : (
         <Button
@@ -499,6 +584,9 @@ export function AdminUsersPage() {
       ) : null}
       {resettingUser ? (
         <ResetPasswordDialog user={resettingUser} onClose={() => setResettingUser(null)} />
+      ) : null}
+      {sessionsUser ? (
+        <SessionsDialog user={sessionsUser} onClose={() => setSessionsUser(null)} />
       ) : null}
       <ConfirmDialog
         open={resettingMfaUser !== null}
