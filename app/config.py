@@ -41,6 +41,7 @@ from pydantic_settings import (
 from app.defaults import DEFAULT_DATABASE_URL
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
+SmtpSecurity = Literal["starttls", "ssl", "none"]
 
 #: Runtime setting keys moved to the database/UI. Their environment
 #: variables (both spellings) are deliberately ignored by the bootstrap
@@ -71,6 +72,16 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
     "reminder_timezone",
     "retention_webhook_delivery_days",
     "retention_webhook_delivery_max_per_subscription",
+    "email_enabled",
+    "smtp_host",
+    "smtp_port",
+    "smtp_security",
+    "smtp_username",
+    "smtp_password",
+    "smtp_from_address",
+    "smtp_from_name",
+    "smtp_timeout_seconds",
+    "public_base_url",
 )
 
 #: Every legacy env variable spelling for the moved runtime keys.
@@ -449,6 +460,66 @@ class Settings(BaseSettings):
             "RETENTION_WEBHOOK_DELIVERY_MAX_PER_SUBSCRIPTION",
         ),
     )
+
+    # Outbound email (E06): SMTP transport, notification digests and the
+    # password-reset/invitation links all read this snapshot. The password is
+    # a write-only encrypted runtime secret; it is never logged or returned.
+    email_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("DISPATCH_EMAIL_ENABLED", "EMAIL_ENABLED"),
+    )
+    smtp_host: str = Field(
+        default="",
+        validation_alias=AliasChoices("DISPATCH_SMTP_HOST", "SMTP_HOST"),
+    )
+    smtp_port: int = Field(
+        default=587,
+        ge=1,
+        le=65535,
+        validation_alias=AliasChoices("DISPATCH_SMTP_PORT", "SMTP_PORT"),
+    )
+    smtp_security: SmtpSecurity = Field(
+        default="starttls",
+        validation_alias=AliasChoices("DISPATCH_SMTP_SECURITY", "SMTP_SECURITY"),
+    )
+    smtp_username: str = Field(
+        default="",
+        validation_alias=AliasChoices("DISPATCH_SMTP_USERNAME", "SMTP_USERNAME"),
+    )
+    smtp_password: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("DISPATCH_SMTP_PASSWORD", "SMTP_PASSWORD"),
+    )
+    smtp_from_address: str = Field(
+        default="dispatch@localhost",
+        validation_alias=AliasChoices("DISPATCH_SMTP_FROM_ADDRESS", "SMTP_FROM_ADDRESS"),
+    )
+    smtp_from_name: str = Field(
+        default="Dispatch",
+        validation_alias=AliasChoices("DISPATCH_SMTP_FROM_NAME", "SMTP_FROM_NAME"),
+    )
+    smtp_timeout_seconds: int = Field(
+        default=15,
+        ge=1,
+        le=120,
+        validation_alias=AliasChoices("DISPATCH_SMTP_TIMEOUT_SECONDS", "SMTP_TIMEOUT_SECONDS"),
+    )
+    public_base_url: str = Field(
+        default="http://localhost:8000",
+        validation_alias=AliasChoices("DISPATCH_PUBLIC_BASE_URL", "PUBLIC_BASE_URL"),
+    )
+
+    @property
+    def email_configured(self) -> bool:
+        """True only when email is enabled and the transport is addressable.
+
+        The SMTP password is deliberately not required (an open relay on a
+        trusted network may not authenticate); a server that requires auth
+        rejects at send time, which the outbox records.
+        """
+        return bool(
+            self.email_enabled and self.smtp_host.strip() and self.smtp_from_address.strip()
+        )
 
     @property
     def oidc_configured(self) -> bool:

@@ -34,6 +34,14 @@ from app.models.identity import (
     SetupState,
     User,
 )
+from app.models.notifications import (
+    EmailActionToken,
+    EmailOutbox,
+    Notification,
+    NotificationMute,
+    NotificationPreference,
+    NotificationUnsubscribeToken,
+)
 from app.models.scheduler import (
     SchedulerJob,
     TaskRecurrence,
@@ -77,7 +85,13 @@ __all__ = [
     "CommentMention",
     "CommentReaction",
     "CustomField",
+    "EmailActionToken",
+    "EmailOutbox",
     "InboxRead",
+    "Notification",
+    "NotificationMute",
+    "NotificationPreference",
+    "NotificationUnsubscribeToken",
     "Project",
     "ProjectCustomField",
     "ProjectMember",

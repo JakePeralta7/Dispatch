@@ -55,6 +55,7 @@ from .registry import (
 )
 from .resources import (
     AuthResource,
+    NotificationsResource,
     ProjectsResource,
     Resources,
     StatusesResource,
@@ -96,6 +97,7 @@ __all__ = [
     "ItemsStatusRead",
     "ItemsTaskRead",
     "NotFoundError",
+    "NotificationsResource",
     "Operation",
     "OperationRegistry",
     "OperationResult",

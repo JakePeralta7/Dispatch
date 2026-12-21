@@ -131,6 +131,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surface and the web UI (relation add/remove with a blocked-by direction,
   blocked/milestone badges, milestone filter, policy setting and the
   blocked-start confirmation) are updated together.
+- Notification foundation (E06, migration `0016`): SMTP settings with a
+  write-only encrypted password, an admin test send and outbox status; a
+  durable `email_outbox` drained by the E09 scheduler with
+  retry/backoff/dead-letter and versioned templates; per-user in-app/email
+  preferences, digest cadence/timezone, project/task mutes and unsubscribe
+  tokens; immediate and daily/weekly digest delivery for mentions,
+  assignments, comments and due-soon/overdue reminders; inbox
+  type/project/task filters and a nav unread badge; hashed, expiring
+  password-reset and invitation email tokens (the E24 primitives) with
+  minimal endpoints; web preferences, unsubscribe and account pages; MCP
+  notification tools and regenerated OpenAPI/TypeScript/client surfaces.
 - `dispatch-client` release pipeline: a tag-gated (`dispatch-client-v*`)
   Trusted Publishing workflow to PyPI (OIDC only, `pypi-dispatch-client`
   environment approval, SHA-pinned actions, no API token) plus CI jobs that

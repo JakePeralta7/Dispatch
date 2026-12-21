@@ -49,6 +49,23 @@ const AdminSchedulerPage = lazy(() =>
 const WebhooksPage = lazy(() =>
   import('./pages/WebhooksPage').then((module) => ({ default: module.WebhooksPage })),
 );
+const NotificationPreferencesPage = lazy(() =>
+  import('./pages/NotificationPreferencesPage').then((module) => ({
+    default: module.NotificationPreferencesPage,
+  })),
+);
+const UnsubscribePage = lazy(() =>
+  import('./pages/AccountEmailPages').then((module) => ({ default: module.UnsubscribePage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/AccountEmailPages').then((module) => ({ default: module.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/AccountEmailPages').then((module) => ({ default: module.ResetPasswordPage })),
+);
+const AcceptInvitationPage = lazy(() =>
+  import('./pages/AccountEmailPages').then((module) => ({ default: module.AcceptInvitationPage })),
+);
 
 /** Shared non-blocking fallback for every lazily loaded route. */
 function RouteFallback() {
@@ -90,6 +107,10 @@ export function AppRoutes() {
       <Route element={<RouteBoundary />}>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/unsubscribe" element={withSuspense(<UnsubscribePage />)} />
+        <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
+        <Route path="/reset-password" element={withSuspense(<ResetPasswordPage />)} />
+        <Route path="/accept-invitation" element={withSuspense(<AcceptInvitationPage />)} />
         <Route element={<RequireSetup />}>
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
@@ -112,6 +133,10 @@ export function AppRoutes() {
               <Route path="inbox" element={withSuspense(<InboxPage />)} />
               <Route path="search" element={withSuspense(<SearchPage />)} />
               <Route path="settings/tokens" element={withSuspense(<TokensPage />)} />
+              <Route
+                path="settings/notifications"
+                element={withSuspense(<NotificationPreferencesPage />)}
+              />
               <Route path="settings" element={withSuspense(<SettingsPage />)} />
               <Route path="users" element={withSuspense(<AdminUsersPage />)} />
               <Route path="scheduler" element={withSuspense(<AdminSchedulerPage />)} />

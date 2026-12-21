@@ -1,8 +1,14 @@
-import { Button, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
-import { useNavigate } from 'react-router-dom';
+import { Button, EmptyState, ErrorState, PageLayout, Select, Skeleton } from '@ui';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { errorMessage } from '../api/errors';
-import { type InboxEntryRead, useInbox, useMarkAllInboxRead, useMarkInboxRead } from '../api/hooks';
+import {
+  type InboxEntryRead,
+  useInbox,
+  useMarkAllInboxRead,
+  useMarkInboxRead,
+  useMyProjects,
+} from '../api/hooks';
 import { formatDateTime } from '../features/shared/dates';
 
 function humanizeVerb(verb: string): string {
@@ -10,19 +16,42 @@ function humanizeVerb(verb: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const TYPE_OPTIONS = [
+  { value: '', label: 'Everything' },
+  { value: 'mention', label: 'Mentions' },
+  { value: 'comment', label: 'Comments' },
+  { value: 'assignment', label: 'Assignments' },
+  { value: 'reminder', label: 'Reminders' },
+  { value: 'task', label: 'Task changes' },
+] as const;
+
 /**
- * Derived inbox (Task 12): activity where the actor is not you and you
- * are the task's assignee, creator, or watcher, computed live server-
- * side. Clicking an entry marks it read and opens the task; Mark all
- * read covers everything currently matching.
+ * Derived inbox (Task 12, filtered in E06): activity where the actor is
+ * not you and you are the task's assignee, creator, or watcher, computed
+ * live server-side. Filters live in the URL (`unread`, `type`, `project`)
+ * so a narrowed inbox is bookmarkable. Clicking an entry marks it read
+ * and opens the task; Mark all read covers everything currently matching.
  */
 export function InboxPage() {
   const navigate = useNavigate();
-  const inbox = useInbox();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const unreadOnly = searchParams.get('unread') === '1';
+  const type = searchParams.get('type') ?? '';
+  const projectParam = Number(searchParams.get('project') ?? '');
+  const projectId = Number.isInteger(projectParam) && projectParam > 0 ? projectParam : null;
+  const projects = useMyProjects();
+  const inbox = useInbox({ unreadOnly, type: type || null, projectId });
   const markRead = useMarkInboxRead();
   const markAll = useMarkAllInboxRead();
   const entries: InboxEntryRead[] = (inbox.data?.pages ?? []).flatMap((page) => page.items);
   const unreadCount = entries.filter((entry) => !entry.is_read).length;
+
+  const setFilter = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === '') next.delete(key);
+    else next.set(key, value);
+    setSearchParams(next, { replace: true });
+  };
 
   const openEntry = (entry: InboxEntryRead) => {
     if (!entry.is_read) {
@@ -55,6 +84,46 @@ export function InboxPage() {
         </Button>
       }
     >
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <label htmlFor="inbox-filter-type" className="flex flex-col gap-1 text-sm text-fg-muted">
+          <span>Type</span>
+          <Select
+            id="inbox-filter-type"
+            value={type}
+            onChange={(event) => setFilter('type', event.target.value)}
+          >
+            {TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label htmlFor="inbox-filter-project" className="flex flex-col gap-1 text-sm text-fg-muted">
+          <span>Project</span>
+          <Select
+            id="inbox-filter-project"
+            value={projectId === null ? '' : String(projectId)}
+            onChange={(event) => setFilter('project', event.target.value)}
+          >
+            <option value="">All projects</option>
+            {(projects.data?.items ?? []).map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="flex items-center gap-2 pb-2 text-sm text-fg-muted">
+          <input
+            type="checkbox"
+            checked={unreadOnly}
+            onChange={(event) => setFilter('unread', event.target.checked ? '1' : '')}
+          />
+          Unread only
+        </label>
+      </div>
+
       {inbox.isLoading ? (
         <Skeleton lines={3} />
       ) : inbox.isError ? (
@@ -66,7 +135,7 @@ export function InboxPage() {
       ) : entries.length === 0 ? (
         <EmptyState
           title="Inbox zero"
-          description="Nothing new: activity on tasks assigned to you, created by you, or watched by you will appear here."
+          description="Nothing matches: activity on tasks assigned to you, created by you, or watched by you will appear here."
         />
       ) : (
         <div className="space-y-3">

@@ -39,6 +39,12 @@ Compose file on your own machine.
   and due-soon/overdue reminders land in the existing inbox. A background
   scheduler runs idempotent jobs with retry and dead-letter tracking, and
   instance admins can inspect and requeue them at `/scheduler`.
+- **Notifications and email** - per-user in-app/email preferences with
+  immediate or daily/weekly digest delivery, project/task mutes and
+  unsubscribe links. SMTP is configured by instance admins in Settings with a
+  test send and a durable outbox (retry, backoff, dead-letter); mentions,
+  assignments, comments and due-soon/overdue reminders email through it, and
+  password-reset/invitation links reuse the same hashed-token primitives.
 - **Comments and activity** — comment threads with author-only edits, plus an
   append-only activity log per project and task.
 - **File attachments** — streaming uploads (25 MiB default cap) stored on
@@ -403,6 +409,7 @@ them with "Restart required" badges.
 | Custom fields | `custom_fields_per_project_limit` (int 1-1000) | `100` | Request-scoped live: the next enablement check uses the saved cap. |
 | Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run`, `retention_webhook_delivery_days`, `retention_webhook_delivery_max_per_subscription` | `true`, `90`, `900`, `500`, `5000`, `30`, `1000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). Webhook delivery retention only prunes finished deliveries; pending rows are the outbox and a replay chain is pruned bottom-up. |
 | Scheduler and reminders | `scheduler_enabled`, `scheduler_interval_seconds`, `scheduler_batch_size`, `scheduler_max_attempts`, `reminder_due_soon_minutes`, `reminder_overdue_enabled`, `reminder_timezone` | `true`, `15`, `50`, `5`, `1440`, `true`, `UTC` | **restart_required**: persisted immediately, applied after the app process restarts (the scheduler loop starts with the startup snapshot). `reminder_timezone` must be an IANA name; a task can override or disable its due-soon lead. |
+| Email | `email_enabled`, `smtp_host`, `smtp_port`, `smtp_security` (enum `starttls`/`ssl`/`none`), `smtp_username`, `smtp_password` (write-only), `smtp_from_address`, `smtp_from_name`, `smtp_timeout_seconds`, `public_base_url` | `false`, empty, `587`, `starttls`, empty, empty, `dispatch@localhost`, `Dispatch`, `15`, `http://localhost:8000` | Live: the scheduler reloads the settings snapshot each pass, so saved SMTP changes apply on the next tick. `public_base_url` is the absolute base for links in email; set it to the URL users reach Dispatch at. The password is encrypted at rest and never returned. |
 
 **Secrets are write-only.** `GET /api/v1/settings` returns non-secret values
 plus `<field>_configured` booleans (for example
@@ -444,7 +451,9 @@ import, Dispatch imports values found in the **app process environment only**
 (names: both `DISPATCH_*` and unprefixed spellings for `trusted_proxies`,
 `cookie_secure`, the five `oidc_*` fields, `log_level`, `enable_docs`,
 `attachment_max_bytes`, `custom_fields_per_project_limit`, every
-`retention_*` field, and the seven `scheduler_*`/`reminder_*` fields) into PostgreSQL
+`retention_*` field, the seven `scheduler_*`/`reminder_*` fields, and the
+ten email fields (`email_enabled`, the eight `smtp_*` settings including the
+write-only password, and `public_base_url`)) into PostgreSQL
 for keys not already stored, logs a names-only warning (never values),
 records the import marker even when no variables are present, and ignores
 the variables on every later startup. It never overrides stored values.
@@ -826,8 +835,9 @@ requeue failed jobs at `/scheduler` (API: `/api/v1/admin/scheduler/*`).
 Reminders are enqueued by a bounded scan of unfinished tasks with due dates
 inside the reminder window, then delivered as system `activity_event` rows
 (`task.due_soon` / `task.overdue`) with a NULL actor -- exactly what the
-derived inbox already shows the assignee, creator and watchers. Email
-delivery is a later epic (E06); nothing is sent outside the app today. The
+derived inbox already shows the assignee, creator and watchers. The same
+events also write durable notification rows that E06's email/digest pipeline
+delivers when SMTP is configured (see "Notifications and email"). The
 scan is a page, not a starvation cap: (task, kind, due date) triples that
 already have a job or ledger row are excluded, so later tasks are reached
 even past the page size. Due dates are calendar dates, so a minute lead
@@ -855,6 +865,58 @@ or with `PUT /api/v1/tasks/{task_id}/recurrence` (`version` is the task's
 optimistic version); `GET` returns the rule and `DELETE` removes it. The
 task's `reminder_lead_minutes` overrides the instance due-soon lead
 (`null` = default, `0` = disabled for that task).
+
+## Notifications and email
+
+The in-app inbox is still **derived** from activity (nothing is copied into
+it), so assignment/watch changes apply retroactively. Alongside each relevant
+activity row, Dispatch writes a durable `notification` record for the
+affected user; that record is what email and digests are built from, and it
+is idempotent per (user, activity).
+
+**Per-user preferences** (`/settings/notifications`, or
+`GET/PUT /api/v1/notification-preferences`): in-app on/off, email on/off,
+email cadence (`immediate`, `daily`, `weekly`, `off`), digest hour and IANA
+timezone, plus project/task mutes (`/api/v1/notification-mutes`). In-app off
+empties the Inbox and its nav badge; mutes hide their project/task from the
+Inbox and suppress email. Updates are versioned (`expected_version`, 409 on a
+stale write). Every notification email carries an unsubscribe link
+(`/unsubscribe?token=...`); only the token's SHA-256 is stored, and using it
+turns email and digests off (transactional password-reset/invitation mail is
+unaffected). Users can re-enable email in preferences at any time.
+
+**Delivery**: SMTP is configured by instance admins in Settings (host, port,
+`starttls`/`ssl`/`none`, optional username, write-only password encrypted
+with `DISPATCH_SETTINGS_KEY`, from address/name, timeout, and
+`public_base_url` for links). The Settings page also shows transport status,
+offers a synchronous **send test email**, and lists the durable outbox with
+retry for failed/dead-letter messages. Delivery itself is ordinary E09
+scheduler work: a scan enqueues `email.send` jobs for due outbox rows (one
+attempt key per row/attempt) and `notification.digest` jobs at each user's
+local digest hour, so retries, backoff, dead letters, leadership and admin
+visibility all come from the existing scheduler rather than a second loop.
+Templates are code-owned and versioned; the outbox stores the rendered
+subject/body plus `(template_key, template_version)` so a retry sends exactly
+what was enqueued. SMTP transport is at-least-once by nature; the unique
+enqueue key and row locks prevent duplicate messages in normal operation.
+The SMTP password is never logged, returned by the API, or stored in the
+outbox.
+
+**Password reset and invitations (E24 primitives)**: the same hashed-token
+discipline backs both flows. `POST /api/v1/auth/password-reset/request`
+accepts a username or email and always answers `202 {"status": "accepted"}`
+(no account enumeration; the in-process throttle speed-bumps repeated
+requests). For an existing account with an email address, a 32-byte URL-safe
+token is emailed; only its SHA-256, purpose and expiry (60 minutes) are
+stored. `POST /api/v1/auth/password-reset/confirm` redeems it under a row
+lock, validates the password policy before consuming it, sets the Argon2id
+hash and revokes every session. Admins can invite a passwordless account
+with `POST /api/v1/admin/users/{user_id}/invitation` (email configured
+required), and `POST /api/v1/auth/invitation/accept` sets its first password
+(7-day token; an account that already has a password is refused so a stale
+invitation can never take one over). E24 can build self-service signup or
+email verification on the same primitives without changing the token
+storage. See `docs/notifications.md` for the endpoint and data-model details.
 
 ## Database connection budget
 

@@ -45,6 +45,7 @@ def _task_read_payload() -> dict:
         parent_task_id=None,
         position_key="a",
         priority="none",
+        reminder_lead_minutes=None,
         project_id=11,
         reminder_lead_minutes=None,
         start_date=None,

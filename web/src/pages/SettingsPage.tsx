@@ -25,6 +25,7 @@ import {
   useSettings,
   useUpdateSettings,
 } from '../api/hooks';
+import { EmailDeliveryPanel } from '../components/EmailDeliveryPanel';
 
 type NonSecretDraft = string | boolean;
 
@@ -627,6 +628,10 @@ export function SettingsPage() {
           </div>
         </div>
       </form>
+
+      <div className="mt-6">
+        <EmailDeliveryPanel />
+      </div>
     </PageLayout>
   );
 }

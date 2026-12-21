@@ -16,6 +16,7 @@ export * from './hooks/comments';
 export { createQueryClient } from './hooks/common';
 export * from './hooks/customFields';
 export { invalidateProjectTaskQueries } from './hooks/invalidation';
+export * from './hooks/notifications';
 export * from './hooks/savedFilters';
 export * from './hooks/search';
 export * from './hooks/tasks';
@@ -32,6 +33,7 @@ export * from './queryKeys';
  * hand-mirrored names so existing imports from './hooks' keep working.
  */
 export type {
+  ActionStatus,
   ActivityRead,
   AdminUserCreatePayload,
   AdminUserPatchPayload,
@@ -57,10 +59,18 @@ export type {
   CustomFieldRead,
   CustomFieldType,
   CustomFieldValueInput,
+  EmailOutboxRead,
+  EmailStatusRead,
+  EmailTestResult,
   HealthStatus,
   InboxEntryRead,
+  InboxUnreadCount,
   Items,
   LoginPayload,
+  NotificationMuteCreatePayload,
+  NotificationMuteRead,
+  NotificationPreferenceRead,
+  NotificationPreferenceUpdatePayload,
   OidcConfig,
   ProjectCreatePayload,
   ProjectCustomFieldCreatePayload,
@@ -109,6 +119,8 @@ export type {
   TaskTemplatePatchPayload,
   TaskTemplateRead,
   TaskTemplateSubtask,
+  UnsubscribeResult,
+  UnsubscribeTokenRead,
   User,
   UserRef,
   WebhookDeliveryDetail,

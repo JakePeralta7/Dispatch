@@ -1,6 +1,7 @@
 import { AppLayout, Button, type NavItem, useTheme } from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
+  Bell,
   Inbox,
   KeyRound,
   LayoutDashboard,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
-import { useLogout, useMe } from '../api/hooks';
+import { useInboxUnreadCount, useLogout, useMe } from '../api/hooks';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
 import { OfflineStatus } from './offline/OfflineStatus';
@@ -26,6 +27,7 @@ const baseItems: NavItem[] = [
   { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
   { path: '/inbox', label: 'Inbox', icon: Inbox },
   { path: '/search', label: 'Search', icon: Search },
+  { path: '/settings/notifications', label: 'Notifications', icon: Bell },
   { path: '/settings/tokens', label: 'API tokens', icon: KeyRound },
 ];
 
@@ -48,6 +50,7 @@ function ThemeToggle() {
 export function AppShell() {
   const navigate = useNavigate();
   const me = useMe();
+  const unread = useInboxUnreadCount(me.data != null);
   const logout = useLogout();
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -72,14 +75,22 @@ export function AppShell() {
       ? readOfflineProfile()
       : null;
   const queueIdentity = resolveOfflineQueueIdentity(user, offlineProfile);
+  const unreadCount = unread.data?.unread ?? 0;
+  // The shared NavItem has no badge slot; the count rides in the label so the
+  // unread state is still announced by screen readers.
+  const withBadge: NavItem[] = baseItems.map((item) =>
+    item.path === '/inbox' && unreadCount > 0
+      ? { ...item, label: `Inbox (${unreadCount > 99 ? '99+' : unreadCount})` }
+      : item,
+  );
   const items: NavItem[] = user?.is_instance_admin
     ? [
-        ...baseItems,
+        ...withBadge,
         { path: '/settings', label: 'Settings', icon: SettingsIcon },
         { path: '/users', label: 'Users', icon: Users },
         { path: '/scheduler', label: 'Scheduler', icon: Timer },
       ]
-    : baseItems;
+    : withBadge;
 
   const handleLogout = () => {
     logout.mutate(undefined, {

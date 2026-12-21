@@ -50,6 +50,11 @@ from app.schemas.comments import (
 )
 from app.schemas.common import Items
 from app.services.authz import has_role
+from app.services.notifications import (
+    notify_mentions,
+    notify_task_event,
+    task_key,
+)
 from app.services.pagination import MAX_PAGE_SIZE
 from app.services.tasks import publish_activity_row, resolve_task
 
@@ -341,6 +346,29 @@ async def create_comment(
     )
     mention_row = await _record_mention_activity(
         db, task, comment, current.user.id, newly_mentioned
+    )
+    key = task_key(project, task)
+    if newly_mentioned:
+        await notify_mentions(
+            db,
+            task=task,
+            project=project,
+            actor=current.user,
+            mentioned=newly_mentioned,
+            activity_id=mention_row.id if mention_row is not None else None,
+            excerpt=body_text,
+        )
+    await notify_task_event(
+        db,
+        task=task,
+        project=project,
+        actor=current.user,
+        type="comment",
+        title=f"{current.user.display_name} commented on {key}",
+        body=body_text,
+        activity_id=row.id,
+        exclude_user_ids=[user.id for user in newly_mentioned],
+        payload={"comment_excerpt": " ".join(body_text.split())[:400]},
     )
     await db.commit()
     await publish_activity_row(db, row)

@@ -491,6 +491,99 @@ _SCHEDULER_FIELDS = (
     ),
 )
 
+_EMAIL_FIELDS = (
+    BooleanField(
+        key="email_enabled",
+        section="email",
+        label="Enable email",
+        description=(
+            "Send notification, digest, password-reset and invitation email through "
+            "the SMTP server below. While disabled nothing is sent and queued mail "
+            "stays pending."
+        ),
+        default=False,
+    ),
+    StringField(
+        key="smtp_host",
+        section="email",
+        label="SMTP host",
+        description="Hostname of the SMTP relay (empty disables sending).",
+        default="",
+    ),
+    IntegerField(
+        key="smtp_port",
+        section="email",
+        label="SMTP port",
+        description="Relay port: 587 for STARTTLS, 465 for implicit TLS, 25 for plain.",
+        default=587,
+        min=1,
+        max=65535,
+    ),
+    EnumField(
+        key="smtp_security",
+        section="email",
+        label="Transport security",
+        description=(
+            "starttls upgrades a plain connection, ssl connects with implicit TLS, "
+            "none is unencrypted (only for a trusted local relay)."
+        ),
+        default="starttls",
+        options=("starttls", "ssl", "none"),
+    ),
+    StringField(
+        key="smtp_username",
+        section="email",
+        label="SMTP username",
+        description="Relay login name; leave empty for an unauthenticated relay.",
+        default="",
+    ),
+    SecretStringField(
+        key="smtp_password",
+        section="email",
+        label="SMTP password",
+        description=(
+            "Relay password. Write-only: stored encrypted and never returned. Omit "
+            "or send an empty string to keep, a non-empty string to replace, or null "
+            "to clear."
+        ),
+        default="",
+    ),
+    StringField(
+        key="smtp_from_address",
+        section="email",
+        label="From address",
+        description="Envelope/header sender address for every outbound message.",
+        default="dispatch@localhost",
+    ),
+    StringField(
+        key="smtp_from_name",
+        section="email",
+        label="From name",
+        description="Display name paired with the from address.",
+        default="Dispatch",
+    ),
+    IntegerField(
+        key="smtp_timeout_seconds",
+        section="email",
+        label="SMTP timeout (seconds)",
+        description="Network timeout for one SMTP conversation.",
+        default=15,
+        min=1,
+        max=120,
+    ),
+    UrlField(
+        key="public_base_url",
+        section="email",
+        label="Public base URL",
+        description=(
+            "Absolute base URL used for links in email (inbox, password reset, "
+            "invitation, unsubscribe). Set it to the URL users reach Dispatch at."
+        ),
+        default="http://localhost:8000",
+        strip_trailing_slash=True,
+    ),
+)
+
 SECTIONS: tuple[SettingSection, ...] = (
     SettingSection(
         id="general",
@@ -536,6 +629,15 @@ SECTIONS: tuple[SettingSection, ...] = (
         title="Scheduler and reminders",
         description=("Background job loop bounds and the due-soon/overdue reminder policy."),
         fields=_SCHEDULER_FIELDS,
+    ),
+    SettingSection(
+        id="email",
+        title="Email",
+        description=(
+            "Outbound SMTP transport for notifications, digests, password resets and "
+            "invitations. The password is encrypted at rest and write-only."
+        ),
+        fields=_EMAIL_FIELDS,
     ),
 )
 

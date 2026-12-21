@@ -1,0 +1,302 @@
+"""SMTP transport and the durable email outbox.
+
+Delivery is split in two:
+
+* :func:`enqueue_email` writes the rendered message to ``email_outbox`` in the
+  caller's transaction (unique idempotency key = at-most-once enqueue).
+* The E09 scheduler drives it: :func:`scan_email_outbox` turns due rows into
+  ``email.send`` jobs (one per attempt, unique key) and
+  :func:`handle_email_job` performs one delivery, advancing the row to
+  ``sent``/``failed``/``dead_letter``. SMTP transport failures are recorded on
+  the row instead of raising, so the scheduler job itself stays green and the
+  outbox owns retry/backoff/dead-letter state.
+
+SMTP is at-least-once by nature (a lost acknowledgement can resend); the
+unique enqueue key plus the row lock keep duplicate *messages* out of the
+queue, and every log line goes through the fleet redaction policy. The SMTP
+password is read from the encrypted runtime settings snapshot and is never
+logged, stored in the outbox or returned by the API.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import smtplib
+import ssl
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from email.message import EmailMessage as MimeMessage
+from email.utils import formataddr, parseaddr
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings
+from app.log_redaction import redact_text
+from app.models import EmailOutbox, SchedulerJob, utcnow
+from app.services.email_templates import RenderedEmail
+
+logger = logging.getLogger("dispatch.email")
+
+#: Rows one outbox scan may enqueue.
+SCAN_LIMIT = 100
+
+#: Retry backoff ceiling for the outbox (seconds).
+MAX_BACKOFF_SECONDS = 3600
+
+
+class EmailSendError(Exception):
+    """A sanitized transport/configuration failure (never carries secrets)."""
+
+
+@dataclass(frozen=True, slots=True)
+class EmailMessage:
+    """One plain message handed to the SMTP transport."""
+
+    to_address: str
+    subject: str
+    text: str
+    html: str | None = None
+
+
+def _clean_header(value: str) -> str:
+    """Strip CR/LF so a user value can never inject a header."""
+    return " ".join(value.replace("\r", " ").replace("\n", " ").split())
+
+
+def _validated_address(raw: str) -> str:
+    address = parseaddr(raw)[1].strip()
+    if not address or "@" not in address or len(address) > 320:
+        raise EmailSendError("invalid recipient address")
+    return address
+
+
+def _send_sync(settings: Settings, message: EmailMessage) -> None:
+    """Blocking SMTP conversation (run in a worker thread by the async API)."""
+    host = settings.smtp_host.strip()
+    if not host:
+        raise EmailSendError("SMTP host is not configured")
+    from_address = _validated_address(settings.smtp_from_address)
+    to_address = _validated_address(message.to_address)
+    mime = MimeMessage()
+    mime["From"] = formataddr((_clean_header(settings.smtp_from_name), from_address))
+    mime["To"] = to_address
+    mime["Subject"] = _clean_header(message.subject)
+    mime.set_content(message.text)
+    if message.html:
+        mime.add_alternative(message.html, subtype="html")
+
+    timeout = settings.smtp_timeout_seconds
+    server: smtplib.SMTP
+    try:
+        if settings.smtp_security == "ssl":
+            server = smtplib.SMTP_SSL(host, settings.smtp_port, timeout=timeout)
+        else:
+            server = smtplib.SMTP(host, settings.smtp_port, timeout=timeout)
+    except (OSError, smtplib.SMTPException) as exc:
+        raise EmailSendError(f"connect failed: {type(exc).__name__}") from None
+
+    try:
+        server.ehlo()
+        if settings.smtp_security == "starttls":
+            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
+        username = settings.smtp_username.strip()
+        if username:
+            server.login(username, settings.smtp_password.get_secret_value())
+        server.send_message(mime)
+    except smtplib.SMTPAuthenticationError:
+        raise EmailSendError("SMTP authentication failed") from None
+    except (OSError, smtplib.SMTPException) as exc:
+        # The exception text can echo server banners/credentials; keep only a
+        # redacted, bounded summary.
+        detail = redact_text(str(exc))[:300]
+        raise EmailSendError(f"send failed: {type(exc).__name__}: {detail}") from None
+    finally:
+        try:
+            server.quit()
+        except OSError, smtplib.SMTPException:
+            server.close()
+
+
+async def send_email(settings: Settings, message: EmailMessage) -> None:
+    """Send one message through SMTP without blocking the event loop."""
+    await asyncio.to_thread(_send_sync, settings, message)
+
+
+def _backoff(attempts: int) -> timedelta:
+    return timedelta(seconds=min(MAX_BACKOFF_SECONDS, 30 * (2 ** max(0, attempts - 1))))
+
+
+async def enqueue_email(
+    db: AsyncSession,
+    *,
+    to_address: str,
+    rendered: RenderedEmail,
+    context: dict[str, object] | None = None,
+    user_id: int | None = None,
+    idempotency_key: str | None = None,
+    max_attempts: int = 5,
+    now: datetime | None = None,
+) -> EmailOutbox | None:
+    """Insert one outbox row; a duplicate idempotency key returns ``None``."""
+    moment = now if now is not None else utcnow()
+    stmt = (
+        pg_insert(EmailOutbox)
+        .values(
+            user_id=user_id,
+            to_address=_validated_address(to_address),
+            subject=rendered.subject,
+            body_text=rendered.text,
+            body_html=rendered.html,
+            template_key=rendered.template_key,
+            template_version=rendered.template_version,
+            context=context or {},
+            status="pending",
+            attempts=0,
+            max_attempts=max(1, max_attempts),
+            next_attempt_at=moment,
+            idempotency_key=idempotency_key,
+        )
+        .on_conflict_do_nothing(index_elements=["idempotency_key"])
+        .returning(EmailOutbox.id)
+    )
+    row_id = await db.scalar(stmt)
+    if row_id is None:
+        return None
+    return await db.get(EmailOutbox, row_id)
+
+
+async def scan_email_outbox(
+    db: AsyncSession, settings: Settings, *, now: datetime | None = None, limit: int = SCAN_LIMIT
+) -> int:
+    """Enqueue an ``email.send`` job for every due outbox row (idempotent).
+
+    One job per attempt: the key carries the row's attempt counter, so a scan
+    running every tick cannot duplicate a queued delivery, while a row that a
+    handler moved to ``failed`` with a later ``next_attempt_at`` becomes
+    eligible again under a fresh key.
+    """
+    if not settings.email_configured:
+        return 0
+    moment = now if now is not None else utcnow()
+    rows = (
+        await db.scalars(
+            select(EmailOutbox)
+            .where(
+                EmailOutbox.status.in_(("pending", "failed")),
+                EmailOutbox.next_attempt_at <= moment,
+            )
+            .order_by(EmailOutbox.next_attempt_at, EmailOutbox.id)
+            .limit(limit)
+        )
+    ).all()
+    enqueued = 0
+    for row in rows:
+        result = await db.execute(
+            pg_insert(SchedulerJob)
+            .values(
+                kind="email.send",
+                status="pending",
+                run_at=moment,
+                payload={"outbox_id": row.id},
+                idempotency_key=f"email.send:{row.id}:{row.attempts}",
+                attempts=0,
+                max_attempts=settings.scheduler_max_attempts,
+            )
+            .on_conflict_do_nothing(index_elements=["idempotency_key"])
+        )
+        enqueued += int(getattr(result, "rowcount", 0) or 0)
+    await db.commit()
+    return enqueued
+
+
+async def handle_email_job(
+    db: AsyncSession, job: SchedulerJob, settings: Settings | None = None
+) -> None:
+    """Deliver one outbox row and advance its retry state.
+
+    Transport failures never raise: the row records the redacted error and
+    either a backoff timestamp or the dead-letter state, keeping the E09 job
+    table's dead-letter meaning for genuinely crashed work.
+    """
+    resolved = settings if settings is not None else Settings()
+    payload = dict(job.payload or {})
+    raw_id = payload.get("outbox_id")
+    if raw_id is None:
+        return
+    outbox_id = raw_id if isinstance(raw_id, int) else int(str(raw_id))
+    row = await db.scalar(
+        select(EmailOutbox)
+        .where(EmailOutbox.id == outbox_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None or row.status in {"sent", "cancelled"}:
+        return
+    message = EmailMessage(
+        to_address=row.to_address,
+        subject=row.subject,
+        text=row.body_text,
+        html=row.body_html,
+    )
+    moment = utcnow()
+    try:
+        await send_email(resolved, message)
+    except EmailSendError as exc:
+        row.attempts += 1
+        row.last_error = str(exc)[:2000]
+        if row.attempts >= row.max_attempts:
+            row.status = "dead_letter"
+        else:
+            row.status = "failed"
+            row.next_attempt_at = moment + _backoff(row.attempts)
+        logger.warning(
+            "email outbox %s delivery failed attempt %s/%s: %s",
+            row.id,
+            row.attempts,
+            row.max_attempts,
+            row.last_error,
+        )
+        return
+    except Exception as exc:  # noqa: BLE001 - unexpected transport bug, still no crash
+        row.attempts += 1
+        row.last_error = redact_text(f"{type(exc).__name__}: {exc}")[:2000]
+        if row.attempts >= row.max_attempts:
+            row.status = "dead_letter"
+        else:
+            row.status = "failed"
+            row.next_attempt_at = moment + _backoff(row.attempts)
+        logger.warning(
+            "email outbox %s unexpected failure attempt %s/%s: %s",
+            row.id,
+            row.attempts,
+            row.max_attempts,
+            row.last_error,
+        )
+        return
+    row.status = "sent"
+    row.sent_at = moment
+    row.attempts += 1
+    row.last_error = None
+    logger.info("email outbox %s sent (%s)", row.id, row.template_key)
+
+
+async def send_test_email(settings: Settings, to_address: str) -> None:
+    """Send a synchronous test message (admin action); raises EmailSendError."""
+    from app.services.email_templates import render_email
+
+    if not settings.email_configured:
+        raise EmailSendError("email is not enabled or SMTP is not configured")
+    rendered = render_email("test_email", {})
+    await send_email(
+        settings,
+        EmailMessage(
+            to_address=to_address,
+            subject=rendered.subject,
+            text=rendered.text,
+            html=rendered.html,
+        ),
+    )

@@ -8,6 +8,10 @@ from typing import Annotated, Any, Literal
 from pydantic import AwareDatetime, BaseModel, Field, RootModel
 
 
+class ActionStatus(BaseModel):
+    status: Annotated[str, Field(title="Status")]
+
+
 class AdminResetPasswordCreate(BaseModel):
     password: Annotated[str, Field(max_length=1024, title="Password")]
 
@@ -280,6 +284,56 @@ class CustomFieldValueInput(BaseModel):
     value: Annotated[Any | None, Field(title="Value")] = None
 
 
+class Status(StrEnum):
+    pending = "pending"
+    sent = "sent"
+    failed = "failed"
+    dead_letter = "dead_letter"
+    cancelled = "cancelled"
+
+
+class EmailOutboxRead(BaseModel):
+    attempts: Annotated[int, Field(title="Attempts")]
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    id: Annotated[int, Field(title="Id")]
+    idempotency_key: Annotated[str | None, Field(title="Idempotency Key")]
+    last_error: Annotated[str | None, Field(title="Last Error")]
+    max_attempts: Annotated[int, Field(title="Max Attempts")]
+    next_attempt_at: Annotated[AwareDatetime, Field(title="Next Attempt At")]
+    sent_at: Annotated[AwareDatetime | None, Field(title="Sent At")]
+    status: Annotated[Status, Field(title="Status")]
+    subject: Annotated[str, Field(title="Subject")]
+    template_key: Annotated[str, Field(title="Template Key")]
+    template_version: Annotated[int, Field(title="Template Version")]
+    to_address: Annotated[str, Field(title="To Address")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    user_id: Annotated[int | None, Field(title="User Id")]
+
+
+class EmailStatusRead(BaseModel):
+    cancelled: Annotated[int, Field(title="Cancelled")]
+    configured: Annotated[bool, Field(title="Configured")]
+    dead_letter: Annotated[int, Field(title="Dead Letter")]
+    enabled: Annotated[bool, Field(title="Enabled")]
+    failed: Annotated[int, Field(title="Failed")]
+    from_address: Annotated[str, Field(title="From Address")]
+    pending: Annotated[int, Field(title="Pending")]
+    sent: Annotated[int, Field(title="Sent")]
+
+
+class ToAddress(RootModel[str]):
+    root: Annotated[str, Field(max_length=320, title="To Address")]
+
+
+class EmailTestCreate(BaseModel):
+    to_address: Annotated[ToAddress | None, Field(title="To Address")] = None
+
+
+class EmailTestResult(BaseModel):
+    sent: Annotated[bool, Field(title="Sent")]
+    to_address: Annotated[str, Field(title="To Address")]
+
+
 class FieldError(BaseModel):
     code: Annotated[str, Field(title="Code")]
     detail: Annotated[str, Field(title="Detail")]
@@ -324,6 +378,20 @@ class InboxMarkResult(BaseModel):
     marked: Annotated[int, Field(title="Marked")]
 
 
+class InboxUnreadCount(BaseModel):
+    unread: Annotated[int, Field(title="Unread")]
+
+
+class InvitationAccept(BaseModel):
+    password: Annotated[str, Field(max_length=1024, min_length=1, title="Password")]
+    token: Annotated[str, Field(max_length=200, min_length=1, title="Token")]
+
+
+class InvitationSendResult(BaseModel):
+    expires_at: Annotated[AwareDatetime, Field(title="Expires At")]
+    sent: Annotated[bool, Field(title="Sent")]
+
+
 class ItemsApiTokenRead(BaseModel):
     items: Annotated[list[ApiTokenRead], Field(title="Items")]
 
@@ -336,13 +404,84 @@ class ItemsCustomFieldRead(BaseModel):
     items: Annotated[list[CustomFieldRead], Field(title="Items")]
 
 
+class ItemsEmailOutboxRead(BaseModel):
+    items: Annotated[list[EmailOutboxRead], Field(title="Items")]
+
+
 class LoginCreate(BaseModel):
     password: Annotated[str, Field(max_length=1024, title="Password")]
     username: Annotated[str, Field(max_length=150, min_length=1, title="Username")]
 
 
+class ProjectId(RootModel[int]):
+    root: Annotated[int, Field(ge=1, title="Project Id")]
+
+
+class TaskId(RootModel[int]):
+    root: Annotated[int, Field(ge=1, title="Task Id")]
+
+
+class NotificationMuteCreate(BaseModel):
+    project_id: Annotated[ProjectId | None, Field(title="Project Id")] = None
+    task_id: Annotated[TaskId | None, Field(title="Task Id")] = None
+
+
+class NotificationMuteRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    id: Annotated[int, Field(title="Id")]
+    project_id: Annotated[int | None, Field(title="Project Id")]
+    project_name: Annotated[str | None, Field(title="Project Name")]
+    task_id: Annotated[int | None, Field(title="Task Id")]
+    task_key: Annotated[str | None, Field(title="Task Key")]
+    task_title: Annotated[str | None, Field(title="Task Title")]
+
+
+class DigestCadence(StrEnum):
+    off = "off"
+    immediate = "immediate"
+    daily = "daily"
+    weekly = "weekly"
+
+
+class NotificationPreferenceRead(BaseModel):
+    digest_cadence: Annotated[DigestCadence, Field(title="Digest Cadence")]
+    digest_hour: Annotated[int, Field(title="Digest Hour")]
+    email_enabled: Annotated[bool, Field(title="Email Enabled")]
+    in_app_enabled: Annotated[bool, Field(title="In App Enabled")]
+    timezone: Annotated[str, Field(title="Timezone")]
+    version: Annotated[int, Field(title="Version")]
+
+
+class DigestHour(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=23, title="Digest Hour")]
+
+
+class Timezone(RootModel[str]):
+    root: Annotated[str, Field(max_length=64, min_length=1, title="Timezone")]
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    digest_cadence: Annotated[DigestCadence | None, Field(title="Digest Cadence")] = None
+    digest_hour: Annotated[DigestHour | None, Field(title="Digest Hour")] = None
+    email_enabled: Annotated[bool | None, Field(title="Email Enabled")] = None
+    expected_version: Annotated[int, Field(ge=1, title="Expected Version")]
+    in_app_enabled: Annotated[bool | None, Field(title="In App Enabled")] = None
+    timezone: Annotated[Timezone | None, Field(title="Timezone")] = None
+
+
 class OidcConfigRead(BaseModel):
     enabled: Annotated[bool, Field(title="Enabled")]
+
+
+class PasswordResetConfirm(BaseModel):
+    new_password: Annotated[str, Field(max_length=1024, min_length=1, title="New Password")]
+    token: Annotated[str, Field(max_length=200, min_length=1, title="Token")]
+
+
+class PasswordResetRequest(BaseModel):
+    username_or_email: Annotated[
+        str, Field(max_length=320, min_length=1, title="Username Or Email")
+    ]
 
 
 class Slug(RootModel[str]):
@@ -496,14 +635,14 @@ class ReadinessChecks(BaseModel):
     database: Annotated[Database | None, Field(title="Database")] = Database.unavailable
 
 
-class Status(StrEnum):
+class Status1(StrEnum):
     ready = "ready"
     not_ready = "not_ready"
 
 
 class ReadinessOut(BaseModel):
     checks: ReadinessChecks
-    status: Annotated[Status, Field(title="Status")]
+    status: Annotated[Status1, Field(title="Status")]
     version: Annotated[str | None, Field(title="Version")] = "0.1.0"
 
 
@@ -648,7 +787,7 @@ class SavedFilterRead(BaseModel):
     visible_columns: Annotated[list[str], Field(title="Visible Columns")]
 
 
-class Status1(StrEnum):
+class Status2(StrEnum):
     pending = "pending"
     running = "running"
     succeeded = "succeeded"
@@ -669,7 +808,7 @@ class SchedulerJobRead(BaseModel):
     max_attempts: Annotated[int, Field(title="Max Attempts")]
     payload: Annotated[dict[str, Any], Field(title="Payload")]
     run_at: Annotated[AwareDatetime, Field(title="Run At")]
-    status: Annotated[Status1, Field(title="Status")]
+    status: Annotated[Status2, Field(title="Status")]
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
@@ -1015,6 +1154,18 @@ class TicketRead(BaseModel):
     ticket: Annotated[str, Field(title="Ticket")]
 
 
+class UnsubscribeCreate(BaseModel):
+    token: Annotated[str, Field(max_length=200, min_length=1, title="Token")]
+
+
+class UnsubscribeResult(BaseModel):
+    unsubscribed: Annotated[bool, Field(title="Unsubscribed")]
+
+
+class UnsubscribeTokenRead(BaseModel):
+    token: Annotated[str, Field(title="Token")]
+
+
 class UserRead(BaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
     display_name: Annotated[str, Field(title="Display Name")]
@@ -1294,6 +1445,10 @@ class ItemsCommentRead(BaseModel):
 
 class ItemsInboxEntryRead(BaseModel):
     items: Annotated[list[InboxEntryRead], Field(title="Items")]
+
+
+class ItemsNotificationMuteRead(BaseModel):
+    items: Annotated[list[NotificationMuteRead], Field(title="Items")]
 
 
 class ItemsProjectCustomFieldRead(BaseModel):

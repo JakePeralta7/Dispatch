@@ -21,7 +21,9 @@ README = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
 READ_TOOLS = {
     "export_project",
     "export_workspace",
+    "get_inbox_unread_count",
     "get_me",
+    "get_notification_preferences",
     "get_project",
     "get_project_template",
     "get_saved_filter",
@@ -35,6 +37,7 @@ READ_TOOLS = {
     "get_workspace_custom_field",
     "list_boards",
     "list_inbox",
+    "list_notification_mutes",
     "list_project_activity",
     "list_project_custom_fields",
     "list_project_members",
@@ -68,6 +71,7 @@ WRITE_TOOLS = {
     "bulk_update_tasks",
     "create_board",
     "create_comment",
+    "create_notification_mute",
     "create_project",
     "clear_default_saved_filter",
     "create_project_template",
@@ -82,6 +86,7 @@ WRITE_TOOLS = {
     "delete_attachment",
     "delete_board",
     "delete_comment",
+    "delete_notification_mute",
     "delete_project",
     "delete_project_template",
     "delete_saved_filter",
@@ -119,6 +124,7 @@ WRITE_TOOLS = {
     "unresolve_comment",
     "update_board",
     "update_comment",
+    "update_notification_preferences",
     "update_project",
     "update_project_custom_field",
     "update_project_member",
@@ -142,6 +148,7 @@ DESTRUCTIVE_TOOLS = {
     "delete_attachment",
     "delete_board",
     "delete_comment",
+    "delete_notification_mute",
     "delete_project",
     "delete_project_template",
     "delete_saved_filter",
@@ -168,6 +175,7 @@ DESTRUCTIVE_ARGS = {
     "delete_attachment": {"attachment_id": 44},
     "delete_board": {"project_id": 11, "board_id": 22},
     "delete_comment": {"comment_id": 7},
+    "delete_notification_mute": {"mute_id": 1},
     "delete_project": {"project_id": 11},
     "delete_project_template": {"workspace_id": 7, "template_id": 2},
     "delete_saved_filter": {"filter_id": 3},
@@ -195,9 +203,9 @@ def _tools():
 
 
 def test_read_tools_are_exactly_the_pre_write_set() -> None:
-    assert len(READ_TOOLS) == 35
-    # 73 on main + two saved-view default tools.
-    assert len(WRITE_TOOLS) == 75
+    assert len(READ_TOOLS) == 38
+    # 75 on the merged main + E06's three write tools.
+    assert len(WRITE_TOOLS) == 78
     assert not READ_TOOLS & WRITE_TOOLS
     assert set(DESTRUCTIVE_ARGS) == DESTRUCTIVE_TOOLS <= WRITE_TOOLS
 
@@ -234,7 +242,7 @@ def test_read_only_import_registers_only_read_tools() -> None:
 def test_registered_tool_names_match_the_full_set() -> None:
     names = {tool.name for tool in _tools()}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 110
+    assert len(names) == 116
     assert helpers.writes_registered() is True
 
 
@@ -268,6 +276,7 @@ IDEMPOTENT_WRITES = {
     "add_task_assignee",
     "add_task_tag",
     "add_task_watcher",
+    "create_notification_mute",
     "mark_all_inbox_read",
     "mark_inbox_read",
     "set_primary_assignee",

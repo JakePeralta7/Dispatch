@@ -34,9 +34,11 @@ function makeEntry(overrides: Partial<InboxEntryRead> = {}): InboxEntryRead {
 }
 
 function renderInbox(entries: InboxEntryRead[]) {
-  const captured: { readBody?: Record<string, unknown>; readAllCalled: boolean } = {
-    readAllCalled: false,
-  };
+  const captured: {
+    readBody?: Record<string, unknown>;
+    readAllCalled: boolean;
+    inboxUrls: string[];
+  } = { readAllCalled: false, inboxUrls: [] };
   installFetchStub({
     ...authRoutes(() => ({ body: makeUser() })),
     '/inbox/read-all': () => {
@@ -48,7 +50,10 @@ function renderInbox(entries: InboxEntryRead[]) {
       // After marking, the refetch reports the entry as read.
       return { body: { marked: 1 } };
     },
-    '/inbox': () => ({ body: { items: entries } }),
+    '/inbox': (_init, url) => {
+      captured.inboxUrls.push(url);
+      return { body: { items: entries } };
+    },
     '/projects': () => ({ body: { items: [] } }),
     '/ws/tickets': () => ({ body: { ticket: 't', expires_in: 60 } }),
     '/activity': () => ({ body: { items: [] } }),
@@ -86,6 +91,23 @@ describe('InboxPage', () => {
     expect(await screen.findByText('Fix the login bug')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
     await waitFor(() => expect(captured.readAllCalled).toBe(true));
+  });
+
+  it('replays type and unread filters through the URL', async () => {
+    const captured = renderInbox([makeEntry()]);
+    expect(await screen.findByText('Fix the login bug')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'mention' } });
+    await waitFor(() =>
+      expect(captured.inboxUrls.some((url) => url.includes('type=mention'))).toBe(true),
+    );
+    fireEvent.click(screen.getByLabelText('Unread only'));
+    await waitFor(() =>
+      expect(
+        captured.inboxUrls.some(
+          (url) => url.includes('type=mention') && url.includes('unread_only=true'),
+        ),
+      ).toBe(true),
+    );
   });
 
   it('shows the empty state when nothing matches', async () => {

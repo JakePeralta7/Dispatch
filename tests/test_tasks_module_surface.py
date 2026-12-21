@@ -33,7 +33,9 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 # writers) on top of bulk operations, recurrence materialisation, dependencies
 # and the custom-field/read splits. EAB-83 added the group_by list contract
 # (one parameter and one call into app.services.task_grouping), so reads grew
-# by those lines and its budget is the merged actual size.
+# by those lines and its budget is the merged actual size. E06's assignment
+# fan-out adds the durable notification hook to task create/patch, so
+# mutations.py is raised to its merged actual size.
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 111,
     "activity.py": 95,
@@ -43,7 +45,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     "dependencies.py": 282,
     "idempotency.py": 340,
     "materialize.py": 346,
-    "mutations.py": 519,
+    "mutations.py": 528,
     "positions.py": 194,
     "reads.py": 465,
     "taxonomy.py": 290,

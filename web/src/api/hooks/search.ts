@@ -1,7 +1,12 @@
 /** Cross-project search and the derived inbox feed. */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost } from '../client';
-import { inboxQueryKey, searchQueryKey } from '../queryKeys';
+import {
+  inboxListQueryKey,
+  inboxQueryKey,
+  inboxUnreadCountQueryKey,
+  searchQueryKey,
+} from '../queryKeys';
 import type {
   InboxEntryRead,
   InboxMarkReadPayload,
@@ -24,20 +29,42 @@ export function useSearch(q: string, enabled = true) {
   });
 }
 
+/** Inbox filters mirrored in the URL (all optional). */
+export interface InboxFilters {
+  unreadOnly?: boolean;
+  projectId?: number | null;
+  taskId?: number | null;
+  type?: string | null;
+}
+
+/** Query string for one filtered inbox page (limit included). */
+export function inboxFilterQuery(filters: InboxFilters = {}): string {
+  const params = new URLSearchParams();
+  params.set('limit', '50');
+  if (filters.unreadOnly) params.set('unread_only', 'true');
+  if (filters.projectId != null) params.set('project_id', String(filters.projectId));
+  if (filters.taskId != null) params.set('task_id', String(filters.taskId));
+  if (filters.type) params.set('type', filters.type);
+  return params.toString();
+}
+
 /** One derived inbox page (GET /inbox), newest first with cursor. */
 export function fetchInboxPage(
   beforeId?: number,
   signal?: AbortSignal,
+  filters: InboxFilters = {},
 ): Promise<Items<InboxEntryRead>> {
   const cursor = beforeId === undefined ? '' : `&before_id=${beforeId}`;
-  return apiGet<Items<InboxEntryRead>>(`/inbox?limit=50${cursor}`, { signal });
+  return apiGet<Items<InboxEntryRead>>(`/inbox?${inboxFilterQuery(filters)}${cursor}`, { signal });
 }
 
 /** Derived inbox entries as pages walked by `before_id` (GET /inbox). */
-export function useInbox() {
+export function useInbox(filters: InboxFilters = {}) {
+  const query = inboxFilterQuery(filters);
   return useInfiniteQuery({
-    queryKey: inboxQueryKey,
-    queryFn: ({ signal, pageParam }) => fetchInboxPage(pageParam as number | undefined, signal),
+    queryKey: inboxListQueryKey(query),
+    queryFn: ({ signal, pageParam }) =>
+      fetchInboxPage(pageParam as number | undefined, signal, filters),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => {
       const items = lastPage.items;
@@ -57,6 +84,7 @@ export function useMarkInboxRead() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
+      void queryClient.invalidateQueries({ queryKey: inboxUnreadCountQueryKey });
     },
   });
 }
@@ -71,6 +99,7 @@ export function useMarkAllInboxRead() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
+      void queryClient.invalidateQueries({ queryKey: inboxUnreadCountQueryKey });
     },
   });
 }

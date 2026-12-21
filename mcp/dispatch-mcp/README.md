@@ -246,7 +246,10 @@ Read tools (all `READ_ONLY`):
 | `list_task_attachments` | `GET /tasks/{task_id}/attachments` (metadata only) |
 | `list_task_comments` | `GET /tasks/{task_id}/comments` (optional `resolved` filter, replies follow their thread; `page` maps to `offset`) |
 | `search` | `GET /search` (`q`, project/status/assignee/type filters; walks the opaque `next_cursor`) |
-| `list_inbox` | `GET /inbox` (`before_id` cursor walked to the page, `unread_only`) |
+| `list_inbox` | `GET /inbox` (`before_id` cursor walked to the page; `unread_only`, `project_id`, `task_id`, `type` filters) |
+| `get_inbox_unread_count` | `GET /inbox/unread-count` |
+| `get_notification_preferences` | `GET /notification-preferences` |
+| `list_notification_mutes` | `GET /notification-mutes` |
 | `list_saved_filters` | `GET /saved-filters` (optional `project_id`) |
 | `get_saved_filter` | `GET /saved-filters/{filter_id}` |
 | `list_webhooks` | `GET /projects/{project_id}/webhooks` (project admin+) |
@@ -323,6 +326,9 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `unresolve_comment` | `POST /comments/{id}/unresolve` |
 | `mark_inbox_read` | `POST /inbox/read` |
 | `mark_all_inbox_read` | `POST /inbox/read-all` |
+| `update_notification_preferences` | `PUT /notification-preferences` (versioned) |
+| `create_notification_mute` | `POST /notification-mutes` |
+| `delete_notification_mute` | `DELETE /notification-mutes/{mute_id}` (dry-run/confirm gate) |
 | `create_saved_filter` | `POST /saved-filters` |
 | `update_saved_filter` | `PATCH /saved-filters/{filter_id}` |
 | `delete_saved_filter` | `DELETE /saved-filters/{filter_id} (destructive, confirm=true)` |

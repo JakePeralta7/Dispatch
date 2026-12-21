@@ -30,7 +30,13 @@ EXPECTED_TABLES = {
     "comment_mention",
     "comment_reaction",
     "custom_field",
+    "email_action_token",
+    "email_outbox",
     "inbox_read",
+    "notification",
+    "notification_mute",
+    "notification_preference",
+    "notification_unsubscribe_token",
     "project",
     "project_custom_field",
     "project_member",
@@ -86,6 +92,8 @@ _EXPECTED_JSONB_COLUMNS = {
     ("task_template", "tag_names"),
     ("task_template", "subtasks"),
     ("template_instantiation", "response_body"),
+    ("email_outbox", "context"),
+    ("notification", "payload"),
 }
 
 

@@ -160,6 +160,14 @@ export type SavedFilterCreatePayload = Schemas['SavedFilterCreate'];
 export type InboxEntryRead = Schemas['InboxEntryRead'];
 export type InboxMarkReadPayload = Schemas['InboxMarkRead'];
 export type InboxMarkResult = Schemas['InboxMarkResult'];
+export type NotificationPreferenceRead = Schemas['NotificationPreferenceRead'];
+export type NotificationPreferenceUpdatePayload = Schemas['NotificationPreferenceUpdate'];
+export type NotificationMuteRead = Schemas['NotificationMuteRead'];
+export type NotificationMuteCreatePayload = Schemas['NotificationMuteCreate'];
+export type InboxUnreadCount = Schemas['InboxUnreadCount'];
+export type UnsubscribeTokenRead = Schemas['UnsubscribeTokenRead'];
+export type UnsubscribeResult = Schemas['UnsubscribeResult'];
+export type ActionStatus = Schemas['ActionStatus'];
 export type ApiTokenRead = Schemas['ApiTokenRead'];
 export type ApiTokenCreatedRead = Schemas['ApiTokenCreatedRead'];
 export type ApiTokenCreatePayload = Schemas['ApiTokenCreate'];
@@ -182,6 +190,9 @@ export type SettingsUpdatePayload = Schemas['SettingsUpdate'];
 export type SettingsUpdateOut = Schemas['SettingsUpdateOut'];
 export type SchedulerJobRead = Schemas['SchedulerJobRead'];
 export type SchedulerStatusRead = Schemas['SchedulerStatusRead'];
+export type EmailStatusRead = Schemas['EmailStatusRead'];
+export type EmailOutboxRead = Schemas['EmailOutboxRead'];
+export type EmailTestResult = Schemas['EmailTestResult'];
 
 // --- errors ------------------------------------------------------------------
 
