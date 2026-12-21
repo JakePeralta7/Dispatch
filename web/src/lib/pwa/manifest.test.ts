@@ -89,8 +89,14 @@ describe('installable PWA surface', () => {
   it('reminds you to regenerate icons when the shared mark changes', () => {
     // Regenerate with: node scripts/generate-pwa-icons.mjs, then update this
     // hash. It catches a logo-mark bump that silently leaves stale PNGs.
-    const LOGO_MARK_SHA256 = '6d3f8a84806c04f12fd1f896b709617f61a6f02e71d827f841eabe4d7234f12d';
-    const mark = readFileSync(path.join(root, 'icons', 'logo-mark.svg'));
+    // Hash the LF-normalised text: the icons submodule is checked out with
+    // CRLF on Windows (core.autocrlf) but LF on CI, and only the mark's
+    // content should matter, not the checkout's line endings.
+    const LOGO_MARK_SHA256 = '069a6ffa66854a30300ea99007dce5be59350d59b6ebb4ebc54b6412038c9483';
+    const mark = readFileSync(path.join(root, 'icons', 'logo-mark.svg'), 'utf8').replace(
+      /\r\n/g,
+      '\n',
+    );
     expect(createHash('sha256').update(mark).digest('hex')).toBe(LOGO_MARK_SHA256);
   });
 
