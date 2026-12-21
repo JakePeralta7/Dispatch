@@ -202,6 +202,8 @@ def test_section_and_field_metadata_snapshot() -> None:
         "retention_interval_seconds",
         "retention_batch_size",
         "retention_max_per_run",
+        "retention_webhook_delivery_days",
+        "retention_webhook_delivery_max_per_subscription",
         "scheduler_enabled",
         "scheduler_interval_seconds",
         "scheduler_batch_size",
@@ -209,8 +211,6 @@ def test_section_and_field_metadata_snapshot() -> None:
         "reminder_due_soon_minutes",
         "reminder_overdue_enabled",
         "reminder_timezone",
-        "retention_webhook_delivery_days",
-        "retention_webhook_delivery_max_per_subscription",
     )
     assert {field.key: field.type for field in FIELDS} == {
         "log_level": "enum",

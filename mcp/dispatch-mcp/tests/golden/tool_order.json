@@ -23,6 +23,10 @@
   "list_task_attachments",
   "get_task_recurrence",
   "get_me",
+  "list_webhooks",
+  "get_webhook",
+  "list_webhook_deliveries",
+  "get_webhook_delivery",
   "list_workspaces",
   "get_workspace",
   "list_workspace_members",
@@ -81,5 +85,11 @@
   "update_saved_filter",
   "delete_saved_filter",
   "import_project",
-  "import_tasks"
+  "import_tasks",
+  "create_webhook",
+  "update_webhook",
+  "delete_webhook",
+  "rotate_webhook_secret",
+  "test_webhook",
+  "replay_webhook_delivery"
 ]

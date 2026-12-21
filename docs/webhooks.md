@@ -24,11 +24,11 @@ Deleting a subscription deletes its delivery rows (`ON DELETE CASCADE`).
 | Event | Source activity |
 | --- | --- |
 | `task.created` | `task.created` (create and duplicate) |
-| `task.updated` | `task.field_changed`, tag/watcher/relation add/remove |
+| `task.updated` | `task.field_changed`, recurrence change/remove, tag/watcher/relation add/remove |
 | `task.moved` | `task.moved` |
 | `task.deleted` / `task.restored` | the matching task activity |
 | `comment.created` / `comment.updated` / `comment.deleted` | comment activity |
-| `comment.mentioned` / `comment.resolved` / `comment.unresolved` | the matching collaboration activity (on main after this branch was cut; mapped already) |
+| `comment.mentioned` / `comment.resolved` / `comment.unresolved` | the matching collaboration activity |
 | `attachment.created` / `attachment.deleted` | attachment activity |
 | `project.updated` / `project.archived` | project mutations (a PATCH that archives emits `project.archived`) |
 | `project.imported` | archive import |
