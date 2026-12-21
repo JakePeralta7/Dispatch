@@ -189,6 +189,63 @@ export function parseIdList(raw: string): number[] {
     .filter((value) => Number.isInteger(value) && value > 0);
 }
 
+export type ConditionValueKind = 'int' | 'int_list' | 'str_list' | 'date' | 'days' | 'text';
+
+/**
+ * The value type a condition's field/operator pair expects. The builder uses
+ * it to render a typed editor, and normalisation uses it to serialise the
+ * canonical JSON (numbers for ids and day windows, arrays for list operators,
+ * ISO dates for date comparisons) instead of a lossy string.
+ */
+export function conditionValueKind(condition: AutomationCondition): ConditionValueKind {
+  const { field, op } = condition;
+  if (field === 'custom_field') return 'text';
+  if (field === 'due_date' || field === 'start_date') {
+    if (op === 'within_days') return 'days';
+    if (op === 'is_empty' || op === 'is_not_empty') return 'text';
+    return 'date';
+  }
+  if (op === 'is_empty' || op === 'is_not_empty') return 'text';
+  if (field === 'tags') return 'int_list';
+  if (field === 'status' || field === 'assignee' || field === 'co_assignee') {
+    return op === 'in' || op === 'not_in' ? 'int_list' : 'int';
+  }
+  if (field === 'priority' || field === 'category') {
+    return op === 'in' || op === 'not_in' ? 'str_list' : 'text';
+  }
+  return 'text';
+}
+
+/** Canonicalise one condition's value for its field/operator. */
+export function normalizeCondition(condition: AutomationCondition): AutomationCondition {
+  const kind = conditionValueKind(condition);
+  const raw = condition.value;
+  switch (kind) {
+    case 'int_list': {
+      const joined = Array.isArray(raw) ? raw.join(',') : String(raw ?? '');
+      return { ...condition, value: parseIdList(joined) };
+    }
+    case 'int':
+    case 'days': {
+      const parsed = Number(raw);
+      return { ...condition, value: Number.isFinite(parsed) ? parsed : undefined };
+    }
+    case 'str_list': {
+      const values = Array.isArray(raw)
+        ? raw.map(String)
+        : String(raw ?? '')
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean);
+      return { ...condition, value: values };
+    }
+    case 'date':
+      return { ...condition, value: raw == null || raw === '' ? undefined : String(raw) };
+    default:
+      return { ...condition, value: raw == null ? undefined : String(raw) };
+  }
+}
+
 export function validateDraft(draft: RuleDraft): string[] {
   const errors: string[] = [];
   if (draft.name.trim() === '') errors.push('Name the rule.');
@@ -250,16 +307,25 @@ export function validateDraft(draft: RuleDraft): string[] {
         break;
     }
   });
-  draft.conditions.forEach((condition, index) => {
+  draft.conditions.forEach((condition, rawIndex) => {
+    const indexLabel = 'Condition ' + (rawIndex + 1);
+    const normalized = normalizeCondition(condition);
     if (condition.field === 'custom_field' && !condition.key?.trim()) {
-      errors.push('Condition ' + (index + 1) + ': name the custom field.');
+      errors.push(indexLabel + ': name the custom field.');
     }
+    if (condition.op === 'is_empty' || condition.op === 'is_not_empty') return;
+    const value = normalized.value;
     if (
-      condition.op !== 'is_empty' &&
-      condition.op !== 'is_not_empty' &&
-      (condition.value === undefined || condition.value === null || condition.value === '')
+      value === undefined ||
+      value === null ||
+      value === '' ||
+      (Array.isArray(value) && value.length === 0)
     ) {
-      errors.push('Condition ' + (index + 1) + ': set a comparison value.');
+      errors.push(indexLabel + ': set a comparison value.');
+      return;
+    }
+    if (conditionValueKind(condition) === 'days' && Number(value) < 0) {
+      errors.push(indexLabel + ': the day window cannot be negative.');
     }
   });
   return errors;
@@ -270,7 +336,10 @@ export function conditionSummary(condition: AutomationCondition): string {
   const op = OPERATOR_OPTIONS.find((item) => item.value === condition.op)?.label;
   const key = condition.key ? condition.key + ' ' : '';
   const value =
-    condition.value === undefined || condition.value === null ? '' : ' ' + String(condition.value);
+    condition.value === undefined || condition.value === null
+      ? ''
+      : ' ' +
+        (Array.isArray(condition.value) ? condition.value.join(', ') : String(condition.value));
   return key + (field ?? condition.field) + ' ' + (op ?? condition.op) + value;
 }
 

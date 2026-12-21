@@ -555,6 +555,17 @@
         "additionalProperties": false,
         "description": "One ordered action. Only the fields its type needs may be set.",
         "properties": {
+          "acknowledge_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledge Blockers"
+          },
           "board_id": {
             "anyOf": [
               {
@@ -661,6 +672,7 @@
                 "items": {
                   "type": "integer"
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {
@@ -720,6 +732,7 @@
                 "items": {
                   "type": "integer"
                 },
+                "maxItems": 100,
                 "type": "array"
               },
               {
@@ -1085,6 +1098,7 @@
             "items": {
               "type": "integer"
             },
+            "maxItems": 100,
             "title": "Assignee Ids",
             "type": "array"
           },
@@ -1161,6 +1175,7 @@
             "items": {
               "type": "integer"
             },
+            "maxItems": 100,
             "title": "Tag Ids",
             "type": "array"
           },
@@ -1448,6 +1463,18 @@
             "title": "Is Enabled",
             "type": "boolean"
           },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
           "last_triggered_at": {
             "anyOf": [
               {
@@ -1551,6 +1578,7 @@
           "version",
           "position",
           "last_triggered_at",
+          "last_run_at",
           "created_at",
           "updated_at"
         ],
@@ -1664,8 +1692,7 @@
             "enum": [
               "activity",
               "scheduler",
-              "manual",
-              "dry_run"
+              "manual"
             ],
             "title": "Source",
             "type": "string"

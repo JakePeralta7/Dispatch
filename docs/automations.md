@@ -60,18 +60,23 @@ flush-level helpers, so status transitions keep the completed-at invariant
 and task creation keeps numbering, positions and notifications. A failed
 action stops the run and is recorded with its error; skipped actions (for
 example a status that belongs to another project) are recorded too. Status
-changes respect the project's status set; assignees, watchers, tags, boards
-and webhooks are re-validated against the concrete task's project at run
-time.
+changes respect the project's status set and go through the same transition
+owner as a user move: dependency policy (off/warn/block, with an explicit
+`acknowledge_blockers`), unblock notices and recurrence materialisation all
+apply. Assignees, watchers, tags, boards and webhooks are re-validated against
+the concrete task's project at run time.
 
 ## Permissions and actor
 
 Managing rules requires `admin` on the owning project or workspace
 (invisible resources are 404, insufficient roles 403). A rule runs as its
-`run_as_user_id`, falling back to its creator; if neither currently holds
-`member` access to the task's project, the run is skipped rather than
-silently escalating. The effective actor is stored on the run and on the
-activity rows the actions write.
+`run_as_user_id`, falling back to its creator. If neither currently holds
+`member` access to the task's project (or workspace, for task-less runs),
+the run is marked `skipped` with a "no eligible actor" error and performs
+zero actions: there is no fallback to system authority. The effective actor
+is stored in `automation_run.actor_id` and on the activity rows the actions
+write; it is NULL only when no actor was eligible and nothing ran. Manual runs
+also execute as that resolved actor, not as the requester.
 
 ## Caps, retention and loop prevention
 
@@ -81,10 +86,23 @@ activity rows the actions write.
 - Chain depth is capped at 3: activities written by a run carry depth + 1 and
   the collector drops deeper events. The unique `dedupe_key` makes replayed
   events and repeated scans no-ops.
+- Time-based scans page over untriggered (task, rule) pairs with an SQL
+  anti-join on the dedupe key, so the 500-row page boundary is a work bound,
+  not a starvation window: every eligible row is reached exactly once.
+- A scheduler job that exhausts its attempts is reconciled back to its run as
+  `dead_letter` (with the job error), and an admin can retry a failed,
+  dead-lettered or stuck-pending run from the run log.
 - Run-log rows follow the activity retention horizon plus a per-rule cap of
   5000 finished runs; pending/running rows are never pruned.
+- Automation activity is published on the serving app's event bus after
+  commit, so WebSocket clients and webhook subscriptions see rule firings and
+  the task/comment events rules produce.
 
 ## API, MCP and UI
+
+`trigger_config`: `interval_minutes` for `scheduled` (project-scoped rules
+only: a task-less run has no project for actions), `due_within_days` for
+`task.due_soon`.
 
 REST under `/api/v1`: project rule CRUD at
 `/projects/{project_id}/automation-rules`, workspace rules at

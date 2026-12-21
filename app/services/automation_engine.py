@@ -29,7 +29,19 @@ from dataclasses import field as dataclass_field
 from datetime import date, datetime, timedelta
 from typing import cast
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import (
+    Date,
+    Integer,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+)
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -84,17 +96,24 @@ from app.services.custom_fields import (
 )
 from app.services.notifications import (
     create_notification,
+    notify_assignees,
+    notify_task_event,
     task_key,
     task_recipients,
     user_can_access_project,
 )
-from app.services.task_status import apply_status_transition
 from app.services.tasks.activity import publish_activity_row
-from app.services.tasks.core import _eligible_user, _validate_status
+from app.services.tasks.core import _eligible_user, _lock_task, _validate_status
+from app.services.tasks.dependencies import _transition_with_dependencies
+from app.services.tasks.materialize import _complete_task_recurrence
 from app.services.tasks.mutations import _create_task_flush
 from app.services.tasks.positions import _column_locks, _compute_position_key
 
 logger = logging.getLogger("dispatch.automation_engine")
+
+#: Bounded pages per scan tick. Progress is durable through the anti-join, so
+#: this bounds work per tick without ever starving later rows.
+MAX_SCAN_PAGES = 20
 
 __all__ = [
     "AutomationEventCollector",
@@ -280,117 +299,163 @@ class AutomationEventCollector:
 # --- scheduler scans ----------------------------------------------------------
 
 
-async def _scan_scheduled(db: AsyncSession, *, now: datetime, limit: int = SCAN_LIMIT) -> int:
-    rules = (
-        await db.scalars(
-            select(AutomationRule)
-            .join(Workspace, Workspace.id == AutomationRule.workspace_id)
-            .where(
-                AutomationRule.is_enabled.is_(True),
-                AutomationRule.trigger == "scheduled",
-                Workspace.deleted_at.is_(None),
-            )
-            .order_by(AutomationRule.id)
-            .limit(limit)
-        )
-    ).all()
+async def _scan_scheduled(db: AsyncSession, *, now: datetime, page_size: int = SCAN_LIMIT) -> int:
+    """Enqueue due scheduled runs with last_triggered_at as the progress cursor.
+
+    Only rules whose interval has elapsed are selected, and a processed rule
+    stamps last_triggered_at, so each page moves forward instead of re-reading
+    the same first rows forever.
+    """
+    interval_expr = func.greatest(
+        15,
+        func.coalesce(
+            sql_cast(AutomationRule.trigger_config["interval_minutes"].astext, Integer),
+            DEFAULT_SCHEDULE_INTERVAL_MINUTES,
+        ),
+    )
+    # last_triggered_at is the durable progress marker: a processed rule drops
+    # out of the predicate, so the LIMIT page always advances instead of
+    # re-reading the same first rows forever.
+    stale = or_(
+        AutomationRule.last_triggered_at.is_(None),
+        func.extract("epoch", literal(now) - AutomationRule.last_triggered_at)
+        >= interval_expr * 60,
+    )
     enqueued = 0
-    for rule in rules:
-        if rule.project_id is not None:
-            project = await db.get(Project, rule.project_id)
-            if project is None or project.deleted_at is not None:
-                continue
-        config = dict(rule.trigger_config or {})
-        raw_interval = config.get("interval_minutes")
-        interval = (
-            int(str(raw_interval))
-            if raw_interval is not None
-            else DEFAULT_SCHEDULE_INTERVAL_MINUTES
-        )
-        interval = max(15, interval)
-        if rule.last_triggered_at is not None:
-            elapsed = now - rule.last_triggered_at
-            if elapsed < timedelta(minutes=interval):
-                continue
-        bucket = int(now.timestamp() // (interval * 60))
-        run_id = await _enqueue_run(
-            db,
-            rule,
-            trigger="scheduled",
-            source="scheduler",
-            activity_id=None,
-            task_id=None,
-            depth=0,
-            dedupe_key=f"schedule:{rule.id}:{bucket}",
-            scheduled_for=now,
-            now=now,
-        )
-        if run_id is not None:
-            rule.last_triggered_at = now
-            enqueued += 1
+    for _ in range(MAX_SCAN_PAGES):
+        rules = (
+            await db.scalars(
+                select(AutomationRule)
+                .join(Workspace, Workspace.id == AutomationRule.workspace_id)
+                .outerjoin(Project, Project.id == AutomationRule.project_id)
+                .where(
+                    AutomationRule.is_enabled.is_(True),
+                    AutomationRule.trigger == "scheduled",
+                    Workspace.deleted_at.is_(None),
+                    or_(
+                        AutomationRule.project_id.is_(None),
+                        Project.deleted_at.is_(None),
+                    ),
+                    stale,
+                )
+                .order_by(AutomationRule.id)
+                .limit(page_size)
+            )
+        ).all()
+        if not rules:
+            break
+        page_enqueued = 0
+        for rule in rules:
+            config = dict(rule.trigger_config or {})
+            raw_interval = config.get("interval_minutes")
+            interval = (
+                int(str(raw_interval))
+                if raw_interval is not None
+                else DEFAULT_SCHEDULE_INTERVAL_MINUTES
+            )
+            interval = max(15, interval)
+            bucket = int(now.timestamp() // (interval * 60))
+            run_id = await _enqueue_run(
+                db,
+                rule,
+                trigger="scheduled",
+                source="scheduler",
+                activity_id=None,
+                task_id=None,
+                depth=0,
+                dedupe_key=f"schedule:{rule.id}:{bucket}",
+                scheduled_for=now,
+                now=now,
+            )
+            if run_id is not None:
+                rule.last_triggered_at = now
+                page_enqueued += 1
+        enqueued += page_enqueued
+        if page_enqueued == 0:
+            break
     return enqueued
 
 
-async def _scan_due(db: AsyncSession, *, now: datetime, limit: int = SCAN_LIMIT) -> int:
+async def _scan_due(db: AsyncSession, *, now: datetime, page_size: int = SCAN_LIMIT) -> int:
+    """Enqueue due-soon/overdue runs, paging over untriggered (task, rule) pairs.
+
+    The anti-join on the exact dedupe key is the progress ledger: once a pair
+    has a run it stops being selected, so the next page is always new work and
+    rows past any page boundary are reached on the next iteration.
+    """
     today = now.date()
-    horizon = today + timedelta(days=31)
-    rows = (
-        await db.execute(
-            select(Task.id, Task.project_id, Task.workspace_id, Task.due_date)
-            .join(Project, Project.id == Task.project_id)
-            .join(Workspace, Workspace.id == Project.workspace_id)
-            .join(TaskStatus, TaskStatus.id == Task.status_id)
-            .where(
-                Task.due_date.is_not(None),
-                Task.due_date <= horizon,
-                Task.deleted_at.is_(None),
-                Task.completed_at.is_(None),
-                TaskStatus.category != "done",
-                Project.deleted_at.is_(None),
-                Workspace.deleted_at.is_(None),
-            )
-            .order_by(Task.due_date, Task.id)
-            .limit(limit)
-        )
-    ).all()
-    if not rows:
-        return 0
-    project_ids = {int(row[1]) for row in rows}
-    workspace_ids = {int(row[2]) for row in rows}
-    rules = (
-        await db.scalars(
-            select(AutomationRule)
-            .where(
-                AutomationRule.is_enabled.is_(True),
-                AutomationRule.trigger.in_(("task.due_soon", "task.overdue")),
-                or_(
-                    AutomationRule.project_id.in_(project_ids),
-                    and_(
-                        AutomationRule.project_id.is_(None),
-                        AutomationRule.workspace_id.in_(workspace_ids),
-                    ),
-                ),
-            )
-            .order_by(AutomationRule.id)
-        )
-    ).all()
-    if not rules:
-        return 0
+    window_expr = func.greatest(
+        1,
+        func.coalesce(
+            sql_cast(AutomationRule.trigger_config["due_within_days"].astext, Integer),
+            DEFAULT_DUE_WITHIN_DAYS,
+        ),
+    )
+    kind_expr = case((AutomationRule.trigger == "task.due_soon", "due_soon"), else_="overdue")
+    key_expr = func.concat(
+        "due:",
+        AutomationRule.id,
+        ":",
+        Task.id,
+        ":",
+        kind_expr,
+        ":",
+        func.to_char(Task.due_date, "YYYY-MM-DD"),
+    )
+    eligibility = or_(
+        and_(
+            AutomationRule.trigger == "task.due_soon",
+            Task.due_date >= today,
+            Task.due_date <= sql_cast(literal(today), Date) + window_expr,
+        ),
+        and_(AutomationRule.trigger == "task.overdue", Task.due_date < today),
+    )
     enqueued = 0
-    for task_id, project_id, workspace_id, due_date in rows:
-        if due_date is None:  # pragma: no cover - filtered above
-            continue
-        for rule in rules:
-            if rule.project_id is not None and rule.project_id != project_id:
-                continue
-            if rule.project_id is None and rule.workspace_id != workspace_id:
+    for _ in range(MAX_SCAN_PAGES):
+        rows = (
+            await db.execute(
+                select(Task.id, Task.due_date, AutomationRule)
+                .join(
+                    AutomationRule,
+                    or_(
+                        AutomationRule.project_id == Task.project_id,
+                        and_(
+                            AutomationRule.project_id.is_(None),
+                            AutomationRule.workspace_id == Task.workspace_id,
+                        ),
+                    ),
+                )
+                .join(Project, Project.id == Task.project_id)
+                .join(Workspace, Workspace.id == Project.workspace_id)
+                .join(TaskStatus, TaskStatus.id == Task.status_id)
+                .where(
+                    AutomationRule.is_enabled.is_(True),
+                    Task.due_date.is_not(None),
+                    Task.deleted_at.is_(None),
+                    Task.completed_at.is_(None),
+                    TaskStatus.category != "done",
+                    Project.deleted_at.is_(None),
+                    Workspace.deleted_at.is_(None),
+                    eligibility,
+                    ~exists(select(1).where(AutomationRun.dedupe_key == key_expr)),
+                )
+                .order_by(Task.due_date, Task.id, AutomationRule.id)
+                .limit(page_size)
+            )
+        ).all()
+        if not rows:
+            break
+        page_enqueued = 0
+        for task_id, due_date, rule in rows:
+            if due_date is None:  # pragma: no cover - filtered above
                 continue
             config = dict(rule.trigger_config or {})
             raw_window = config.get("due_within_days")
             window = int(str(raw_window)) if raw_window is not None else DEFAULT_DUE_WITHIN_DAYS
             kind: str | None = None
-            due_soon = today <= due_date <= today + timedelta(days=window)
-            if rule.trigger == "task.due_soon" and due_soon:
+            if rule.trigger == "task.due_soon" and today <= due_date <= today + timedelta(
+                days=window
+            ):
                 kind = "due_soon"
             elif rule.trigger == "task.overdue" and due_date < today:
                 kind = "overdue"
@@ -409,7 +474,10 @@ async def _scan_due(db: AsyncSession, *, now: datetime, limit: int = SCAN_LIMIT)
                 now=now,
             )
             if run_id is not None:
-                enqueued += 1
+                page_enqueued += 1
+        enqueued += page_enqueued
+        if page_enqueued == 0:
+            break
     return enqueued
 
 
@@ -520,7 +588,20 @@ async def _execute_action(ctx: _ActionContext, action: AutomationAction, index: 
                 if primary:
                     task.assignee_id = user.id
         task.version += 1
-        await _record_action_activity(ctx, task, "task.assignee_added", {"assignee_id": user.id})
+        await _record_action_activity(
+            ctx,
+            task,
+            "task.assignee_added",
+            {"user_id": user.id, "primary_id": task.assignee_id == user.id},
+        )
+        if ctx.actor is not None:
+            await notify_assignees(
+                db,
+                task=task,
+                project=project,
+                actor=ctx.actor,
+                user_ids=[user.id],
+            )
         return f"assigned user {user.id}"
 
     if kind == "set_status":
@@ -542,13 +623,38 @@ async def _execute_action(ctx: _ActionContext, action: AutomationAction, index: 
                 before=None,
                 exclude_id=task.id,
             )
-            apply_status_transition(task, current, target, new_position=position)
+            # Same transition owner as the user move path: dependency policy
+            # (off/warn/block with explicit acknowledgement), unblock notices,
+            # and completed_at invariants.
+            unblocked = await _transition_with_dependencies(
+                db,
+                project,
+                task,
+                current,
+                target,
+                new_position=position,
+                acknowledge=action.acknowledge_blockers is True,
+                actor_id=ctx.actor.id if ctx.actor is not None else None,
+            )
+            ctx.activities.extend(unblocked)
+            if ctx.actor is not None:
+                # Entering done materialises the next recurring occurrence,
+                # exactly like the PATCH/move completion path.
+                ctx.activities.extend(
+                    await _complete_task_recurrence(
+                        db,
+                        ctx.actor,
+                        task,
+                        current_status=current,
+                        target_status=target,
+                    )
+                )
             task.version += 1
             await _record_action_activity(
                 ctx,
                 task,
                 "task.moved",
-                {"status_id": {"from": current.id, "to": target.id}},
+                {"from_status_id": current.id, "to_status_id": target.id},
             )
         return f"status {target.id}"
 
@@ -601,14 +707,27 @@ async def _execute_action(ctx: _ActionContext, action: AutomationAction, index: 
                 await db.execute(
                     delete(TaskTag).where(TaskTag.task_id == task.id, TaskTag.tag_id == tag_id)
                 )
-        task.version += 1
-        await _record_action_activity(
-            ctx,
-            task,
-            "task.tag_added" if kind == "add_tags" else "task.tag_removed",
-            {"tag_ids": tag_ids},
-        )
-        return f"{'added' if kind == 'add_tags' else 'removed'} {len(tag_ids)} tag(s)"
+        tag_changes: list[int] = []
+        for tag_id in tag_ids:
+            if kind == "add_tags":
+                result = await db.execute(
+                    pg_insert(TaskTag)
+                    .values(task_id=task.id, tag_id=tag_id)
+                    .on_conflict_do_nothing()
+                )
+            else:
+                result = await db.execute(
+                    delete(TaskTag).where(TaskTag.task_id == task.id, TaskTag.tag_id == tag_id)
+                )
+            if int(getattr(result, "rowcount", 0) or 0) > 0:
+                tag_changes.append(tag_id)
+        if tag_changes:
+            task.version += 1
+            verb = "task.tag_added" if kind == "add_tags" else "task.tag_removed"
+            for tag_id in tag_changes:
+                # One row per tag, matching the normal taxonomy writer.
+                await _record_action_activity(ctx, task, verb, {"tag_id": tag_id})
+        return f"{'added' if kind == 'add_tags' else 'removed'} {len(tag_changes)} tag(s)"
 
     if kind == "add_watcher":
         task = _require_task(ctx)
@@ -620,6 +739,18 @@ async def _execute_action(ctx: _ActionContext, action: AutomationAction, index: 
             pg_insert(TaskWatcher).values(task_id=task.id, user_id=user.id).on_conflict_do_nothing()
         )
         await _record_action_activity(ctx, task, "task.watcher_added", {"user_id": user.id})
+        await create_notification(
+            db,
+            user_id=user.id,
+            type="task_update",
+            title=f"You are watching {task_key(project, task)}",
+            body=task.title,
+            project_id=task.project_id,
+            task_id=task.id,
+            actor_id=ctx.actor.id if ctx.actor is not None else None,
+            url_path=f"/projects/{task.project_id}?task={task.id}",
+            payload={"rule_id": ctx.rule.id, "rule_name": ctx.rule.name},
+        )
         return f"watching user {user.id}"
 
     if kind == "add_comment":
@@ -634,7 +765,18 @@ async def _execute_action(ctx: _ActionContext, action: AutomationAction, index: 
         )
         db.add(comment)
         await db.flush()
-        await _record_action_activity(ctx, task, "comment.added", {"comment_id": comment.id})
+        row = await _record_action_activity(ctx, task, "comment.added", {"comment_id": comment.id})
+        project = _require_project(ctx)
+        await notify_task_event(
+            db,
+            task=task,
+            project=project,
+            actor=ctx.actor,
+            type="comment",
+            title=f"{ctx.actor.display_name} commented via automation",
+            body=action.comment_body,
+            activity_id=row.id,
+        )
         return f"comment {comment.id}"
 
     if kind == "notify":
@@ -711,29 +853,44 @@ async def _execute_action(ctx: _ActionContext, action: AutomationAction, index: 
                 f"actions.{index}.webhook_id",
                 "That webhook does not belong to this project.",
             )
+        if not subscription.is_active:
+            raise _ActionSkipped("The webhook subscription is disabled.")
+        if "automation.rule_fired" not in (subscription.event_types or []):
+            raise _ActionSkipped("The webhook subscription does not select automation.rule_fired.")
         source_task = ctx.task
+        occurred = utcnow()
+        # Same envelope as activity-driven deliveries, so receivers have one
+        # payload shape to verify and parse.
         db.add(
             WebhookDelivery(
                 subscription_id=subscription.id,
                 activity_id=None,
                 event_type="automation.rule_fired",
                 payload={
-                    "rule_id": ctx.rule.id,
-                    "rule_name": ctx.rule.name,
-                    "trigger": ctx.run.trigger,
+                    "event": "automation.rule_fired",
+                    "activity_id": None,
+                    "activity_verb": "automation.rule_fired",
+                    "project_id": project.id,
                     "task_id": source_task.id if source_task is not None else None,
-                    "task_key": (
-                        task_key(project, source_task) if source_task is not None else None
-                    ),
-                    "actions": [
-                        str(item.get("type"))
-                        for item in (ctx.rule.actions or [])
-                        if isinstance(item, dict)
-                    ],
+                    "actor_id": ctx.actor.id if ctx.actor is not None else None,
+                    "changes": {
+                        "rule_id": ctx.rule.id,
+                        "rule_name": ctx.rule.name,
+                        "trigger": ctx.run.trigger,
+                        "task_key": (
+                            task_key(project, source_task) if source_task is not None else None
+                        ),
+                        "actions": [
+                            str(item.get("type"))
+                            for item in (ctx.rule.actions or [])
+                            if isinstance(item, dict)
+                        ],
+                    },
+                    "occurred_at": occurred.isoformat(),
                 },
                 status="pending",
                 attempt_count=0,
-                next_attempt_at=utcnow(),
+                next_attempt_at=occurred,
             )
         )
         return f"queued webhook {subscription.id}"
@@ -825,6 +982,29 @@ def _finish_run(
     run.error = error
 
 
+async def mark_run_dead_letter(db: AsyncSession, job: SchedulerJob) -> None:
+    """Reconcile a dead-lettered automation.run job back to its run row.
+
+    Registered by the scheduler: when a job exhausts its attempts the run
+    must not stay pending forever. The run becomes dead_letter with the job's
+    error so the run log shows the failure and an admin can retry it.
+    """
+    payload = dict(job.payload or {})
+    try:
+        run_id = int(str(payload["run_id"]))
+    except KeyError, ValueError:  # pragma: no cover - malformed job
+        return
+    run = await db.scalar(select(AutomationRun).where(AutomationRun.id == run_id).with_for_update())
+    if run is None or run.status not in ("pending", "running"):
+        return
+    finished = utcnow()
+    run.status = "dead_letter"
+    run.error = (job.last_error or "scheduler job dead-lettered")[:2000]
+    run.finished_at = finished
+    if run.started_at is not None:
+        run.duration_ms = max(0, int((finished - run.started_at).total_seconds() * 1000))
+
+
 async def handle_automation_run(
     db: AsyncSession, job: SchedulerJob, settings: Settings | None = None
 ) -> None:
@@ -847,14 +1027,21 @@ async def handle_automation_run(
         return
     if not rule.is_enabled and run.source != "manual":
         _finish_run(run, status="skipped", started=started, actions=[], error="rule disabled")
+        rule.last_run_at = run.finished_at
         await db.commit()
         return
     if run.depth > MAX_RUN_DEPTH:
         _finish_run(run, status="skipped", started=started, actions=[], error="depth limit")
+        rule.last_run_at = run.finished_at
         await db.commit()
         return
 
     task = await db.get(Task, run.task_id) if run.task_id is not None else None
+    if task is not None and task.deleted_at is None:
+        # Row-lock the task for the whole run: actions then serialise against
+        # user PATCH/move writers (which lock the same row first) and the
+        # completed_at invariant is computed from fresh status categories.
+        task = await _lock_task(db, task.id)
     if task is not None and task.deleted_at is not None:
         task = None
     project: Project | None = None
@@ -872,10 +1059,29 @@ async def handle_automation_run(
             actions=[],
             error="project unavailable",
         )
+        rule.last_run_at = run.finished_at
         await db.commit()
         return
 
     actor = await _resolve_run_actor(db, rule, project)
+    if actor is None:
+        # Never fall back to system authority: a rule whose run-as user and
+        # creator both lost member access is inert until an admin fixes it.
+        _finish_run(
+            run,
+            status="skipped",
+            started=started,
+            actions=[],
+            error=(
+                "no eligible actor: the run-as user and the rule creator no "
+                "longer have member access"
+            ),
+        )
+        rule.last_run_at = run.finished_at
+        await db.commit()
+        return
+    # Audit: the effective actor, not the manual requester.
+    run.actor_id = actor.id
 
     if task is not None:
         snapshot = await snapshot_from_task(db, task)
@@ -888,6 +1094,7 @@ async def handle_automation_run(
                 actions=[],
                 error="conditions not met",
             )
+            rule.last_run_at = run.finished_at
             await db.commit()
             return
     elif rule.conditions and (rule.conditions.get("items") or []):
@@ -898,6 +1105,7 @@ async def handle_automation_run(
             actions=[],
             error="no task context for conditions",
         )
+        rule.last_run_at = run.finished_at
         await db.commit()
         return
 
@@ -975,6 +1183,7 @@ async def handle_automation_run(
         actions=results,
         error=failure,
     )
+    rule.last_run_at = run.finished_at
     await db.commit()
     for row in ctx.activities:
         await publish_activity_row(db, row)

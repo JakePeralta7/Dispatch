@@ -28,6 +28,9 @@ class AutomationsResource:
         "automation_runs.retry",
         "workspace_automation_rules.list",
         "workspace_automation_rules.create",
+        "workspace_automation_rules.get",
+        "workspace_automation_rules.update",
+        "workspace_automation_rules.delete",
     )
 
     def __init__(self, execute: Callable[..., OperationResult]) -> None:
@@ -133,4 +136,32 @@ class AutomationsResource:
             "workspace_automation_rules.create",
             path_params={"workspace_id": workspace_id},
             body=body,
+        )
+
+    def get_workspace_rule(self, workspace_id: int, rule_id: int) -> OperationResult:
+        """Get one workspace-wide rule."""
+        return self._execute(
+            "workspace_automation_rules.get",
+            path_params={"workspace_id": workspace_id, "rule_id": rule_id},
+        )
+
+    def update_workspace_rule(
+        self, workspace_id: int, rule_id: int, body: AutomationRulePatch
+    ) -> OperationResult:
+        """Edit a workspace-wide rule; the body version guards concurrency."""
+        return self._execute(
+            "workspace_automation_rules.update",
+            path_params={"workspace_id": workspace_id, "rule_id": rule_id},
+            body=body,
+        )
+
+    def delete_workspace_rule(
+        self, workspace_id: int, rule_id: int, *, version: int | None = None
+    ) -> OperationResult:
+        """Delete a workspace-wide rule and its run log (204)."""
+        query = {} if version is None else {"version": version}
+        return self._execute(
+            "workspace_automation_rules.delete",
+            path_params={"workspace_id": workspace_id, "rule_id": rule_id},
+            query=query,
         )

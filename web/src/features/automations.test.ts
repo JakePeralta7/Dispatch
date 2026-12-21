@@ -5,6 +5,7 @@ import {
   defaultAction,
   draftFromRule,
   emptyDraft,
+  normalizeCondition,
   parseIdList,
   runStatusTone,
   scorePercent,
@@ -65,6 +66,17 @@ describe('automation summaries', () => {
     expect(runStatusTone('failed')).toBe('danger');
     expect(runStatusTone('pending')).toBe('warning');
     expect(runStatusTone('skipped')).toBe('neutral');
+  });
+
+  it('normalizes list and day-window condition values to typed JSON', () => {
+    expect(normalizeCondition({ field: 'tags', op: 'contains', value: '1, 2' }).value).toEqual([
+      1, 2,
+    ]);
+    expect(normalizeCondition({ field: 'due_date', op: 'within_days', value: '3' }).value).toBe(3);
+    const roundTrip = normalizeCondition(
+      normalizeCondition({ field: 'status', op: 'in', value: [1, 2] }),
+    );
+    expect(roundTrip.value).toEqual([1, 2]);
   });
 
   it('formats scores and id lists', () => {

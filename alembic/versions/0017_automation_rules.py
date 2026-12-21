@@ -34,7 +34,7 @@ TRIGGERS = (
     "'task.overdue', 'comment.added', 'form.submitted', 'scheduled'"
 )
 RUN_STATUSES = "'pending', 'running', 'succeeded', 'failed', 'skipped', 'dead_letter'"
-RUN_SOURCES = "'activity', 'scheduler', 'manual', 'dry_run'"
+RUN_SOURCES = "'activity', 'scheduler', 'manual'"
 
 
 def _timestamps() -> list[sa.Column]:
@@ -78,6 +78,7 @@ def upgrade() -> None:
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("position", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("last_triggered_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_run_at", sa.DateTime(timezone=True), nullable=True),
         *_timestamps(),
         sa.CheckConstraint(f"trigger IN ({TRIGGERS})", name="trigger"),
         sa.CheckConstraint("version >= 1", name="version_positive"),
@@ -94,6 +95,20 @@ def upgrade() -> None:
         "ix_automation_rule_project_id_position",
         "automation_rule",
         ["project_id", "position"],
+    )
+    op.create_index(
+        "uq_automation_rule_project_name",
+        "automation_rule",
+        ["project_id", sa.text("lower(name)")],
+        unique=True,
+        postgresql_where=sa.text("project_id IS NOT NULL"),
+    )
+    op.create_index(
+        "uq_automation_rule_workspace_name",
+        "automation_rule",
+        ["workspace_id", sa.text("lower(name)")],
+        unique=True,
+        postgresql_where=sa.text("project_id IS NULL"),
     )
 
     op.create_table(
@@ -133,13 +148,21 @@ def upgrade() -> None:
     op.create_index("ix_automation_run_rule_id_id", "automation_run", ["rule_id", "id"])
     op.create_index("ix_automation_run_status_id", "automation_run", ["status", "id"])
     op.create_index("ix_automation_run_created_at", "automation_run", ["created_at"])
+    op.create_index("ix_automation_run_activity_id", "automation_run", ["activity_id"])
+    op.create_index("ix_automation_run_task_id", "automation_run", ["task_id"])
+    op.create_index("ix_automation_run_actor_id", "automation_run", ["actor_id"])
 
 
 def downgrade() -> None:
     op.drop_index("ix_automation_run_created_at", table_name="automation_run")
+    op.drop_index("ix_automation_run_actor_id", table_name="automation_run")
+    op.drop_index("ix_automation_run_task_id", table_name="automation_run")
+    op.drop_index("ix_automation_run_activity_id", table_name="automation_run")
     op.drop_index("ix_automation_run_status_id", table_name="automation_run")
     op.drop_index("ix_automation_run_rule_id_id", table_name="automation_run")
     op.drop_table("automation_run")
+    op.drop_index("uq_automation_rule_workspace_name", table_name="automation_rule")
+    op.drop_index("uq_automation_rule_project_name", table_name="automation_rule")
     op.drop_index("ix_automation_rule_project_id_position", table_name="automation_rule")
     op.drop_index("ix_automation_rule_workspace_id", table_name="automation_rule")
     op.drop_table("automation_rule")

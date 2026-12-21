@@ -3066,6 +3066,8 @@ export interface components {
          * @description One ordered action. Only the fields its type needs may be set.
          */
         AutomationAction: {
+            /** Acknowledge Blockers */
+            acknowledge_blockers?: boolean | null;
             /** Board Id */
             board_id?: number | null;
             /** Comment Body */
@@ -3292,6 +3294,8 @@ export interface components {
             id: number;
             /** Is Enabled */
             is_enabled: boolean;
+            /** Last Run At */
+            last_run_at: string | null;
             /** Last Triggered At */
             last_triggered_at: string | null;
             /** Name */
@@ -3360,7 +3364,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "activity" | "scheduler" | "manual" | "dry_run";
+            source: "activity" | "scheduler" | "manual";
             /** Started At */
             started_at: string | null;
             /**

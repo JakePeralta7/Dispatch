@@ -265,7 +265,11 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         # status endpoint and shuts down gracefully on lifespan cancellation.
         scheduler_state = SchedulerState()
         scheduler_task = start_scheduler_task(
-            engine, app.state.session_factory, effective, scheduler_state
+            engine,
+            app.state.session_factory,
+            effective,
+            scheduler_state,
+            event_bus=app.state.event_bus,
         )
         app.state.scheduler_state = scheduler_state
         app.state.scheduler_task = scheduler_task

@@ -66,12 +66,14 @@ class AutomationAction(_Strict):
 
     type: AutomationActionType
     user_id: int | None = None
-    user_ids: list[int] | None = None
+    user_ids: list[int] | None = Field(default=None, max_length=100)
     status_id: int | None = None
     priority: TaskPriority | None = None
+    #: set_status: proceed past a warn-policy dependency block.
+    acknowledge_blockers: bool | None = None
     date: DateType | None = None
     date_offset_days: int | None = Field(default=None, ge=-3650, le=3650)
-    tag_ids: list[int] | None = None
+    tag_ids: list[int] | None = Field(default=None, max_length=100)
     comment_body: CommentText | None = None
     title: TitleTemplate | None = None
     subtask: bool | None = None
@@ -139,6 +141,7 @@ class AutomationRuleRead(BaseModel):
     version: int
     position: int
     last_triggered_at: datetime | None
+    last_run_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -172,8 +175,8 @@ class AutomationDryRunSample(_Strict):
     description: str | None = None
     status_id: int | None = None
     priority: TaskPriority | None = None
-    assignee_ids: list[int] = Field(default_factory=list)
-    tag_ids: list[int] = Field(default_factory=list)
+    assignee_ids: list[int] = Field(default_factory=list, max_length=100)
+    tag_ids: list[int] = Field(default_factory=list, max_length=100)
     custom_fields: dict[str, object] = Field(default_factory=dict)
     due_date: DateType | None = None
     start_date: DateType | None = None
@@ -237,6 +240,7 @@ def automation_rule_read(row: AutomationRule) -> AutomationRuleRead:
         version=row.version,
         position=row.position,
         last_triggered_at=row.last_triggered_at,
+        last_run_at=row.last_run_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

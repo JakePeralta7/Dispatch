@@ -5,6 +5,8 @@
   "list_automation_runs",
   "get_automation_run",
   "list_workspace_automation_rules",
+  "get_workspace_automation_rule",
+  "dry_run_automation_rule",
   "list_boards",
   "list_task_comments",
   "list_workspace_custom_fields",
@@ -138,8 +140,9 @@
   "update_automation_rule",
   "delete_automation_rule",
   "duplicate_automation_rule",
-  "dry_run_automation_rule",
   "run_automation_rule",
   "retry_automation_run",
-  "create_workspace_automation_rule"
+  "create_workspace_automation_rule",
+  "update_workspace_automation_rule",
+  "delete_workspace_automation_rule"
 ]

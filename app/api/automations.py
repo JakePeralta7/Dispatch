@@ -28,7 +28,7 @@ router = APIRouter(tags=["automations"])
 
 
 @router.get("/automation-catalog", response_model=AutomationCatalogRead)
-async def automation_catalog() -> AutomationCatalogRead:
+async def automation_catalog(current: Caller) -> AutomationCatalogRead:
     """Static trigger/field/operator/action vocabulary for builders and MCP."""
     return automation_service.automation_catalog()
 

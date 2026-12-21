@@ -20,7 +20,8 @@ from dataclasses import field as dataclass_field
 from datetime import date, datetime
 from typing import cast
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError, conflict, not_found, validation_error
@@ -118,10 +119,14 @@ def _int_set(value: object) -> set[int]:
     raw = value if isinstance(value, (list, tuple)) else [value]
     out: set[int] = set()
     for item in raw:
-        try:
-            out.add(int(str(item)))
-        except TypeError, ValueError:
-            continue
+        # Tolerate the "1,2" / "1 2" forms a text input or MCP caller sends:
+        # silently dropping them made list conditions match nothing.
+        parts = str(item).replace(",", " ").split()
+        for part in parts:
+            try:
+                out.add(int(part))
+            except ValueError:
+                continue
     return out
 
 
@@ -284,6 +289,14 @@ async def _ensure_name_free(
 
 
 async def _enforce_caps(db: AsyncSession, *, workspace_id: int, project_id: int | None) -> None:
+    # Serialise creates per scope so the count-then-insert cap cannot be
+    # exceeded by two concurrent requests; the lock lives to the commit.
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(:key1, :key2)"),
+        # Dedicated namespace (0, "AUTO"): never collides with setup (0,0),
+        # scheduler (0,"SCHD"), migrations (0,"MIGR") or task column moves.
+        {"key1": 0, "key2": 0x4155544F},
+    )
     total = await db.scalar(select(func.count()).select_from(AutomationRule)) or 0
     if total >= MAX_RULES_GLOBAL:
         raise conflict(
@@ -364,7 +377,14 @@ async def _insert_rule(
         else await _next_position(db, workspace_id=workspace_id, project_id=project_id),
     )
     db.add(rule)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise conflict(
+            "automation_rule_name_taken",
+            "A rule with that name already exists in this scope.",
+        ) from None
     await db.refresh(rule)
     return rule
 
@@ -394,6 +414,18 @@ async def create_project_rule(
 async def _update_rule(
     db: AsyncSession, user: User, rule: AutomationRule, payload: AutomationRulePatch
 ) -> AutomationRuleRead:
+    # Row-lock before the version check: the earlier read is only the
+    # authorization target, and two editors holding the same version must
+    # serialise here (the second sees the bumped version and gets 409).
+    locked = await db.scalar(
+        select(AutomationRule)
+        .where(AutomationRule.id == rule.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise not_found("Automation rule")
+    rule = locked
     if payload.version is None or payload.version != rule.version:
         raise AppError(
             "version_conflict",
@@ -402,6 +434,22 @@ async def _update_rule(
             fields={"version": [f"Current version is {rule.version}."]},
         )
     data = payload.model_dump(exclude_unset=True)
+    for key in (
+        "name",
+        "trigger",
+        "trigger_config",
+        "conditions",
+        "actions",
+        "is_enabled",
+        "position",
+    ):
+        if key in data and data[key] is None:
+            raise validation_error(
+                "validation_error",
+                "Request validation failed.",
+                key,
+                "This field cannot be null; omit it to leave it unchanged.",
+            )
     trigger = cast(str, data.get("trigger", rule.trigger))
     trigger_config = AutomationTriggerConfig.model_validate(
         data.get("trigger_config", rule.trigger_config)
@@ -437,7 +485,14 @@ async def _update_rule(
         rule.actions = [item.model_dump(mode="json", exclude_none=True) for item in actions]
     rule.version += 1
     rule.updated_by_id = user.id
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise conflict(
+            "automation_rule_name_taken",
+            "A rule with that name already exists in this scope.",
+        ) from None
     await db.refresh(rule)
     return automation_rule_read(rule)
 
@@ -464,6 +519,15 @@ async def delete_project_rule(
 ) -> None:
     await require_project_role(db, user, project_id, "admin")
     rule = await _project_rule(db, project_id, rule_id)
+    rule = (
+        await db.scalar(
+            select(AutomationRule)
+            .where(AutomationRule.id == rule.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        or rule
+    )
     if expected_version is not None and expected_version != rule.version:
         raise conflict(
             "version_conflict",
@@ -580,6 +644,15 @@ async def delete_workspace_rule(
 ) -> None:
     await require_workspace_role(db, user, workspace_id, "admin")
     rule = await _workspace_rule(db, workspace_id, rule_id)
+    rule = (
+        await db.scalar(
+            select(AutomationRule)
+            .where(AutomationRule.id == rule.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        or rule
+    )
     if expected_version is not None and expected_version != rule.version:
         raise conflict(
             "version_conflict",
@@ -694,7 +767,11 @@ async def _validate_conditions(
                     )
         if cond.field in ("due_date", "start_date") and _value_required(cond.op):
             if cond.op == "within_days":
-                if not isinstance(cond.value, int) or cond.value < 0:
+                try:
+                    days = int(str(cond.value))
+                except TypeError, ValueError:
+                    raise _invalid(f"{field_path}.value", "Use a non-negative day count.") from None
+                if days < 0:
                     raise _invalid(f"{field_path}.value", "Use a non-negative day count.")
             elif _as_date(cond.value) is None:
                 raise _invalid(f"{field_path}.value", "Use an ISO date (YYYY-MM-DD).")
@@ -847,6 +924,11 @@ async def _validate_rule(
         project = await db.get(Project, project_id)
         if project is None or project.deleted_at is not None:
             raise not_found("Project")
+    if trigger == "scheduled" and project_id is None:
+        raise _invalid(
+            "trigger",
+            "Scheduled rules must be project-scoped: their actions need a project.",
+        )
     if trigger == "scheduled" and trigger_config.interval_minutes is None:
         raise _invalid(
             "trigger_config.interval_minutes",
@@ -1236,6 +1318,27 @@ async def get_rule_run(
     return automation_run_read(run)
 
 
+async def _task_in_rule_scope(
+    db: AsyncSession, user: User, rule: AutomationRule, task_id: int
+) -> Task:
+    """Resolve a task for a rule: visible (404) and inside its scope (422).
+
+    Project rules accept only their own project; workspace-wide rules accept
+    only tasks in their workspace. A task the caller cannot see is 404, never a
+    scope hint.
+    """
+    task = await db.get(Task, task_id)
+    if task is None or task.deleted_at is not None:
+        raise not_found("Task")
+    await require_project_role(db, user, task.project_id, "viewer")
+    if rule.project_id is not None:
+        if task.project_id != rule.project_id:
+            raise _invalid("task_id", "That task belongs to another project.")
+    elif task.workspace_id != rule.workspace_id:
+        raise _invalid("task_id", "That task belongs to another workspace.")
+    return task
+
+
 async def run_rule_now(
     db: AsyncSession,
     user: User,
@@ -1246,19 +1349,16 @@ async def run_rule_now(
     """Queue one manual run (executed by the scheduler like any other)."""
     rule = await authorize_rule(db, user, rule_id, "admin")
     if task_id is not None:
-        task = await db.get(Task, task_id)
-        if task is None or task.deleted_at is not None:
-            raise not_found("Task")
-        await require_project_role(db, user, task.project_id, "viewer")
-        if rule.project_id is not None and task.project_id != rule.project_id:
-            raise _invalid("task_id", "That task belongs to another project.")
+        await _task_in_rule_scope(db, user, rule, task_id)
     run = AutomationRun(
         rule_id=rule.id,
         rule_version=rule.version,
         trigger=rule.trigger,
         source="manual",
         task_id=task_id,
-        actor_id=user.id,
+        # The effective run actor is resolved by the engine and persisted when
+        # the run executes; the requester is not necessarily who it acts as.
+        actor_id=None,
         depth=0,
         status="pending",
         attempt=0,
@@ -1284,7 +1384,19 @@ async def retry_rule_run(
     if run is None:
         raise not_found("Automation run")
     if run.status in ("pending", "running"):
-        raise conflict("automation_run_active", "This run is still in progress.")
+        # A run whose scheduler job already dead-lettered is not "in
+        # progress": it is stuck, and an admin must be able to recover it.
+        job = await db.scalar(
+            select(SchedulerJob)
+            .where(
+                SchedulerJob.kind == "automation.run",
+                SchedulerJob.payload["run_id"].astext == str(run.id),
+            )
+            .order_by(SchedulerJob.id.desc())
+            .limit(1)
+        )
+        if job is None or job.status != "dead_letter":
+            raise conflict("automation_run_active", "This run is still in progress.")
     run.attempt += 1
     run.status = "pending"
     run.error = None
@@ -1366,9 +1478,7 @@ async def dry_run_rule(
     task: Task | None = None
     project: Project | None = None
     if payload.task_id is not None:
-        task = await db.get(Task, payload.task_id)
-        if task is None or task.deleted_at is not None:
-            raise not_found("Task")
+        task = await _task_in_rule_scope(db, user, rule, payload.task_id)
         project, _ = await require_project_role(db, user, task.project_id, "viewer")
     elif rule.project_id is not None:
         project = await db.get(Project, rule.project_id)

@@ -242,6 +242,8 @@ def do_update_automation_rule(
     trigger_config: dict[str, Any] | None = None,
     is_enabled: bool | None = None,
     run_as_user_id: int | None = None,
+    clear_description: bool = False,
+    clear_run_as: bool = False,
 ) -> dict[str, Any]:
     require_mutable(
         "update_automation_rule",
@@ -253,6 +255,8 @@ def do_update_automation_rule(
         trigger_config=trigger_config,
         is_enabled=is_enabled,
         run_as_user_id=run_as_user_id,
+        clear_description=clear_description or None,
+        clear_run_as=clear_run_as or None,
     )
     body: dict[str, Any] = {"version": version}
     for key, value in (
@@ -267,6 +271,10 @@ def do_update_automation_rule(
     ):
         if value is not None:
             body[key] = value
+    if clear_description:
+        body["description"] = None
+    if clear_run_as:
+        body["run_as_user_id"] = None
     return write(
         client,
         "PATCH",
@@ -387,6 +395,104 @@ def do_create_workspace_automation_rule(
     )
 
 
+def do_get_workspace_automation_rule(
+    client: DispatchClient, workspace_id: int, rule_id: int
+) -> dict[str, Any]:
+    return one(client, "GET", f"/workspaces/{workspace_id}/automation-rules/{rule_id}")
+
+
+def do_update_workspace_automation_rule(
+    client: DispatchClient,
+    workspace_id: int,
+    rule_id: int,
+    version: int,
+    name: str | None = None,
+    trigger: str | None = None,
+    actions: list[dict[str, Any]] | None = None,
+    description: str | None = None,
+    conditions: dict[str, Any] | None = None,
+    trigger_config: dict[str, Any] | None = None,
+    is_enabled: bool | None = None,
+    run_as_user_id: int | None = None,
+    clear_description: bool = False,
+    clear_run_as: bool = False,
+) -> dict[str, Any]:
+    require_mutable(
+        "update_workspace_automation_rule",
+        name=name,
+        trigger=trigger,
+        actions=actions,
+        description=description,
+        conditions=conditions,
+        trigger_config=trigger_config,
+        is_enabled=is_enabled,
+        run_as_user_id=run_as_user_id,
+        clear_description=clear_description or None,
+        clear_run_as=clear_run_as or None,
+    )
+    body: dict[str, Any] = {"version": version}
+    for key, value in (
+        ("name", name),
+        ("trigger", trigger),
+        ("actions", actions),
+        ("description", description),
+        ("conditions", conditions),
+        ("trigger_config", trigger_config),
+        ("is_enabled", is_enabled),
+        ("run_as_user_id", run_as_user_id),
+    ):
+        if value is not None:
+            body[key] = value
+    if clear_description:
+        body["description"] = None
+    if clear_run_as:
+        body["run_as_user_id"] = None
+    return write(
+        client,
+        "PATCH",
+        f"/workspaces/{workspace_id}/automation-rules/{rule_id}",
+        json=body,
+    )
+
+
+def _delete_workspace_automation_rule_plan(
+    client: DispatchClient, workspace_id: int, rule_id: int
+) -> safety.Plan:
+    rule = one(client, "GET", f"/workspaces/{workspace_id}/automation-rules/{rule_id}")
+    target = {
+        key: rule[key]
+        for key in ("id", "workspace_id", "name", "trigger", "is_enabled", "version", "updated_at")
+        if rule.get(key) is not None
+    }
+    return safety.Plan(
+        tool="delete_workspace_automation_rule",
+        action="delete workspace automation rule",
+        arguments={"workspace_id": workspace_id, "rule_id": rule_id},
+        target=target,
+        note="Its run log is deleted with it and the rule stops firing immediately.",
+    )
+
+
+def do_delete_workspace_automation_rule(
+    client: DispatchClient,
+    workspace_id: int,
+    rule_id: int,
+    confirm: bool = False,
+    dry_run: bool = False,
+    plan_token: str | None = None,
+) -> DeletedResult:
+    gate = destructive_gate(
+        "delete_workspace_automation_rule",
+        confirm=confirm,
+        dry_run=dry_run,
+        plan_token=plan_token,
+        plan=lambda: _delete_workspace_automation_rule_plan(client, workspace_id, rule_id),
+    )
+    if gate is not None:
+        return gate
+    return deleted(client, "DELETE", f"/workspaces/{workspace_id}/automation-rules/{rule_id}")
+
+
 # --- read tools (registered at import) -----------------------------------------
 
 
@@ -428,6 +534,22 @@ def list_workspace_automation_rules(
 ) -> ListResult:
     """List workspace-wide automation rules (workspace admin+)."""
     return do_list_workspace_automation_rules(runtime.get_client(), workspace_id, page, limit)
+
+
+@runtime.tool(annotations=runtime.READ_ONLY)
+def get_workspace_automation_rule(workspace_id: WorkspaceId, rule_id: RuleId) -> dict[str, Any]:
+    """Get one workspace-wide automation rule (workspace admin+)."""
+    return do_get_workspace_automation_rule(runtime.get_client(), workspace_id, rule_id)
+
+
+@runtime.tool(annotations=runtime.READ_ONLY)
+def dry_run_automation_rule(
+    rule_id: RuleId,
+    task_id: TaskId | None = None,
+    sample: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Score conditions and validate actions against a task (or a sample)."""
+    return do_dry_run_automation_rule(runtime.get_client(), rule_id, task_id, sample)
 
 
 # --- write tools (registered by register_writes) -------------------------------
@@ -477,6 +599,8 @@ def _register_update_automation_rule() -> None:
         trigger_config: TriggerConfigInput = None,
         is_enabled: bool | None = None,
         run_as_user_id: int | None = None,
+        clear_description: bool = False,
+        clear_run_as: bool = False,
     ) -> dict[str, Any]:
         """Update a rule (>=1 field); version is the concurrency token."""
         return do_update_automation_rule(
@@ -492,6 +616,8 @@ def _register_update_automation_rule() -> None:
             trigger_config,
             is_enabled,
             run_as_user_id,
+            clear_description,
+            clear_run_as,
         )
 
 
@@ -515,17 +641,6 @@ def _register_duplicate_automation_rule() -> None:
     def duplicate_automation_rule(project_id: ProjectId, rule_id: RuleId) -> dict[str, Any]:
         """Copy a rule as a paused draft so it can be reviewed before enabling."""
         return do_duplicate_automation_rule(runtime.get_client(), project_id, rule_id)
-
-
-def _register_dry_run_automation_rule() -> None:
-    @runtime.tool(annotations=runtime.WRITE_SAFE)
-    def dry_run_automation_rule(
-        rule_id: RuleId,
-        task_id: TaskId | None = None,
-        sample: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Score conditions and validate actions against a task (or a sample)."""
-        return do_dry_run_automation_rule(runtime.get_client(), rule_id, task_id, sample)
 
 
 def _register_run_automation_rule() -> None:
@@ -572,15 +687,67 @@ def _register_create_workspace_automation_rule() -> None:
         )
 
 
+def _register_update_workspace_automation_rule() -> None:
+    @runtime.tool(annotations=runtime.WRITE_SAFE)
+    def update_workspace_automation_rule(
+        workspace_id: WorkspaceId,
+        rule_id: RuleId,
+        version: RuleVersion,
+        name: str | None = None,
+        trigger: TriggerName | None = None,
+        actions: ActionList | None = None,
+        description: RuleDescription = None,
+        conditions: ConditionsInput = None,
+        trigger_config: TriggerConfigInput = None,
+        is_enabled: bool | None = None,
+        run_as_user_id: int | None = None,
+        clear_description: bool = False,
+        clear_run_as: bool = False,
+    ) -> dict[str, Any]:
+        """Update a workspace-wide rule (>=1 field); version is the token."""
+        return do_update_workspace_automation_rule(
+            runtime.get_client(),
+            workspace_id,
+            rule_id,
+            version,
+            name,
+            trigger,
+            actions,
+            description,
+            conditions,
+            trigger_config,
+            is_enabled,
+            run_as_user_id,
+            clear_description,
+            clear_run_as,
+        )
+
+
+def _register_delete_workspace_automation_rule() -> None:
+    @runtime.tool(annotations=runtime.WRITE_DESTRUCTIVE)
+    def delete_workspace_automation_rule(
+        workspace_id: WorkspaceId,
+        rule_id: RuleId,
+        confirm: Confirm = False,
+        dry_run: DestructiveDryRun = False,
+        plan_token: PlanToken = None,
+    ) -> DeletedResult:
+        """Delete a workspace rule and its run log; dry_run previews first."""
+        return do_delete_workspace_automation_rule(
+            runtime.get_client(), workspace_id, rule_id, confirm, dry_run, plan_token
+        )
+
+
 _WRITE_REGISTRARS = (
     _register_create_automation_rule,
     _register_update_automation_rule,
     _register_delete_automation_rule,
     _register_duplicate_automation_rule,
-    _register_dry_run_automation_rule,
     _register_run_automation_rule,
     _register_retry_automation_run,
     _register_create_workspace_automation_rule,
+    _register_update_workspace_automation_rule,
+    _register_delete_workspace_automation_rule,
 )
 
 
@@ -596,20 +763,24 @@ __all__ = [
     "do_create_automation_rule",
     "do_create_workspace_automation_rule",
     "do_delete_automation_rule",
+    "do_delete_workspace_automation_rule",
     "do_dry_run_automation_rule",
     "do_duplicate_automation_rule",
     "do_get_automation_catalog",
     "do_get_automation_rule",
     "do_get_automation_run",
+    "do_get_workspace_automation_rule",
     "do_list_automation_rules",
     "do_list_automation_runs",
     "do_list_workspace_automation_rules",
     "do_retry_automation_run",
     "do_run_automation_rule",
     "do_update_automation_rule",
+    "do_update_workspace_automation_rule",
     "get_automation_catalog",
     "get_automation_rule",
     "get_automation_run",
+    "get_workspace_automation_rule",
     "list_automation_rules",
     "list_automation_runs",
     "list_workspace_automation_rules",

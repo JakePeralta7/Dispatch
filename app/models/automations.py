@@ -30,6 +30,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -87,6 +88,8 @@ class AutomationRule(TimestampMixin, Base):
     #: Last scheduler-driven firing (scheduled/due triggers), for interval
     #: bucketing. Activity-driven rules do not write it.
     last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Last finished run of any source, for the rules list ("Last run").
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint(enum_check("trigger", AUTOMATION_TRIGGERS), name="trigger"),
@@ -94,6 +97,22 @@ class AutomationRule(TimestampMixin, Base):
         CheckConstraint("position >= 0", name="position_nonnegative"),
         Index("ix_automation_rule_workspace_id", "workspace_id"),
         Index("ix_automation_rule_project_id_position", "project_id", "position"),
+        # Names are unique per scope, case-insensitively; the service check is
+        # friendly, these indexes are the race-proof authority.
+        Index(
+            "uq_automation_rule_project_name",
+            "project_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("project_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_automation_rule_workspace_name",
+            "workspace_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("project_id IS NULL"),
+        ),
     )
 
 
@@ -148,4 +167,9 @@ class AutomationRun(TimestampMixin, Base):
         Index("ix_automation_run_rule_id_id", "rule_id", "id"),
         Index("ix_automation_run_status_id", "status", "id"),
         Index("ix_automation_run_created_at", "created_at"),
+        # FK-side indexes: activity retention bulk-deletes activity rows
+        # (ON DELETE SET NULL), and task/user deletion nulls the other refs.
+        Index("ix_automation_run_activity_id", "activity_id"),
+        Index("ix_automation_run_task_id", "task_id"),
+        Index("ix_automation_run_actor_id", "actor_id"),
     )

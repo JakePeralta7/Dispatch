@@ -22,10 +22,12 @@ import {
   ACTION_OPTIONS,
   type AutomationTrigger,
   CONDITION_FIELD_OPTIONS,
+  conditionValueKind,
   defaultAction,
   defaultCondition,
   draftFromRule,
   emptyDraft,
+  normalizeCondition,
   OPERATOR_OPTIONS,
   PRIORITY_OPTIONS,
   parseIdList,
@@ -113,6 +115,109 @@ export function AutomationRuleDialog({ projectId, rule, onClose }: AutomationRul
     }));
   };
 
+  const conditionOptions = (field: string): { value: string; label: string }[] | null => {
+    switch (field) {
+      case 'status':
+        return statusOptions;
+      case 'assignee':
+      case 'co_assignee':
+        return memberOptions;
+      case 'tags':
+        return tagOptions;
+      case 'priority':
+        return PRIORITY_OPTIONS.map((value) => ({ value, label: value }));
+      case 'category':
+        return [
+          { value: 'todo', label: 'To do' },
+          { value: 'in_progress', label: 'In progress' },
+          { value: 'done', label: 'Done' },
+        ];
+      default:
+        return null;
+    }
+  };
+
+  const conditionValueEditor = (condition: AutomationCondition, index: number) => {
+    const kind = conditionValueKind(condition);
+    const options = conditionOptions(condition.field);
+    if (kind === 'int_list' || kind === 'str_list') {
+      const selected = Array.isArray(condition.value) ? condition.value.map(String) : [];
+      return (
+        <label className="text-small">
+          <span className="mb-1 block font-medium text-fg">Value (multi-select)</span>
+          <select
+            multiple
+            size={Math.min(4, Math.max(2, options?.length ?? 2))}
+            className={fieldClass}
+            value={selected}
+            onChange={(event) => {
+              const values = [...event.target.selectedOptions].map((option) => option.value);
+              updateCondition(index, {
+                value: kind === 'int_list' ? values.map(Number) : values,
+              });
+            }}
+          >
+            {(options ?? []).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    }
+    if (kind === 'date') {
+      return (
+        <label className="text-small">
+          <span className="mb-1 block font-medium text-fg">Value (date)</span>
+          <input
+            id={'condition-value-' + index}
+            type="date"
+            className={fieldClass}
+            value={condition.value == null ? '' : String(condition.value)}
+            onChange={(event) => updateCondition(index, { value: event.target.value })}
+          />
+        </label>
+      );
+    }
+    if (kind === 'days' || (kind === 'int' && options === null)) {
+      return (
+        <FormField
+          id={'condition-value-' + index}
+          label={kind === 'days' ? 'Value (days)' : 'Value (number)'}
+          type="number"
+          value={condition.value == null ? '' : String(condition.value)}
+          onChange={(value) =>
+            updateCondition(index, { value: value === '' ? undefined : Number(value) })
+          }
+        />
+      );
+    }
+    if (options !== null) {
+      return (
+        <SelectField
+          id={'condition-value-' + index}
+          label="Value"
+          value={condition.value == null ? '' : String(condition.value)}
+          options={options}
+          onChange={(value) =>
+            updateCondition(index, {
+              value: kind === 'int' ? Number(value) : value,
+            })
+          }
+        />
+      );
+    }
+    return (
+      <FormField
+        id={'condition-value-' + index}
+        label="Value"
+        value={condition.value == null ? '' : String(condition.value)}
+        onChange={(value) => updateCondition(index, { value })}
+      />
+    );
+  };
+
   const updateAction = (index: number, patch: Partial<AutomationAction>) => {
     setDraft((current) => ({
       ...current,
@@ -137,7 +242,10 @@ export function AutomationRuleDialog({ projectId, rule, onClose }: AutomationRul
           : draft.trigger === 'task.due_soon'
             ? { due_within_days: Number(draft.dueWithinDays) }
             : {},
-      conditions: { match: draft.match, items: draft.conditions },
+      conditions: {
+        match: draft.match,
+        items: draft.conditions.map(normalizeCondition),
+      },
       actions: draft.actions,
       is_enabled: draft.isEnabled,
       run_as_user_id: draft.runAsUserId === '' ? null : Number(draft.runAsUserId),
@@ -451,16 +559,7 @@ export function AutomationRuleDialog({ projectId, rule, onClose }: AutomationRul
                   onChange={(value) => updateCondition(index, { key: value })}
                 />
               ) : null}
-              <FormField
-                id={'condition-value-' + index}
-                label="Value (comma separated for lists)"
-                value={
-                  condition.value === undefined || condition.value === null
-                    ? ''
-                    : String(condition.value)
-                }
-                onChange={(value) => updateCondition(index, { value })}
-              />
+              {conditionValueEditor(condition, index)}
               <div className="flex items-center gap-1">
                 <Button
                   type="button"

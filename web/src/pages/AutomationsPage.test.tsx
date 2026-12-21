@@ -41,6 +41,7 @@ const RULE = {
   version: 1,
   position: 1,
   last_triggered_at: null,
+  last_run_at: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };

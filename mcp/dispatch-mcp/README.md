@@ -267,6 +267,8 @@ Read tools (all `READ_ONLY`):
 | `list_automation_runs` | `GET /automation-rules/{rule_id}/runs` (newest first; optional `status`) |
 | `get_automation_run` | `GET /automation-rules/{rule_id}/runs/{run_id}` (per-action results) |
 | `list_workspace_automation_rules` | `GET /workspaces/{workspace_id}/automation-rules` (workspace admin+) |
+| `get_workspace_automation_rule` | `GET /workspaces/{workspace_id}/automation-rules/{rule_id}` |
+| `dry_run_automation_rule` | `POST /automation-rules/{rule_id}/dry-run` (condition score + validated action plan; writes nothing) |
 | `export_project` | `GET /projects/{project_id}/export?format=json` (single versioned JSON document; `tasks`/`comments` capped at `DISPATCH_MAX_ROWS` with `truncated: true` when capped) |
 | `export_workspace` | `GET /workspaces/{workspace_id}` (admin check), `GET /workspaces/{workspace_id}/projects`, then one `GET /projects/{project_id}/export?format=json` per project (project archives only -- the REST NDJSON stream also carries workspace metadata and activity; combined `tasks`+`comments` capped at `DISPATCH_MAX_ROWS`, `truncated: true` when capped; viewer-only projects are reported in `skipped`) |
 
@@ -332,10 +334,11 @@ Write tools (registered only when DISPATCH_READ_ONLY=false; DELETE-based tools a
 | `update_automation_rule` | `PATCH /projects/{project_id}/automation-rules/{rule_id}` (requires the current `version`) |
 | `delete_automation_rule` | `DELETE /projects/{project_id}/automation-rules/{rule_id} (destructive, confirm=true; run log deleted too)` |
 | `duplicate_automation_rule` | `POST /projects/{project_id}/automation-rules/{rule_id}/duplicate` (paused draft) |
-| `dry_run_automation_rule` | `POST /automation-rules/{rule_id}/dry-run` (condition score + validated action plan) |
 | `run_automation_rule` | `POST /automation-rules/{rule_id}/run` (optional `task_id`; executed by the scheduler) |
 | `retry_automation_run` | `POST /automation-rules/{rule_id}/runs/{run_id}/retry` |
 | `create_workspace_automation_rule` | `POST /workspaces/{workspace_id}/automation-rules` |
+| `update_workspace_automation_rule` | `PATCH /workspaces/{workspace_id}/automation-rules/{rule_id}` (requires the current `version`) |
+| `delete_workspace_automation_rule` | `DELETE /workspaces/{workspace_id}/automation-rules/{rule_id} (destructive, confirm=true; run log deleted too)` |
 | `create_comment` | `POST /tasks/{task_id}/comments` (`parent_comment_id` makes a one-level reply) |
 | `update_comment` | `PATCH /comments/{id}` |
 | `delete_comment` | `DELETE /comments/{id} (destructive, confirm=true; replies too)` |

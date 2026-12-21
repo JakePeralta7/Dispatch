@@ -239,26 +239,34 @@ export function AutomationsPage() {
                           </Button>
                         </>
                       )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="touch-target"
-                        onClick={() =>
-                          setParam('runs', runsParam === String(rule.id) ? null : String(rule.id))
-                        }
-                      >
-                        <Play size={14} aria-hidden="true" />
-                        {runsParam === String(rule.id) ? 'Hide runs' : 'Run log'}
-                      </Button>
+                      {isWorkspaceRule ? (
+                        <span className="text-caption text-fg-muted">
+                          Managed at the workspace scope (API/MCP)
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="touch-target"
+                          onClick={() =>
+                            setParam('runs', runsParam === String(rule.id) ? null : String(rule.id))
+                          }
+                        >
+                          <Play size={14} aria-hidden="true" />
+                          {runsParam === String(rule.id) ? 'Hide runs' : 'Run log'}
+                        </Button>
+                      )}
                     </span>
                   </div>
                   {rule.description ? (
                     <p className="text-small text-fg-muted">{rule.description}</p>
                   ) : null}
                   <p className="text-caption text-fg-muted">
-                    Last triggered{' '}
-                    {rule.last_triggered_at ? formatDateTime(rule.last_triggered_at) : 'never'}
+                    Last run {rule.last_run_at ? formatDateTime(rule.last_run_at) : 'never'}
+                    {rule.last_triggered_at
+                      ? ' · last scheduled trigger ' + formatDateTime(rule.last_triggered_at)
+                      : ''}
                   </p>
                   {runsRule?.id === rule.id ? (
                     <AutomationRunsPanel

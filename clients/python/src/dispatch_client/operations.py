@@ -894,6 +894,42 @@ OPERATIONS: tuple[Operation, ...] = (
         path_params=("workspace_id",),
         summary="Create a workspace-wide automation rule.",
     ),
+    Operation(
+        id="workspace_automation_rules.get",
+        method="GET",
+        path="/workspaces/{workspace_id}/automation-rules/{rule_id}",
+        resource="automations",
+        required_scope=Scope.READ,
+        request_model=None,
+        response_model=AutomationRuleRead,
+        retry_safe=True,
+        path_params=("workspace_id", "rule_id"),
+        summary="Get one workspace-wide automation rule.",
+    ),
+    Operation(
+        id="workspace_automation_rules.update",
+        method="PATCH",
+        path="/workspaces/{workspace_id}/automation-rules/{rule_id}",
+        resource="automations",
+        required_scope=Scope.WRITE,
+        request_model=AutomationRulePatch,
+        response_model=AutomationRuleRead,
+        path_params=("workspace_id", "rule_id"),
+        summary="Edit a workspace-wide rule; version guards concurrency.",
+    ),
+    Operation(
+        id="workspace_automation_rules.delete",
+        method="DELETE",
+        path="/workspaces/{workspace_id}/automation-rules/{rule_id}",
+        resource="automations",
+        required_scope=Scope.WRITE,
+        request_model=None,
+        response_model=None,  # 204 No Content
+        retry_safe=True,
+        retry_reason="DELETE is idempotent by contract (optional version guard)",
+        path_params=("workspace_id", "rule_id"),
+        summary="Delete a workspace-wide rule and its run log (204).",
+    ),
 )
 
 
