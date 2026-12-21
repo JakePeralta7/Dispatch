@@ -435,7 +435,15 @@ async def test_activity_trigger_executes_actions_end_to_end(
         assert run is not None
         assert run.status == "succeeded"
         assert {item["status"] for item in run.actions} == {"succeeded"}
-        assert await db.scalar(select(func.count()).select_from(Notification)) == 0
+        # Automation actions notify durably (assignment + comment), and the
+        # subtask they create fires the same rule once at depth 1.
+        notifications = (await db.scalars(select(Notification).order_by(Notification.id))).all()
+        assert [(n.type, n.user_id, n.payload.get("task_key"), n.body) for n in notifications] == [
+            ("assignment", team.member.id, "AUT-1", "Trigger me"),
+            ("comment", team.member.id, "AUT-1", "Automated hello"),
+            ("assignment", team.member.id, "AUT-2", "Follow up AUT-1"),
+            ("comment", team.member.id, "AUT-2", "Automated hello"),
+        ]
 
 
 async def test_loop_prevention_stops_at_depth_limit(
@@ -1073,6 +1081,9 @@ async def test_set_status_respects_dependency_policy_and_ack(
 
     team.project.dependency_enforcement = "block"
     await db_session.commit()
+    # Phase 2 ran in its own session; refresh the stale identity-map row so
+    # assigning todo is a real UPDATE instead of a no-op.
+    await db_session.refresh(blocked)
     blocked.status_id = team.todo.id
     await db_session.commit()
     blocked_rule = await _seed_rule(
