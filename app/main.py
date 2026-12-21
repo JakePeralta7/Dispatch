@@ -43,7 +43,9 @@ from app.retention import start_retention_task
 from app.scheduler import SchedulerState, start_scheduler_task
 from app.services.automation_engine import AutomationEventCollector
 from app.services.forms import FormSubmissionThrottle
+from app.services.security_audit import bind_audit_request, reset_audit_request
 from app.services.settings import startup_load_settings
+from app.services.sharing import ShareAccessThrottle
 from app.services.webhooks import WebhookOutbox
 from app.storage import build_storage_backend
 from app.webhook_delivery import start_dispatcher
@@ -346,6 +348,11 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # Public form intake throttle: in-process like the login throttle, bounded
     # and single-replica by the same deployment contract.
     app.state.form_submission_throttle = FormSubmissionThrottle()
+    # Public share-link throttles: reads (60/min) and password attempts
+    # (10/5 min) are separate bounded instances so neither consumes nor
+    # resets the other's budget.
+    app.state.share_access_throttle = ShareAccessThrottle()
+    app.state.share_password_throttle = ShareAccessThrottle(limit=10, window_seconds=300.0)
 
     register_guards(app)
 
@@ -362,6 +369,9 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         # same id into the problem+json body.
         request.state.request_id = request_id
         token = request_id_var.set(request_id)
+        # Security audit writers deep in the service layer read this to
+        # record IP/user-agent/request id without a Request parameter.
+        audit_token = bind_audit_request(request)
         started = time.perf_counter()
         try:
             response = await call_next(request)
@@ -377,6 +387,7 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
             )
             return response
         finally:
+            reset_audit_request(audit_token)
             request_id_var.reset(token)
 
     # The canonical probe paths are the ``/api/v1`` pair; the root

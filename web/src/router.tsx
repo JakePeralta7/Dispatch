@@ -21,6 +21,9 @@ const ProjectFormsPage = lazy(() =>
 const PublicFormPage = lazy(() =>
   import('./pages/PublicFormPage').then((module) => ({ default: module.PublicFormPage })),
 );
+const PublicSharePage = lazy(() =>
+  import('./pages/PublicSharePage').then((module) => ({ default: module.PublicSharePage })),
+);
 const WorkspaceSettingsPage = lazy(() =>
   import('./pages/WorkspaceSettingsPage').then((module) => ({
     default: module.WorkspaceSettingsPage,
@@ -159,6 +162,8 @@ export function AppRoutes() {
         <Route path="/accept-invitation" element={withSuspense(<AcceptInvitationPage />)} />
         {/* Capability link: the token authorizes the API calls; no shell or auth. */}
         <Route path="/forms/:token" element={withSuspense(<PublicFormPage />)} />
+        {/* Read-only portal-lite: the share token authorizes the public API only. */}
+        <Route path="/share/:token" element={withSuspense(<PublicSharePage />)} />
         <Route element={<RequireSetup />}>
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>

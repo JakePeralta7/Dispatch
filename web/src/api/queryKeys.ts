@@ -195,3 +195,13 @@ export const timesheetQueryKey = (workspaceId: number, userId: number, weekStart
 export const projectTasksPrefixQueryKey = ['project-tasks'] as const;
 /** Prefix matching projectDashboardPrefixQueryKey (invalidation only). */
 export const projectDashboardPrefixQueryKey = ['project-dashboard'] as const;
+// --- external sharing (E19) -------------------------------------------------
+/** Prefix matching every project's share-link list (invalidation only). */
+export const shareLinksPrefixQueryKey = ['share-links'] as const;
+export const shareLinksQueryKey = (projectId: number) => ['share-links', projectId] as const;
+/** Prefix matching every workspace's guest list (invalidation only). */
+export const guestsPrefixQueryKey = ['guests'] as const;
+export const guestsQueryKey = (workspaceId: number) => ['guests', workspaceId] as const;
+/** Public portal read; `unlocked` flips the key after a password check. */
+export const publicShareQueryKey = (token: string, unlocked = false) =>
+  unlocked ? (['public-share', token, 'unlocked'] as const) : (['public-share', token] as const);

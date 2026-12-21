@@ -47,6 +47,7 @@ from app.schemas.projects import (
     project_read,
 )
 from app.services.authz import (
+    GUEST_ROLE,
     authorize_membership_change,
     may_delete_project,
     project_role_from,
@@ -66,6 +67,29 @@ _DEFAULT_STATUSES: tuple[tuple[str, str], ...] = (
     ("In Progress", "in_progress"),
     ("Done", "done"),
 )
+
+
+def _validate_project_member_role(workspace_role: str | None, requested: str) -> None:
+    """Reject roles that would escalate a guest or smuggle a workspace role.
+
+    Guests are external collaborators: viewer (read) and commenter (comment)
+    only, never member/admin/owner. "guest" is a workspace role, not a project
+    one, so it is rejected here as well.
+    """
+    if requested == "guest":
+        raise validation_error(
+            "invalid_role",
+            "guest is a workspace role, not a project role.",
+            "role",
+            "Use owner, admin, member, commenter or viewer.",
+        )
+    if workspace_role == GUEST_ROLE and requested not in ("viewer", "commenter"):
+        raise validation_error(
+            "guest_role_limited",
+            "Guests can hold only viewer or commenter access.",
+            "role",
+            "Use viewer (read-only) or commenter (read and comment).",
+        )
 
 
 def _visible_project_role(user: User, workspace_role: str, project_member_role: str | None) -> str:
@@ -144,8 +168,12 @@ async def create_project(
 async def list_workspace_projects(
     db: AsyncSession, user: User, workspace_id: int
 ) -> Items[ProjectRead]:
-    """Projects visible in one workspace (membership-scoped for non-admins)."""
-    workspace, workspace_role = await require_workspace_role(db, user, workspace_id, "viewer")
+    """Projects visible in one workspace (membership-scoped for non-admins).
+
+    Guests are allowed through the workspace gate at their own rank and then
+    see only their explicitly granted projects via ``visible_project_ids``.
+    """
+    workspace, workspace_role = await require_workspace_role(db, user, workspace_id, "guest")
     visible = await visible_project_ids(db, user, workspace.id)
     assert visible is not None  # require_workspace_role proved membership
     projects = (
@@ -361,6 +389,7 @@ async def add_project_member(
             "user_id",
             "Add the user to the workspace first.",
         )
+    _validate_project_member_role(workspace_member.role, payload.role)
     existing = await db.get(ProjectMember, (project.id, member_user.id))
     if existing is not None:
         raise conflict("member_exists", "That user is already a project member.")
@@ -393,6 +422,10 @@ async def update_project_member(
     member = next((row for row in members if row.user_id == user_id), None)
     if member is None:
         raise not_found("Project member")
+    target_workspace_member = await db.get(WorkspaceMember, (project.workspace_id, user_id))
+    _validate_project_member_role(
+        target_workspace_member.role if target_workspace_member else None, payload.role
+    )
     actor_row = next((row for row in members if row.user_id == user.id), None)
     workspace_role = await workspace_role_for(db, user, project.workspace_id)
     actor_role = project_role_from(

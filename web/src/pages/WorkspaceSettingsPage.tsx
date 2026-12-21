@@ -25,6 +25,7 @@ import {
   useWorkspaceMembers,
 } from '../api/hooks';
 import { AddMemberDialog } from '../components/admin/AddMemberDialog';
+import { GuestsSection } from '../components/admin/GuestsSection';
 import { type MemberRow, MembersSection } from '../components/admin/MembersSection';
 import { assignableRoles, roleLabel } from '../features/admin/roles';
 
@@ -259,6 +260,7 @@ export function WorkspaceSettingsPage() {
             ) : undefined
           }
         />
+        <GuestsSection workspace={data} />
       </div>
       {addOpen ? (
         <AddMemberDialog

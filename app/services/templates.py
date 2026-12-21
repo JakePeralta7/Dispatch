@@ -84,6 +84,7 @@ from app.schemas.templates import (
     TemplateTask,
 )
 from app.services.authz import (
+    GUEST_ROLE,
     effective_project_role,
     get_accessible_project,
     get_project,
@@ -1136,6 +1137,16 @@ async def _create_project_from_snapshot(
             "The owner must be a member of this workspace.",
             "owner_id",
             "Choose an active workspace member.",
+        )
+    if membership.role == GUEST_ROLE:
+        # A guest is an external collaborator capped at commenter: naming one
+        # as project owner would hand them a raw owner row the authz cap then
+        # has to defend against on every path. Reject at the source.
+        raise validation_error(
+            "guest_role_limited",
+            "A workspace guest cannot be a project owner.",
+            "owner_id",
+            "Choose a non-guest workspace member.",
         )
 
     project = Project(

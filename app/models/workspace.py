@@ -17,6 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 from app.models.base import (
+    PROJECT_ROLES,
     TASK_CATEGORIES,
     WORKSPACE_ROLES,
     SoftDeleteMixin,
@@ -104,7 +105,7 @@ class ProjectMember(TimestampMixin, Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False)
 
-    __table_args__ = (CheckConstraint(enum_check("role", WORKSPACE_ROLES), name="role"),)
+    __table_args__ = (CheckConstraint(enum_check("role", PROJECT_ROLES), name="role"),)
 
 
 class Board(TimestampMixin, Base):

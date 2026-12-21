@@ -326,14 +326,14 @@ async def _validate_widget_field(
     goal/portfolio ids (existing vs missing) through widget validation.
     """
     if kind == "goal":
-        if await get_accessible_workspace(db, user, workspace_id) is None:
+        if not has_role(await workspace_role_for(db, user, workspace_id), "viewer"):
             raise _invalid("config.goal_id", "That goal does not exist.")
         goal = await db.get(Goal, cast(int, config.get("goal_id", 0)))
         if goal is None or goal.workspace_id != workspace_id:
             raise _invalid("config.goal_id", "That goal does not exist.")
         return
     if kind == "portfolio":
-        if await get_accessible_workspace(db, user, workspace_id) is None:
+        if not has_role(await workspace_role_for(db, user, workspace_id), "viewer"):
             raise _invalid("config.portfolio_id", "That portfolio does not exist.")
         portfolio = await db.get(Portfolio, cast(int, config.get("portfolio_id", 0)))
         if portfolio is None or portfolio.workspace_id != workspace_id:
@@ -427,7 +427,12 @@ async def _visible_dashboard(db: AsyncSession, user: User, dashboard_id: int) ->
         if await get_accessible_project(db, user, row.project_id) is not None:
             return row
     elif row.sharing == "workspace":
-        if await get_accessible_workspace(db, user, row.workspace_id) is not None:
+        if await get_accessible_workspace(db, user, row.workspace_id) is None:
+            raise not_found("Dashboard")
+        # Membership alone is not enough: a guest ranks below viewer and
+        # workspace-shared dashboards are workspace-wide data.
+        role = await workspace_role_for(db, user, row.workspace_id)
+        if has_role(role, "viewer"):
             return row
     raise not_found("Dashboard")
 

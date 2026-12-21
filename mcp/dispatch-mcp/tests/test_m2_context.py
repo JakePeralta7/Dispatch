@@ -127,7 +127,7 @@ class TestConciseDetail:
                 detailed.append(name)
             else:
                 assert "detail" not in props, name
-        assert len(detailed) == 73
+        assert len(detailed) == 77
         schema = tools["list_tasks"].input_schema
         assert schema["properties"]["detail"]["enum"] == ["concise", "detailed"]
         assert "default" not in schema["properties"]["detail"] or (
@@ -279,7 +279,7 @@ class TestConciseDetail:
 class TestTypedOutputSchemas:
     def test_every_tool_has_a_typed_output_schema(self):
         tools = _all_tools()
-        assert len(tools) == 220
+        assert len(tools) == 229
         for name, tool in tools.items():
             schema = tool.output_schema
             assert schema, name
@@ -354,6 +354,8 @@ class TestTypedOutputSchemas:
                 "set_primary_assignee",
                 "search_tools",
                 "get_tool_details",
+                "revoke_share_link",
+                "revoke_guest",
             }
         )
         assert not missing
@@ -460,7 +462,7 @@ class TestToolSelectionAndCatalog:
             "decide_task_approval",
             "cancel_task_approval",
         }
-        assert len(toolsets.KNOWN_TOOLSETS) == 23
+        assert len(toolsets.KNOWN_TOOLSETS) == 24
         assert "approvals" in toolsets.KNOWN_TOOLSETS
         for name in approval_names:
             assert "DictOutput" not in str(tools[name].output_schema.get("title", "")), name

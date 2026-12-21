@@ -5,6 +5,7 @@ import { useProject, useWorkspaces } from '../api/hooks';
 import { BoardsSection } from '../components/project-settings/BoardsSection';
 import { ProjectDetailsSection } from '../components/project-settings/ProjectDetailsSection';
 import { ProjectMembersSection } from '../components/project-settings/ProjectMembersSection';
+import { ShareLinksSection } from '../components/project-settings/ShareLinksSection';
 import { StatusesSection } from '../components/project-settings/StatusesSection';
 import { SaveProjectTemplateDialog } from '../components/templates/SaveProjectTemplateDialog';
 import { roleLabel } from '../features/admin/roles';
@@ -112,6 +113,7 @@ export function ProjectSettingsPage() {
       <div className="space-y-6">
         <ProjectDetailsSection project={data} canManage={canManage} canDelete={canDelete} />
         <ProjectMembersSection project={data} />
+        <ShareLinksSection project={data} />
         <StatusesSection project={data} />
         <BoardsSection project={data} />
       </div>

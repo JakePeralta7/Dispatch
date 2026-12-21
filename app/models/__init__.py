@@ -58,6 +58,7 @@ from app.models.scheduler import (
     TaskReminder,
 )
 from app.models.settings import AppSettings, AppSettingSecret
+from app.models.sharing import ShareLink
 from app.models.task import (
     ProjectTaskSequence,
     Tag,
@@ -137,6 +138,7 @@ __all__ = [
     "SecurityEvent",
     "Session",
     "SetupState",
+    "ShareLink",
     "SoftDeleteMixin",
     "Tag",
     "Task",

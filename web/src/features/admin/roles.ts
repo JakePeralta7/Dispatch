@@ -2,18 +2,24 @@ import type { Role } from '../../api/types';
 
 /**
  * Membership role rules mirrored from app.services.authz: the role scale is
- * viewer < member < admin < owner, and a caller may only grant or touch roles
- * strictly below their own rank (owners may additionally manage owners).
+ * guest < viewer < commenter < member < admin < owner. A caller may only
+ * grant or touch roles strictly below their own rank (owners may additionally
+ * manage owners). "commenter" is a project grant and "guest" a workspace
+ * membership; the shared union keeps one label/rank table.
  */
 export const ROLE_RANK: Record<Role, number> = {
+  guest: -1,
   viewer: 0,
-  member: 1,
-  admin: 2,
-  owner: 3,
+  commenter: 1,
+  member: 2,
+  admin: 3,
+  owner: 4,
 };
 
 export const ROLE_OPTIONS: ReadonlyArray<{ value: Role; label: string }> = [
+  { value: 'guest', label: 'Guest' },
   { value: 'viewer', label: 'Viewer' },
+  { value: 'commenter', label: 'Commenter' },
   { value: 'member', label: 'Member' },
   { value: 'admin', label: 'Admin' },
   { value: 'owner', label: 'Owner' },

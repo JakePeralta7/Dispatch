@@ -352,3 +352,19 @@ export type FieldError = Schemas['FieldError'];
 
 /** WS ticket mint response (POST /ws/tickets); frames carry ids only. */
 export type TicketRead = Schemas['TicketRead'];
+
+// --- external sharing (E19) -------------------------------------------------
+export type ShareLinkRead = Schemas['ShareLinkRead'];
+export type ShareLinkCreated = Schemas['ShareLinkCreated'];
+export type ShareLinkCreatePayload = Schemas['ShareLinkCreate'];
+export type PublicShareRead = Schemas['PublicShareRead'];
+export type PublicTaskSummary = Schemas['PublicTaskSummary'];
+export type ShareUnlockRead = Schemas['ShareUnlockRead'];
+export type GuestRead = Schemas['GuestRead'];
+/** GuestCreate with send_invitation optional (the server defaults it to false). */
+export type GuestCreatePayload = Omit<Schemas['GuestCreate'], 'send_invitation'> & {
+  send_invitation?: boolean;
+};
+export type GuestPatchPayload = Schemas['GuestPatch'];
+export type GuestProjectGrant = Schemas['GuestProjectGrant'];
+export type GuestAccess = GuestProjectGrant['access'];

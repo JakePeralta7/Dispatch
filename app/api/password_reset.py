@@ -39,6 +39,7 @@ from app.schemas.password_reset import (
 from app.services import security_audit
 from app.services.email import EmailSendError, enqueue_email
 from app.services.email_templates import render_email
+from app.services.guests import record_guest_acceptance
 from app.services.notification_preferences import (
     INVITATION_TTL,
     PASSWORD_RESET_TTL,
@@ -182,6 +183,9 @@ async def accept_invitation(payload: InvitationAccept, db: DbSession) -> ActionS
         "success",
         user_id=user.id,
     )
+    # A guest invited into workspaces gets one guest.accept row per workspace,
+    # so external-collaborator onboarding is visible next to the invite.
+    await record_guest_acceptance(db, user.id)
     await db.commit()
     return ActionStatus(status="password_set")
 

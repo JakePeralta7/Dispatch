@@ -79,7 +79,9 @@
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
           "title": "Role",
           "type": "string"
@@ -101,14 +103,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -123,7 +127,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "user_id": {
           "title": "User Id",
@@ -705,7 +710,9 @@
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
           "title": "Role",
           "type": "string"
@@ -733,14 +740,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -755,7 +764,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "user_id": {
           "title": "User Id",
@@ -1219,14 +1229,16 @@
           "title": "DependencyEnforcement",
           "type": "string"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -1276,7 +1288,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -7162,14 +7175,16 @@
           "title": "DependencyEnforcement",
           "type": "string"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -7219,7 +7234,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -7863,6 +7879,282 @@
       "type": "object"
     },
     "title": "Create saved filter"
+  },
+  "create_share_link": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Create a read-only public link for a project/board/task; token returned once.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "board_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Board Id"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional ISO 8601 expiry timestamp with timezone (for example 2027-01-31T12:00:00+00:00); after it the link is a uniform 404.",
+          "title": "Expires At"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional link password (8-128 characters). It is hashed at rest and never returned; visitors unlock with it.",
+          "title": "Password"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "project",
+            "board",
+            "task"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        }
+      },
+      "required": [
+        "project_id",
+        "scope"
+      ],
+      "title": "create_share_linkArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Scope": {
+          "enum": [
+            "project",
+            "board",
+            "task"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "access_count": {
+          "title": "Access Count",
+          "type": "integer"
+        },
+        "board_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Board Id"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created By Id"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "has_password": {
+          "title": "Has Password",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_expired": {
+          "title": "Is Expired",
+          "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Used At"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "public_path": {
+          "title": "Public Path",
+          "type": "string"
+        },
+        "revoked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revoked At"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "token": {
+          "title": "Token",
+          "type": "string"
+        },
+        "token_prefix": {
+          "title": "Token Prefix",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "access_count",
+        "board_id",
+        "created_at",
+        "created_by_id",
+        "expires_at",
+        "has_password",
+        "id",
+        "is_expired",
+        "label",
+        "last_used_at",
+        "project_id",
+        "public_path",
+        "revoked_at",
+        "scope",
+        "task_id",
+        "token",
+        "token_prefix",
+        "updated_at",
+        "workspace_id"
+      ],
+      "title": "ShareLinkCreated",
+      "type": "object"
+    },
+    "title": "Create share link"
   },
   "create_status": {
     "annotations": {
@@ -9818,14 +10110,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -9855,7 +10149,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -19712,6 +20007,137 @@
     },
     "title": "Get goal"
   },
+  "get_guest": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one workspace guest with project grants. Not a workspace member read.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id"
+      ],
+      "title": "get_guestArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Access": {
+          "enum": [
+            "read",
+            "comment"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "GuestProjectGrantRead": {
+          "properties": {
+            "access": {
+              "$ref": "#/$defs/Access"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_key": {
+              "title": "Project Key",
+              "type": "string"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "role": {
+              "$ref": "#/$defs/Role"
+            }
+          },
+          "required": [
+            "access",
+            "project_id",
+            "project_key",
+            "project_name",
+            "role"
+          ],
+          "title": "GuestProjectGrantRead",
+          "type": "object"
+        },
+        "Role": {
+          "enum": [
+            "viewer",
+            "commenter"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "project_grants": {
+          "items": {
+            "$ref": "#/$defs/GuestProjectGrantRead"
+          },
+          "title": "Project Grants",
+          "type": "array"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "GuestRead",
+      "type": "object"
+    },
+    "title": "Get guest"
+  },
   "get_inbox_unread_count": {
     "annotations": {
       "destructive_hint": false,
@@ -20178,14 +20604,16 @@
           "title": "DependencyEnforcement",
           "type": "string"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -20235,7 +20663,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -21802,14 +22231,16 @@
           "title": "Relation",
           "type": "string"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         },
         "TemplateAssignee": {
@@ -21817,7 +22248,7 @@
             "role": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/Role"
+                  "$ref": "#/$defs/Role1"
                 },
                 {
                   "type": "null"
@@ -22524,12 +22955,12 @@
           "title": "PriorityEnum",
           "type": "string"
         },
-        "Scope": {
+        "Scope4": {
           "enum": [
             "project",
             "workspace"
           ],
-          "title": "Scope",
+          "title": "Scope4",
           "type": "string"
         },
         "WorkloadBucketRead": {
@@ -22918,7 +23349,8 @@
           "type": "boolean"
         },
         "scope": {
-          "$ref": "#/$defs/Scope"
+          "$ref": "#/$defs/Scope4",
+          "title": "Scope"
         },
         "workspace_id": {
           "title": "Workspace Id",
@@ -23290,6 +23722,187 @@
       "type": "object"
     },
     "title": "Get saved filter"
+  },
+  "get_share_link": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "Get one share link's metadata. The token is only returned at creation.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "share_link_id": {
+          "description": "Share-link id within its project.",
+          "minimum": 1,
+          "title": "Share Link Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "share_link_id"
+      ],
+      "title": "get_share_linkArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Scope": {
+          "enum": [
+            "project",
+            "board",
+            "task"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "access_count": {
+          "title": "Access Count",
+          "type": "integer"
+        },
+        "board_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Board Id"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created By Id"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "has_password": {
+          "title": "Has Password",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "is_expired": {
+          "title": "Is Expired",
+          "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Used At"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "revoked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revoked At"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "token_prefix": {
+          "title": "Token Prefix",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "title": "ShareLinkRead",
+      "type": "object"
+    },
+    "title": "Get share link"
   },
   "get_strategy_map": {
     "annotations": {
@@ -27059,14 +27672,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -27096,7 +27711,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -28062,12 +28678,12 @@
           "title": "PriorityEnum",
           "type": "string"
         },
-        "Scope": {
+        "Scope4": {
           "enum": [
             "project",
             "workspace"
           ],
-          "title": "Scope",
+          "title": "Scope4",
           "type": "string"
         },
         "WorkloadBucketRead": {
@@ -28456,7 +29072,8 @@
           "type": "boolean"
         },
         "scope": {
-          "$ref": "#/$defs/Scope"
+          "$ref": "#/$defs/Scope4",
+          "title": "Scope"
         },
         "workspace_id": {
           "title": "Workspace Id",
@@ -28891,7 +29508,8 @@
               "type": "string"
             },
             "role": {
-              "$ref": "#/$defs/Role"
+              "$ref": "#/$defs/Role1",
+              "title": "Role"
             },
             "slug": {
               "title": "Slug",
@@ -28922,14 +29540,16 @@
           "title": "ProjectRead",
           "type": "object"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -29495,7 +30115,8 @@
               "type": "string"
             },
             "role": {
-              "$ref": "#/$defs/Role"
+              "$ref": "#/$defs/Role1",
+              "title": "Role"
             },
             "slug": {
               "title": "Slug",
@@ -29526,14 +30147,16 @@
           "title": "ProjectRead",
           "type": "object"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -29834,7 +30457,8 @@
               "type": "string"
             },
             "role": {
-              "$ref": "#/$defs/Role"
+              "$ref": "#/$defs/Role1",
+              "title": "Role"
             },
             "slug": {
               "title": "Slug",
@@ -29865,14 +30489,16 @@
           "title": "ProjectRead",
           "type": "object"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         },
         "TemplateInstantiateCounts": {
@@ -30823,6 +31449,171 @@
       "type": "object"
     },
     "title": "Instantiate task template"
+  },
+  "invite_guest": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Invite an existing user as a workspace guest with explicit project grants.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 1-255 character retry key: repeating the same create with the same key and arguments returns the first result instead of a duplicate. Task creation forwards it to the Dispatch API; other creates replay from an in-process cache (lost on restart).",
+          "title": "Idempotency Key"
+        },
+        "project_grants": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Project grants: objects {project_id, access} where access is 'read' (read-only) or 'comment' (read plus comment). Only live projects of the guest's workspace are accepted.",
+          "title": "Project Grants"
+        },
+        "send_invitation": {
+          "default": false,
+          "title": "Send Invitation",
+          "type": "boolean"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id"
+      ],
+      "title": "invite_guestArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Access": {
+          "enum": [
+            "read",
+            "comment"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "GuestProjectGrantRead": {
+          "properties": {
+            "access": {
+              "$ref": "#/$defs/Access"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_key": {
+              "title": "Project Key",
+              "type": "string"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "role": {
+              "$ref": "#/$defs/Role"
+            }
+          },
+          "required": [
+            "access",
+            "project_id",
+            "project_key",
+            "project_name",
+            "role"
+          ],
+          "title": "GuestProjectGrantRead",
+          "type": "object"
+        },
+        "Role": {
+          "enum": [
+            "viewer",
+            "commenter"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "project_grants": {
+          "items": {
+            "$ref": "#/$defs/GuestProjectGrantRead"
+          },
+          "title": "Project Grants",
+          "type": "array"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "created_at",
+        "display_name",
+        "project_grants",
+        "updated_at",
+        "user_id",
+        "username",
+        "workspace_id"
+      ],
+      "title": "GuestRead",
+      "type": "object"
+    },
+    "title": "Invite guest"
   },
   "link_goal_project": {
     "annotations": {
@@ -34525,6 +35316,201 @@
     },
     "title": "List goals"
   },
+  "list_guests": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List workspace guests and their project grants. Not workspace members.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "title": "list_guestsArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Access": {
+          "enum": [
+            "read",
+            "comment"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "GuestProjectGrantRead": {
+          "properties": {
+            "access": {
+              "$ref": "#/$defs/Access"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_key": {
+              "title": "Project Key",
+              "type": "string"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "role": {
+              "$ref": "#/$defs/Role"
+            }
+          },
+          "required": [
+            "access",
+            "project_id",
+            "project_key",
+            "project_name",
+            "role"
+          ],
+          "title": "GuestProjectGrantRead",
+          "type": "object"
+        },
+        "Role": {
+          "enum": [
+            "viewer",
+            "commenter"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "display_name": {
+                "title": "Display Name",
+                "type": "string"
+              },
+              "project_grants": {
+                "items": {
+                  "$ref": "#/$defs/GuestProjectGrantRead"
+                },
+                "title": "Project Grants",
+                "type": "array"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "user_id": {
+                "title": "User Id",
+                "type": "integer"
+              },
+              "username": {
+                "title": "Username",
+                "type": "string"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "GuestRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List guests"
+  },
   "list_inbox": {
     "annotations": {
       "destructive_hint": false,
@@ -35772,14 +36758,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -35806,7 +36794,8 @@
                 "type": "string"
               },
               "role": {
-                "$ref": "#/$defs/Role"
+                "$ref": "#/$defs/Role1",
+                "title": "Role"
               },
               "user_id": {
                 "title": "User Id",
@@ -36342,14 +37331,16 @@
           "title": "DependencyEnforcement",
           "type": "string"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -36411,7 +37402,8 @@
                 "type": "string"
               },
               "role": {
-                "$ref": "#/$defs/Role"
+                "$ref": "#/$defs/Role1",
+                "title": "Role"
               },
               "slug": {
                 "title": "Slug",
@@ -36706,6 +37698,251 @@
       "type": "object"
     },
     "title": "List saved filters"
+  },
+  "list_share_links": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": true,
+      "open_world_hint": false,
+      "read_only_hint": true
+    },
+    "description": "List a project's public share links (metadata only). Not guests; use list_guests.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "detailed",
+          "description": "Output shape: 'detailed' (default) returns the full API object; 'concise' drops rich-text duplicates, nested collections and empty fields to save context.",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Detail",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Maximum items to return (default 20). Values above DISPATCH_MAX_ROWS are clamped to that cap.",
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "page": {
+          "default": 1,
+          "description": "1-based page number.",
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "list_share_linksArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Scope": {
+          "enum": [
+            "project",
+            "board",
+            "task"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "description": "Uniform envelope for paginated list tools.",
+      "properties": {
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "hint": {
+          "title": "Hint",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "access_count": {
+                "title": "Access Count",
+                "type": "integer"
+              },
+              "board_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Board Id"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "created_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Created By Id"
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Expires At"
+              },
+              "has_password": {
+                "title": "Has Password",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_expired": {
+                "title": "Is Expired",
+                "type": "boolean"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Label"
+              },
+              "last_used_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Last Used At"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "revoked_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Revoked At"
+              },
+              "scope": {
+                "$ref": "#/$defs/Scope"
+              },
+              "task_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Task Id"
+              },
+              "token_prefix": {
+                "title": "Token Prefix",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "workspace_id": {
+                "title": "Workspace Id",
+                "type": "integer"
+              }
+            },
+            "title": "ShareLinkRead",
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Page"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "returned_count": {
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Count"
+        }
+      },
+      "required": [
+        "items",
+        "total_count",
+        "returned_count",
+        "has_more",
+        "next_page",
+        "query_id"
+      ],
+      "title": "ListResult",
+      "type": "object"
+    },
+    "title": "List share links"
   },
   "list_status_update_comments": {
     "annotations": {
@@ -41455,14 +42692,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -41489,7 +42728,8 @@
                 "type": "string"
               },
               "role": {
-                "$ref": "#/$defs/Role"
+                "$ref": "#/$defs/Role1",
+                "title": "Role"
               },
               "user_id": {
                 "title": "User Id",
@@ -41591,14 +42831,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -41640,7 +42882,8 @@
                 "type": "string"
               },
               "role": {
-                "$ref": "#/$defs/Role"
+                "$ref": "#/$defs/Role1",
+                "title": "Role"
               },
               "slug": {
                 "title": "Slug",
@@ -45539,6 +46782,268 @@
       "type": "object"
     },
     "title": "Revoke form token"
+  },
+  "revoke_guest": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Remove a guest and every grant; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id"
+      ],
+      "title": "revoke_guestArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Revoke guest"
+  },
+  "revoke_share_link": {
+    "annotations": {
+      "destructive_hint": true,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Revoke a public link; dry_run previews, confirm=true applies.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Second gate for a destructive tool: must be true to apply. This is not human approval - call with dry_run=true first, review the plan, and optionally pass its plan_token back for a state-continuity check; the MCP client's tool-approval UI is the human gate.",
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview only (default false): return the affected IDs/keys/names/counts and a short-lived plan_token without changing anything.",
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan_token": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opaque token from a dry_run=true preview. When supplied to the apply, a target that changed since that preview fails with CONFLICT (current state in the message) before anything is deleted.",
+          "title": "Plan Token"
+        },
+        "project_id": {
+          "description": "Project id.",
+          "minimum": 1,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "share_link_id": {
+          "description": "Share-link id within its project.",
+          "minimum": 1,
+          "title": "Share Link Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "share_link_id"
+      ],
+      "title": "revoke_share_linkArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "PlanResult": {
+          "description": "Dry-run preview returned by a destructive tool.",
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "affected_count": {
+              "title": "Affected Count",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "plan_token": {
+              "title": "Plan Token",
+              "type": "string"
+            },
+            "plan_token_expires_at": {
+              "title": "Plan Token Expires At",
+              "type": "string"
+            },
+            "target": {
+              "additionalProperties": true,
+              "title": "Target",
+              "type": "object"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "action",
+            "affected_count",
+            "target",
+            "plan_token",
+            "plan_token_expires_at"
+          ],
+          "title": "PlanResult",
+          "type": "object"
+        }
+      },
+      "description": "Envelope for delete operations, including their dry-run previews.\n\nA real delete returns `deleted`/`status`. A dry run returns\n`deleted: false`, `status: 0`, `dry_run: true` and a `plan` holding the\naffected target and its `plan_token`; nothing was deleted.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanResult"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "status"
+      ],
+      "title": "DeletedResult",
+      "type": "object"
+    },
+    "title": "Revoke share link"
   },
   "rotate_webhook_secret": {
     "annotations": {
@@ -52110,6 +53615,165 @@
     },
     "title": "Update goal"
   },
+  "update_guest": {
+    "annotations": {
+      "destructive_hint": false,
+      "idempotent_hint": false,
+      "open_world_hint": false,
+      "read_only_hint": false
+    },
+    "description": "Replace a guest's project grants (the full desired set).",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optimistic concurrency check: the resource updated_at you last read. A mismatch returns CONFLICT with the current state and writes nothing. Omitted means no precondition.",
+          "title": "Expected Updated At"
+        },
+        "project_grants": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Project grants: objects {project_id, access} where access is 'read' (read-only) or 'comment' (read plus comment). Only live projects of the guest's workspace are accepted.",
+          "title": "Project Grants"
+        },
+        "user_id": {
+          "description": "User id.",
+          "minimum": 1,
+          "title": "User Id",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "Workspace id.",
+          "minimum": 1,
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "user_id",
+        "project_grants"
+      ],
+      "title": "update_guestArguments",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Access": {
+          "enum": [
+            "read",
+            "comment"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "GuestProjectGrantRead": {
+          "properties": {
+            "access": {
+              "$ref": "#/$defs/Access"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "integer"
+            },
+            "project_key": {
+              "title": "Project Key",
+              "type": "string"
+            },
+            "project_name": {
+              "title": "Project Name",
+              "type": "string"
+            },
+            "role": {
+              "$ref": "#/$defs/Role"
+            }
+          },
+          "required": [
+            "access",
+            "project_id",
+            "project_key",
+            "project_name",
+            "role"
+          ],
+          "title": "GuestProjectGrantRead",
+          "type": "object"
+        },
+        "Role": {
+          "enum": [
+            "viewer",
+            "commenter"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "project_grants": {
+          "items": {
+            "$ref": "#/$defs/GuestProjectGrantRead"
+          },
+          "title": "Project Grants",
+          "type": "array"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "created_at",
+        "display_name",
+        "project_grants",
+        "updated_at",
+        "user_id",
+        "username",
+        "workspace_id"
+      ],
+      "title": "GuestRead",
+      "type": "object"
+    },
+    "title": "Update guest"
+  },
   "update_notification_preferences": {
     "annotations": {
       "destructive_hint": false,
@@ -52651,14 +54315,16 @@
           "title": "DependencyEnforcement",
           "type": "string"
         },
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -52708,7 +54374,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -53019,7 +54686,9 @@
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
           "title": "Role",
           "type": "string"
@@ -53041,14 +54710,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -53063,7 +54734,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "user_id": {
           "title": "User Id",
@@ -56629,14 +58301,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -56666,7 +58340,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "slug": {
           "title": "Slug",
@@ -57683,7 +59358,9 @@
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
           "title": "Role",
           "type": "string"
@@ -57711,14 +59388,16 @@
     },
     "output_schema": {
       "$defs": {
-        "Role": {
+        "Role1": {
           "enum": [
             "owner",
             "admin",
             "member",
-            "viewer"
+            "commenter",
+            "viewer",
+            "guest"
           ],
-          "title": "Role",
+          "title": "Role1",
           "type": "string"
         }
       },
@@ -57733,7 +59412,8 @@
           "type": "string"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role1",
+          "title": "Role"
         },
         "user_id": {
           "title": "User Id",

@@ -26,6 +26,7 @@ from app.vocabularies import (
 
 __all__ = [
     "API_TOKEN_SCOPES",
+    "PROJECT_ROLES",
     "RECURRENCE_FREQUENCIES",
     "REMINDER_KINDS",
     "SCHEDULER_JOB_STATUSES",
@@ -41,7 +42,13 @@ __all__ = [
 
 # Enum-string domains checked by CHECK constraints; later tasks reuse these
 # tuples for request validation so the database and API cannot drift.
-WORKSPACE_ROLES = ("owner", "admin", "member", "viewer")
+# Workspace membership keeps the four ranked roles plus the project-scoped
+# "guest" (E19): a guest ranks below viewer at the workspace and sees only the
+# projects they were explicitly granted.
+WORKSPACE_ROLES = ("owner", "admin", "member", "viewer", "guest")
+# Project membership adds "commenter" (E19): read plus comment, no task writes.
+# Guest grants use only viewer (read-only) or commenter (comment access).
+PROJECT_ROLES = ("owner", "admin", "member", "commenter", "viewer")
 TASK_RELATIONS = ("blocks", "related")
 API_TOKEN_SCOPES = ("read", "write")
 

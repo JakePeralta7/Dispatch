@@ -13,7 +13,10 @@ from pydantic import BaseModel, StringConstraints
 
 from app.vocabularies import StatusCategory as StatusCategory
 
-Role = Literal["owner", "admin", "member", "viewer"]
+#: Workspace roles plus the project-only "commenter"; ``guest`` is a
+#: workspace role and ``commenter`` a project role, and the services reject
+#: each in the wrong scope.
+Role = Literal["owner", "admin", "member", "commenter", "viewer", "guest"]
 
 
 Name150 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
