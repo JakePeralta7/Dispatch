@@ -29,7 +29,8 @@ export function fieldId(key: string): string {
  * Join the additive API group metadata onto a section's fields. Sections from
  * an older server (no groups) fall back to one implicit group so the page
  * keeps rendering; fields a group did not claim are collected under "Other"
- * rather than silently disappearing.
+ * rather than silently disappearing. The fallback group gets its own anchor
+ * (`settings-<section>-all`) so it never duplicates the outer section id.
  */
 export function groupViews(section: SettingsSectionRead): SettingsGroupView[] {
   const groups: SettingsGroupRead[] = section.groups ?? [];
@@ -37,7 +38,7 @@ export function groupViews(section: SettingsSectionRead): SettingsGroupView[] {
     return [
       {
         id: 'all',
-        anchor: sectionAnchor(section.id),
+        anchor: groupAnchor(section.id, 'all'),
         title: 'Options',
         description: '',
         advanced: false,

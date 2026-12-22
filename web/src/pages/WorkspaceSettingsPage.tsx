@@ -29,6 +29,7 @@ import { AddMemberDialog } from '../components/admin/AddMemberDialog';
 import { GuestsSection } from '../components/admin/GuestsSection';
 import { type MemberRow, MembersSection } from '../components/admin/MembersSection';
 import { assignableRoles, roleLabel } from '../features/admin/roles';
+import { useLeaveGuard } from '../features/settings/useLeaveGuard';
 
 function parseId(raw: string | undefined): number | null {
   const parsed = raw === undefined ? Number.NaN : Number(raw);
@@ -51,6 +52,7 @@ function WorkspaceDetailsForm({ workspaceId, name, description, canManage }: Det
 
   const dirty = nameValue.trim() !== name || descriptionValue !== (description ?? '');
   const canSubmit = canManage && nameValue.trim() !== '' && dirty && !updateWorkspace.isPending;
+  const leaveGuard = useLeaveGuard({ dirty });
 
   const handleDiscard = () => {
     setNameValue(name);
@@ -60,7 +62,12 @@ function WorkspaceDetailsForm({ workspaceId, name, description, canManage }: Det
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit) {
+      // The save bar stays enabled while dirty so Discard can always reset,
+      // including the invalid empty-name state: explain why Save did nothing.
+      if (dirty && nameValue.trim() === '') setError('Name is required.');
+      return;
+    }
     setError(null);
     try {
       await updateWorkspace.mutateAsync({
@@ -127,12 +134,13 @@ function WorkspaceDetailsForm({ workspaceId, name, description, canManage }: Det
             saving={updateWorkspace.isPending}
             saveLabel="Save workspace"
             discardLabel="Discard changes"
+            className="[&_button]:touch-target"
             onDiscard={handleDiscard}
-            disabled={nameValue.trim() === ''}
             summary={<span>Workspace details</span>}
           />
         ) : null}
       </form>
+      {leaveGuard.dialog}
     </Card>
   );
 }

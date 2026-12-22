@@ -150,6 +150,7 @@ function makeSettingsBody() {
             options: ['debug', 'info', 'warning', 'error', 'critical'],
             default: 'info',
             restart_required: true,
+            group: 'runtime',
           }),
           field({
             key: 'enable_docs',
@@ -157,7 +158,19 @@ function makeSettingsBody() {
             type: 'boolean',
             default: false,
             restart_required: true,
+            group: 'runtime',
           }),
+        ],
+        groups: [
+          {
+            id: 'runtime',
+            title: 'Runtime',
+            description: 'Logging verbosity and whether the API docs are served.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-general-runtime',
+          },
         ],
       },
       {
@@ -170,18 +183,21 @@ function makeSettingsBody() {
             label: 'Enable single sign-on',
             type: 'boolean',
             default: false,
+            group: 'sso',
           }),
           field({
             key: 'oidc_issuer_url',
             label: 'Issuer URL',
             type: 'string',
             default: '',
+            group: 'provider',
           }),
           field({
             key: 'oidc_client_id',
             label: 'Client ID',
             type: 'string',
             default: '',
+            group: 'provider',
           }),
           field({
             key: 'oidc_client_secret',
@@ -190,6 +206,7 @@ function makeSettingsBody() {
             default: '',
             secret: true,
             configured: true,
+            group: 'client-secret',
             description:
               'Confidential-client secret. Write-only: stored encrypted and never returned.',
           }),
@@ -198,7 +215,37 @@ function makeSettingsBody() {
             label: 'Redirect URI',
             type: 'string',
             default: '',
+            group: 'provider',
           }),
+        ],
+        groups: [
+          {
+            id: 'sso',
+            title: 'Single sign-on',
+            description: 'Turn the OIDC login flow on or off.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-oidc-sso',
+          },
+          {
+            id: 'provider',
+            title: 'Identity provider',
+            description: 'Issuer, client registration and callback URL.',
+            advanced: false,
+            visible_when: { oidc_enabled: 'true' },
+            note: 'Used when single sign-on is enabled.',
+            anchor: 'settings-oidc-provider',
+          },
+          {
+            id: 'client-secret',
+            title: 'Client credentials',
+            description: 'Write-only confidential-client secret.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-oidc-client-secret',
+          },
         ],
       },
       {
@@ -212,13 +259,35 @@ function makeSettingsBody() {
             type: 'list',
             default: [],
             description: 'Reverse proxy addresses/CIDRs.',
+            group: 'proxy',
           }),
           field({
             key: 'cookie_secure',
             label: 'Secure cookies',
             type: 'boolean',
             default: false,
+            group: 'cookies',
           }),
+        ],
+        groups: [
+          {
+            id: 'proxy',
+            title: 'Proxy trust',
+            description: 'Which reverse proxies may speak for the client.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-network-proxy',
+          },
+          {
+            id: 'cookies',
+            title: 'Cookies',
+            description: 'Secure-cookie posture.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-network-cookies',
+          },
         ],
       },
       {
@@ -232,7 +301,19 @@ function makeSettingsBody() {
             type: 'integer',
             default: 26214400,
             min: 1,
+            group: 'uploads',
           }),
+        ],
+        groups: [
+          {
+            id: 'uploads',
+            title: 'Uploads',
+            description: 'Largest single attachment accepted.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-attachments-uploads',
+          },
         ],
       },
       {
@@ -246,6 +327,7 @@ function makeSettingsBody() {
             type: 'boolean',
             default: true,
             restart_required: true,
+            group: 'policy',
           }),
           field({
             key: 'retention_activity_days',
@@ -254,6 +336,7 @@ function makeSettingsBody() {
             default: 90,
             min: 0,
             restart_required: true,
+            group: 'policy',
           }),
           field({
             key: 'retention_interval_seconds',
@@ -262,6 +345,7 @@ function makeSettingsBody() {
             default: 900,
             min: 1,
             restart_required: true,
+            group: 'sweep',
           }),
           field({
             key: 'retention_batch_size',
@@ -270,6 +354,7 @@ function makeSettingsBody() {
             default: 500,
             min: 1,
             restart_required: true,
+            group: 'sweep',
           }),
           field({
             key: 'retention_max_per_run',
@@ -278,7 +363,28 @@ function makeSettingsBody() {
             default: 5000,
             min: 1,
             restart_required: true,
+            group: 'sweep',
           }),
+        ],
+        groups: [
+          {
+            id: 'policy',
+            title: 'Retention policy',
+            description: 'What is swept and how long activity is kept.',
+            advanced: false,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-retention-policy',
+          },
+          {
+            id: 'sweep',
+            title: 'Sweep tuning',
+            description: 'Tick cadence and work bounds.',
+            advanced: true,
+            visible_when: null,
+            note: null,
+            anchor: 'settings-retention-sweep',
+          },
         ],
       },
     ],
@@ -578,11 +684,19 @@ test('settings page: grouped one-column layout, touch targets, no h-scroll', asy
 }, testInfo) => {
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Single sign-on' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Retention' })).toBeVisible();
+  // Section headings are h2; group disclosures below them are h3 with
+  // overlapping names ("Single sign-on", "Retention policy", ...).
+  const sectionHeading = (name: string) =>
+    page.getByRole('heading', { name, exact: true, level: 2 });
+  await expect(sectionHeading('General')).toBeVisible();
+  await expect(sectionHeading('Single sign-on')).toBeVisible();
+  await expect(sectionHeading('Retention')).toBeVisible();
   await expect(page.getByLabel('Client secret')).toHaveValue('');
-  await expect(page.getByText('Configured')).toBeVisible();
+  // Exact: the group header summary also contains "… secrets configured".
+  await expect(page.getByText('Configured', { exact: true })).toBeVisible();
+  await expectMinTouchTarget(page.getByRole('button', { name: 'Runtime' }), {
+    label: 'Runtime group disclosure',
+  });
   await expectMinTouchTarget(page.getByRole('button', { name: 'Save changes' }), {
     label: 'Save changes button',
   });

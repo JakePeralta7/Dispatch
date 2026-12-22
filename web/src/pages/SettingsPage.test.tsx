@@ -1,8 +1,8 @@
 import { expectNoSeriousAxeViolations } from '@jakeperalta7/ui-components/test/axe';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
-import { MemoryRouter } from 'react-router-dom';
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createQueryClient, type User } from '../api/hooks';
@@ -287,16 +287,40 @@ function makeUpdateOut(
   return { ...makeSettings(input), restart_required: restartRequired };
 }
 
-function renderAt(path = '/settings') {
+function renderAt(path = '/settings', entries?: string[]) {
+  const client = createQueryClient();
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <ReactRouterUiProvider>
+            <QueryClientProvider client={client}>
+              <App />
+            </QueryClientProvider>
+          </ReactRouterUiProvider>
+        ),
+      },
+    ],
+    { initialEntries: entries ?? [path] },
+  );
+  const view = render(<RouterProvider router={router} />);
+  return { ...view, client, router };
+}
+
+/** Browser history router, for the popstate (back/forward) guard. */
+function renderAtBrowser(path = '/settings') {
+  window.history.replaceState(null, '', '/');
+  window.history.pushState(null, '', path);
   const client = createQueryClient();
   const view = render(
-    <MemoryRouter initialEntries={[path]}>
+    <BrowserRouter>
       <ReactRouterUiProvider>
         <QueryClientProvider client={client}>
           <App />
         </QueryClientProvider>
       </ReactRouterUiProvider>
-    </MemoryRouter>,
+    </BrowserRouter>,
   );
   return { ...view, client };
 }
@@ -307,6 +331,7 @@ function stubSettings(
     get?: (init: RequestInit) => { status?: number; body: unknown };
     put?: (init: RequestInit) => { status?: number; body: unknown };
   } = {},
+  extraRoutes: Record<string, StubHandler> = {},
 ) {
   const getHandler: StubHandler = (init) => {
     if ((init.method ?? 'GET').toUpperCase() === 'PUT') {
@@ -322,6 +347,8 @@ function stubSettings(
     },
     '/auth/me': () => ({ body: me }),
     '/settings': getHandler,
+    // Extra routes may override a base route (e.g. a signed-out /auth/me).
+    ...extraRoutes,
   });
   return fetchMock;
 }
@@ -476,10 +503,11 @@ describe('SettingsPage', () => {
     const summaryHeading = await screen.findByText('Please fix the following problem');
     const summary = summaryHeading.closest('[role="alert"]');
     expect(summary).not.toBeNull();
-    expect(summary).toHaveFocus();
     expect(
       within(summary as HTMLElement).getByRole('link', { name: 'must be an absolute http(s) URL' }),
     ).toHaveAttribute('href', '#setting-oidc_issuer_url');
+    // S7: the summary is announced, then focus moves to the first invalid field.
+    expect(screen.getByLabelText('Issuer URL')).toHaveFocus();
     expect(screen.getByLabelText('Issuer URL')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Issuer URL')).toHaveValue('not-a-url');
   });
@@ -530,8 +558,10 @@ describe('SettingsPage', () => {
     fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: replacement } });
     expect(screen.getByText('Will replace on save')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(screen.getByLabelText('Client secret')).toHaveValue('');
+    // The typed secret stays in the draft until the save succeeds.
+    expect(screen.getByLabelText('Client secret')).toHaveValue(replacement);
     await waitFor(() => expect(payloads).toHaveLength(2));
+    await waitFor(() => expect(screen.getByLabelText('Client secret')).toHaveValue(''));
     const secondPayload = payloads[1];
     if (!secondPayload) throw new Error('missing second payload');
     expect((secondPayload.values as Record<string, unknown>).oidc_client_secret).toBe(replacement);
@@ -583,7 +613,9 @@ describe('SettingsPage', () => {
         'Settings encryption key DISPATCH_SETTINGS_KEY is not configured on the server; secrets cannot be saved or cleared.',
       ),
     ).toHaveLength(2);
-    expect(screen.getByLabelText('Client secret')).toHaveValue('');
+    // A failed save keeps the typed secret so it can be retried; only the
+    // mutation-cache copy is evicted, never the draft (M3).
+    expect(screen.getByLabelText('Client secret')).toHaveValue(typedSecret);
     expect(screen.queryByText(typedSecret)).not.toBeInTheDocument();
   });
 
@@ -790,5 +822,196 @@ describe('SettingsPage', () => {
     const cleanAgain = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(cleanAgain);
     expect(cleanAgain.defaultPrevented).toBe(false);
+  });
+
+  it('keeps field and secret drafts across a 409 conflict until discarded', async () => {
+    stubSettings(admin, {
+      put: () => ({
+        status: 409,
+        body: errorBody('settings_conflict', 'Settings changed since they were loaded.'),
+      }),
+    });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+    fireEvent.change(screen.getByLabelText('Client secret'), {
+      target: { value: 'pending-secret-409' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Settings changed elsewhere')).toBeInTheDocument();
+    expect(screen.getByLabelText('Log level')).toHaveValue('debug');
+    expect(screen.getByLabelText('Client secret')).toHaveValue('pending-secret-409');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByLabelText('Client secret')).toHaveValue('');
+    expect(screen.getByLabelText('Log level')).toHaveValue('info');
+  });
+
+  it('blocks sidebar navigation while dirty and offers keep editing or discard', async () => {
+    stubSettings(admin);
+    const { router } = renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Users' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Unsaved settings changes')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Log level')).toHaveValue('debug');
+    expect(router.state.location.pathname).toBe('/settings');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Users' }));
+    const again = await screen.findByRole('dialog');
+    fireEvent.click(within(again).getByRole('button', { name: 'Discard and leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+  });
+
+  it('blocks browser back while dirty and leaves only after discarding', async () => {
+    stubSettings(admin);
+    renderAtBrowser('/settings');
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+
+    await act(async () => {
+      window.history.back();
+    });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Unsaved settings changes')).toBeInTheDocument();
+
+    // Staying re-arms the sentinel and keeps the draft.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Log level')).toHaveValue('debug');
+    expect(window.location.pathname).toBe('/settings');
+
+    await act(async () => {
+      window.history.back();
+    });
+    const again = await screen.findByRole('dialog');
+    fireEvent.click(within(again).getByRole('button', { name: 'Discard and leave' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
+  it('blocks command-palette navigation while dirty', async () => {
+    stubSettings(
+      admin,
+      {},
+      {
+        '/search': () => ({
+          body: {
+            items: [
+              {
+                task_id: 11,
+                project_id: 1,
+                key: 'DSP-1',
+                title: 'Fix the thing',
+                project_name: 'Dispatch Ops',
+                project_key: 'DSP',
+                matched_in: 'title',
+              },
+            ],
+          },
+        }),
+      },
+    );
+    const { router } = renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search tasks' }));
+    const input = await screen.findByRole('textbox', { name: 'Search tasks' });
+    fireEvent.change(input, { target: { value: 'fix' } });
+    await screen.findByText('Fix the thing');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Unsaved settings changes')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard and leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/1'));
+  });
+
+  it('blocks logout while dirty', async () => {
+    let loggedOut = false;
+    stubSettings(
+      admin,
+      {},
+      {
+        '/auth/logout': () => {
+          loggedOut = true;
+          return { body: {} };
+        },
+        '/auth/me': () =>
+          loggedOut
+            ? { status: 401, body: errorBody('unauthorized', 'Not signed in.') }
+            : { body: admin },
+      },
+    );
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Sign out with unsaved changes?')).toBeInTheDocument();
+    // Staying keeps the draft and does not call the logout API.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('Log level')).toHaveValue('debug');
+    expect(loggedOut).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    const again = await screen.findByRole('dialog');
+    fireEvent.click(within(again).getByRole('button', { name: 'Discard and sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(loggedOut).toBe(true);
+  });
+
+  it('does not block hash or section navigation while dirty', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+
+    fireEvent.change(screen.getByLabelText('Jump to section'), { target: { value: 'retention' } });
+    expect(window.location.hash).toBe('#settings-section-retention');
+    fireEvent.click(screen.getByRole('button', { name: 'Retention policy' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('saves the draft and leaves from the leave dialog', async () => {
+    let putPayload: Record<string, unknown> | undefined;
+    const fetchMock = stubSettings(admin, {
+      put: (init) => {
+        putPayload = parseBody(init);
+        return {
+          body: makeUpdateOut({ revision: 2, values: { log_level: 'debug' } }, []),
+        };
+      },
+    });
+    const { router } = renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+    fireEvent.change(screen.getByLabelText('Client secret'), {
+      target: { value: 'save-and-leave-secret' },
+    });
+    fireEvent.click(screen.getByRole('link', { name: 'Users' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save and leave' }));
+
+    await waitFor(() => expect(putPayload).toBeDefined());
+    expect(putPayload?.values).toMatchObject({
+      log_level: 'debug',
+      oidc_client_secret: 'save-and-leave-secret',
+    });
+    expect(callsTo(fetchMock, 'PUT')).toHaveLength(1);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
   });
 });

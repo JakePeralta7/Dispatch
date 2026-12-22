@@ -50,6 +50,7 @@ import {
   resolveGroupOpen,
   sectionAnchor,
 } from '../features/settings/groups';
+import { useLeaveGuard } from '../features/settings/useLeaveGuard';
 
 /**
  * Instance-admin runtime settings (Task 9): one explicit whole-form Save
@@ -58,11 +59,11 @@ import {
  * Sections, groups, advanced flags and conditional notes come additively from
  * GET /settings; field metadata stays authoritative and the panels stay
  * mounted while collapsed so drafts survive. Secrets are write-only
- * (Configured / Replace / Clear), never populated from the server, and
- * cleared from local state on every save attempt; the mutation cache is reset
- * once it settles so plaintext cannot linger there. A 409 revision conflict
- * offers a reload instead of overwriting, and the PUT response's
- * restart_required keys drive the post-save restart banner.
+ * (Configured / Replace / Clear), never populated from the server, and kept in
+ * local state until the save succeeds or the draft is discarded; the mutation
+ * cache is reset once it settles so plaintext cannot linger there. A 409
+ * revision conflict offers a reload instead of overwriting, and the PUT
+ * response's restart_required keys drive the post-save restart banner.
  */
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -147,19 +148,6 @@ export function SettingsPage() {
     return formError === null ? items : [...items, { message: formError }];
   }, [fieldErrors, formError, fieldOrder, fieldIdByName]);
 
-  // Leave guard: secrets and every dirty field are part of the draft, so the
-  // browser's unload confirmation covers them until the draft is saved or
-  // discarded.
-  useEffect(() => {
-    if (!dirty) return;
-    const guard = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', guard);
-    return () => window.removeEventListener('beforeunload', guard);
-  }, [dirty]);
-
   // Hash deep links (group anchors, section anchors and field ids from the
   // error summary) reveal the owning group and move focus.
   useEffect(() => {
@@ -187,6 +175,97 @@ export function SettingsPage() {
     window.addEventListener('hashchange', applyHash);
     return () => window.removeEventListener('hashchange', applyHash);
   }, [data]);
+
+  const revealGroupsForKeys = (keys: readonly string[]) => {
+    if (!data || keys.length === 0) return;
+    const reveal: Record<string, boolean> = {};
+    for (const section of data.sections) {
+      for (const view of groupViews(section)) {
+        if (view.fields.some((field) => keys.includes(field.key))) reveal[view.anchor] = true;
+      }
+    }
+    setManualOpen((current) => ({ ...current, ...reveal }));
+  };
+
+  // One save path for the form and the leave dialog's "Save and leave": secret
+  // drafts stay in state until the save succeeds (or the user discards), so a
+  // failed save, 409 or validation error never drops a typed replacement/clear.
+  const submit = async (): Promise<boolean> => {
+    if (!data || updateSettings.isPending || !dirty) return false;
+    setFieldErrors({});
+    setFormError(null);
+    setConflict(false);
+    const values = buildUpdateValues(data, drafts, secretDrafts);
+    if (Object.keys(values).length === 0) return false;
+    try {
+      const updated = await updateSettings.mutateAsync({
+        expected_revision: data.revision,
+        values,
+      });
+      applySnapshot(updated);
+      setRestartKeys(updated.restart_required);
+      toast.success('Settings saved');
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setConflict(true);
+        setFieldErrors({});
+        setFormError(null);
+        return false;
+      }
+      if (error instanceof ApiError) {
+        const inline: Record<string, string> = {};
+        for (const [key, messages] of Object.entries(error.fields)) {
+          if (messages.length > 0) inline[key] = messages.join(' ');
+        }
+        setFieldErrors(inline);
+        setFormError(Object.keys(inline).length === 0 ? error.message : null);
+        revealGroupsForKeys(Object.keys(inline));
+        return false;
+      }
+      setFieldErrors({});
+      setFormError(
+        error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+      );
+      return false;
+    } finally {
+      // TanStack keeps the settled mutation (and its variables, which include
+      // plaintext secret replacements) in the cache. Reset the hook and drop
+      // any settled entry that still carries a secret value; the draft in
+      // component state is the copy the user keeps until save/discard.
+      updateSettings.reset();
+      const secretKeys = new Set(
+        allFields(data.sections)
+          .filter((field) => field.secret)
+          .map((field) => field.key),
+      );
+      const cache = queryClient.getMutationCache();
+      for (const mutation of cache.getAll()) {
+        if (
+          mutation.state.status !== 'pending' &&
+          carriesSecretValues(mutation.state.variables, secretKeys)
+        ) {
+          cache.remove(mutation);
+        }
+      }
+    }
+  };
+
+  const leaveGuard = useLeaveGuard({
+    dirty,
+    onSave: submit,
+    saveLabel: 'Save and leave',
+    description: 'Your unsaved fields and any pending secret replacement or clear will be lost.',
+  });
+
+  // S7: the shared summary announces the errors and focuses itself, then the
+  // first invalid field takes focus so keyboard users land where they can fix
+  // it. Its owning group was already revealed by the failed save.
+  const firstErrorKey = fieldOrder.find((key) => fieldErrors[key] !== undefined);
+  useEffect(() => {
+    if (firstErrorKey === undefined) return;
+    document.getElementById(fieldId(firstErrorKey))?.focus();
+  }, [firstErrorKey]);
 
   if (me.isLoading) {
     return (
@@ -219,17 +298,6 @@ export function SettingsPage() {
 
   const settingLabel = (key: string): string =>
     allFields(data.sections).find((field) => field.key === key)?.label ?? key;
-
-  const revealGroupsForKeys = (keys: readonly string[]) => {
-    if (keys.length === 0) return;
-    const reveal: Record<string, boolean> = {};
-    for (const section of data.sections) {
-      for (const view of groupViews(section)) {
-        if (view.fields.some((field) => keys.includes(field.key))) reveal[view.anchor] = true;
-      }
-    }
-    setManualOpen((current) => ({ ...current, ...reveal }));
-  };
 
   const setDraft = (key: string, value: NonSecretDraft) => {
     setDrafts((current) => ({ ...current, [key]: value }));
@@ -295,67 +363,7 @@ export function SettingsPage() {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (updateSettings.isPending || !dirty) return;
-    setFieldErrors({});
-    setFormError(null);
-    setConflict(false);
-    const values = buildUpdateValues(data, drafts, secretDrafts);
-    if (Object.keys(values).length === 0) return;
-    // Secrets leave component state as soon as the save attempt is made;
-    // the payload copy is handed to the mutation and never rendered.
-    setSecretDrafts(freshSecrets(data));
-    updateSettings.mutate(
-      { expected_revision: data.revision, values },
-      {
-        onSuccess: (updated) => {
-          applySnapshot(updated);
-          setRestartKeys(updated.restart_required);
-          toast.success('Settings saved');
-        },
-        onError: (error) => {
-          if (error instanceof ApiError && error.status === 409) {
-            setConflict(true);
-            setFieldErrors({});
-            setFormError(null);
-            return;
-          }
-          if (error instanceof ApiError) {
-            const inline: Record<string, string> = {};
-            for (const [key, messages] of Object.entries(error.fields)) {
-              if (messages.length > 0) inline[key] = messages.join(' ');
-            }
-            setFieldErrors(inline);
-            setFormError(Object.keys(inline).length === 0 ? error.message : null);
-            revealGroupsForKeys(Object.keys(inline));
-            return;
-          }
-          setFieldErrors({});
-          setFormError(
-            error instanceof Error ? error.message : 'Something went wrong. Please try again.',
-          );
-        },
-        // TanStack keeps the settled mutation (and its variables, which
-        // include plaintext secret replacements) in the cache. Reset the hook
-        // and drop any settled entry that still carries a secret value.
-        onSettled: () => {
-          updateSettings.reset();
-          const secretKeys = new Set(
-            allFields(data.sections)
-              .filter((field) => field.secret)
-              .map((field) => field.key),
-          );
-          const cache = queryClient.getMutationCache();
-          for (const mutation of cache.getAll()) {
-            if (
-              mutation.state.status !== 'pending' &&
-              carriesSecretValues(mutation.state.variables, secretKeys)
-            ) {
-              cache.remove(mutation);
-            }
-          }
-        },
-      },
-    );
+    void submit();
   };
 
   const restartLabels = restartKeys.map(settingLabel);
@@ -473,6 +481,9 @@ export function SettingsPage() {
                           summary={summary || undefined}
                           headingLevel={3}
                           open={open}
+                          // Host-side touch target: the shared 2.2.0 toggle has no
+                          // minimum height, so the disclosure would be a ~20px line.
+                          className="[&_button[aria-expanded]]:touch-target"
                           onOpenChange={(next) =>
                             setManualOpen((current) => ({ ...current, [view.anchor]: next }))
                           }
@@ -503,6 +514,9 @@ export function SettingsPage() {
           <SettingsSaveBar
             dirty={dirty}
             saving={updateSettings.isPending}
+            // The shared bar renders 36px buttons; the 44px touch floor is
+            // applied by the host until the primitive carries it.
+            className="[&_button]:touch-target"
             discardLabel="Discard changes"
             onDiscard={handleDiscard}
             onDiscardAll={() => setDiscardAllOpen(true)}
@@ -532,6 +546,8 @@ export function SettingsPage() {
           onCancel={() => setDiscardAllOpen(false)}
         />
       ) : null}
+
+      {leaveGuard.dialog}
     </PageLayout>
   );
 }

@@ -1,4 +1,4 @@
-import { Alert, Button, ErrorBoundary, type NavItem, useTheme } from '@ui';
+import { Alert, Button, ConfirmDialog, ErrorBoundary, type NavItem, useTheme } from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
   BadgeCheck,
@@ -26,6 +26,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useInboxUnreadCount, useLogout, useMe, useMfaStatus } from '../api/hooks';
+import { hasUnsavedSettingsDraft } from '../features/settings/leaveGuardState';
 import { formatDateTime } from '../features/shared/dates';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
@@ -105,6 +106,7 @@ export function AppShell() {
   const unread = useInboxUnreadCount(me.data != null);
   const logout = useLogout();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef(location.pathname);
 
@@ -156,10 +158,24 @@ export function AppShell() {
     ready: !me.isPending,
   });
 
-  const handleLogout = () => {
+  // Signing out throws away any settings draft, and the logout itself clears
+  // the query cache (unmounting the settings page), so confirm here before the
+  // API call instead of letting the page's leave guard race the cache clear.
+  const performLogout = () => {
+    setLogoutConfirmOpen(false);
     logout.mutate(undefined, {
-      onSuccess: () => navigate('/login', { replace: true }),
+      onSuccess: () => {
+        void navigate('/login', { replace: true });
+      },
     });
+  };
+
+  const handleLogout = () => {
+    if (hasUnsavedSettingsDraft()) {
+      setLogoutConfirmOpen(true);
+      return;
+    }
+    performLogout();
   };
 
   // A session past the MFA grace window may only manage MFA: pin it to the
@@ -240,6 +256,17 @@ export function AppShell() {
         </main>
         <ThemedToaster position="bottom-right" richColors closeButton duration={4000} />
         <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        {logoutConfirmOpen ? (
+          <ConfirmDialog
+            open
+            title="Sign out with unsaved changes?"
+            description="Your unsaved settings edits, including a pending secret replacement or clear, will be lost."
+            confirmLabel="Discard and sign out"
+            variant="danger"
+            onConfirm={performLogout}
+            onCancel={() => setLogoutConfirmOpen(false)}
+          />
+        ) : null}
       </div>
     </OfflineQueueProvider>
   );

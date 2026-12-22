@@ -9,6 +9,7 @@ import {
   useDeleteProject,
   useUpdateProject,
 } from '../../api/hooks';
+import { useLeaveGuard } from '../../features/settings/useLeaveGuard';
 
 interface ProjectDetailsSectionProps {
   project: ProjectRead;
@@ -113,6 +114,7 @@ export function ProjectDetailsSection({
     description !== (project.description ?? '') ||
     dependencyPolicy !== project.dependency_enforcement;
   const canSubmit = canManage && name.trim() !== '' && dirty && !updateProject.isPending;
+  const leaveGuard = useLeaveGuard({ dirty });
 
   const handleDiscard = () => {
     setName(project.name);
@@ -123,7 +125,12 @@ export function ProjectDetailsSection({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit) {
+      // The save bar stays enabled while dirty so Discard can always reset,
+      // including the invalid empty-name state: explain why Save did nothing.
+      if (dirty && name.trim() === '') setError('Name is required.');
+      return;
+    }
     setError(null);
     try {
       await updateProject.mutateAsync({
@@ -257,12 +264,13 @@ export function ProjectDetailsSection({
             saving={updateProject.isPending}
             saveLabel="Save project"
             discardLabel="Discard changes"
+            className="[&_button]:touch-target"
             onDiscard={handleDiscard}
-            disabled={name.trim() === ''}
             summary={<span>Project details</span>}
           />
         ) : null}
       </form>
+      {leaveGuard.dialog}
       {canDelete ? (
         <div className="space-y-2 rounded-lg border border-danger-500/40 p-4">
           <h3 className="font-medium text-fg">Danger zone</h3>

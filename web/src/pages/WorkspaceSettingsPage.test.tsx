@@ -2,7 +2,7 @@ import { expectNoSeriousAxeViolations } from '@jakeperalta7/ui-components/test/a
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createQueryClient } from '../api/hooks';
@@ -101,15 +101,23 @@ function stubWorkspaceSettings(options: StubOptions = {}) {
 }
 
 function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <ReactRouterUiProvider>
-        <QueryClientProvider client={createQueryClient()}>
-          <App />
-        </QueryClientProvider>
-      </ReactRouterUiProvider>
-    </MemoryRouter>,
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <ReactRouterUiProvider>
+            <QueryClientProvider client={createQueryClient()}>
+              <App />
+            </QueryClientProvider>
+          </ReactRouterUiProvider>
+        ),
+      },
+    ],
+    { initialEntries: [path] },
   );
+  const view = render(<RouterProvider router={router} />);
+  return { ...view, router };
 }
 
 describe('WorkspaceSettingsPage', () => {
@@ -219,6 +227,35 @@ describe('WorkspaceSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.getByLabelText('Name')).toHaveValue('Acme');
     expect(screen.getByRole('button', { name: 'Save workspace' })).toBeDisabled();
+  });
+
+  it('keeps Discard usable when the name is empty and explains a blocked save', async () => {
+    stubWorkspaceSettings();
+    renderAt('/workspaces/1/settings');
+    const name = await screen.findByLabelText('Name');
+    fireEvent.change(name, { target: { value: '' } });
+
+    const discard = screen.getByRole('button', { name: 'Discard changes' });
+    expect(discard).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save workspace' }));
+    expect(await screen.findByText('Name is required.')).toBeInTheDocument();
+
+    fireEvent.click(discard);
+    expect(screen.getByLabelText('Name')).toHaveValue('Acme');
+  });
+
+  it('confirms before leaving with unsaved workspace edits', async () => {
+    stubWorkspaceSettings();
+    const { router } = renderAt('/workspaces/1/settings');
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Changed' } });
+
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    fireEvent.click(within(breadcrumbs).getByRole('link', { name: 'My Projects' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Unsaved settings changes')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard and leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 
   it('has no serious axe violations', async () => {

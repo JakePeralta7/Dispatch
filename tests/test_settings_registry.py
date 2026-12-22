@@ -449,3 +449,114 @@ def test_section_rejects_incomplete_or_duplicate_groups() -> None:
             fields=fields,
             groups=(SettingGroup(id="one", title="One", keys=("nope",)),),
         )
+
+
+def test_section_rejects_condition_values_the_field_can_never_equal() -> None:
+    fields = (
+        BooleanField(
+            key="synthetic_flag",
+            section="general",
+            label="Flag",
+            description="",
+            default=False,
+        ),
+        EnumField(
+            key="synthetic_mode",
+            section="general",
+            label="Mode",
+            description="",
+            default="a",
+            options=("a", "b"),
+        ),
+        IntegerField(
+            key="synthetic_limit",
+            section="general",
+            label="Limit",
+            description="",
+            default=5,
+            min=1,
+            max=10,
+        ),
+        BooleanField(
+            key="synthetic_other_flag",
+            section="general",
+            label="Other flag",
+            description="",
+            default=False,
+        ),
+    )
+
+    def build(condition: tuple[str, str]) -> SettingSection:
+        return SettingSection(
+            id="general",
+            title="General",
+            description="",
+            fields=fields,
+            groups=(
+                SettingGroup(
+                    id="conditional",
+                    title="Conditional",
+                    keys=("synthetic_flag",),
+                    visible_when=(condition,),
+                    note="Conditional note.",
+                ),
+                SettingGroup(id="mode", title="Mode", keys=("synthetic_mode",)),
+                SettingGroup(id="limit", title="Limit", keys=("synthetic_limit",)),
+                SettingGroup(id="other", title="Other", keys=("synthetic_other_flag",)),
+            ),
+        )
+
+    with pytest.raises(ValueError, match="must be 'true' or 'false'"):
+        build(("synthetic_other_flag", "True"))
+    with pytest.raises(ValueError, match="must be one of: a, b"):
+        build(("synthetic_mode", "c"))
+    with pytest.raises(ValueError, match="must be an integer"):
+        build(("synthetic_limit", "many"))
+    with pytest.raises(ValueError, match="must be at least 1"):
+        build(("synthetic_limit", "0"))
+    with pytest.raises(ValueError, match="must be at most 10"):
+        build(("synthetic_limit", "11"))
+    # A boolean condition spelled the way the UI stringifies it is accepted.
+    assert build(("synthetic_other_flag", "true")).id == "general"
+
+
+def test_section_rejects_mutual_condition_cycles() -> None:
+    fields = (
+        BooleanField(
+            key="synthetic_flag",
+            section="general",
+            label="Flag",
+            description="",
+            default=False,
+        ),
+        BooleanField(
+            key="synthetic_other",
+            section="general",
+            label="Other",
+            description="",
+            default=False,
+        ),
+    )
+    with pytest.raises(ValueError, match="conditional groups form a cycle"):
+        SettingSection(
+            id="general",
+            title="General",
+            description="",
+            fields=fields,
+            groups=(
+                SettingGroup(
+                    id="one",
+                    title="One",
+                    keys=("synthetic_flag",),
+                    visible_when=(("synthetic_other", "true"),),
+                    note="One note.",
+                ),
+                SettingGroup(
+                    id="two",
+                    title="Two",
+                    keys=("synthetic_other",),
+                    visible_when=(("synthetic_flag", "true"),),
+                    note="Two note.",
+                ),
+            ),
+        )

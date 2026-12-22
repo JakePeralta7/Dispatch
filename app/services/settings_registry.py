@@ -229,6 +229,54 @@ class SettingGroup:
     note: str = ""
 
 
+def _validate_condition_value(
+    section_id: str,
+    group_id: str,
+    condition_field: SettingField,
+    expected: str,
+) -> None:
+    """Reject a ``visible_when`` value the condition field can never equal.
+
+    The UI compares the stringified live value with the expected string, so a
+    typo (``"True"`` for a boolean, an unknown enum member, a non-integer for
+    an integer field) would import fine and silently keep the group collapsed
+    forever.
+    """
+    if isinstance(condition_field, BooleanField):
+        if expected not in {"true", "false"}:
+            raise ValueError(
+                f"section {section_id}: group {group_id} condition on boolean field "
+                f"{condition_field.key} must be 'true' or 'false', got {expected!r}"
+            )
+        return
+    if isinstance(condition_field, EnumField):
+        options = condition_field.options or ()
+        if expected not in options:
+            raise ValueError(
+                f"section {section_id}: group {group_id} condition on enum field "
+                f"{condition_field.key} must be one of: {', '.join(options)}"
+            )
+        return
+    if isinstance(condition_field, IntegerField):
+        try:
+            number = int(expected)
+        except ValueError:
+            raise ValueError(
+                f"section {section_id}: group {group_id} condition on integer field "
+                f"{condition_field.key} must be an integer"
+            ) from None
+        if condition_field.min is not None and number < condition_field.min:
+            raise ValueError(
+                f"section {section_id}: group {group_id} condition on integer field "
+                f"{condition_field.key} must be at least {condition_field.min}"
+            )
+        if condition_field.max is not None and number > condition_field.max:
+            raise ValueError(
+                f"section {section_id}: group {group_id} condition on integer field "
+                f"{condition_field.key} must be at most {condition_field.max}"
+            )
+
+
 @dataclass(frozen=True, slots=True)
 class SettingSection:
     id: str
@@ -242,6 +290,7 @@ class SettingSection:
             return
         field_keys = tuple(field.key for field in self.fields)
         known = set(field_keys)
+        field_by_key = {field.key: field for field in self.fields}
         group_ids = [group.id for group in self.groups]
         if len(set(group_ids)) != len(group_ids):
             raise ValueError(f"section {self.id}: group ids must be unique")
@@ -273,7 +322,7 @@ class SettingSection:
                     raise ValueError(
                         f"section {self.id}: secret field {secret} must not sit behind Advanced"
                     )
-            for condition_key, _value in group.visible_when:
+            for condition_key, expected in group.visible_when:
                 if condition_key not in known:
                     raise ValueError(
                         f"section {self.id}: group {group.id} condition names unknown field "
@@ -284,9 +333,36 @@ class SettingSection:
                         f"section {self.id}: group {group.id} must not depend on its own field "
                         f"{condition_key}"
                     )
+                _validate_condition_value(self.id, group.id, field_by_key[condition_key], expected)
         if set(grouped) != known or len(grouped) != len(field_keys):
             missing = sorted(known - set(grouped))
             raise ValueError(f"section {self.id}: fields missing from every group: {missing}")
+        self._validate_condition_cycles()
+
+    def _validate_condition_cycles(self) -> None:
+        """Reject mutual ``visible_when`` dependencies between groups."""
+        owner = {key: group.id for group in self.groups for key in group.keys}
+        edges: dict[str, set[str]] = {group.id: set() for group in self.groups}
+        for group in self.groups:
+            for condition_key, _expected in group.visible_when:
+                target = owner.get(condition_key)
+                if target is not None:
+                    edges[group.id].add(target)
+        state: dict[str, int] = {}
+
+        def visit(node: str, trail: tuple[str, ...]) -> None:
+            if state.get(node) == 1:
+                cycle = " -> ".join((*trail, node))
+                raise ValueError(f"section {self.id}: conditional groups form a cycle: {cycle}")
+            if state.get(node) == 2:
+                return
+            state[node] = 1
+            for next_node in edges[node]:
+                visit(next_node, (*trail, node))
+            state[node] = 2
+
+        for group in self.groups:
+            visit(group.id, ())
 
 
 _ETC = "Restart the app process to apply."

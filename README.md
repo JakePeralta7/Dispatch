@@ -538,7 +538,11 @@ configured". The page uses an explicit **whole-form Save** (only changed
 fields are sent with the loaded `expected_revision`) in a sticky save bar,
 **Discard changes** scoped to that same whole-page unit, a separate
 confirmed **Discard all changes**, and a leave guard while the draft is
-dirty. Server field-keyed validation appears in an accessible error summary
+dirty: in-app navigation (sidebar/breadcrumb links, command palette,
+back/forward, sign-out) asks before discarding, and the browser's unload
+prompt covers tab close/reload. Unsaved secret replacements or clears are
+kept until the save succeeds or the draft is discarded. Server field-keyed
+validation appears in an accessible error summary
 plus inline errors; a **409 revision conflict** prompts a Reload action
 instead of silently overwriting newer settings. A successful save returns
 the new revision and any `restart_required` keys touched; the UI lists those

@@ -2,6 +2,7 @@ import { Dialog, Input } from '@ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { type SearchResultRead, useSearch } from '../api/hooks';
+import { requestLeave } from '../features/settings/leaveGuardState';
 
 /**
  * Dispatch search palette (Task 12): the shared ui-components
@@ -28,7 +29,9 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   const goTo = (result: SearchResultRead) => {
     onClose();
-    navigate(`/projects/${result.project_id}?task=${result.task_id}`);
+    // A settings draft can still be dirty behind the palette: let its leave
+    // guard confirm before navigating (immediate when nothing is dirty).
+    requestLeave(() => navigate(`/projects/${result.project_id}?task=${result.task_id}`));
   };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {

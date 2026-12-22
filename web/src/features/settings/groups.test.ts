@@ -72,7 +72,8 @@ describe('settings groups', () => {
   it('falls back to one implicit group and never drops ungrouped fields', () => {
     const fallback = groupViews(section({ groups: [] }));
     expect(fallback).toHaveLength(1);
-    expect(fallback[0]?.anchor).toBe(sectionAnchor('email'));
+    expect(fallback[0]?.anchor).toBe(groupAnchor('email', 'all'));
+    expect(fallback[0]?.anchor).not.toBe(sectionAnchor('email'));
     expect(fallback[0]?.fields).toHaveLength(3);
 
     const orphan = field({ key: 'orphan', group: 'missing' });
