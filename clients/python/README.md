@@ -25,13 +25,13 @@ published.
 Once the release is published, install the exact pin:
 
 ```console
-uv add dispatch-client==1.0.0
+uv add dispatch-client==1.1.0
 ```
 
 or with pip:
 
 ```console
-pip install dispatch-client==1.0.0
+pip install dispatch-client==1.1.0
 ```
 
 ## Quick start
@@ -93,7 +93,7 @@ only after a `dispatch-client-v<version>` tag and operator approval, so treat
 it as a pre-release until that workflow has run; no release is claimed to be
 live before then. Its major version tracks the Dispatch API path major (1.x is
 `/api/v1`). In committed manifests consumers declare an exact pin,
-`dispatch-client==1.0.0`, and commit their lockfile; no ranges, path sources or
+`dispatch-client==1.1.0`, and commit their lockfile; no ranges, path sources or
 vendored copies. Until the release is published, verify against the locally
 built wheel.
 

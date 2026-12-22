@@ -286,7 +286,7 @@ def test_annotation_sets() -> None:
 def test_server_metadata_and_instructions() -> None:
     assert runtime.mcp.name == "dispatch-mcp"
     assert runtime.mcp.title == "Dispatch"
-    assert runtime.mcp.version == "0.1.4"
+    assert runtime.mcp.version == "0.1.5"
     assert runtime.mcp.description
     instructions = runtime.mcp.instructions or ""
     assert "DISPATCH_READ_ONLY=false" in instructions

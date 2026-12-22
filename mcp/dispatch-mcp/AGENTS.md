@@ -7,7 +7,7 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Install: `uv sync --group dev` (Python >= 3.14; creates `.venv`).
 - `check` (edit loop): `uv run ruff check . && uv run ruff format --check . && uv run mypy src`.
 - `check:commit`: the above plus `uv run pytest -q`.
-- `dispatch-client` is a real dependency pinned to `1.0.0` with a
+- `dispatch-client` is a real dependency pinned to `1.1.0` with a
   monorepo path source (`../../clients/python` in `[tool.uv.sources]`);
   `uv sync` installs it from the checkout, and after the PyPI release the
   source override can be dropped. There is no legacy fallback: the suite

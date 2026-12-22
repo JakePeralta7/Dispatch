@@ -1,6 +1,6 @@
 [project]
 name = "dispatch-mcp"
-version = "0.1.4"
+version = "0.1.5"
 description = "MCP server (stdio) for the Dispatch REST API: workspaces, projects, boards, statuses, tasks, comments, search, inbox and saved filters."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -8,7 +8,7 @@ license = { text = "MIT" }
 dependencies = [
     # First-party client pinned exactly; the path source keeps the monorepo
     # checkout resolvable until the PyPI release is published.
-    "dispatch-client==1.0.0",
+    "dispatch-client==1.1.0",
     "mcp>=2.3,<3",
     "anyio>=4",
     "httpx>=0.27",

@@ -7,6 +7,8 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
 ### Added
 
 - Time tracking operations (`time_entries.list/get/create/update/delete/
@@ -65,45 +67,10 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `notifications.list_mutes`, `notifications.create_mute`,
   `notifications.delete_mute`) with a typed `NotificationsResource`,
   generated wire models and registry coverage.
-- Independent `uv` project for `dispatch-client` under `clients/python`, with
-  its own `pyproject.toml`, `uv.lock` and virtual environment (not a workspace).
-- Transport protocols (`SyncTransport`, `AsyncTransport`), httpx-backed
-  implementations with pooling, redirects disabled and TLS verification that
-  cannot be turned off, plus bounded `Timeout` values.
-- `normalize_base_url` validating absolute https URLs (http only with an
-  explicit opt-in) and normalizing them to end in `/api/v1`.
-- Error hierarchy mapped to Dispatch's RFC 9457 problem envelope
-  (`detail`, `code`, `errors`; `fields` is a client-side view derived from
-  `errors`), including version-conflict and idempotency-in-progress
-  conflicts, rate limiting with `Retry-After`, and protocol errors carrying
-  the request id.
-- Retry policy with operation-aware classification, exponential backoff and
-  full jitter, a total elapsed budget and a capped `Retry-After`.
-- Pagination normalization for `Items[...]` envelopes, bare arrays,
-  `x-total-count` and body `total_count`, with `limit + 1` probing and a hard
-  row cap.
-- Generated Pydantic wire models from Dispatch's committed `web/openapi.json`
-  plus the task-model re-exports used by the registry.
-- Test doubles (`FakeTransport`, `RecordedTransport`, `make_response`) in
-  `dispatch_client.testing`.
-- Declarative operation registry (`Operation`, `OperationRegistry`, `Scope`,
-  `IdempotencySupport`, `ReplaySemantics`) with path-parameter declarations,
-  validation of routes/scopes/idempotency/retry safety, and a `--check` CLI.
-- The default operation table for tasks, statuses, projects, auth and comments,
-  including the E17 assignee subresource operations
-  (`tasks.assignees.add`/`remove`/`set_primary`) and the matching `tasks`
-  resource methods; the regenerated wire models carry the task `assignees[]`
-  set next to the legacy primary `assignee_id`.
-- Executor that owns retries (safe methods only, `Retry-After`, total budget),
-  maps responses to typed results or the error hierarchy, and drives the plugin
-  chain with an in-process circuit breaker.
-- Ordered plugin chain with typed request/response/error contexts and six
-  built-in plugins: URL guard, bearer auth, correlation, idempotency,
-  redaction and telemetry.
-- `DispatchClient` and `AsyncDispatchClient` facades plus typed `auth`,
-  `projects`, `statuses` and `tasks` resources, with sync/async parity tests.
-- `scripts/check_openapi_contract.py` cross-checking registered operations,
-  path parameters and wire models against `web/openapi.json`.
+- E17 assignee subresource operations (`tasks.assignees.add`/`remove`/
+  `set_primary`) with the matching `tasks` resource methods; the regenerated
+  wire models carry the task `assignees[]` set next to the legacy primary
+  `assignee_id`.
 
 ### Changed
 
@@ -118,3 +85,41 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `title`, then `HTTP <status>`) is the message, `fields` is derived from the
   `errors` array, and the removed legacy `message`/`fields` wire members are
   neither required nor read.
+
+## [1.0.0] - 2026-12-18
+
+### Added
+
+- Independent `uv` project for `dispatch-client` under `clients/python`, with
+  its own `pyproject.toml`, `uv.lock` and virtual environment (not a workspace).
+- Transport protocols (`SyncTransport`, `AsyncTransport`), httpx-backed
+  implementations with pooling, redirects disabled and TLS verification that
+  cannot be turned off, plus bounded `Timeout` values.
+- `normalize_base_url` validating absolute https URLs (http only with an
+  explicit opt-in) and normalizing them to end in `/api/v1`.
+- Error hierarchy mapped to Dispatch's `{code, message, fields?}` envelope,
+  including version-conflict and idempotency-in-progress conflicts, rate
+  limiting with `Retry-After`, and protocol errors carrying the request id.
+- Retry policy with operation-aware classification, exponential backoff and
+  full jitter, a total elapsed budget and a capped `Retry-After`.
+- Pagination normalization for `Items[...]` envelopes, bare arrays,
+  `x-total-count` and body `total_count`, with `limit + 1` probing and a hard
+  row cap.
+- Generated Pydantic wire models from Dispatch's committed `web/openapi.json`
+  plus the task-model re-exports used by the registry.
+- Test doubles (`FakeTransport`, `RecordedTransport`, `make_response`) in
+  `dispatch_client.testing`.
+- Declarative operation registry (`Operation`, `OperationRegistry`, `Scope`,
+  `IdempotencySupport`, `ReplaySemantics`) with path-parameter declarations,
+  validation of routes/scopes/idempotency/retry safety, and a `--check` CLI.
+- The default operation table for tasks, statuses, projects, auth and comments.
+- Executor that owns retries (safe methods only, `Retry-After`, total budget),
+  maps responses to typed results or the error hierarchy, and drives the plugin
+  chain with an in-process circuit breaker.
+- Ordered plugin chain with typed request/response/error contexts and six
+  built-in plugins: URL guard, bearer auth, correlation, idempotency,
+  redaction and telemetry.
+- `DispatchClient` and `AsyncDispatchClient` facades plus typed `auth`,
+  `projects`, `statuses` and `tasks` resources, with sync/async parity tests.
+- `scripts/check_openapi_contract.py` cross-checking registered operations,
+  path parameters and wire models against `web/openapi.json`.

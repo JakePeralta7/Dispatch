@@ -256,7 +256,7 @@ wheels = [
 
 [[package]]
 name = "dispatch-client"
-version = "1.0.0"
+version = "1.1.0"
 source = { directory = "../../clients/python" }
 dependencies = [
     { name = "httpx" },
@@ -281,7 +281,7 @@ dev = [
 
 [[package]]
 name = "dispatch-mcp"
-version = "0.1.4"
+version = "0.1.5"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },

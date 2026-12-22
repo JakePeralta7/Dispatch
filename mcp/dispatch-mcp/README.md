@@ -623,7 +623,7 @@ docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .
 ```
 
 `dispatch_mcp.client` is a compatibility facade over the shared
-`dispatch_client` package, which is a real dependency pinned to `1.0.0` with a
+`dispatch_client` package, which is a real dependency pinned to `1.1.0` with a
 monorepo path source (`../../clients/python` in `[tool.uv.sources]`). `uv sync`
 installs it from the checkout; after the PyPI release the source override can
 be dropped. There is no legacy fallback client, and TLS verification cannot

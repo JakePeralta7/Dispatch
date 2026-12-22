@@ -1,6 +1,6 @@
 [project]
 name = "dispatch-client"
-version = "1.0.0"
+version = "1.1.0"
 description = "Python client for the Dispatch task-board REST API (/api/v1)."
 readme = "README.md"
 requires-python = ">=3.14"
