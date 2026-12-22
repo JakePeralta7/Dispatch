@@ -21,7 +21,7 @@ from app.auth.csrf import (
     set_csrf_cookie,
     validate_csrf_token,
 )
-from app.auth.net import client_ip, cookie_secure_for
+from app.auth.net import cookie_secure_for
 from app.auth.sessions import clear_session_cookie, set_session_cookie
 from app.auth.tokens import bearer_plaintext
 from app.config import Settings
@@ -102,16 +102,8 @@ def test_bearer_plaintext_parses_only_bearer(header: str, expected: str | None) 
     assert bearer_plaintext(request) == expected
 
 
-def test_client_ip_ignores_spoofed_xff_from_untrusted_peer() -> None:
-    settings = Settings(trusted_proxies=["10.0.0.0/8"])
-    request = _request(peer="203.0.113.9", headers={"x-forwarded-for": "1.1.1.1, 2.2.2.2"})
-    assert client_ip(request, settings) == "203.0.113.9"
-
-
-def test_client_ip_walks_trusted_chain_right_to_left() -> None:
-    settings = Settings(trusted_proxies=["10.0.0.0/8"])
-    request = _request(peer="10.0.0.5", headers={"x-forwarded-for": "9.9.9.9, 198.51.100.7"})
-    assert client_ip(request, settings) == "198.51.100.7"
+# client_ip chain-walk behavior is owned by tests/test_quoin_net_package.py;
+# this module pins the transport-level cookie/session/CSRF contracts.
 
 
 def test_cookie_secure_for_scheme_and_trusted_proxy() -> None:

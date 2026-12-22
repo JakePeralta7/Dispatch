@@ -83,9 +83,18 @@ describe('TaskDetail size budget', () => {
     ).toBe(0);
   });
 
-  it('test_budget_helper_reports_growth', () => {
+  it('test_helpers_measure_what_they_claim', () => {
+    // One sanity case per helper: the ratchets above are only as strong as
+    // their measurement, so keep the helpers honest without one case each.
     expect(overBudget('one\ntwo\nthree\n', 2)).toBe(1);
     expect(overBudget('one\ntwo\nthree\n', 3)).toBe(0);
+    const source = "import { useState } from 'react';\nconst [a, setA] = useState(0);\n";
+    expect(countUseState(source)).toBe(1);
+    expect(missingExports({ TaskDetail: () => null }, STABLE_RUNTIME_EXPORTS)).toEqual([
+      'TaskDetailSubtaskFormShell',
+    ]);
+    const staticSource = "import TaskDetailSubtaskForm from './TaskDetailSubtaskForm';\n";
+    expect(hasLazyImport(staticSource, './TaskDetailSubtaskForm')).toBe(false);
   });
 
   it('test_task_detail_state_budget_does_not_grow', () => {
@@ -95,11 +104,6 @@ describe('TaskDetail size budget', () => {
       states,
       `TaskDetail.tsx has ${states} useState calls, over STATE_BUDGET=${STATE_BUDGET}. Lower the budget when useTaskDrafts lands.`,
     ).toBeLessThanOrEqual(STATE_BUDGET);
-  });
-
-  it('test_state_helper_counts_calls_not_the_import', () => {
-    const source = "import { useState } from 'react';\nconst [a, setA] = useState(0);\n";
-    expect(countUseState(source)).toBe(1);
   });
 
   it('test_stable_consumer_exports_remain', async () => {
@@ -113,12 +117,6 @@ describe('TaskDetail size budget', () => {
     );
   });
 
-  it('test_missing_export_helper_flags_a_removed_export', () => {
-    expect(missingExports({ TaskDetail: () => null }, STABLE_RUNTIME_EXPORTS)).toEqual([
-      'TaskDetailSubtaskFormShell',
-    ]);
-  });
-
   it('test_subtask_form_stays_lazily_loaded', () => {
     // The lazy boundary moved with the Subtasks section; the shell still
     // re-exports its loading shell for consumers.
@@ -127,10 +125,5 @@ describe('TaskDetail size budget', () => {
       hasLazyImport(source, '../TaskDetailSubtaskForm'),
       'TaskDetailSubtaskForm must stay behind lazy(() => import(...)); a split must not turn the boundary into a static import.',
     ).toBe(true);
-  });
-
-  it('test_lazy_helper_rejects_a_static_import', () => {
-    const source = "import TaskDetailSubtaskForm from './TaskDetailSubtaskForm';\n";
-    expect(hasLazyImport(source, './TaskDetailSubtaskForm')).toBe(false);
   });
 });
