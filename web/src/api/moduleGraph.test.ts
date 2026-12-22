@@ -40,59 +40,53 @@ function relativeLabel(path: string): string {
 }
 
 describe('features/board import graph', () => {
-  for (const path of sourceFiles(boardDir)) {
-    it(`${relativeLabel(path)} does not import the api hooks hub`, () => {
-      const hooksImports = importSpecifiers(path).filter(
-        (specifier) =>
-          specifier === 'hooks' ||
-          specifier.endsWith('/hooks') ||
-          specifier === 'api/hooks' ||
-          specifier.endsWith('/api/hooks'),
-      );
-      expect(hooksImports).toEqual([]);
-    });
-  }
+  it('does not import the api hooks hub from any board source file', () => {
+    const violations = sourceFiles(boardDir).flatMap((path) =>
+      importSpecifiers(path)
+        .filter(
+          (specifier) =>
+            specifier === 'hooks' ||
+            specifier.endsWith('/hooks') ||
+            specifier === 'api/hooks' ||
+            specifier.endsWith('/api/hooks'),
+        )
+        .map((specifier) => `${relativeLabel(path)} imports ${specifier}`),
+    );
+    expect(violations).toEqual([]);
+  });
 });
 
 describe('board type ownership', () => {
   const BOARD_WIRE_TYPES = ['BoardColumn', 'BoardColumns', 'TaskMovePayload'] as const;
 
-  it('features/board declares the board wire types', () => {
+  it('features/board owns the board wire types and no other module redeclares them', () => {
     const board = readFileSync(join(boardDir, 'board.ts'), 'utf8');
-    for (const name of BOARD_WIRE_TYPES) {
-      expect(board, name).toMatch(new RegExp(`export type ${name}\\b`));
-    }
-  });
-
-  it('api/types does not redeclare board wire types', () => {
     const types = readFileSync(join(srcRoot, 'api', 'types.ts'), 'utf8');
-    for (const name of BOARD_WIRE_TYPES) {
-      expect(types, name).not.toMatch(new RegExp(`export type ${name}\\b`));
-    }
-  });
-
-  it('hooks hub does not re-export board wire types', () => {
     const hooks = readFileSync(hooksPath, 'utf8');
     for (const name of BOARD_WIRE_TYPES) {
-      expect(hooks, name).not.toMatch(new RegExp('^\\s*' + name + ',$', 'm'));
+      expect(board, `features/board/board.ts must declare ${name}`).toMatch(
+        new RegExp(`export type ${name}\\b`),
+      );
+      expect(types, `api/types.ts must not redeclare ${name}`).not.toMatch(
+        new RegExp(`export type ${name}\\b`),
+      );
+      expect(hooks, `hooks.ts must not re-export ${name}`).not.toMatch(
+        new RegExp(`^\\s*${name},$`, 'm'),
+      );
     }
   });
 });
 
 describe('api query-key module boundary', () => {
-  it('queryKeys.ts is a leaf module with no imports', () => {
+  it('queryKeys.ts is the leaf owner and hooks.ts only re-exports it', () => {
     expect(importSpecifiers(queryKeysPath)).toEqual([]);
-  });
 
-  it('hooks.ts declares no query key', () => {
-    const declarations = readFileSync(hooksPath, 'utf8')
+    const hooks = readFileSync(hooksPath, 'utf8');
+    const declarations = hooks
       .split('\n')
       .filter((line) => /^export const \w+QueryKey\b/.test(line));
     expect(declarations).toEqual([]);
-  });
-
-  it('hooks.ts re-exports the query-key module', () => {
     expect(importSpecifiers(hooksPath)).toContain('./queryKeys');
-    expect(readFileSync(hooksPath, 'utf8')).toMatch(/from '\.\/queryKeys'/);
+    expect(hooks).toMatch(/from '\.\/queryKeys'/);
   });
 });

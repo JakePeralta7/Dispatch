@@ -32,14 +32,6 @@ def _collection() -> list[TaskStatus]:
     return [_status(1, first), _status(2, second), _status(3, third)]
 
 
-def test_between_two_anchors() -> None:
-    others = _collection()
-    key = resolve_position_key(
-        others, {"after_status_id": others[0].id, "before_status_id": others[2].id}
-    )
-    assert others[0].position_key < key < others[2].position_key
-
-
 def test_after_only_anchor_sits_between_it_and_the_next() -> None:
     others = _collection()
     key = resolve_position_key(others, {"after_status_id": others[0].id})
@@ -72,37 +64,21 @@ def test_head_and_tail_on_a_non_empty_collection() -> None:
     assert tail > others[-1].position_key
 
 
-def test_empty_collection_head_and_tail_use_the_initial_key() -> None:
-    assert resolve_position_key([], {"after_status_id": None}) == initial_key()
-    assert resolve_position_key([], {"before_status_id": None}) == initial_key()
-
-
-@pytest.mark.parametrize(
-    "data",
-    [
-        {"after_status_id": 1, "before_status_id": None},
-        {"after_status_id": None, "before_status_id": 1},
-    ],
-)
-def test_both_anchors_with_one_none_is_ambiguous(data: dict[str, object]) -> None:
-    with pytest.raises(AppError) as excinfo:
-        resolve_position_key(_collection(), data)
-    error = excinfo.value
-    assert error.code == "invalid_position"
-    assert error.status == 422
-    assert error.message == "Position is ambiguous."
-
-
-def test_equal_anchors_are_ambiguous() -> None:
+def test_ambiguous_anchors_map_to_invalid_position() -> None:
+    # The generic ordering cases live in tests/test_anchors.py; this wrapper
+    # test keeps the AppError translation for every ambiguous-anchor shape.
     others = _collection()
-    with pytest.raises(AppError) as excinfo:
-        resolve_position_key(
-            others, {"after_status_id": others[1].id, "before_status_id": others[1].id}
-        )
-    error = excinfo.value
-    assert error.code == "invalid_position"
-    assert error.status == 422
-    assert error.message == "Position is ambiguous."
+    for data in (
+        {"after_status_id": others[0].id, "before_status_id": None},
+        {"after_status_id": None, "before_status_id": others[0].id},
+        {"after_status_id": others[1].id, "before_status_id": others[1].id},
+    ):
+        with pytest.raises(AppError) as excinfo:
+            resolve_position_key(others, data)
+        error = excinfo.value
+        assert error.code == "invalid_position", data
+        assert error.status == 422, data
+        assert error.message == "Position is ambiguous.", data
 
 
 @pytest.mark.parametrize("field", ["after_status_id", "before_status_id"])

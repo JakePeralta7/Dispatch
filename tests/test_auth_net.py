@@ -27,30 +27,9 @@ def _settings(*proxies: str) -> Settings:
     return Settings(trusted_proxies=list(proxies))
 
 
-def test_untrusted_peer_ignores_spoofed_xff_entirely() -> None:
-    settings = _settings("10.0.0.0/8")
-    request = _request("203.0.113.9", "1.1.1.1, 2.2.2.2")
-    assert client_ip(request, settings) == "203.0.113.9"
-
-
-def test_trusted_append_proxy_keys_on_real_client_not_spoof() -> None:
-    settings = _settings("10.0.0.0/8")
-    # Append-style proxy: attacker supplied 9.9.9.9, proxy appended the
-    # real client 198.51.100.7; peer is the trusted proxy itself.
-    request = _request("10.0.0.5", "9.9.9.9, 198.51.100.7")
-    assert client_ip(request, settings) == "198.51.100.7"
-
-
-def test_trusted_chain_skips_trusted_hops_right_to_left() -> None:
-    settings = _settings("10.0.0.0/8")
-    request = _request("10.0.0.5", "9.9.9.9, 198.51.100.7, 10.0.0.9")
-    assert client_ip(request, settings) == "198.51.100.7"
-
-
-def test_all_trusted_chain_falls_back_to_leftmost() -> None:
-    settings = _settings("10.0.0.0/8")
-    request = _request("10.0.0.3", "10.0.0.1, 10.0.0.2")
-    assert client_ip(request, settings) == "10.0.0.1"
+# The four generic chain-walk rows above this module's edge cases are owned by
+# tests/test_quoin_net_package.py (the shared package conformance table); this
+# module keeps only the net-specific edges and throttle behavior.
 
 
 def test_invalid_xff_entry_poisons_header_and_peer_wins() -> None:

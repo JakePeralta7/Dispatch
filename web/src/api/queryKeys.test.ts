@@ -6,6 +6,9 @@ import * as keys from './queryKeys';
  * Characterization: every TanStack Query key keeps its exact literal shape,
  * and ./hooks re-exports the same binding as the leaf ./queryKeys owner. The
  * shapes were first pinned through ./hooks before the extraction.
+ *
+ * The shape rows stay in one table-driven case: `expect(actual, name)` keeps
+ * the per-row failure message the former one-case-per-key layout provided.
  */
 const shapes: ReadonlyArray<readonly [string, unknown, unknown]> = [
   ['healthzQueryKey', keys.healthzQueryKey, ['healthz']],
@@ -43,11 +46,11 @@ const shapes: ReadonlyArray<readonly [string, unknown, unknown]> = [
 ];
 
 describe('query key shapes', () => {
-  for (const [name, actual, expected] of shapes) {
-    it(`${name} keeps its literal key`, () => {
-      expect(actual).toEqual(expected);
-    });
-  }
+  it('keeps every literal key shape', () => {
+    for (const [name, actual, expected] of shapes) {
+      expect(actual, name).toEqual(expected);
+    }
+  });
 });
 
 describe('hooks re-exports', () => {

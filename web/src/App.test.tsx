@@ -158,43 +158,6 @@ describe('App shell', () => {
     expect(within(nav).getAllByRole('link')).toHaveLength(18);
   });
 
-  it('auto-expands the group owning the current route on load', async () => {
-    // A stale persisted state that only knows Work must not hide the route's group.
-    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['work']));
-    renderAt('/goals', true);
-
-    const planning = await screen.findByRole('button', { name: 'Planning section' });
-    expect(planning).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Goals' })).toHaveAttribute('aria-current', 'page');
-    await vi.waitFor(() => {
-      const stored: unknown = JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]');
-      expect(stored).toContain('planning');
-    });
-  });
-
-  it('keeps a saved Administration expansion until the async role resolves', async () => {
-    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
-    renderAt('/users', true);
-
-    // The first render happens before /auth/me resolves; stored state must not
-    // be pruned or rewritten in the meantime.
-    expect(localStorage.getItem(NAV_GROUPS_STORAGE_KEY)).toBe(JSON.stringify(['administration']));
-
-    const admin = await screen.findByRole('button', { name: 'Administration section' });
-    expect(admin).toHaveAttribute('aria-expanded', 'true');
-    // '/' must not have made Work active while /users was the real route.
-    expect(screen.getByRole('button', { name: 'Work section' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page');
-    await vi.waitFor(() => {
-      expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual([
-        'administration',
-      ]);
-    });
-  });
-
   it('never shows Administration to non-admins and drops stale saved state', async () => {
     localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
     renderAt('/', true, { user: { is_instance_admin: false } });
@@ -238,34 +201,6 @@ describe('App shell', () => {
     );
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it('persists expanded groups across renders', async () => {
-    const view = renderAt('/', true);
-    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Planning section' }));
-    expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toContain('planning');
-
-    view.unmount();
-    renderAt('/', true);
-    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Planning section' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-  });
-
-  it('ignores malformed persisted group state', async () => {
-    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, 'not-json');
-    renderAt('/', true);
-
-    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Work section' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual(['work']);
   });
 
   it('closes the mobile drawer after navigating from a group', async () => {

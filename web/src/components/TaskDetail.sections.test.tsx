@@ -7,7 +7,7 @@
  */
 
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, type ProjectMemberRead, type StatusSummary } from '../api/hooks';
 import {
@@ -517,16 +517,34 @@ describe('TaskDetail draft sources (pre-useTaskDrafts close contract)', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('whitespace-only title is not dirty', async () => {
-    stubDetailApi();
-    const onClose = renderDetail();
-    await screen.findByText('DSP-42');
+  it('blank or reverted drafts are not dirty', async () => {
+    const cases: ReadonlyArray<{ label: string; edit: () => void }> = [
+      {
+        label: 'whitespace-only title',
+        edit: () => fireEvent.change(screen.getByLabelText('Title'), { target: { value: '   ' } }),
+      },
+      {
+        label: 'reverted due date',
+        edit: () => {
+          const due = screen.getByLabelText('Due date');
+          fireEvent.change(due, { target: { value: '2026-03-01' } });
+          fireEvent.change(due, { target: { value: '2026-02-01' } });
+        },
+      },
+    ];
 
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '   ' } });
-    fireEvent.click(closeButton());
+    for (const row of cases) {
+      stubDetailApi();
+      const onClose = renderDetail();
+      await screen.findByText('DSP-42');
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+      row.edit();
+      fireEvent.click(closeButton());
+
+      await waitFor(() => expect(onClose, row.label).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it('committed title clears the dirty state', async () => {
@@ -554,64 +572,50 @@ describe('TaskDetail draft sources (pre-useTaskDrafts close contract)', () => {
     expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
   });
 
-  it('due date edit opens the discard dialog', async () => {
-    stubDetailApi();
-    renderDetail();
-    await screen.findByText('DSP-42');
+  it('field edits open the discard dialog', async () => {
+    // One row per dirty source; the richer title flow stays in its own test.
+    const cases: ReadonlyArray<{ label: string; edit: () => void | Promise<void> }> = [
+      {
+        label: 'due date',
+        edit: () =>
+          fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2026-03-01' } }),
+      },
+      {
+        label: 'start date',
+        edit: () =>
+          fireEvent.change(screen.getByLabelText('Start date'), {
+            target: { value: '2026-02-15' },
+          }),
+      },
+      {
+        label: 'estimate',
+        edit: () => {
+          fireEvent.change(screen.getByLabelText('Estimate'), { target: { value: '5' } });
+          expect(screen.getByRole('button', { name: 'Save estimate' })).toBeInTheDocument();
+        },
+      },
+      {
+        label: 'description',
+        edit: async () => {
+          fireEvent.change(screen.getByLabelText('Description'), {
+            target: { value: 'Changed copy' },
+          });
+          expect(await screen.findByText('Unsaved changes')).toBeInTheDocument();
+        },
+      },
+    ];
 
-    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2026-03-01' } });
-    fireEvent.click(closeButton());
+    for (const row of cases) {
+      stubDetailApi();
+      renderDetail();
+      await screen.findByText('DSP-42');
 
-    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
-  });
+      await row.edit();
+      fireEvent.click(closeButton());
 
-  it('reverting the due date clears the dirty state', async () => {
-    stubDetailApi();
-    const onClose = renderDetail();
-    await screen.findByText('DSP-42');
-
-    const due = screen.getByLabelText('Due date');
-    fireEvent.change(due, { target: { value: '2026-03-01' } });
-    fireEvent.change(due, { target: { value: '2026-02-01' } });
-    fireEvent.click(closeButton());
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
-  });
-
-  it('start date edit opens the discard dialog', async () => {
-    stubDetailApi();
-    renderDetail();
-    await screen.findByText('DSP-42');
-
-    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-02-15' } });
-    fireEvent.click(closeButton());
-
-    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
-  });
-
-  it('estimate edit opens the discard dialog', async () => {
-    stubDetailApi();
-    renderDetail();
-    await screen.findByText('DSP-42');
-
-    fireEvent.change(screen.getByLabelText('Estimate'), { target: { value: '5' } });
-    expect(screen.getByRole('button', { name: 'Save estimate' })).toBeInTheDocument();
-    fireEvent.click(closeButton());
-
-    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
-  });
-
-  it('description edit opens the discard dialog', async () => {
-    stubDetailApi();
-    renderDetail();
-    await screen.findByText('DSP-42');
-
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Changed copy' } });
-    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument();
-    fireEvent.click(closeButton());
-
-    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+      expect(await screen.findByText('Discard unsaved changes?'), row.label).toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it('saved description clears the dirty state', async () => {
