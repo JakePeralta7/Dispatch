@@ -14,8 +14,7 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 - Time tracking operations (`time_entries.list/get/create/update/delete/
   stop/list_task/task_summary`, `timers.start/current/stop` and
   `timesheets.list/get/submit/withdraw/approve/reject`) with a typed
-  `time_tracking` resource, regenerated wire models and registry coverage
-  (136 operations).
+  `time_tracking` resource, regenerated wire models and registry coverage.
 - External-sharing operations: `share_links.list/create/get/revoke` and
   `guests.list/invite/get/update/revoke` plus `guests.projects.grant/revoke`,
   with typed `ShareLinksResource`/`GuestsResource` methods, generated wire
@@ -35,8 +34,7 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `workload.project`, `workload.get_settings`,
   `workload.update_settings`, `workload.list_capacities`,
   `workload.set_capacity`, `workload.clear_capacity`) with a typed
-  `workload` resource, generated wire models and registry coverage
-  (143 operations).
+  `workload` resource, generated wire models and registry coverage.
 - Dashboard operations (`dashboards.list/create/get/update/delete/
   set_default/clear_default/data/project` and `dashboards.widgets.create/
   update/delete/data`) with a typed `dashboards` resource, generated wire
@@ -67,10 +65,24 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
   `notifications.list_mutes`, `notifications.create_mute`,
   `notifications.delete_mute`) with a typed `NotificationsResource`,
   generated wire models and registry coverage.
+- Automation operations (`automation_catalog.list`, `automation_rules.list/
+  create/get/update/delete/duplicate/dry_run/run`, `automation_runs.list/get/
+  retry` and `workspace_automation_rules.list/create/get/update/delete`) with
+  a typed `automations` resource, generated wire models and registry
+  coverage.
+- Form/intake operations (`forms.list/create/get/update/delete/
+  regenerate_token/revoke_token` and `forms.submissions.list/get/create`)
+  with a typed `forms` resource, generated wire models and registry
+  coverage; public form links are capability tokens returned once on
+  create/regenerate and revocable.
+- Saved-view operations (`saved_filters.list/get/create/update/delete/
+  set_default/clear_default`) with a typed `saved_filters` resource,
+  generated wire models and registry coverage.
 - E17 assignee subresource operations (`tasks.assignees.add`/`remove`/
   `set_primary`) with the matching `tasks` resource methods; the regenerated
   wire models carry the task `assignees[]` set next to the legacy primary
   `assignee_id`.
+- Registry coverage grows from 11 operations at 1.0.0 to 154 in 1.1.0.
 
 ### Changed
 
