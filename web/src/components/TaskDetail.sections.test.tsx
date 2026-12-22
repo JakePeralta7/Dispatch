@@ -542,7 +542,7 @@ describe('TaskDetail draft sources (pre-useTaskDrafts close contract)', () => {
       fireEvent.click(closeButton());
 
       await waitFor(() => expect(onClose, row.label).toHaveBeenCalledTimes(1));
-      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+      expect(screen.queryByText('Discard unsaved changes?'), row.label).not.toBeInTheDocument();
       cleanup();
     }
   });
@@ -613,7 +613,9 @@ describe('TaskDetail draft sources (pre-useTaskDrafts close contract)', () => {
       await row.edit();
       fireEvent.click(closeButton());
 
-      expect(await screen.findByText('Discard unsaved changes?'), row.label).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByText('Discard unsaved changes?'), row.label).toBeInTheDocument(),
+      );
       cleanup();
     }
   });
