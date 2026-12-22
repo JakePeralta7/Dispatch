@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Dialog, FormField, SelectField } from '@ui';
+import { Alert, Button, Card, Dialog, FormField, SelectField, SettingsSaveBar } from '@ui';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -113,6 +113,13 @@ export function ProjectDetailsSection({
     description !== (project.description ?? '') ||
     dependencyPolicy !== project.dependency_enforcement;
   const canSubmit = canManage && name.trim() !== '' && dirty && !updateProject.isPending;
+
+  const handleDiscard = () => {
+    setName(project.name);
+    setDescription(project.description ?? '');
+    setDependencyPolicy(project.dependency_enforcement);
+    setError(null);
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -241,15 +248,19 @@ export function ProjectDetailsSection({
             >
               {project.is_archived ? 'Unarchive project' : 'Archive project'}
             </Button>
-            <Button
-              type="submit"
-              className="touch-target"
-              disabled={!canSubmit}
-              loading={updateProject.isPending}
-            >
-              Save project
-            </Button>
           </div>
+        ) : null}
+        {canManage ? (
+          <SettingsSaveBar
+            sticky={false}
+            dirty={dirty}
+            saving={updateProject.isPending}
+            saveLabel="Save project"
+            discardLabel="Discard changes"
+            onDiscard={handleDiscard}
+            disabled={name.trim() === ''}
+            summary={<span>Project details</span>}
+          />
         ) : null}
       </form>
       {canDelete ? (

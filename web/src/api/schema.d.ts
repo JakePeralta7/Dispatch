@@ -8452,6 +8452,11 @@ export interface components {
          */
         SettingsFieldRead: {
             /**
+             * Advanced
+             * @default false
+             */
+            advanced: boolean;
+            /**
              * Configured
              * @default false
              */
@@ -8460,6 +8465,8 @@ export interface components {
             default?: unknown;
             /** Description */
             description: string;
+            /** Group */
+            group?: string | null;
             /** Key */
             key: string;
             /** Label */
@@ -8487,6 +8494,35 @@ export interface components {
             type: "boolean" | "string" | "integer" | "enum" | "list";
         };
         /**
+         * SettingsGroupRead
+         * @description Presentational group metadata inside a section.
+         *
+         *     Additive to the settings API: `keys` are not repeated here because each
+         *     field already carries `group`; the UI joins on that id. `anchor` is the
+         *     stable deep-link id the web UI uses for the group.
+         */
+        SettingsGroupRead: {
+            /**
+             * Advanced
+             * @default false
+             */
+            advanced: boolean;
+            /** Anchor */
+            anchor: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Note */
+            note?: string | null;
+            /** Title */
+            title: string;
+            /** Visible When */
+            visible_when?: {
+                [key: string]: string;
+            } | null;
+        };
+        /**
          * SettingsRead
          * @description Current revision, section/field metadata, and safe values.
          *
@@ -8509,6 +8545,11 @@ export interface components {
             description: string;
             /** Fields */
             fields: components["schemas"]["SettingsFieldRead"][];
+            /**
+             * Groups
+             * @default []
+             */
+            groups: components["schemas"]["SettingsGroupRead"][];
             /** Id */
             id: string;
             /** Title */

@@ -148,7 +148,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint` (Biome),
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:icons`,
   `pnpm check:tokens`, `pnpm check:contrast`. The `@ui` alias compiles the
-  `@jakeperalta7/ui-components@2.0.0` package source installed from the public
+  `@jakeperalta7/ui-components@2.2.0` package source installed from the public
   npm registry (no install auth), and the `sharedIcons` Vite plugin emits only
   `*.svg` files from the `web/icons` submodule into `dist/`. `web/tsconfig.json`
   and `web/biome.json` extend the ui-components `tooling/` bases; deviations are

@@ -8,6 +8,7 @@ import {
   ErrorState,
   FormField,
   PageLayout,
+  SettingsSaveBar,
   Skeleton,
 } from '@ui';
 import { type FormEvent, useId, useState } from 'react';
@@ -50,6 +51,12 @@ function WorkspaceDetailsForm({ workspaceId, name, description, canManage }: Det
 
   const dirty = nameValue.trim() !== name || descriptionValue !== (description ?? '');
   const canSubmit = canManage && nameValue.trim() !== '' && dirty && !updateWorkspace.isPending;
+
+  const handleDiscard = () => {
+    setNameValue(name);
+    setDescriptionValue(description ?? '');
+    setError(null);
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -114,16 +121,16 @@ function WorkspaceDetailsForm({ workspaceId, name, description, canManage }: Det
           disabled={!canManage}
         />
         {canManage ? (
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              className="touch-target"
-              disabled={!canSubmit}
-              loading={updateWorkspace.isPending}
-            >
-              Save workspace
-            </Button>
-          </div>
+          <SettingsSaveBar
+            sticky={false}
+            dirty={dirty}
+            saving={updateWorkspace.isPending}
+            saveLabel="Save workspace"
+            discardLabel="Discard changes"
+            onDiscard={handleDiscard}
+            disabled={nameValue.trim() === ''}
+            summary={<span>Workspace details</span>}
+          />
         ) : null}
       </form>
     </Card>

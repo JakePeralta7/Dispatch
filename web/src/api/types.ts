@@ -332,6 +332,7 @@ export type AutomationActionPreview = Schemas['AutomationActionPreview'];
 // --- admin runtime settings (Task 9) ----------------------------------------
 
 export type SettingsFieldRead = Schemas['SettingsFieldRead'];
+export type SettingsGroupRead = Schemas['SettingsGroupRead'];
 export type SettingsRead = Schemas['SettingsRead'];
 export type SettingsSectionRead = Schemas['SettingsSectionRead'];
 export type SettingsUpdatePayload = Schemas['SettingsUpdate'];

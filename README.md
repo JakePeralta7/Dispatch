@@ -525,15 +525,25 @@ database and is edited in the UI/API.
 ### Runtime settings (Settings UI)
 
 Instance admins open `/settings`; the page (lazy-loaded, one-column and
-responsive down to 320px) renders the server-provided sections and field
-metadata. It uses an explicit **whole-form Save** (only changed fields are
-sent with the loaded `expected_revision`), **Discard changes** to reset the
-draft, per-field/section unsaved badges, server field-keyed validation in an
-accessible error summary plus inline errors, and a **409 revision conflict**
-prompt with a Reload action instead of silently overwriting newer settings.
-A successful save returns the new revision and any `restart_required` keys
-touched; the UI lists those fields in a post-save restart banner and marks
-them with "Restart required" badges.
+responsive down to 320px) renders the server-provided
+sections -> groups -> fields metadata as accessible disclosures: basic groups
+start open, `advanced` groups start collapsed behind an "Advanced:" heading,
+and a conditional group shows the note naming its condition until the
+condition is true. Every group is deep-linkable by anchor
+(`#settings-<section>-<group>`) and auto-opens for a hash target, an unsaved
+field, a validation error or a pending restart; a manual collapse is
+remembered for the session. A section jump selector appears below `md`.
+Headers summarise unsaved/error/restart state and "n of m secrets
+configured". The page uses an explicit **whole-form Save** (only changed
+fields are sent with the loaded `expected_revision`) in a sticky save bar,
+**Discard changes** scoped to that same whole-page unit, a separate
+confirmed **Discard all changes**, and a leave guard while the draft is
+dirty. Server field-keyed validation appears in an accessible error summary
+plus inline errors; a **409 revision conflict** prompts a Reload action
+instead of silently overwriting newer settings. A successful save returns
+the new revision and any `restart_required` keys touched; the UI lists those
+fields in a post-save restart banner and marks them with "Restart required"
+badges.
 
 | Section | Keys | Defaults | Apply behavior |
 | --- | --- | --- | --- |

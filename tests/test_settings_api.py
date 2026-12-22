@@ -21,6 +21,7 @@ from app.main import create_app
 from app.models import ApiToken, User
 from app.services.settings import update_settings as service_update_settings
 from app.services.settings_crypto import decrypt_secret
+from app.services.settings_registry import FIELD_BY_KEY
 from app.services.settings_store import get_secret_row, list_secret_rows
 from tests.api_helpers import error_fields
 from tests.auth_helpers import create_real_user, seed_setup_completed
@@ -637,3 +638,54 @@ async def test_mfa_enforcement_requires_a_settings_key(db_session: AsyncSession)
         settings_key=SETTINGS_KEY,
     )
     assert saved.snapshot.values["mfa_enforcement"] == "all"
+
+
+# --- additive UI group metadata -----------------------------------------------
+
+
+async def test_get_settings_exposes_complete_group_metadata(
+    authed_client, db_session: AsyncSession
+) -> None:
+    admin, _member = await _users(db_session)
+    async with authed_client(admin) as client:
+        response = await client.get("/api/v1/settings")
+        assert response.status_code == 200, response.text
+    body = response.json()
+    sections = {section["id"]: section for section in body["sections"]}
+    assert set(sections) == {
+        "general",
+        "oidc",
+        "network",
+        "attachments",
+        "custom_fields",
+        "retention",
+        "scheduler",
+        "security",
+        "email",
+    }
+    for section in sections.values():
+        assert section["groups"], section["id"]
+        group_ids = [group["id"] for group in section["groups"]]
+        assert len(group_ids) == len(set(group_ids))
+        by_id = {group["id"]: group for group in section["groups"]}
+        for group in section["groups"]:
+            assert group["title"] and group["description"]
+            assert group["anchor"] == f"settings-{section['id']}-{group['id']}"
+            assert isinstance(group["advanced"], bool)
+        for field in section["fields"]:
+            assert field["group"] in by_id, field["key"]
+            assert field["advanced"] is by_id[field["group"]]["advanced"]
+            if field["advanced"]:
+                assert field["secret"] is False
+        assert len(section["fields"]) == sum(
+            1 for field in section["fields"] if field["group"] in by_id
+        )
+    provider = next(group for group in sections["oidc"]["groups"] if group["id"] == "provider")
+    assert provider["visible_when"] == {"oidc_enabled": "true"}
+    assert provider["note"]
+    secret_group = next(
+        group for group in sections["oidc"]["groups"] if group["id"] == "client-secret"
+    )
+    assert secret_group["advanced"] is False
+    # Groups are additive: the flat field list every old client reads is intact.
+    assert len(_fields(body)) == len(FIELD_BY_KEY)

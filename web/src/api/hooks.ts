@@ -174,6 +174,7 @@ export type {
   SecurityEventPage,
   Session,
   SettingsFieldRead,
+  SettingsGroupRead,
   SettingsRead,
   SettingsSectionRead,
   SettingsUpdateOut,

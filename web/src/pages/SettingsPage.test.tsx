@@ -1,3 +1,4 @@
+import { expectNoSeriousAxeViolations } from '@jakeperalta7/ui-components/test/axe';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
@@ -182,10 +183,72 @@ const sections = [
   },
 ];
 
+const GROUP_BY_KEY: Record<string, string> = {
+  log_level: 'runtime',
+  enable_docs: 'runtime',
+  oidc_enabled: 'sso',
+  oidc_issuer_url: 'provider',
+  oidc_client_id: 'provider',
+  oidc_redirect_uri: 'provider',
+  oidc_client_secret: 'client-secret',
+  retention_enabled: 'policy',
+  retention_activity_days: 'policy',
+  retention_interval_seconds: 'sweep',
+  retention_batch_size: 'sweep',
+  retention_max_per_run: 'sweep',
+};
+
+function groupsFor(sectionId: string): Record<string, unknown>[] {
+  const metadata = (
+    id: string,
+    title: string,
+    extra: Record<string, unknown> = {},
+  ): Record<string, unknown> => ({
+    id,
+    title,
+    description: `${title} description.`,
+    advanced: false,
+    visible_when: null,
+    note: null,
+    anchor: `settings-${sectionId}-${id}`,
+    ...extra,
+  });
+  if (sectionId === 'general') return [metadata('runtime', 'Runtime')];
+  if (sectionId === 'oidc')
+    return [
+      metadata('sso', 'Single sign-on'),
+      metadata('provider', 'Identity provider', {
+        visible_when: { oidc_enabled: 'true' },
+        note: 'Used when single sign-on is enabled.',
+      }),
+      metadata('client-secret', 'Client credentials'),
+    ];
+  if (sectionId === 'retention')
+    return [
+      metadata('policy', 'Retention policy'),
+      metadata('sweep', 'Sweep tuning', { advanced: true }),
+    ];
+  return [];
+}
+
+const groupedSections = sections.map((section) => ({
+  ...section,
+  fields: section.fields.map((entry) => {
+    const group = GROUP_BY_KEY[String(entry.key)];
+    return group === undefined ? entry : { ...entry, group };
+  }),
+  groups: groupsFor(section.id),
+}));
+
 function makeSettings(
-  options: { revision?: number; values?: Record<string, unknown>; secretConfigured?: boolean } = {},
+  options: {
+    revision?: number;
+    values?: Record<string, unknown>;
+    secretConfigured?: boolean;
+    sectionDefs?: typeof sections;
+  } = {},
 ) {
-  const { revision = 1, values = {}, secretConfigured = true } = options;
+  const { revision = 1, values = {}, secretConfigured = true, sectionDefs = sections } = options;
   const merged: Record<string, unknown> = {
     log_level: 'info',
     enable_docs: false,
@@ -207,7 +270,7 @@ function makeSettings(
   const configured = Boolean(merged.oidc_client_secret_configured);
   return {
     revision,
-    sections: sections.map((section) => ({
+    sections: sectionDefs.map((section) => ({
       ...section,
       fields: section.fields.map((entry) =>
         entry.key === 'oidc_client_secret' ? { ...entry, configured } : entry,
@@ -225,15 +288,17 @@ function makeUpdateOut(
 }
 
 function renderAt(path = '/settings') {
-  return render(
+  const client = createQueryClient();
+  const view = render(
     <MemoryRouter initialEntries={[path]}>
       <ReactRouterUiProvider>
-        <QueryClientProvider client={createQueryClient()}>
+        <QueryClientProvider client={client}>
           <App />
         </QueryClientProvider>
       </ReactRouterUiProvider>
     </MemoryRouter>,
   );
+  return { ...view, client };
 }
 
 function stubSettings(
@@ -272,6 +337,7 @@ describe('SettingsPage', () => {
   beforeEach(() => {
     setCsrfCookie(null);
     localStorage.clear();
+    window.history.replaceState(null, '', '/');
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -443,7 +509,7 @@ describe('SettingsPage', () => {
         };
       },
     });
-    renderAt();
+    const { client } = renderAt();
 
     await screen.findByLabelText('Log level');
     expect(screen.getByLabelText('Client secret')).toHaveValue('');
@@ -471,6 +537,16 @@ describe('SettingsPage', () => {
     expect((secondPayload.values as Record<string, unknown>).oidc_client_secret).toBe(replacement);
     expect(screen.queryByText(replacement)).not.toBeInTheDocument();
     expect(screen.getByText('Configured')).toBeInTheDocument();
+    // The settled mutation carrying the plaintext replacement is evicted
+    // from the mutation cache as soon as it settles.
+    await waitFor(() =>
+      expect(
+        client
+          .getMutationCache()
+          .getAll()
+          .some((mutation) => JSON.stringify(mutation.state.variables ?? '').includes(replacement)),
+      ).toBe(false),
+    );
 
     // Clear requires the explicit action and sends JSON null on save.
     fireEvent.click(screen.getByRole('button', { name: 'Clear secret' }));
@@ -577,5 +653,142 @@ describe('SettingsPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Activity retention (days)')).toHaveValue(30);
     expect(screen.getAllByText('Restart required').length).toBeGreaterThan(0);
+  });
+
+  it('renders group disclosures and keeps advanced groups collapsed', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    const runtime = screen.getByRole('button', { name: 'Runtime' });
+    expect(runtime).toHaveAttribute('aria-expanded', 'true');
+    const sweep = screen.getByRole('button', { name: 'Advanced: Sweep tuning' });
+    expect(sweep).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByLabelText('Sweep interval (seconds)')).not.toBeVisible();
+
+    fireEvent.click(sweep);
+    expect(sweep).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Sweep interval (seconds)')).toBeVisible();
+  });
+
+  it('notes a conditional group and auto-opens it when the condition turns true', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    const provider = screen.getByRole('button', { name: 'Identity provider' });
+    expect(provider).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText(/Used when single sign-on is enabled/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable single sign-on' }));
+    await waitFor(() => expect(provider).toHaveAttribute('aria-expanded', 'true'));
+  });
+
+  it('remembers a manual collapse over the automatic dirty reason', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    const runtime = screen.getByRole('button', { name: 'Runtime' });
+    fireEvent.click(runtime);
+    expect(runtime).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+    expect(runtime).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens the group targeted by the URL hash', async () => {
+    window.history.replaceState(null, '', '#settings-oidc-client-secret');
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    expect(screen.getByRole('button', { name: 'Client credentials' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('jumps to a section from the mobile selector', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Jump to section'), { target: { value: 'retention' } });
+    expect(window.location.hash).toBe('#settings-section-retention');
+  });
+
+  it('discards the whole page and confirms Discard all separately', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
+    fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'draft-secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+
+    expect(screen.getByLabelText('Log level')).toHaveValue('info');
+    expect(screen.getByLabelText('Client secret')).toHaveValue('');
+
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'error' } });
+    fireEvent.click(screen.getByRole('button', { name: /Discard all changes/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Discard all changes?')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard all changes' }));
+    expect(screen.getByLabelText('Log level')).toHaveValue('info');
+  });
+
+  it('reveals a collapsed erroring group from the summary and focuses the field', async () => {
+    stubSettings(admin, {
+      get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }),
+      put: () => ({
+        status: 422,
+        body: errorBody('validation_error', 'Request validation failed.', {
+          oidc_issuer_url: ['must be an absolute http(s) URL'],
+        }),
+      }),
+    });
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    fireEvent.change(screen.getByLabelText('Issuer URL'), { target: { value: 'not-a-url' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('button', { name: 'Identity provider' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'must be an absolute http(s) URL' }));
+    await waitFor(() => expect(screen.getByLabelText('Issuer URL')).toHaveFocus());
+  });
+
+  it('renders Settings breadcrumbs and no serious axe violations', async () => {
+    stubSettings(admin, { get: () => ({ body: makeSettings({ sectionDefs: groupedSections }) }) });
+    const { container } = renderAt();
+
+    await screen.findByLabelText('Log level');
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(breadcrumbs).getByText('Administration')).toBeInTheDocument();
+    expect(within(breadcrumbs).getByText('Settings')).toBeInTheDocument();
+    await expectNoSeriousAxeViolations(container);
+  });
+
+  it('guards leaving while a field or secret draft is dirty', async () => {
+    stubSettings(admin);
+    renderAt();
+
+    await screen.findByLabelText('Log level');
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'draft' } });
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    const cleanAgain = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanAgain);
+    expect(cleanAgain.defaultPrevented).toBe(false);
   });
 });

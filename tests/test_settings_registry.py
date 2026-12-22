@@ -17,6 +17,7 @@ import pytest
 from app.services.settings_registry import (
     FIELD_BY_KEY,
     FIELDS,
+    GROUP_BY_KEY,
     READ_ONLY_SETTING_KEYS,
     SECRET_KEYS,
     SECTIONS,
@@ -25,6 +26,8 @@ from app.services.settings_registry import (
     FieldType,
     IntegerField,
     SettingField,
+    SettingGroup,
+    SettingSection,
     default_runtime_values,
 )
 
@@ -369,4 +372,80 @@ def test_field_metadata_is_validated_at_construction() -> None:
             default=0,
             min=5,
             max=2,
+        )
+
+
+# --- UI group metadata ---------------------------------------------------------
+
+
+def test_every_field_belongs_to_exactly_one_group() -> None:
+    assert set(GROUP_BY_KEY) == set(FIELD_BY_KEY)
+    assert len(GROUP_BY_KEY) == len(FIELDS)
+    for section in SECTIONS:
+        assert section.groups, section.id
+        grouped = [key for group in section.groups for key in group.keys]
+        assert len(grouped) == len(set(grouped))
+        assert set(grouped) == {field.key for field in section.fields}
+        assert [group.id for group in section.groups] == list(
+            dict.fromkeys(group.id for group in section.groups)
+        )
+        for group in section.groups:
+            assert group.title and group.description
+
+
+def test_advanced_and_conditional_groups_stay_safe() -> None:
+    for section in SECTIONS:
+        for group in section.groups:
+            if group.advanced:
+                assert not any(FIELD_BY_KEY[key].secret for key in group.keys), group.id
+            for condition_key, expected in group.visible_when:
+                assert group.note, group.id
+                assert condition_key in {field.key for field in section.fields}
+                assert condition_key not in group.keys
+                assert expected
+
+
+def test_section_rejects_incomplete_or_duplicate_groups() -> None:
+    fields = (
+        BooleanField(
+            key="synthetic_a",
+            section="general",
+            label="A",
+            description="",
+            default=False,
+        ),
+        BooleanField(
+            key="synthetic_b",
+            section="general",
+            label="B",
+            description="",
+            default=False,
+        ),
+    )
+    with pytest.raises(ValueError, match="missing from every group"):
+        SettingSection(
+            id="general",
+            title="General",
+            description="",
+            fields=fields,
+            groups=(SettingGroup(id="only-a", title="A", keys=("synthetic_a",)),),
+        )
+    with pytest.raises(ValueError, match="more than one group"):
+        SettingSection(
+            id="general",
+            title="General",
+            description="",
+            fields=fields,
+            groups=(
+                SettingGroup(id="one", title="One", keys=("synthetic_a",)),
+                SettingGroup(id="two", title="Two", keys=("synthetic_a", "synthetic_b")),
+            ),
+        )
+    with pytest.raises(ValueError, match="unknown field"):
+        SettingSection(
+            id="general",
+            title="General",
+            description="",
+            fields=fields,
+            groups=(SettingGroup(id="one", title="One", keys=("nope",)),),
         )

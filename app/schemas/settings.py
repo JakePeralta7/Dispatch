@@ -23,6 +23,27 @@ class SettingsFieldRead(BaseModel):
     restart_required: bool = False
     secret: bool = False
     configured: bool = False
+    #: UI group this field belongs to (additive; old clients may ignore it).
+    group: str | None = None
+    #: Effective disclosure flag, inherited from the field's group.
+    advanced: bool = False
+
+
+class SettingsGroupRead(BaseModel):
+    """Presentational group metadata inside a section.
+
+    Additive to the settings API: `keys` are not repeated here because each
+    field already carries `group`; the UI joins on that id. `anchor` is the
+    stable deep-link id the web UI uses for the group.
+    """
+
+    id: str
+    title: str
+    description: str
+    advanced: bool = False
+    visible_when: dict[str, str] | None = None
+    note: str | None = None
+    anchor: str
 
 
 class SettingsSectionRead(BaseModel):
@@ -30,6 +51,8 @@ class SettingsSectionRead(BaseModel):
     title: str
     description: str
     fields: list[SettingsFieldRead]
+    #: Ordered groups partitioning `fields` (empty only for legacy metadata).
+    groups: list[SettingsGroupRead] = []
 
 
 class SettingsRead(BaseModel):

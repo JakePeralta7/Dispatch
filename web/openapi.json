@@ -11460,6 +11460,11 @@
       "SettingsFieldRead": {
         "description": "Public metadata for one runtime setting (never a secret value).",
         "properties": {
+          "advanced": {
+            "default": false,
+            "title": "Advanced",
+            "type": "boolean"
+          },
           "configured": {
             "default": false,
             "title": "Configured",
@@ -11471,6 +11476,17 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
           },
           "key": {
             "title": "Key",
@@ -11547,6 +11563,65 @@
         "title": "SettingsFieldRead",
         "type": "object"
       },
+      "SettingsGroupRead": {
+        "description": "Presentational group metadata inside a section.\n\nAdditive to the settings API: `keys` are not repeated here because each\nfield already carries `group`; the UI joins on that id. `anchor` is the\nstable deep-link id the web UI uses for the group.",
+        "properties": {
+          "advanced": {
+            "default": false,
+            "title": "Advanced",
+            "type": "boolean"
+          },
+          "anchor": {
+            "title": "Anchor",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "visible_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible When"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "anchor"
+        ],
+        "title": "SettingsGroupRead",
+        "type": "object"
+      },
       "SettingsRead": {
         "description": "Current revision, section/field metadata, and safe values.\n\n`values` contains non-secret runtime values plus `<secret>_configured`\nbooleans; secret values and ciphertext are never present.",
         "properties": {
@@ -11586,6 +11661,14 @@
               "$ref": "#/components/schemas/SettingsFieldRead"
             },
             "title": "Fields",
+            "type": "array"
+          },
+          "groups": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SettingsGroupRead"
+            },
+            "title": "Groups",
             "type": "array"
           },
           "id": {

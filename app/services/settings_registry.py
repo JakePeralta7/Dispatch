@@ -209,11 +209,84 @@ class ListField(SettingField):
 
 
 @dataclass(frozen=True, slots=True)
+class SettingGroup:
+    """Ordered UI group inside a section (presentational metadata only).
+
+    `keys` partitions the section's fields: every field belongs to exactly
+    one group. `advanced` groups start collapsed; `visible_when` pairs a
+    sibling field key with the stringified value that makes the group apply
+    (the UI collapses it with `note` while the condition is false and
+    auto-opens it when true). The registry never hides a field on the wire:
+    the API still returns every field, and the UI keeps the panel mounted.
+    """
+
+    id: str
+    title: str
+    description: str = ""
+    keys: tuple[str, ...] = ()
+    advanced: bool = False
+    visible_when: tuple[tuple[str, str], ...] = ()
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class SettingSection:
     id: str
     title: str
     description: str
     fields: tuple[SettingField, ...]
+    groups: tuple[SettingGroup, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.groups:
+            return
+        field_keys = tuple(field.key for field in self.fields)
+        known = set(field_keys)
+        group_ids = [group.id for group in self.groups]
+        if len(set(group_ids)) != len(group_ids):
+            raise ValueError(f"section {self.id}: group ids must be unique")
+        grouped: list[str] = []
+        for group in self.groups:
+            if not group.id:
+                raise ValueError(f"section {self.id}: groups need an id")
+            if not group.keys:
+                raise ValueError(f"section {self.id}: group {group.id} has no fields")
+            for key in group.keys:
+                if key not in known:
+                    raise ValueError(
+                        f"section {self.id}: group {group.id} names unknown field {key}"
+                    )
+                if key in grouped:
+                    raise ValueError(f"section {self.id}: field {key} is in more than one group")
+                grouped.append(key)
+            if group.advanced:
+                advanced_keys = set(group.keys)
+                secret = next(
+                    (
+                        field.key
+                        for field in self.fields
+                        if field.secret and field.key in advanced_keys
+                    ),
+                    None,
+                )
+                if secret is not None:
+                    raise ValueError(
+                        f"section {self.id}: secret field {secret} must not sit behind Advanced"
+                    )
+            for condition_key, _value in group.visible_when:
+                if condition_key not in known:
+                    raise ValueError(
+                        f"section {self.id}: group {group.id} condition names unknown field "
+                        f"{condition_key}"
+                    )
+                if condition_key in group.keys:
+                    raise ValueError(
+                        f"section {self.id}: group {group.id} must not depend on its own field "
+                        f"{condition_key}"
+                    )
+        if set(grouped) != known or len(grouped) != len(field_keys):
+            missing = sorted(known - set(grouped))
+            raise ValueError(f"section {self.id}: fields missing from every group: {missing}")
 
 
 _ETC = "Restart the app process to apply."
@@ -646,6 +719,14 @@ SECTIONS: tuple[SettingSection, ...] = (
         title="General",
         description="Runtime logging and documentation controls.",
         fields=_GENERAL_FIELDS,
+        groups=(
+            SettingGroup(
+                id="runtime",
+                title="Runtime",
+                description="Logging verbosity and whether the API docs are served.",
+                keys=("log_level", "enable_docs"),
+            ),
+        ),
     ),
     SettingSection(
         id="oidc",
@@ -655,36 +736,144 @@ SECTIONS: tuple[SettingSection, ...] = (
             "configuration fails closed."
         ),
         fields=_OIDC_FIELDS,
+        groups=(
+            SettingGroup(
+                id="sso",
+                title="Single sign-on",
+                description="Turn the OIDC authorization-code login flow on or off.",
+                keys=("oidc_enabled",),
+            ),
+            SettingGroup(
+                id="provider",
+                title="Identity provider",
+                description="Issuer, client registration and the exact callback URL.",
+                keys=("oidc_issuer_url", "oidc_client_id", "oidc_redirect_uri"),
+                visible_when=(("oidc_enabled", "true"),),
+                note="Used when single sign-on is enabled.",
+            ),
+            SettingGroup(
+                id="client-secret",
+                title="Client credentials",
+                description="Write-only confidential-client secret; saved with the form.",
+                keys=("oidc_client_secret",),
+            ),
+        ),
     ),
     SettingSection(
         id="network",
         title="Network and cookies",
         description="Request-time proxy trust and secure-cookie posture.",
         fields=_NETWORK_FIELDS,
+        groups=(
+            SettingGroup(
+                id="proxy",
+                title="Proxy trust",
+                description="Which reverse proxies may speak for the client address.",
+                keys=("trusted_proxies",),
+            ),
+            SettingGroup(
+                id="cookies",
+                title="Cookies",
+                description="Secure-cookie posture for sessions and CSRF.",
+                keys=("cookie_secure",),
+            ),
+        ),
     ),
     SettingSection(
         id="attachments",
         title="Attachments",
         description="Attachment upload limits.",
         fields=_ATTACHMENT_FIELDS,
+        groups=(
+            SettingGroup(
+                id="uploads",
+                title="Uploads",
+                description="Largest single attachment accepted.",
+                keys=("attachment_max_bytes",),
+            ),
+        ),
     ),
     SettingSection(
         id="custom_fields",
         title="Custom fields",
         description="Limits for workspace custom-field definitions and project enablement.",
         fields=_CUSTOM_FIELD_FIELDS,
+        groups=(
+            SettingGroup(
+                id="limits",
+                title="Limits",
+                description="Soft cap on enabled custom fields per project.",
+                keys=("custom_fields_per_project_limit",),
+            ),
+        ),
     ),
     SettingSection(
         id="retention",
         title="Retention",
         description="Finite-retention sweep scheduling and bounds.",
         fields=_RETENTION_FIELDS,
+        groups=(
+            SettingGroup(
+                id="policy",
+                title="Retention policy",
+                description="What is swept and how long activity and deliveries are kept.",
+                keys=(
+                    "retention_enabled",
+                    "retention_activity_days",
+                    "retention_webhook_delivery_days",
+                    "retention_webhook_delivery_max_per_subscription",
+                ),
+            ),
+            SettingGroup(
+                id="sweep",
+                title="Sweep tuning",
+                description=(
+                    "Tick cadence and per-transaction work bounds. The defaults fit most "
+                    "deployments."
+                ),
+                keys=(
+                    "retention_interval_seconds",
+                    "retention_batch_size",
+                    "retention_max_per_run",
+                ),
+                advanced=True,
+            ),
+        ),
     ),
     SettingSection(
         id="scheduler",
         title="Scheduler and reminders",
         description=("Background job loop bounds and the due-soon/overdue reminder policy."),
         fields=_SCHEDULER_FIELDS,
+        groups=(
+            SettingGroup(
+                id="loop",
+                title="Scheduler",
+                description="Run the in-process reminder job loop.",
+                keys=("scheduler_enabled",),
+            ),
+            SettingGroup(
+                id="reminders",
+                title="Reminders",
+                description="Due-soon and overdue inbox reminders and their timezone.",
+                keys=(
+                    "reminder_due_soon_minutes",
+                    "reminder_overdue_enabled",
+                    "reminder_timezone",
+                ),
+            ),
+            SettingGroup(
+                id="tuning",
+                title="Scheduler tuning",
+                description="Pass cadence, batch size and retry budget.",
+                keys=(
+                    "scheduler_interval_seconds",
+                    "scheduler_batch_size",
+                    "scheduler_max_attempts",
+                ),
+                advanced=True,
+            ),
+        ),
     ),
     SettingSection(
         id="security",
@@ -693,6 +882,20 @@ SECTIONS: tuple[SettingSection, ...] = (
             "Multi-factor authentication policy, the security audit log and session posture."
         ),
         fields=_SECURITY_FIELDS,
+        groups=(
+            SettingGroup(
+                id="mfa",
+                title="Multi-factor authentication",
+                description="Enforcement policy, grace period and authenticator issuer.",
+                keys=("mfa_enforcement", "mfa_grace_days", "mfa_issuer"),
+            ),
+            SettingGroup(
+                id="audit",
+                title="Security audit",
+                description="Audit retention and the per-export row cap.",
+                keys=("security_retention_days", "security_export_max_rows"),
+            ),
+        ),
     ),
     SettingSection(
         id="email",
@@ -702,12 +905,45 @@ SECTIONS: tuple[SettingSection, ...] = (
             "invitations. The password is encrypted at rest and write-only."
         ),
         fields=_EMAIL_FIELDS,
+        groups=(
+            SettingGroup(
+                id="delivery",
+                title="SMTP delivery",
+                description="Enable email and point it at the relay.",
+                keys=("email_enabled", "smtp_host", "smtp_port", "smtp_security"),
+            ),
+            SettingGroup(
+                id="credentials",
+                title="Credentials",
+                description="Relay login and the write-only password saved with the form.",
+                keys=("smtp_username", "smtp_password"),
+            ),
+            SettingGroup(
+                id="sender",
+                title="Sender and links",
+                description="From identity and the public base URL used in email links.",
+                keys=("smtp_from_address", "smtp_from_name", "public_base_url"),
+            ),
+            SettingGroup(
+                id="tuning",
+                title="Delivery tuning",
+                description="Network timeout for one SMTP conversation.",
+                keys=("smtp_timeout_seconds",),
+                advanced=True,
+            ),
+        ),
     ),
 )
 
 FIELDS: tuple[SettingField, ...] = tuple(field for section in SECTIONS for field in section.fields)
 
 FIELD_BY_KEY: dict[str, SettingField] = {field.key: field for field in FIELDS}
+
+#: UI group for every field; SettingSection validates that the groups
+#: partition each section's fields exactly.
+GROUP_BY_KEY: dict[str, SettingGroup] = {
+    key: group for section in SECTIONS for group in section.groups for key in group.keys
+}
 
 SECRET_KEYS: tuple[str, ...] = tuple(field.key for field in FIELDS if field.secret)
 NON_SECRET_KEYS: tuple[str, ...] = tuple(field.key for field in FIELDS if not field.secret)

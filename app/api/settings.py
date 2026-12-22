@@ -20,6 +20,7 @@ from app.config import Settings
 from app.errors import AppError
 from app.schemas.settings import (
     SettingsFieldRead,
+    SettingsGroupRead,
     SettingsRead,
     SettingsSectionRead,
     SettingsUpdate,
@@ -32,7 +33,7 @@ from app.services.settings import (
     load_effective_settings,
     update_settings,
 )
-from app.services.settings_registry import SECTIONS
+from app.services.settings_registry import GROUP_BY_KEY, SECTIONS
 
 router = APIRouter(tags=["settings"])
 
@@ -79,8 +80,24 @@ def _to_read(snapshot: SettingsSnapshot) -> SettingsRead:
                         if field.secret
                         else field.key in snapshot.stored_keys
                     ),
+                    group=group.id if (group := GROUP_BY_KEY.get(field.key)) else None,
+                    advanced=group.advanced if group else False,
                 )
                 for field in section.fields
+            ],
+            # Additive group layer: sections -> groups -> fields. Old clients
+            # keep reading the flat field list; the anchor is the UI deep link.
+            groups=[
+                SettingsGroupRead(
+                    id=group.id,
+                    title=group.title,
+                    description=group.description,
+                    advanced=group.advanced,
+                    visible_when=dict(group.visible_when) or None,
+                    note=group.note or None,
+                    anchor=f"settings-{section.id}-{group.id}",
+                )
+                for group in section.groups
             ],
         )
         for section in SECTIONS
