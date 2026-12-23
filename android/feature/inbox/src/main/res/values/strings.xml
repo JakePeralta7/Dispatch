@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_purpose">Mentions, comments, assignments and reminders for you, in one place.</string>
+    <string name="inbox_planned_filters">Unread and all notifications with type filters</string>
+    <string name="inbox_planned_read">Mark read, mark all read and deep links into tasks</string>
+</resources>

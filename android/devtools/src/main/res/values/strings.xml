@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devtools_title">Devtools</string>
+    <string name="devtools_section_build">Build and environment</string>
+    <string name="devtools_app_version">App version</string>
+    <string name="devtools_min_server">Minimum server version</string>
+    <string name="devtools_server">Server host</string>
+    <string name="devtools_server_none">Not configured</string>
+    <string name="devtools_network_policy">Network policy</string>
+    <string name="devtools_network_policy_value">Cleartext HTTP only for private/lab hosts (RFC1918, CGNAT, ULA/link-local, .local, .ts.net, .internal). Everything else needs HTTPS.</string>
+    <string name="devtools_section_connection">Connection log</string>
+    <string name="devtools_connection_empty">No connection events yet. Open a project to watch the realtime channel.</string>
+    <string name="devtools_clear">Clear log</string>
+    <string name="devtools_privacy_note">Host and event names only. No token, URL or task content is shown or logged.</string>
+</resources>

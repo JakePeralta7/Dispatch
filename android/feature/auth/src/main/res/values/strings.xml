@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_brand">Dispatch</string>
+    <string name="setup_title">Connect to your server</string>
+    <string name="setup_description">Self-hosted Dispatch. Create an API token in the web app under Settings \u2192 API tokens, then paste it here.</string>
+    <string name="setup_server_url">Server URL</string>
+    <string name="setup_server_url_placeholder">https://dispatch.example.com</string>
+    <string name="setup_server_url_helper">Emulator: http://10.0.2.2:8888 \u00b7 adb reverse: http://127.0.0.1:8888</string>
+    <string name="setup_api_token">API token</string>
+    <string name="setup_api_token_placeholder">dsp_\u2026</string>
+    <string name="setup_api_token_helper">Starts with dsp_. The web app shows it once.</string>
+    <string name="setup_test_connection">Test connection</string>
+    <string name="setup_testing">Testing connection\u2026</string>
+    <string name="setup_save_continue">Save and continue</string>
+    <string name="setup_saving">Saving\u2026</string>
+    <string name="setup_connected_title">Connected</string>
+    <string name="setup_connected_admin">Instance admin</string>
+    <string name="setup_server_version">Server version %1$s</string>
+    <string name="setup_scopes_note">Token scopes are not exposed by this server; the web token page lists them.</string>
+    <string name="setup_local_network_title">Local network access</string>
+    <string name="setup_local_network_body">Android 17 may ask before apps connect to servers on your local network. Allow access if prompted to reach this Dispatch server. Loopback (adb reverse) works without it.</string>
+    <string name="setup_local_network_allow">Allow</string>
+    <string name="setup_local_network_denied">Access was denied. Grant it later in system settings, or use adb reverse over loopback.</string>
+    <string name="setup_username">@%1$s</string>
+</resources>

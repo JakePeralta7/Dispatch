@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_title">Search</string>
+    <string name="search_purpose">Find tasks across your projects by key or title.</string>
+    <string name="search_planned_query">Debounced task search with result navigation</string>
+    <string name="search_planned_recent">Recent searches and empty/error states</string>
+</resources>

@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Dispatch</string>
+    <string name="app_nav_projects">Projects</string>
+    <string name="app_nav_inbox">Inbox</string>
+    <string name="app_nav_approvals">Approvals</string>
+    <string name="app_nav_settings">Settings</string>
+    <string name="app_nav_open">Open %1$s</string>
+    <string name="app_starting">Starting Dispatch</string>
 </resources>

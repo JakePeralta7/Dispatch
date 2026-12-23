@@ -5,9 +5,13 @@ server. Lives in the Dispatch monorepo because it consumes the same
 `/api/v1` contract and the committed `web/openapi.json` as the web app,
 the Python client and the MCP server.
 
-**Status: M0 (first runnable slice).** Read-only project/task browsing plus
-manual server setup and a realtime activity proof. Inbox, approvals, search,
-settings and system integration are wired placeholders for M1.
+**Status: M0 (first runnable slice), UI redesigned.** Read-only project/task
+browsing plus manual server setup and a realtime activity proof. The app uses a
+Dispatch design system (semantic tokens, complete light/dark/high-contrast
+schemes, 48 dp targets), an adaptive shell (bottom bar, navigation rail from
+840 dp) and redesigned Setup, Projects, task list, task detail and Settings
+screens. Inbox, approvals, search and system integration are honest
+"Coming in M1" surfaces.
 
 ## Requirements
 
@@ -37,6 +41,13 @@ A single module: `android/scripts/check.sh :feature:tasks`.
 Instrumented Keystore test (needs a device/emulator):
 `cd android && ./gradlew :core:connectedDebugAndroidTest`.
 
+Instrumented UI tests (device/emulator): `:feature:auth:connectedDebugAndroidTest`
+asserts the Setup screen's semantics (it is FLAG_SECURE, so screenshots cannot
+cover it) and `:app:connectedDebugAndroidTest` documents Android 17's
+local-network permission behavior. Note that Gradle reinstalls the app for
+connected tests, so use a dedicated test device, not one holding data you care
+about.
+
 The one Gradle task that must stay green before review:
 `assembleDebug lintDebug testDebugUnitTest`.
 
@@ -52,6 +63,22 @@ The one Gradle task that must stay green before review:
 
 `android/build-logic` holds the convention plugins
 (`dispatch.android.library`, `.feature`, `.application`).
+
+## UI architecture
+
+- `:core` owns the design system: `DispatchTheme` (light/dark/high-contrast,
+  dynamic colour deliberately off so the amber identity survives), semantic
+  colour roles beyond Material's, the type scale (system sans; mono only for
+  keys, counts, hosts and versions), shape/spacing tokens, hand-built 24 dp
+  icons and shared primitives (`DispatchScaffold`, top bar, chips, rows,
+  states, fields, buttons).
+- `:app` owns the adaptive shell: `NavigationBar` below 840 dp and
+  `NavigationRail` from 840 dp around the Navigation3 host. Route keys and the
+  entry-scoped ViewModel stores are unchanged by the shell.
+- Edge-to-edge: `enableEdgeToEdge()` in `MainActivity`, `safeDrawing`/IME
+  insets in screens, and `values`/`values-night` window themes for the cold
+  start background and system bar icon appearance.
+- Every string lives in its module's `strings.xml`; English-only in M0.
 
 ## Connecting
 
@@ -84,6 +111,12 @@ private/lab hosts: RFC1918, loopback, link-local, CGNAT/Tailscale
 certificate pinning; self-signed CA setup is documented as an M1 decision.
 The emulator's `10.0.2.2` is RFC1918, so plain HTTP works there.
 
+Android 17 (target 37) declares `ACCESS_LOCAL_NETWORK` and Setup offers a
+contextual explanation/request for it, because Android documents the runtime
+permission for local-network access. Measured on the API 37.1 emulator:
+loopback and `10.0.2.2` TCP both work while the permission is denied, so the
+prompt never blocks M0; keep the declaration for builds that enforce it.
+
 ## No push in M0
 
 There is no Firebase project, `google-services.json`, FCM dependency or push
@@ -94,8 +127,9 @@ an inert no-push flavor) is M1.
 
 - **M0 (this slice):** manual setup, sealed token storage, typed REST client
   (`healthz`, `auth/me`, projects, task list, task detail), WS ticket +
-  Origin + subscribe + activity handling, project/task/detail screens,
-  placeholder screens, JVM tests, CI job, emulator smoke.
+  Origin + subscribe + activity handling, adaptive shell, project/task/detail
+  screens, a real Settings screen (server identity, versions, sign-out with
+  confirmation, debug Devtools), JVM tests, CI job, emulator smoke.
 - **M1:** My Tasks fan-out, inbox, approvals read-only, search, comments and
   version-checked edits, offline cache + safe write queue, FCM push and deep
   links, settings/server switch, instrumented tests.

@@ -1,18 +1,21 @@
 package com.dispatch.mobile.feature.inbox
 
 import androidx.compose.runtime.Composable
-import com.dispatch.mobile.core.ui.PlaceholderScreen
+import androidx.compose.ui.res.stringResource
+import com.dispatch.mobile.core.design.DispatchIcons
+import com.dispatch.mobile.core.ui.FeatureUnavailable
 
 /** M0 stub: navigation is wired, behavior lands in M1. */
 @Composable
-fun InboxScreen(onBack: () -> Unit) {
-    PlaceholderScreen(
-        title = "Inbox",
-        onBack = onBack,
+fun InboxScreen(onBackToProjects: () -> Unit) {
+    FeatureUnavailable(
+        title = stringResource(R.string.inbox_title),
+        purpose = stringResource(R.string.inbox_purpose),
+        icon = DispatchIcons.Inbox,
+        onBackToProjects = onBackToProjects,
         planned = listOf(
-            "Unread and all notifications with type filters",
-            "Mark read / mark all read and deep links",
-            "Unread badge on the home surface",
+            stringResource(R.string.inbox_planned_filters),
+            stringResource(R.string.inbox_planned_read),
         ),
     )
 }

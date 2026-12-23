@@ -1,41 +1,92 @@
 package com.dispatch.mobile.feature.auth
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.dispatch.mobile.core.R as CoreR
+import com.dispatch.mobile.core.design.DispatchIcons
+import com.dispatch.mobile.core.design.DispatchShapes
+import com.dispatch.mobile.core.design.DispatchSpacing
+import com.dispatch.mobile.core.design.DispatchTheme
+import com.dispatch.mobile.core.design.DispatchTypography
 import com.dispatch.mobile.core.security.SecureScreen
+import com.dispatch.mobile.core.security.TokenFormat
+import com.dispatch.mobile.core.ui.DispatchPrimaryButton
+import com.dispatch.mobile.core.ui.DispatchScaffold
+import com.dispatch.mobile.core.ui.DispatchTextField
+import com.dispatch.mobile.core.ui.ErrorBanner
+import com.dispatch.mobile.server.net.CleartextPolicy
+import com.dispatch.mobile.server.net.ServerUrlResult
+import com.dispatch.mobile.server.net.ServerUrls
+
+/** Android 17's runtime permission for reaching LAN hosts (loopback is exempt). */
+private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
+/** Android 17 is API 37; the constant's name is not in the compile SDK enum. */
+private const val LOCAL_NETWORK_API = 37
 
 /**
  * M0 manual setup: server URL + `dsp_` token. The token is created in the web
  * UI (session-only token management) and pasted here; this screen is secured
- * with FLAG_SECURE while visible.
+ * with FLAG_SECURE while visible. The token value is never echoed, logged or
+ * copied anywhere - only its shape is validated.
  */
 @Composable
 fun SetupRoute(
@@ -59,120 +110,383 @@ fun SetupScreen(
     modifier: Modifier = Modifier,
 ) {
     SecureScreen()
-    Scaffold(modifier = modifier) { padding ->
-        Column(
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val urlFocus = remember { FocusRequester() }
+    val tokenFocus = remember { FocusRequester() }
+    val errorSummary = remember { BringIntoViewRequester() }
+    var urlTouched by remember { mutableStateOf(false) }
+    var tokenTouched by remember { mutableStateOf(false) }
+    val localNetwork = rememberLocalNetworkPermission(context)
+
+    LaunchedEffect(state.error) {
+        if (state.error != null) errorSummary.bringIntoView()
+    }
+
+    val localUrlError = remember(state.serverUrl) {
+        if (state.serverUrl.isBlank()) {
+            null
+        } else {
+            (ServerUrls.parse(state.serverUrl) as? ServerUrlResult.Invalid)?.reason
+        }
+    }
+    val localTokenError = remember(state.token) {
+        if (state.token.isBlank()) null else TokenFormat.validationMessage(state.token)
+    }
+    val showPermission = !localNetwork.granted && isLocalNetworkTarget(state.serverUrl)
+
+    DispatchScaffold(
+        modifier = modifier,
+    ) { padding ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .consumeWindowInsets(padding)
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Text("Connect to Dispatch", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "Self-hosted Dispatch server. Create an API token in the web app under " +
-                    "Settings \u2192 API tokens, then paste it here. The token is stored " +
-                    "sealed by Android Keystore and is never logged.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = state.serverUrl,
-                onValueChange = { onAction(SetupAction.ServerUrlChanged(it)) },
-                label = { Text("Server URL") },
-                placeholder = { Text("https://dispatch.example.com") },
-                singleLine = true,
-                enabled = state.inputsEnabled,
-                isError = state.urlError != null,
-                supportingText = state.urlError?.let { error -> { Text(error) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.token,
-                onValueChange = { onAction(SetupAction.TokenChanged(it)) },
-                label = { Text("API token") },
-                placeholder = { Text("dsp_\u2026") },
-                singleLine = true,
-                enabled = state.inputsEnabled,
-                isError = state.tokenError != null,
-                supportingText = state.tokenError?.let { error -> { Text(error) } },
-                visualTransformation = if (state.tokenVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    TextButton(
-                        onClick = { onAction(SetupAction.ToggleTokenVisibility) },
-                        enabled = state.inputsEnabled,
-                    ) {
-                        Text(if (state.tokenVisible) "Hide" else "Show")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = DispatchSpacing.xxl, vertical = DispatchSpacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg),
             ) {
-                Button(
-                    onClick = { onAction(SetupAction.TestConnection) },
-                    enabled = state.canTest,
-                ) {
-                    if (state.phase == SetupState.Phase.Testing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 8.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Text("Testing\u2026")
+                BrandMark()
+                Text(
+                    stringResource(R.string.setup_title),
+                    style = DispatchTypography.headline,
+                )
+                Text(
+                    stringResource(R.string.setup_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DispatchTheme.colors.textMuted,
+                )
+                SecureEntryNote()
+                DispatchTextField(
+                    value = state.serverUrl,
+                    onValueChange = { onAction(SetupAction.ServerUrlChanged(it)) },
+                    label = stringResource(R.string.setup_server_url),
+                    placeholder = stringResource(R.string.setup_server_url_placeholder),
+                    enabled = state.inputsEnabled,
+                    isError = state.urlError != null || (urlTouched && localUrlError != null),
+                    supportingText = state.urlError
+                        ?: (if (urlTouched) localUrlError else null)
+                        ?: stringResource(R.string.setup_server_url_helper),
+                    leadingIcon = DispatchIcons.Server,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            urlTouched = true
+                            tokenFocus.requestFocus()
+                        },
+                    ),
+                    modifier = Modifier
+                        .focusRequester(urlFocus)
+                        .onFocusChanged { if (!it.isFocused) urlTouched = true },
+                )
+                DispatchTextField(
+                    value = state.token,
+                    onValueChange = { onAction(SetupAction.TokenChanged(it)) },
+                    label = stringResource(R.string.setup_api_token),
+                    placeholder = stringResource(R.string.setup_api_token_placeholder),
+                    enabled = state.inputsEnabled,
+                    isError = state.tokenError != null || (tokenTouched && localTokenError != null),
+                    supportingText = state.tokenError
+                        ?: (if (tokenTouched) localTokenError else null)
+                        ?: stringResource(R.string.setup_api_token_helper),
+                    leadingIcon = DispatchIcons.Key,
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { onAction(SetupAction.ToggleTokenVisibility) },
+                            enabled = state.inputsEnabled,
+                        ) {
+                            Icon(
+                                if (state.tokenVisible) DispatchIcons.VisibilityOff else DispatchIcons.Visibility,
+                                contentDescription = stringResource(
+                                    if (state.tokenVisible) CoreR.string.common_hide_token else CoreR.string.common_show_token,
+                                ),
+                            )
+                        }
+                    },
+                    visualTransformation = if (state.tokenVisible) {
+                        VisualTransformation.None
                     } else {
-                        Text("Test connection")
-                    }
+                        PasswordVisualTransformation()
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            tokenTouched = true
+                            focusManager.clearFocus()
+                            onAction(SetupAction.TestConnection)
+                        },
+                    ),
+                    modifier = Modifier
+                        .focusRequester(tokenFocus)
+                        .onFocusChanged { if (!it.isFocused) tokenTouched = true },
+                )
+                if (showPermission) {
+                    LocalNetworkCard(
+                        denied = localNetwork.denied,
+                        onAllow = localNetwork.request,
+                    )
                 }
-            }
-            state.error?.let { message ->
-                Text(message, color = MaterialTheme.colorScheme.error)
-            }
-            if (state.phase == SetupState.Phase.Tested) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text("Connected", style = MaterialTheme.typography.titleMedium)
-                        state.identity?.let { identity ->
-                            Text(identity.displayName, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "@${identity.username}" +
-                                    if (identity.isInstanceAdmin) " \u00b7 instance admin" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        state.serverVersion?.let { version ->
-                            Text(
-                                "Server version $version",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            "Token scopes are not exposed by /auth/me in M0; " +
-                                "the web token page lists them.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Button(
-                    onClick = { onAction(SetupAction.Save) },
-                    enabled = state.canSave,
+                DispatchPrimaryButton(
+                    text = if (state.phase == SetupState.Phase.Testing) {
+                        stringResource(R.string.setup_testing)
+                    } else {
+                        stringResource(R.string.setup_test_connection)
+                    },
+                    onClick = {
+                        urlTouched = true
+                        tokenTouched = true
+                        focusManager.clearFocus()
+                        onAction(SetupAction.TestConnection)
+                    },
+                    enabled = state.canTest,
+                    loading = state.phase == SetupState.Phase.Testing,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Save and continue")
+                )
+                state.error?.let { message ->
+                    ErrorBanner(
+                        message = message,
+                        modifier = Modifier.bringIntoViewRequester(errorSummary),
+                    )
                 }
+                if (state.phase == SetupState.Phase.Tested) {
+                    ConnectedCard(state = state)
+                    DispatchPrimaryButton(
+                        text = if (state.phase == SetupState.Phase.Saving) {
+                            stringResource(R.string.setup_saving)
+                        } else {
+                            stringResource(R.string.setup_save_continue)
+                        },
+                        onClick = { onAction(SetupAction.Save) },
+                        enabled = state.canSave,
+                        loading = state.phase == SetupState.Phase.Saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandMark() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.md),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(DispatchIcons.Projects, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
+        }
+        Text(
+            stringResource(R.string.setup_brand),
+            style = DispatchTypography.brand,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** Lock chip + one line: the screen is FLAG_SECURE and the token never leaves memory unsealed. */
+@Composable
+private fun SecureEntryNote() {
+    val colors = DispatchTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs)) {
+        Surface(
+            color = colors.accentContainer,
+            contentColor = colors.onAccentContainer,
+            shape = DispatchShapes.pill,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = DispatchSpacing.md, vertical = DispatchSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+            ) {
+                Icon(DispatchIcons.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                Text(stringResource(CoreR.string.common_secure_entry), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Text(
+            stringResource(CoreR.string.common_secure_entry_detail),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textMuted,
+        )
+    }
+}
+
+/** The Android 17 local-network permission rationale and request. */
+@Composable
+private fun LocalNetworkCard(denied: Boolean, onAllow: () -> Unit) {
+    val colors = DispatchTheme.colors
+    Surface(
+        color = colors.warningContainer,
+        contentColor = colors.onWarningContainer,
+        shape = DispatchShapes.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(DispatchSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+            ) {
+                Icon(DispatchIcons.Offline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.setup_local_network_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            Text(
+                stringResource(R.string.setup_local_network_body),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (denied) {
+                Text(
+                    stringResource(R.string.setup_local_network_denied),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            TextButton(
+                onClick = onAllow,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onWarningContainer),
+            ) {
+                Text(stringResource(R.string.setup_local_network_allow))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectedCard(state: SetupState) {
+    val colors = DispatchTheme.colors
+    Surface(
+        color = colors.successContainer,
+        contentColor = colors.onSuccessContainer,
+        shape = DispatchShapes.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(DispatchSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+            ) {
+                Icon(DispatchIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.setup_connected_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            state.identity?.let { identity ->
+                Text(identity.displayName, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.setup_username, identity.username) +
+                        if (identity.isInstanceAdmin) {
+                            " \u00b7 " + stringResource(R.string.setup_connected_admin)
+                        } else {
+                            ""
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            state.serverVersion?.let { version ->
+                Text(
+                    stringResource(R.string.setup_server_version, version),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text(
+                stringResource(R.string.setup_scopes_note),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+private class LocalNetworkPermissionState(
+    val granted: Boolean,
+    val denied: Boolean,
+    val request: () -> Unit,
+)
+
+/**
+ * Reads and requests ACCESS_LOCAL_NETWORK on Android 17+. Below API 37 the
+ * permission does not exist and access is always considered granted.
+ */
+@Composable
+private fun rememberLocalNetworkPermission(context: Context): LocalNetworkPermissionState {
+    var granted by remember(context) { mutableStateOf(hasLocalNetworkPermission(context)) }
+    var denied by remember(context) { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { result ->
+        granted = result
+        denied = !result
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = hasLocalNetworkPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return LocalNetworkPermissionState(granted, denied) { launcher.launch(ACCESS_LOCAL_NETWORK) }
+}
+
+private fun hasLocalNetworkPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < LOCAL_NETWORK_API ||
+        ContextCompat.checkSelfPermission(context, ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * True when the typed URL points at a private/LAN host that is not loopback.
+ * Loopback (adb reverse) never needs the local-network permission.
+ */
+internal fun isLocalNetworkTarget(urlText: String): Boolean {
+    val host = (ServerUrls.parse(urlText.trim()) as? ServerUrlResult.Valid)?.url?.host ?: return false
+    val loopback = host == "localhost" ||
+        host.endsWith(".localhost") ||
+        host == "::1" ||
+        host.startsWith("127.")
+    return !loopback && CleartextPolicy.isPrivateHost(host)
+}
+
+@Preview(name = "Connected card dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Connected card light", showBackground = true)
+@Composable
+private fun ConnectedCardPreview() {
+    DispatchTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(DispatchSpacing.xxl)) {
+                ConnectedCard(
+                    SetupState(
+                        phase = SetupState.Phase.Tested,
+                        identity = Identity("Ada Lovelace", "ada", isInstanceAdmin = true),
+                        serverVersion = "0.1.0",
+                    ),
+                )
             }
         }
     }

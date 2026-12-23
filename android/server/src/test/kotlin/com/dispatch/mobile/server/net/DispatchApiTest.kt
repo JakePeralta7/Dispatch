@@ -209,4 +209,21 @@ class DispatchApiTest {
         val error = runCatching { api().health() }.exceptionOrNull()
         assertTrue(error is ApiError.Transport)
     }
+
+    @Test
+    fun `local network denial is a typed transport error`() = runTest {
+        val denyingClient = OkHttpClient.Builder()
+            .addInterceptor { throw SecurityException("local network denied") }
+            .build()
+        val api = OkHttpDispatchApi(
+            server = ServerUrl("http", "127.0.0.1", mockWebServer.url("/").port),
+            token = "dsp_faketoken123456",
+            client = denyingClient,
+            sleeper = {},
+            now = { 0 },
+            jitter = { 0.0 },
+        )
+        val error = runCatching { api.health() }.exceptionOrNull()
+        assertTrue(error is ApiError.Transport)
+    }
 }

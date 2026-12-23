@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_server">Server</string>
+    <string name="settings_server_host">Connected server</string>
+    <string name="settings_server_none">Not configured</string>
+    <string name="settings_section_app">App</string>
+    <string name="settings_app_version">App version</string>
+    <string name="settings_min_server_version">Minimum server version</string>
+    <string name="settings_section_session">Session</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_sign_out_action">Sign out of this server</string>
+    <string name="settings_sign_out_title">Sign out?</string>
+    <string name="settings_sign_out_body">This removes the saved token from this device. You will need to paste a token again to reconnect.</string>
+    <string name="settings_sign_out_confirm">Sign out</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="settings_devtools">Devtools</string>
+    <string name="settings_devtools_detail">Connection log and build diagnostics</string>
+    <string name="settings_section_system">System</string>
+    <string name="settings_system">System</string>
+    <string name="settings_system_detail">Notifications, push and deep links</string>
+    <string name="settings_about_title">Dispatch for Android</string>
+    <string name="settings_about_body">Self-hosted task and project management.</string>
+    <string name="settings_about_version">Version %1$s</string>
+</resources>

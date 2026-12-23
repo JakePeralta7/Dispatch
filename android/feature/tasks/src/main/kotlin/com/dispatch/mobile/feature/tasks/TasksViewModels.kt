@@ -3,6 +3,7 @@ package com.dispatch.mobile.feature.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dispatch.mobile.server.ServerSession
+import com.dispatch.mobile.server.debug.DebugEventLog
 import com.dispatch.mobile.server.net.ApiError
 import com.dispatch.mobile.server.net.RealtimeEvent
 import com.dispatch.mobile.server.net.userMessage
@@ -18,11 +19,15 @@ import kotlinx.coroutines.launch
  * a refetch; nothing is appended to the list from a hint. The M0 socket is a
  * single foreground attempt (reconnect/backoff is M1) and is cancelled with
  * the ViewModel's entry-scoped store.
+ *
+ * Safe connection events go to [DebugEventLog] (Devtools) instead of the task
+ * list UI: status and ids only, never task text.
  */
 class TaskListViewModel(
     private val session: ServerSession,
     private val projectId: Long,
     projectName: String,
+    private val debugLog: DebugEventLog = DebugEventLog.shared,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaskListState(projectName = projectName))
     val state: StateFlow<TaskListState> = _state.asStateFlow()
@@ -50,17 +55,7 @@ class TaskListViewModel(
                 return@launch
             }
             try {
-                val tasks = api.tasks(projectId).map { task ->
-                    TaskSummary(
-                        id = task.id,
-                        key = task.key,
-                        title = task.title,
-                        status = task.status.name,
-                        priority = task.priority,
-                        dueDate = task.dueDate,
-                        version = task.version,
-                    )
-                }
+                val tasks = api.tasks(projectId).map { task -> task.toSummary() }
                 _state.update { reduceTaskList(it, TaskListAction.TasksLoaded(tasks)) }
             } catch (error: CancellationException) {
                 throw error
@@ -85,13 +80,15 @@ class TaskListViewModel(
                     RealtimeEvent.Connected -> updateRealtime(RealtimeStatus.Connected)
                     is RealtimeEvent.Subscribed -> updateRealtime(RealtimeStatus.Connected)
                     is RealtimeEvent.Activity -> {
-                        _state.update {
-                            reduceTaskList(it, TaskListAction.ActivityReceived(event.activityId, event.verb))
-                        }
+                        debugLog.record("Activity received (#${event.activityId ?: "?"})")
                         load()
                     }
-                    is RealtimeEvent.Resync -> load()
+                    is RealtimeEvent.Resync -> {
+                        debugLog.record("Resync requested")
+                        load()
+                    }
                     is RealtimeEvent.AccessRevoked -> {
+                        debugLog.record("Access revoked")
                         // Keep the REST-backed list; only the live channel is gone.
                         _state.update {
                             reduceTaskList(
@@ -101,6 +98,7 @@ class TaskListViewModel(
                         }
                     }
                     is RealtimeEvent.Unsubscribed -> {
+                        debugLog.record("Realtime unsubscribed")
                         _state.update {
                             reduceTaskList(
                                 it,
@@ -109,6 +107,7 @@ class TaskListViewModel(
                         }
                     }
                     is RealtimeEvent.Failed -> {
+                        debugLog.record("Realtime failed")
                         _state.update {
                             reduceTaskList(it, TaskListAction.RealtimeError(event.reason))
                         }
@@ -120,6 +119,9 @@ class TaskListViewModel(
     }
 
     private fun updateRealtime(status: RealtimeStatus) {
+        if (_state.value.realtime != status) {
+            debugLog.record("Realtime ${status.name.lowercase()}")
+        }
         _state.update { reduceTaskList(it, TaskListAction.RealtimeChanged(status)) }
     }
 }
@@ -154,26 +156,7 @@ class TaskDetailViewModel(
             }
             try {
                 val task = api.task(taskId)
-                _state.update {
-                    reduceTaskDetail(
-                        it,
-                        TaskDetailAction.Loaded(
-                            TaskDetailView(
-                                key = task.key,
-                                title = task.title,
-                                description = task.descriptionText,
-                                status = task.status.name,
-                                priority = task.priority,
-                                dueDate = task.dueDate,
-                                projectId = task.projectId,
-                                version = task.version,
-                                tags = task.tags.map { tag -> tag.name },
-                                subtaskTotal = task.subtaskTotal,
-                                subtaskDone = task.subtaskDone,
-                            ),
-                        ),
-                    )
-                }
+                _state.update { reduceTaskDetail(it, TaskDetailAction.Loaded(task.toDetailView())) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

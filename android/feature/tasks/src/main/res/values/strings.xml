@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_title">Tasks</string>
+    <string name="tasks_more_actions">Task actions</string>
+    <string name="tasks_refresh">Refresh</string>
+    <string name="tasks_sort">Sort tasks</string>
+    <string name="tasks_sort_default">Board order</string>
+    <string name="tasks_sort_due">Due date</string>
+    <string name="tasks_sort_priority">Priority</string>
+    <string name="tasks_sort_selected">Selected: %1$s</string>
+    <string name="tasks_filter_all">All</string>
+    <string name="tasks_filter_label">Filter by status</string>
+    <string name="tasks_offline">Offline - showing the last loaded tasks</string>
+    <string name="tasks_empty_title">No tasks yet</string>
+    <string name="tasks_empty_detail">This project has no tasks you can see.</string>
+    <string name="tasks_empty_filtered_title">Nothing matches</string>
+    <string name="tasks_empty_filtered_detail">No tasks have this status. Choose All to see everything.</string>
+    <string name="tasks_show_all">Show all</string>
+    <string name="tasks_error_default">Could not load tasks.</string>
+    <string name="tasks_open_task">Open %1$s</string>
+    <string name="tasks_assignee">Assigned to %1$s</string>
+    <string name="tasks_unassigned">Unassigned</string>
+    <plurals name="tasks_count">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+
+    <string name="task_detail_title">Task</string>
+    <string name="task_detail_error_default">Could not load the task.</string>
+    <string name="task_detail_refresh">Refresh task</string>
+    <string name="task_detail_project">Project</string>
+    <string name="task_detail_assignee">Assignee</string>
+    <string name="task_detail_due">Due</string>
+    <string name="task_detail_subtasks">Subtasks</string>
+    <string name="task_detail_subtask_progress">%1$d of %2$d done</string>
+    <string name="task_detail_description">Description</string>
+    <string name="task_detail_no_description">No description.</string>
+    <string name="task_detail_tags">Tags</string>
+    <string name="task_detail_details">Details</string>
+    <string name="task_detail_version">Version</string>
+    <string name="task_detail_task_id">Task ID</string>
+    <string name="task_detail_status">Status</string>
+    <string name="task_detail_priority">Priority</string>
+    <string name="task_detail_read_only">Read-only in M0. Editing, comments and attachments arrive in M1.</string>
+    <string name="task_detail_subtask_done">Done</string>
+    <string name="task_detail_subtask_open">Open</string>
+    <string name="task_detail_subtask_progress_label">Subtask progress</string>
+</resources>

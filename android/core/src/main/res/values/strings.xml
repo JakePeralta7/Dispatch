@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_refresh">Refresh</string>
+    <string name="common_loading">Loading</string>
+    <string name="common_search">Search</string>
+    <string name="common_more">More options</string>
+    <string name="common_show">Show</string>
+    <string name="common_hide">Hide</string>
+    <string name="common_show_token">Show API token</string>
+    <string name="common_hide_token">Hide API token</string>
+    <string name="common_back_to_projects">Back to projects</string>
+    <string name="common_coming_m1">Coming in M1</string>
+    <string name="common_something_went_wrong">Something went wrong</string>
+    <string name="common_offline">Offline</string>
+    <string name="common_no_due_date">No due date</string>
+    <string name="common_read_only_m0">Read-only in M0. Editing and comments arrive in M1.</string>
+    <string name="common_dismiss">Dismiss</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_loading_content">Loading content</string>
+    <string name="common_assignee">Assignee</string>
+    <string name="common_unassigned">Unassigned</string>
+    <string name="common_priority_none">No priority</string>
+    <string name="common_priority_urgent">Urgent</string>
+    <string name="common_priority_high">High</string>
+    <string name="common_priority_medium">Medium</string>
+    <string name="common_priority_low">Low</string>
+    <string name="common_status_todo">To do</string>
+    <string name="common_status_in_progress">In progress</string>
+    <string name="common_status_done">Done</string>
+    <string name="common_today">Today</string>
+    <string name="common_tomorrow">Tomorrow</string>
+    <string name="common_due_today">Due today</string>
+    <string name="common_overdue">Overdue</string>
+    <string name="common_due_on">Due %1$s</string>
+    <string name="common_secure_entry">Secure entry</string>
+    <string name="common_secure_entry_detail">Your token is encrypted on this device and never logged.</string>
+    <string name="common_section_projects">Projects</string>
+    <string name="common_section_details">Details</string>
+    <plurals name="common_overdue_days">
+        <item quantity="one">Overdue %d day</item>
+        <item quantity="other">Overdue %d days</item>
+    </plurals>
+    <plurals name="common_project_count">
+        <item quantity="one">%d project</item>
+        <item quantity="other">%d projects</item>
+    </plurals>
+</resources>

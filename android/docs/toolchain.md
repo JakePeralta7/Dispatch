@@ -30,6 +30,7 @@ means updating both files.
 | androidx core-ktx | 1.19.1 |
 | JUnit4 / Turbine | 4.13.2 / 1.2.1 |
 | androidx.test ext:junit / runner | 1.3.0 / 1.7.0 (instrumented tests) |
+| Compose UI test (ui-test-junit4 / ui-test-manifest) | BOM-managed, no separate version | instrumented Setup semantics assertions and the manifest-provided test activity |
 
 WorkManager, Glance, Coil, CameraX, Firebase Messaging, zxing, biometric and
 browser are intentionally **not** pinned yet: no M0 code uses them, and the
@@ -70,8 +71,29 @@ tests; Android Keystore is exercised by the instrumented
 `SealedTokenStoreInstrumentedTest` (`:core:connectedDebugAndroidTest` on a
 device/emulator: seal/unseal, opaque noBackup file, corrupt-file recovery,
 per-server isolation, StrictMode main-thread check). JVM tests use the
-in-memory `TokenStore` fake from `:core` testFixtures. Compose UI tests are
-not part of M0.
+in-memory `TokenStore` fake from `:core` testFixtures. Compose UI tests run as
+instrumented tests: `SetupScreenTest` (`:feature:auth`) asserts the guided
+Setup semantics (the screen is FLAG_SECURE, so screenshots cannot cover it)
+and `LocalNetworkAccessTest` (`:app`) documents Android 17's local-network
+permission behavior. Gradle reinstalls the app for application connected
+tests, so run them on a dedicated device.
+
+## UI stack and platform behavior
+
+- `:core` owns the design system (`design/`): `DispatchTheme` with semantic
+  `DispatchColors`, complete light/dark/high-contrast M3 schemes
+  (`surfaceTint` transparent, dynamic colour never used), the type scale,
+  shapes/spacing tokens and hand-built icons; `ui/` holds the shared
+  primitives. `:app` owns the adaptive shell (bottom bar below 840 dp, rail
+  from 840 dp) around the unchanged Navigation3 routes.
+- Edge-to-edge (`enableEdgeToEdge()`), `safeDrawing` and IME insets, plus
+  `values`/`values-night` window themes and system bar icon appearance.
+- Android 17 local network: `ACCESS_LOCAL_NETWORK` is declared and Setup
+  offers a contextual request. Measured on the API 37.1 emulator (2026-12-23)
+  with the permission denied: loopback TCP works and `10.0.2.2` TCP is not
+  refused by the platform (a closed port times out). The declaration stays
+  for builds that enforce the documented runtime permission, and a denied
+  LAN socket is mapped to a typed transport error instead of a crash.
 
 ## Lint
 

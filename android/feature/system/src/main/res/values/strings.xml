@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_title">System</string>
+    <string name="system_purpose">How Dispatch talks to Android: notifications, push and background work.</string>
+    <string name="system_planned_channels">Notification channels and deep links</string>
+    <string name="system_planned_push">Push token registration behind PushTokenProvider</string>
+    <string name="system_planned_work">Background jobs: token retry and unread badge refresh</string>
+</resources>

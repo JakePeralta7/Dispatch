@@ -96,6 +96,10 @@ class OkHttpDispatchApi(
             client.newCall(request).execute()
         } catch (error: IOException) {
             throw ApiError.Transport(error)
+        } catch (error: SecurityException) {
+            // Android 17 can refuse LAN sockets without ACCESS_LOCAL_NETWORK;
+            // that surfaces as a SecurityException, not an IOException.
+            throw ApiError.Transport(IOException("Local network access denied", error))
         }
         response.use {
             val body = it.body.string()

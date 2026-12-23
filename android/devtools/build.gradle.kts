@@ -7,6 +7,7 @@ android {
 }
 
 dependencies {
-    // Diagnostics read the version gate constant.
+    // Design-system primitives and the diagnostics' version gate.
+    implementation(project(":core"))
     implementation(project(":server"))
 }

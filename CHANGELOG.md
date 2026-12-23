@@ -410,6 +410,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Android UI/UX redesign (EAB-132): `:core` now carries a Dispatch design
+  system (semantic colour roles for status/priority/due/connection on top of a
+  complete light/dark/high-contrast M3 scheme with transparent surface tint,
+  a 3:1 control border separate from decorative hairlines, the 28/24/20/16/14/12
+  type scale with mono reserved for keys/counts, shape/spacing tokens,
+  hand-built 24 dp icons and shared primitives). The chip-launcher Home is
+  replaced by an adaptive shell (bottom navigation below 840 dp, navigation
+  rail from 840 dp) covering Projects, Inbox, Approvals and Settings, with
+  Navigation3 route keys and entry-scoped ViewModel retention unchanged.
+  Setup gains a guided, secure-entry layout with inline validation, IME
+  actions, a tested-identity card and the Android 17 local-network permission
+  explanation; Projects, task list, task detail and the new grouped Settings
+  screen use hairline rows, status/priority/due chips, skeletons, inline error
+  banners and pull-to-refresh that keeps content. Edge-to-edge with
+  light/dark system bars and values/values-night window themes; dynamic colour
+  stays off to protect the amber identity. Task list debug telemetry moved to
+  Devtools, and placeholder screens now read as user-facing "Coming in M1".
+
 - `POST /api/v1/projects/import` accepts optional `source`, `column_map` and
   `project_name` form fields (the default stays the native archive); the import
   report adds `source`/`mapping` and each import message an optional `row`.

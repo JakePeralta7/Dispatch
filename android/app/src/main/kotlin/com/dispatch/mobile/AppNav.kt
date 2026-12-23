@@ -2,11 +2,13 @@ package com.dispatch.mobile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.dispatch.mobile.core.design.DispatchIcons
 import com.dispatch.mobile.devtools.DevtoolsScreen
 import com.dispatch.mobile.feature.approvals.ApprovalsScreen
 import com.dispatch.mobile.feature.home.HomeRoute
@@ -66,6 +68,27 @@ internal fun routeKey(route: AppRoute): String = when (route) {
     DevtoolsKey -> "devtools"
 }
 
+/** The four top-level destinations of the adaptive shell. */
+internal enum class TopLevelDestination(
+    val route: AppRoute,
+    val labelRes: Int,
+    val icon: ImageVector,
+) {
+    Projects(HomeKey, R.string.app_nav_projects, DispatchIcons.Projects),
+    Inbox(InboxKey, R.string.app_nav_inbox, DispatchIcons.Inbox),
+    Approvals(ApprovalsKey, R.string.app_nav_approvals, DispatchIcons.Approvals),
+    Settings(SettingsKey, R.string.app_nav_settings, DispatchIcons.Settings),
+}
+
+/** Which tab a route belongs to; project/task/search routes belong to Projects. */
+internal fun topLevelOf(route: AppRoute?): TopLevelDestination? = when (route) {
+    HomeKey, is ProjectTasksKey, is TaskDetailKey, SearchKey -> TopLevelDestination.Projects
+    InboxKey -> TopLevelDestination.Inbox
+    ApprovalsKey -> TopLevelDestination.Approvals
+    SettingsKey, SystemKey, DevtoolsKey -> TopLevelDestination.Settings
+    else -> null
+}
+
 @Composable
 fun DispatchNav(
     session: ServerSession,
@@ -82,81 +105,123 @@ fun DispatchNav(
     val routeKeys = backStack.mapNotNull { route -> (route as? AppRoute)?.let(::routeKey) }.toSet()
     LaunchedEffect(routeKeys) { holder.retain(routeKeys) }
     val back: () -> Unit = { backStack.removeLastOrNull() }
+    val current = backStack.lastOrNull() as? AppRoute
+
     fun push(route: AppRoute) {
         // Guard against double taps pushing two entries that would share a key.
         if (backStack.lastOrNull() != route) backStack.add(route)
     }
-    NavDisplay(
-        backStack = backStack,
-        onBack = back,
-        entryProvider = { route ->
-            when (route) {
-                HomeKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(HomeKey), holder) {
-                        HomeRoute(
-                            session = session,
-                            showDevtools = BuildConfig.DEBUG,
-                            onSignOut = onSignOut,
-                            onOpenProject = { id, name -> push(ProjectTasksKey(id, name)) },
-                            onOpenInbox = { push(InboxKey) },
-                            onOpenApprovals = { push(ApprovalsKey) },
-                            onOpenSearch = { push(SearchKey) },
-                            onOpenSettings = { push(SettingsKey) },
-                            onOpenSystem = { push(SystemKey) },
-                            onOpenDevtools = { push(DevtoolsKey) },
-                        )
+
+    // Top-level destinations are tabs: the shell keeps Home as the root and at
+    // most one tab above it, so Back always returns to Projects and no two
+    // entries ever share a route key.
+    fun select(destination: TopLevelDestination) {
+        while (backStack.size > 1) backStack.removeLastOrNull()
+        if (destination.route != HomeKey) backStack.add(destination.route)
+    }
+
+    val selected = topLevelOf(current)
+    // The bar belongs to the tab roots; pushed screens (task list/detail,
+    // search, system, devtools) keep their back arrow and full height.
+    val showNavigation = current == HomeKey ||
+        current == InboxKey ||
+        current == ApprovalsKey ||
+        current == SettingsKey
+
+    AdaptiveShell(
+        showNavigation = showNavigation,
+        selected = selected,
+        onSelect = ::select,
+    ) {
+        NavDisplay(
+            backStack = backStack,
+            onBack = back,
+            entryProvider = { route ->
+                when (route) {
+                    HomeKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(HomeKey), holder) {
+                            HomeRoute(
+                                session = session,
+                                onOpenProject = { id, name -> push(ProjectTasksKey(id, name)) },
+                                onOpenSearch = { push(SearchKey) },
+                                onOpenSettings = { select(TopLevelDestination.Settings) },
+                            )
+                        }
                     }
-                }
-                is ProjectTasksKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(route), holder) {
-                        TaskListRoute(
-                            session = session,
-                            projectId = route.projectId,
-                            projectName = route.projectName,
-                            onBack = back,
-                            onOpenTask = { taskId, projectName -> push(TaskDetailKey(taskId, projectName)) },
-                        )
+                    is ProjectTasksKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(route), holder) {
+                            TaskListRoute(
+                                session = session,
+                                projectId = route.projectId,
+                                projectName = route.projectName,
+                                onBack = back,
+                                onOpenTask = { taskId, projectName -> push(TaskDetailKey(taskId, projectName)) },
+                            )
+                        }
                     }
-                }
-                is TaskDetailKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(route), holder) {
-                        TaskDetailRoute(
-                            session = session,
-                            taskId = route.taskId,
-                            projectName = route.projectName,
-                            onBack = back,
-                        )
-                    }
-                }
-                InboxKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(InboxKey), holder) { InboxScreen(onBack = back) }
-                }
-                ApprovalsKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(ApprovalsKey), holder) { ApprovalsScreen(onBack = back) }
-                }
-                SearchKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(SearchKey), holder) { SearchScreen(onBack = back) }
-                }
-                SettingsKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(SettingsKey), holder) { SettingsScreen(onBack = back) }
-                }
-                SystemKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(SystemKey), holder) { SystemScreen(onBack = back) }
-                }
-                DevtoolsKey -> NavEntry(route) {
-                    EntryViewModelScope(routeKey(DevtoolsKey), holder) {
-                        // Debug builds only; nothing links here in release.
-                        if (BuildConfig.DEBUG) {
-                            DevtoolsScreen(
-                                serverHost = entry.host,
-                                appVersion = appVersion,
+                    is TaskDetailKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(route), holder) {
+                            TaskDetailRoute(
+                                session = session,
+                                taskId = route.taskId,
+                                projectName = route.projectName,
                                 onBack = back,
                             )
                         }
                     }
+                    InboxKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(InboxKey), holder) {
+                            InboxScreen(onBackToProjects = { select(TopLevelDestination.Projects) })
+                        }
+                    }
+                    ApprovalsKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(ApprovalsKey), holder) {
+                            ApprovalsScreen(onBackToProjects = { select(TopLevelDestination.Projects) })
+                        }
+                    }
+                    SearchKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(SearchKey), holder) {
+                            SearchScreen(
+                                onBack = back,
+                                onBackToProjects = { select(TopLevelDestination.Projects) },
+                            )
+                        }
+                    }
+                    SettingsKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(SettingsKey), holder) {
+                            SettingsScreen(
+                                serverHost = entry.host,
+                                appVersion = appVersion,
+                                showDevtools = BuildConfig.DEBUG,
+                                onOpenDevtools = { push(DevtoolsKey) },
+                                onOpenSystem = { push(SystemKey) },
+                                onSignOut = onSignOut,
+                            )
+                        }
+                    }
+                    SystemKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(SystemKey), holder) {
+                            SystemScreen(
+                                onBack = back,
+                                onBackToProjects = { select(TopLevelDestination.Projects) },
+                            )
+                        }
+                    }
+                    DevtoolsKey -> NavEntry(route) {
+                        EntryViewModelScope(routeKey(DevtoolsKey), holder) {
+                            // Debug builds only; nothing links here in release.
+                            if (BuildConfig.DEBUG) {
+                                DevtoolsScreen(
+                                    serverHost = entry.host,
+                                    appVersion = appVersion,
+                                    onBack = back,
+                                )
+                            }
+                        }
+                    }
+                    else -> NavEntry(route) { }
                 }
-                else -> NavEntry(route) { }
-            }
-        },
-    )
+            },
+        )
+    }
 }

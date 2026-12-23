@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="approvals_title">Approvals</string>
+    <string name="approvals_purpose">Requests waiting for your decision, with their votes and history.</string>
+    <string name="approvals_planned_detail">Read-only approval detail with votes and history</string>
+    <string name="approvals_planned_decide">Decide actions once the server enforces step-up</string>
+</resources>

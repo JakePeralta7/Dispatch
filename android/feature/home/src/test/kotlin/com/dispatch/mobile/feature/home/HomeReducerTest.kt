@@ -16,6 +16,7 @@ class HomeReducerTest {
         assertEquals(HomeState.Phase.Ready, ready.phase)
         assertEquals(1, ready.projects.size)
         assertFalse(ready.isEmpty)
+        assertFalse(ready.refreshing)
     }
 
     @Test
@@ -33,11 +34,40 @@ class HomeReducerTest {
     }
 
     @Test
-    fun `refresh clears the previous error`() {
+    fun `refresh keeps loaded rows and clears the previous error`() {
+        val ready = reduce(HomeState(), HomeAction.ProjectsLoaded(listOf(project)))
+        val failed = reduce(ready, HomeAction.LoadFailed("boom"))
+        assertEquals(HomeState.Phase.Ready, failed.phase)
+        assertEquals(1, failed.projects.size)
+
+        val refreshed = reduce(failed, HomeAction.Refresh)
+        assertTrue(refreshed.refreshing)
+        assertEquals(null, refreshed.error)
+        assertEquals(HomeState.Phase.Ready, refreshed.phase)
+        assertEquals(ready.projects, refreshed.projects)
+    }
+
+    @Test
+    fun `refresh with no rows returns to the loading state`() {
         val failed = reduce(HomeState(), HomeAction.LoadFailed("boom"))
         val refreshed = reduce(failed, HomeAction.Refresh)
         assertEquals(HomeState.Phase.Loading, refreshed.phase)
-        assertEquals(null, refreshed.error)
+        assertTrue(refreshed.refreshing)
+    }
+
+    @Test
+    fun `connection strip reflects the data state`() {
+        assertEquals(HomeConnection.Connecting, HomeState().connection)
+        assertEquals(
+            HomeConnection.Offline,
+            reduce(HomeState(), HomeAction.LoadFailed("boom")).connection,
+        )
+        val ready = reduce(HomeState(), HomeAction.ProjectsLoaded(listOf(project)))
+        assertEquals(HomeConnection.Connected, ready.connection)
+        assertEquals(
+            HomeConnection.Stale,
+            reduce(ready, HomeAction.LoadFailed("boom")).connection,
+        )
     }
 
     @Test

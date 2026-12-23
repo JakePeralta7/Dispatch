@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">Projects</string>
+    <string name="home_app_title">Dispatch</string>
+    <string name="home_connection_connected">Connected</string>
+    <string name="home_connection_connecting">Connecting</string>
+    <string name="home_connection_offline">Offline</string>
+    <string name="home_connection_stale">Showing saved results</string>
+    <string name="home_server_actions">Server actions</string>
+    <string name="home_refresh">Refresh</string>
+    <string name="home_open_settings">Server settings</string>
+    <string name="home_projects_header">Projects</string>
+    <string name="home_empty_title">No projects yet</string>
+    <string name="home_empty_detail">This account is not a member of any project. Ask a Dispatch admin to add you, then refresh.</string>
+    <string name="home_error_default">Could not load projects.</string>
+    <string name="home_open_project">Open %1$s</string>
+    <string name="home_project_meta">%1$s · %2$s</string>
+    <plurals name="home_project_count">
+        <item quantity="one">%d project</item>
+        <item quantity="other">%d projects</item>
+    </plurals>
+</resources>

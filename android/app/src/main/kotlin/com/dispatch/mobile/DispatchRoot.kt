@@ -1,5 +1,6 @@
 package com.dispatch.mobile
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,8 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dispatch.mobile.core.design.DispatchTheme
+import com.dispatch.mobile.core.ui.DispatchScaffold
 import com.dispatch.mobile.core.ui.LoadingState
 import com.dispatch.mobile.feature.auth.ServerSessionSetupGateway
 import com.dispatch.mobile.feature.auth.SetupRoute
@@ -30,36 +32,36 @@ sealed interface ActiveServerState {
  */
 @Composable
 fun DispatchRoot(container: AppContainer) {
-    DispatchTheme {
-        val session = container.session
-        val holder: EntryViewModelStoreHolder = viewModel()
-        var signingOut by remember { mutableStateOf(false) }
-        LaunchedEffect(signingOut) {
-            if (signingOut) {
-                session.disconnect()
-                holder.clearAll()
-                signingOut = false
-            }
+    val session = container.session
+    val holder: EntryViewModelStoreHolder = viewModel()
+    var signingOut by remember { mutableStateOf(false) }
+    LaunchedEffect(signingOut) {
+        if (signingOut) {
+            session.disconnect()
+            holder.clearAll()
+            signingOut = false
         }
-        val active by produceState<ActiveServerState>(ActiveServerState.Loading, session) {
-            session.activeServer.collect { entry ->
-                value = entry?.let { ActiveServerState.Configured(it) } ?: ActiveServerState.None
-            }
+    }
+    val active by produceState<ActiveServerState>(ActiveServerState.Loading, session) {
+        session.activeServer.collect { entry ->
+            value = entry?.let { ActiveServerState.Configured(it) } ?: ActiveServerState.None
         }
-        when (val current = active) {
-            ActiveServerState.Loading -> LoadingState("Starting Dispatch")
-            ActiveServerState.None -> EntryViewModelScope("setup", holder) {
-                SetupRoute(
-                    gateway = ServerSessionSetupGateway(session),
-                    onSaved = {},
-                )
-            }
-            is ActiveServerState.Configured -> DispatchNav(
-                session = session,
-                entry = current.entry,
-                appVersion = BuildConfig.VERSION_NAME,
-                onSignOut = { signingOut = true },
+    }
+    when (val current = active) {
+        ActiveServerState.Loading -> DispatchScaffold { padding ->
+            LoadingState(modifier = Modifier.padding(padding))
+        }
+        ActiveServerState.None -> EntryViewModelScope("setup", holder) {
+            SetupRoute(
+                gateway = ServerSessionSetupGateway(session),
+                onSaved = {},
             )
         }
+        is ActiveServerState.Configured -> DispatchNav(
+            session = session,
+            entry = current.entry,
+            appVersion = BuildConfig.VERSION_NAME,
+            onSignOut = { signingOut = true },
+        )
     }
 }
