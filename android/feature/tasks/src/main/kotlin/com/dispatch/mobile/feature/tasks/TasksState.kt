@@ -18,6 +18,8 @@ data class TaskListState(
     val tasks: List<TaskSummary> = emptyList(),
     val error: String? = null,
     val realtime: RealtimeStatus = RealtimeStatus.Disconnected,
+    /** A realtime problem shown as a banner; the REST-backed list stays visible. */
+    val realtimeError: String? = null,
     /** Safe hints only: activity id + verb, never task text. */
     val activityLog: List<String> = emptyList(),
     val projectName: String = "",
@@ -36,6 +38,7 @@ sealed interface TaskListAction {
     data class TasksLoaded(val tasks: List<TaskSummary>) : TaskListAction
     data class LoadFailed(val message: String) : TaskListAction
     data class RealtimeChanged(val status: RealtimeStatus) : TaskListAction
+    data class RealtimeError(val message: String) : TaskListAction
     data class ActivityReceived(val activityId: Long?, val verb: String) : TaskListAction
     data class ProjectNameKnown(val name: String) : TaskListAction
 }
@@ -48,7 +51,14 @@ fun reduceTaskList(state: TaskListState, action: TaskListAction): TaskListState 
         error = null,
     )
     is TaskListAction.LoadFailed -> state.copy(phase = TaskListState.Phase.Failed, error = action.message)
-    is TaskListAction.RealtimeChanged -> state.copy(realtime = action.status)
+    is TaskListAction.RealtimeChanged -> state.copy(
+        realtime = action.status,
+        realtimeError = if (action.status == RealtimeStatus.Connected) null else state.realtimeError,
+    )
+    is TaskListAction.RealtimeError -> state.copy(
+        realtime = RealtimeStatus.Disconnected,
+        realtimeError = action.message,
+    )
     is TaskListAction.ActivityReceived -> {
         val hint = "${action.activityId?.let { "#$it " } ?: ""}${action.verb}"
         state.copy(activityLog = (listOf(hint) + state.activityLog).take(MAX_ACTIVITY_HINTS))

@@ -5,7 +5,7 @@
 #   scripts/check.sh :feature:tasks      # one module (+ what it depends on)
 #
 # Environment: ANDROID_HOME or ANDROID_SDK_ROOT must point at an Android SDK
-# with platforms;android-37 (minor 0) and build-tools;37.0.0. JAVA_HOME must be
+# with platforms;android-37.1 and build-tools;37.0.0. JAVA_HOME must be
 # a JDK 17+; when unset this script falls back to a Gradle-provisioned JDK if
 # one exists, then to `java` on PATH.
 set -euo pipefail

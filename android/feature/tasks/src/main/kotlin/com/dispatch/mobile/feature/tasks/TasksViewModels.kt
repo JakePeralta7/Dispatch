@@ -6,6 +6,7 @@ import com.dispatch.mobile.server.ServerSession
 import com.dispatch.mobile.server.net.ApiError
 import com.dispatch.mobile.server.net.RealtimeEvent
 import com.dispatch.mobile.server.net.userMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,7 @@ import kotlinx.coroutines.launch
  * Task list + realtime. REST is authoritative: an activity frame only triggers
  * a refetch; nothing is appended to the list from a hint. The M0 socket is a
  * single foreground attempt (reconnect/backoff is M1) and is cancelled with
- * the ViewModel.
+ * the ViewModel's entry-scoped store.
  */
 class TaskListViewModel(
     private val session: ServerSession,
@@ -61,6 +62,8 @@ class TaskListViewModel(
                     )
                 }
                 _state.update { reduceTaskList(it, TaskListAction.TasksLoaded(tasks)) }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 val message = (error as? ApiError)?.userMessage() ?: "Could not load tasks."
                 _state.update { reduceTaskList(it, TaskListAction.LoadFailed(message)) }
@@ -72,10 +75,11 @@ class TaskListViewModel(
         viewModelScope.launch {
             val entry = session.activeEntry() ?: return@launch
             val api = session.activeApi() ?: return@launch
+            val realtime = session.realtime(api, entry) ?: return@launch
             _state.update {
                 reduceTaskList(it, TaskListAction.RealtimeChanged(RealtimeStatus.Connecting))
             }
-            session.realtime(api, entry).connect(listOf(projectId)).collect { event ->
+            realtime.connect(listOf(projectId)).collect { event ->
                 when (event) {
                     RealtimeEvent.Connecting -> updateRealtime(RealtimeStatus.Connecting)
                     RealtimeEvent.Connected -> updateRealtime(RealtimeStatus.Connected)
@@ -88,16 +92,26 @@ class TaskListViewModel(
                     }
                     is RealtimeEvent.Resync -> load()
                     is RealtimeEvent.AccessRevoked -> {
+                        // Keep the REST-backed list; only the live channel is gone.
                         _state.update {
-                            reduceTaskList(it, TaskListAction.LoadFailed("Access to this project was revoked."))
+                            reduceTaskList(
+                                it,
+                                TaskListAction.RealtimeError("Access to this project was revoked."),
+                            )
                         }
-                        updateRealtime(RealtimeStatus.Disconnected)
+                    }
+                    is RealtimeEvent.Unsubscribed -> {
+                        _state.update {
+                            reduceTaskList(
+                                it,
+                                TaskListAction.RealtimeError("Realtime unsubscribed: ${event.reason ?: "unknown"}"),
+                            )
+                        }
                     }
                     is RealtimeEvent.Failed -> {
                         _state.update {
-                            reduceTaskList(it, TaskListAction.LoadFailed(event.reason))
+                            reduceTaskList(it, TaskListAction.RealtimeError(event.reason))
                         }
-                        updateRealtime(RealtimeStatus.Disconnected)
                     }
                     is RealtimeEvent.Closed -> updateRealtime(RealtimeStatus.Disconnected)
                 }
@@ -160,6 +174,8 @@ class TaskDetailViewModel(
                         ),
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 val message = (error as? ApiError)?.userMessage() ?: "Could not load the task."
                 _state.update { reduceTaskDetail(it, TaskDetailAction.LoadFailed(message)) }

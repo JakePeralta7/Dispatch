@@ -8,6 +8,9 @@ android {
     testFixtures {
         enable = true
     }
+    defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 }
 
 dependencies {
@@ -23,4 +26,8 @@ dependencies {
     debugApi(libs.compose.ui.tooling)
     testFixturesApi(libs.junit)
     testFixturesApi(libs.kotlinx.coroutines.test)
+    // On-device SealedTokenStore/Keystore proof (androidTest).
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }

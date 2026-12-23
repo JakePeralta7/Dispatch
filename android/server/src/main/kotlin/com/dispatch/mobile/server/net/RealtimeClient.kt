@@ -88,6 +88,7 @@ sealed interface RealtimeEvent {
     ) : RealtimeEvent
     data class Resync(val projectId: Long?) : RealtimeEvent
     data class AccessRevoked(val projectId: Long) : RealtimeEvent
+    data class Unsubscribed(val projectId: Long, val reason: String?) : RealtimeEvent
     data class Failed(val reason: String) : RealtimeEvent
     data class Closed(val code: Int, val reason: String) : RealtimeEvent
 }
@@ -110,6 +111,8 @@ class RealtimeClient(
         trySend(RealtimeEvent.Connecting)
         val ticket = try {
             ticketProvider()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
         } catch (_: Exception) {
             trySend(RealtimeEvent.Failed("Could not get a realtime ticket."))
             close()
@@ -144,7 +147,12 @@ class RealtimeClient(
                             ),
                         )
                         is WsFrame.ResyncRequired -> trySend(RealtimeEvent.Resync(frame.projectId))
-                        is WsFrame.Unsubscribed -> trySend(RealtimeEvent.AccessRevoked(frame.projectId))
+                        is WsFrame.Unsubscribed ->
+                            if (frame.reason == "access_revoked") {
+                                trySend(RealtimeEvent.AccessRevoked(frame.projectId))
+                            } else {
+                                trySend(RealtimeEvent.Unsubscribed(frame.projectId, frame.reason))
+                            }
                         is WsFrame.ServerError -> trySend(RealtimeEvent.Failed(frame.message.ifBlank { frame.code }))
                         WsFrame.Pong -> Unit
                         is WsFrame.Unknown -> Unit

@@ -16,6 +16,9 @@ compose value and this document in the same commit.
 | `PostgreSQL image` | `postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | `.github/workflows/ci.yml`, `compose.yaml` |
 | `setup-uv action` | `v10.4.2@36300bab3f61b84e19f32b6bd26b7897f3c7e951` | `.github/workflows/ci.yml` |
 | `setup-node action` | `v7.2.0@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | `.github/workflows/ci.yml` |
+| `setup-java action` | `v4.9.1@cf277c60eb25467037889841efdb72551f06f6c3` | `.github/workflows/ci.yml` |
+| `setup-android action` | `v3.2.2@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407` | `.github/workflows/ci.yml` |
+| `setup-gradle action` | `v4.4.3@ed408507eac070d1f99cc633dbcf757c94c7933a` | `.github/workflows/ci.yml` |
 | `uv image (Dockerfile)` | `0.13.7` | `Dockerfile` |
 | `ruff target` | `py314` | `pyproject.toml` `[tool.ruff]` |
 

@@ -18,7 +18,9 @@ import okhttp3.OkHttpClient
  */
 class AppContainer(context: Context) {
     val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(TransportSecurityInterceptor())
+        // A network interceptor runs for every hop, including redirects, so the
+        // cleartext guard cannot be bypassed by a redirect to a public http host.
+        .addNetworkInterceptor(TransportSecurityInterceptor())
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()

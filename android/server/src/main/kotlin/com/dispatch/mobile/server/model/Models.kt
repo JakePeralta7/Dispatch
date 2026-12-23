@@ -14,8 +14,8 @@ import kotlinx.serialization.json.Json
  * fallback is documented in docs/toolchain.md as the chosen path.
  *
  * Unknown properties are ignored on purpose: the server may add fields. The
- * contract test keeps the *consumed* set honest, and sanitized fixtures are
- * decoded strictly in tests so a fixture drift is caught too.
+ * contract test keeps the *consumed* set honest, validates sanitized fixtures
+ * recursively against `web/openapi.json` and decodes them into these DTOs.
  */
 @Serializable
 data class UserRef(
@@ -143,11 +143,5 @@ object DispatchJson {
         ignoreUnknownKeys = true
         explicitNulls = false
         coerceInputValues = true
-    }
-
-    /** Tests decode fixtures with this to prove the DTOs cover every fixture field. */
-    val strict: Json = Json {
-        ignoreUnknownKeys = false
-        explicitNulls = false
     }
 }

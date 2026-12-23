@@ -30,6 +30,13 @@ data class ServerEntry(
 ) {
     fun toServerUrl(): ServerUrl = ServerUrl(scheme, host, port, basePath)
 
+    /** Registry entries can come from disk; never throw on a corrupt one. */
+    fun toServerUrlOrNull(): ServerUrl? = try {
+        toServerUrl()
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     companion object {
         /** Stable id per origin+base path: re-adding a server replaces its entry instead of duplicating it. */
         fun create(url: ServerUrl, label: String, now: Long): ServerEntry = ServerEntry(
@@ -58,6 +65,9 @@ data class ServerRegistryState(
 
 /** Pure state transitions + JSON codec, unit-tested without Android. */
 object ServerRegistryCodec {
+    private val ID = Regex("[a-f0-9]{24}")
+    private val HOST = Regex("[A-Za-z0-9._:\\-\\[\\]]+")
+
     fun encode(state: ServerRegistryState): String =
         DispatchJson.default.encodeToString(ServerRegistryState.serializer(), state)
 
@@ -69,9 +79,27 @@ object ServerRegistryCodec {
         } catch (_: Exception) {
             return ServerRegistryState()
         }
-        val servers = parsed.servers.filter { it.id.isNotBlank() && it.host.isNotBlank() }
+        val servers = parsed.servers.filter(::isValid)
         val active = parsed.activeServerId?.takeIf { id -> servers.any { it.id == id } }
         return ServerRegistryState(active, servers)
+    }
+
+    /**
+     * Metadata is attacker-influenced only through disk corruption, but it is
+     * validated anyway: id shape, host characters, scheme, port bounds and a
+     * URL that [ServerUrl] itself accepts.
+     */
+    fun isValid(entry: ServerEntry): Boolean {
+        if (!ID.matches(entry.id)) return false
+        if (entry.label.length > 100) return false
+        if (entry.host.isBlank() || entry.host.length > 253 || !HOST.matches(entry.host)) return false
+        if (entry.scheme != "http" && entry.scheme != "https") return false
+        if (entry.port !in 1..65535) return false
+        if (entry.basePath.isNotEmpty()) {
+            if (!entry.basePath.startsWith("/") || entry.basePath.endsWith("/")) return false
+            if (entry.basePath.split('/').any { it == "." || it == ".." }) return false
+        }
+        return entry.toServerUrlOrNull() != null
     }
 
     fun upsert(state: ServerRegistryState, entry: ServerEntry): ServerRegistryState {
@@ -154,9 +182,15 @@ object ServerScopedDataStores {
     fun forServer(context: Context, serverId: String): DataStore<Preferences> =
         stores.getOrPut(serverId) {
             PreferenceDataStoreFactory.create(
-                produceFile = {
-                    File(context.filesDir, "servers/${serverId.ifBlank { "unknown" }}.preferences_pb")
-                },
+                produceFile = { namespaceFile(context.filesDir, serverId) },
             )
         }
+
+    /** Hashes the id: a hostile or corrupt value can never escape `filesDir/servers`. */
+    fun namespaceFile(baseDir: File, serverId: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(serverId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(File(baseDir, "servers"), digest.take(32) + ".preferences_pb")
+    }
 }

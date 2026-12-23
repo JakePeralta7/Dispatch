@@ -72,6 +72,43 @@ class RealtimeClientTest {
     }
 
     @Test
+    fun `unsubscribed frames distinguish revoked access from a normal unsubscribe`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().withWebSocketUpgrade(
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        webSocket.send("""{"type":"unsubscribed","project_id":7,"reason":"access_revoked"}""")
+                        webSocket.send("""{"type":"unsubscribed","project_id":8,"reason":"client_request"}""")
+                        webSocket.close(1000, "done")
+                    }
+                },
+            ),
+        )
+        server.start()
+        try {
+            val client = RealtimeClient(
+                server = ServerUrl("http", "127.0.0.1", server.url("/").port),
+                ticketProvider = { Ticket("tkt_test", 60) },
+                client = OkHttpClient(),
+            )
+            val events = withTimeout(10_000) { client.connect(listOf(7, 8)).take(4).toList() }
+            assertEquals(
+                listOf(
+                    RealtimeEvent.Connecting,
+                    RealtimeEvent.Connected,
+                    RealtimeEvent.AccessRevoked(7),
+                    RealtimeEvent.Unsubscribed(8, "client_request"),
+                ),
+                events,
+            )
+            delay(200)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun `ticket failure is reported without connecting`() = runBlocking {
         val client = RealtimeClient(
             server = ServerUrl("http", "10.0.2.2", 8888),

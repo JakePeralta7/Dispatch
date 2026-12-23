@@ -9,6 +9,9 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * AndroidKeyStore-backed token sealing.
@@ -20,9 +23,12 @@ import javax.crypto.SecretKey
  * is excluded from both cloud backup and device transfer; the manifest also
  * disables backup. A corrupt or undecryptable file reads as absent and is
  * deleted, which forces a clean re-pair instead of a crash loop.
+ *
+ * All Keystore crypto and file I/O runs on `Dispatchers.IO`, never on the
+ * caller's (main) thread.
  */
 class SealedTokenStore(private val directory: File) : TokenStore {
-    override fun put(serverId: String, token: String) {
+    override suspend fun put(serverId: String, token: String) = withContext(Dispatchers.IO) {
         require(serverId.isNotBlank()) { "serverId is required" }
         require(token.isNotBlank()) { "token is required" }
         directory.mkdirs()
@@ -43,20 +49,22 @@ class SealedTokenStore(private val directory: File) : TokenStore {
         }
     }
 
-    override fun get(serverId: String): String? {
+    override suspend fun get(serverId: String): String? = withContext(Dispatchers.IO) {
         val file = fileFor(serverId)
-        if (!file.isFile) return null
-        return try {
+        if (!file.isFile) return@withContext null
+        try {
             val bytes = file.readBytes()
             if (bytes.size <= 1 + IV_LENGTH || bytes[0] != VERSION) {
                 file.delete()
-                return null
+                return@withContext null
             }
             val iv = bytes.copyOfRange(1, 1 + IV_LENGTH)
             val ciphertext = bytes.copyOfRange(1 + IV_LENGTH, bytes.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, sealingKey(), javax.crypto.spec.GCMParameterSpec(TAG_BITS, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Exception) {
             // Wrong key (app data restored from another device), corruption or
             // a revoked key: treat as signed out and remove the unusable file.
@@ -65,11 +73,14 @@ class SealedTokenStore(private val directory: File) : TokenStore {
         }
     }
 
-    override fun delete(serverId: String) {
+    override suspend fun delete(serverId: String) = withContext(Dispatchers.IO) {
         fileFor(serverId).delete()
+        Unit
     }
 
-    override fun has(serverId: String): Boolean = fileFor(serverId).isFile
+    override suspend fun has(serverId: String): Boolean = withContext(Dispatchers.IO) {
+        fileFor(serverId).isFile
+    }
 
     private fun fileFor(serverId: String): File {
         val digest = MessageDigest.getInstance("SHA-256")

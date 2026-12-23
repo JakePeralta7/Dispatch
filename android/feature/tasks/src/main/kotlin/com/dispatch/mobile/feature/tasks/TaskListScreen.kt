@@ -132,6 +132,14 @@ private fun RealtimeBar(state: TaskListState) {
             Surface(color = color, shape = CircleShape, modifier = Modifier.size(8.dp)) {}
             Text("Realtime: $label", style = MaterialTheme.typography.labelMedium)
         }
+        state.realtimeError?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         if (state.activityLog.isNotEmpty()) {
             Text(
                 "Recent activity hints (ids and verbs only)",

@@ -44,6 +44,7 @@ fun HomeRoute(
     onOpenSettings: () -> Unit,
     onOpenSystem: () -> Unit,
     onOpenDevtools: () -> Unit,
+    showDevtools: Boolean = false,
     viewModel: HomeViewModel = viewModel(
         factory = viewModelFactory { initializer { HomeViewModel(session) } },
     ),
@@ -59,6 +60,7 @@ fun HomeRoute(
         onOpenSettings = onOpenSettings,
         onOpenSystem = onOpenSystem,
         onOpenDevtools = onOpenDevtools,
+        showDevtools = showDevtools,
     )
 }
 
@@ -74,6 +76,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenSystem: () -> Unit,
     onOpenDevtools: () -> Unit,
+    showDevtools: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -112,7 +115,9 @@ fun HomeScreen(
                 AssistChip(onClick = onOpenSearch, label = { Text("Search") })
                 AssistChip(onClick = onOpenSettings, label = { Text("Settings") })
                 AssistChip(onClick = onOpenSystem, label = { Text("System") })
-                AssistChip(onClick = onOpenDevtools, label = { Text("Devtools") })
+                if (showDevtools) {
+                    AssistChip(onClick = onOpenDevtools, label = { Text("Devtools") })
+                }
             }
             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
             Text(

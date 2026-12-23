@@ -31,7 +31,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dispatch.mobile.core.security.SecureScreen
-import com.dispatch.mobile.server.ServerSession
 
 /**
  * M0 manual setup: server URL + `dsp_` token. The token is created in the web
@@ -40,10 +39,10 @@ import com.dispatch.mobile.server.ServerSession
  */
 @Composable
 fun SetupRoute(
-    session: ServerSession,
+    gateway: SetupGateway,
     onSaved: () -> Unit,
     viewModel: SetupViewModel = viewModel(
-        factory = viewModelFactory { initializer { SetupViewModel(session) } },
+        factory = viewModelFactory { initializer { SetupViewModel(gateway) } },
     ),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -83,6 +82,7 @@ fun SetupScreen(
                 label = { Text("Server URL") },
                 placeholder = { Text("https://dispatch.example.com") },
                 singleLine = true,
+                enabled = state.inputsEnabled,
                 isError = state.urlError != null,
                 supportingText = state.urlError?.let { error -> { Text(error) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -94,6 +94,7 @@ fun SetupScreen(
                 label = { Text("API token") },
                 placeholder = { Text("dsp_\u2026") },
                 singleLine = true,
+                enabled = state.inputsEnabled,
                 isError = state.tokenError != null,
                 supportingText = state.tokenError?.let { error -> { Text(error) } },
                 visualTransformation = if (state.tokenVisible) {
@@ -103,7 +104,10 @@ fun SetupScreen(
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
-                    TextButton(onClick = { onAction(SetupAction.ToggleTokenVisibility) }) {
+                    TextButton(
+                        onClick = { onAction(SetupAction.ToggleTokenVisibility) },
+                        enabled = state.inputsEnabled,
+                    ) {
                         Text(if (state.tokenVisible) "Hide" else "Show")
                     }
                 },

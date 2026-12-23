@@ -38,11 +38,12 @@ class ServerSession(
     fun api(url: ServerUrl, token: String): DispatchApi =
         OkHttpDispatchApi(url, token, httpClient, json, retryPolicy)
 
-    /** Builds an API client for a saved server, or null when its token is gone. */
+    /** Builds an API client for a saved server, or null when its token or metadata is gone. */
     suspend fun activeApi(): DispatchApi? {
         val entry = activeEntry() ?: return null
+        val url = entry.toServerUrlOrNull() ?: return null
         val token = tokenFor(entry) ?: return null
-        return api(entry.toServerUrl(), token)
+        return api(url, token)
     }
 
     suspend fun save(url: ServerUrl, label: String, token: String): ServerEntry {
@@ -64,12 +65,14 @@ class ServerSession(
         api: DispatchApi,
         entry: ServerEntry,
         pingIntervalMs: Long = 30_000,
-    ): RealtimeClient = RealtimeClient(
-        server = entry.toServerUrl(),
-        ticketProvider = { api.mintWsTicket() },
-        client = httpClient,
-        pingIntervalMs = pingIntervalMs,
-    )
+    ): RealtimeClient? = entry.toServerUrlOrNull()?.let { url ->
+        RealtimeClient(
+            server = url,
+            ticketProvider = { api.mintWsTicket() },
+            client = httpClient,
+            pingIntervalMs = pingIntervalMs,
+        )
+    }
 }
 
 /** Health version gate: an old server may not have the endpoints this app needs. */

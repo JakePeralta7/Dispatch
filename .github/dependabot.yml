@@ -79,3 +79,12 @@ updates:
         patterns: ["*"]
     schedule:
       interval: weekly
+
+  # The Android subproject has its own Gradle catalog and wrapper.
+  - package-ecosystem: gradle
+    directory: "/android"
+    groups:
+      android-gradle:
+        patterns: ["*"]
+    schedule:
+      interval: weekly

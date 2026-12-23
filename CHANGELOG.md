@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native Android client M0 (`android/`, EAB-132): Kotlin/Compose subproject
+  with a fixed 12-module graph, AndroidKeyStore-sealed `dsp_` token storage,
+  typed REST/WebSocket client, manual server setup, projects/tasks screens and
+  a path-filtered Android CI job (`android: Android SDK 37.1, JDK 17, assembleDebug,
+  lintDebug, testDebugUnitTest`). Push, inbox, approvals, search, offline
+  support and the release workflow remain M1; no Firebase configuration is
+  committed.
 - Time tracking & timesheets (EAB-101 / E21, migration `0025`):
   manual time entries (1-86400s, local work date, `billable` flag defaulting
   true) and a single per-user start/stop timer on tasks, task totals vs the

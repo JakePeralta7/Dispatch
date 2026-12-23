@@ -29,6 +29,7 @@ means updating both files.
 | androidx lifecycle (runtime/viewmodel compose) | 2.11.0 |
 | androidx core-ktx | 1.19.1 |
 | JUnit4 / Turbine | 4.13.2 / 1.2.1 |
+| androidx.test ext:junit / runner | 1.3.0 / 1.7.0 (instrumented tests) |
 
 WorkManager, Glance, Coil, CameraX, Firebase Messaging, zxing, biometric and
 browser are intentionally **not** pinned yet: no M0 code uses them, and the
@@ -61,9 +62,12 @@ Generation can replace this later without touching the HTTP layer.
 ## Test stack
 
 JUnit4 + kotlinx-coroutines-test + Turbine on the JVM; MockWebServer for wire
-tests; Android Keystore is exercised only on a device (JVM tests use the
-in-memory `TokenStore` fake from `:core` testFixtures). Compose UI and
-instrumented tests are not part of M0.
+tests; Android Keystore is exercised by the instrumented
+`SealedTokenStoreInstrumentedTest` (`:core:connectedDebugAndroidTest` on a
+device/emulator: seal/unseal, opaque noBackup file, corrupt-file recovery,
+per-server isolation, StrictMode main-thread check). JVM tests use the
+in-memory `TokenStore` fake from `:core` testFixtures. Compose UI tests are
+not part of M0.
 
 ## Lint
 

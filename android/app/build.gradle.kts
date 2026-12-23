@@ -6,7 +6,8 @@ android {
     namespace = "com.dispatch.mobile"
     defaultConfig {
         applicationId = "com.dispatch.mobile"
-        // CI stamps the version code/name from the android/vX.Y.Z tag; local builds are 0.1.0.
+        // Placeholders for local builds. The planned android-release workflow
+        // (M1) stamps these from an android/vX.Y.Z tag; nothing does yet.
         versionCode = 1
         versionName = "0.1.0"
     }

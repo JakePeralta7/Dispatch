@@ -3,15 +3,17 @@ package com.dispatch.mobile.core.security
 /**
  * Sealed storage for `dsp_` API tokens.
  *
- * Implementations must never expose a token through `toString`, logging or a
- * backup. The Android implementation is [SealedTokenStore]; JVM tests use the
- * in-memory fake from `testFixtures`.
+ * Every operation is suspend and must do its work off the main thread (the
+ * Android implementation dispatches Keystore crypto and file I/O to
+ * `Dispatchers.IO`). Implementations must never expose a token through
+ * `toString`, logging or a backup. The Android implementation is
+ * [SealedTokenStore]; JVM tests use the in-memory fake from `testFixtures`.
  */
 interface TokenStore {
-    fun put(serverId: String, token: String)
-    fun get(serverId: String): String?
-    fun delete(serverId: String)
-    fun has(serverId: String): Boolean
+    suspend fun put(serverId: String, token: String)
+    suspend fun get(serverId: String): String?
+    suspend fun delete(serverId: String)
+    suspend fun has(serverId: String): Boolean
 }
 
 /** Shape checks for a Dispatch API token; the value itself is never logged. */

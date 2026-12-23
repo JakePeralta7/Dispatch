@@ -33,6 +33,9 @@ cd android && ./gradlew :app:installDebug
 
 A single module: `android/scripts/check.sh :feature:tasks`.
 
+Instrumented Keystore test (needs a device/emulator):
+`cd android && ./gradlew :core:connectedDebugAndroidTest`.
+
 The one Gradle task that must stay green before review:
 `assembleDebug lintDebug testDebugUnitTest`.
 

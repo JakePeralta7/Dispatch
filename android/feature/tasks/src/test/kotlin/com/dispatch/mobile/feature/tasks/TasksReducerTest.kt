@@ -50,6 +50,20 @@ class TasksReducerTest {
     }
 
     @Test
+    fun `realtime error keeps the loaded list and clears on reconnect`() {
+        val ready = reduceTaskList(TaskListState(), TaskListAction.TasksLoaded(listOf(task)))
+        val errored = reduceTaskList(ready, TaskListAction.RealtimeError("Realtime connection failed."))
+        assertEquals(ready.tasks, errored.tasks)
+        assertEquals(TaskListState.Phase.Ready, errored.phase)
+        assertEquals(RealtimeStatus.Disconnected, errored.realtime)
+        assertEquals("Realtime connection failed.", errored.realtimeError)
+        assertEquals(
+            null,
+            reduceTaskList(errored, TaskListAction.RealtimeChanged(RealtimeStatus.Connected)).realtimeError,
+        )
+    }
+
+    @Test
     fun `task detail loads and fails`() {
         val view = TaskDetailView("EAB-1", "T", "D", "Todo", "none", null, 5, 2, listOf("mobile"), 0, 0)
         val ready = reduceTaskDetail(TaskDetailState(), TaskDetailAction.Loaded(view))

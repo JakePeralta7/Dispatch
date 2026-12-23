@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dispatch.mobile.server.ServerSession
 import com.dispatch.mobile.server.net.userMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,8 @@ class HomeViewModel(private val session: ServerSession) : ViewModel() {
                     ProjectSummary(project.id, project.name, project.keyPrefix, project.role)
                 }
                 _state.update { reduce(it, HomeAction.ProjectsLoaded(projects)) }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 val message = (error as? com.dispatch.mobile.server.net.ApiError)?.userMessage()
                     ?: "Could not load projects."

@@ -269,6 +269,9 @@ def _repository_baseline() -> dict[str, str]:
         "PostgreSQL image": ci_postgres[0],
         "setup-uv action": _canonical_action_pin("astral-sh/setup-uv"),
         "setup-node action": _canonical_action_pin("actions/setup-node"),
+        "setup-java action": _canonical_action_pin("actions/setup-java"),
+        "setup-android action": _canonical_action_pin("android-actions/setup-android"),
+        "setup-gradle action": _canonical_action_pin("gradle/actions/setup-gradle"),
         "uv image (Dockerfile)": _docker_uv_version(),
         "ruff target": _ruff_target(),
     }

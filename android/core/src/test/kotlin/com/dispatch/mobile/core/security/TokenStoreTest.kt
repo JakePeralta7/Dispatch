@@ -1,5 +1,6 @@
 package com.dispatch.mobile.core.security
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,7 +9,7 @@ import org.junit.Test
 
 class TokenStoreTest {
     @Test
-    fun `in-memory store round-trips and deletes`() {
+    fun `in-memory store round-trips and deletes`() = runTest {
         val store = InMemoryTokenStore()
         assertFalse(store.has("srv"))
         store.put("srv", "dsp_token")
