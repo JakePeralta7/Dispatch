@@ -67,7 +67,7 @@ class SetupScreenTest {
                     state = SetupState(
                         serverUrl = "http://10.0.2.2:8888",
                         token = token,
-                        error = message,
+                        error = SetupFailure.Message(message),
                     ),
                     onAction = {},
                 )
