@@ -94,9 +94,21 @@ if (!existsSync(path.join(dist, 'icons', 'apple-touch-icon.png'))) {
   fail('missing icons/apple-touch-icon.png');
 }
 
+for (const shortcut of Array.isArray(manifest.shortcuts) ? manifest.shortcuts : []) {
+  if (!String(shortcut.url ?? '').startsWith('/')) {
+    fail(`shortcut ${shortcut.name ?? '?'} must point at a root-relative app path`);
+  }
+}
+
 const sw = readText('sw.js');
 if (sw) {
-  for (const marker of ['dispatch-', 'manifest.json', 'offline.html']) {
+  for (const marker of [
+    'dispatch-',
+    'manifest.json',
+    'offline.html',
+    "addEventListener('push'",
+    "addEventListener('notificationclick'",
+  ]) {
     if (!sw.includes(marker)) fail(`sw.js does not reference ${marker}`);
   }
 }

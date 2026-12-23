@@ -38,9 +38,17 @@ read at delivery time:
 
 All three run inside the existing E09 scheduler tick, so leadership, retry,
 dead letters and admin visibility are shared. A missing preference row means
-the defaults (in-app on, email on, daily digest at 08:00 in UTC). The
-scheduler loop reloads the runtime settings snapshot each pass, so SMTP edits
-apply without a restart.
+the defaults (in-app on, email on, push on, daily digest at 08:00 in UTC). The
+scheduler loop reloads the runtime settings snapshot each pass, so SMTP and
+VAPID edits apply without a restart.
+
+Web push is a third channel over the same durable rows: when web push is
+configured, a scan enqueues one idempotent `push.send` job per fresh unpushed
+notification of a user with a live subscription, and the handler re-checks
+the `push_enabled` preference, account state, project visibility and mutes
+before encrypting a generic, id-only payload for each device. See
+`docs/pwa.md` "Push notifications" for the VAPID setup, payload privacy and
+failure/cleanup rules.
 
 ## Data model
 
@@ -48,7 +56,8 @@ apply without a restart.
 | --- | --- |
 | `notification_preference` | One row per user: in-app/email switches, cadence, digest hour/timezone, optimistic `version`. |
 | `notification_mute` | Muted project or task (exactly one target per row; partial unique per user/target). |
-| `notification` | Durable per-user record: type, task/project links, activity link, title/body/url, JSONB payload, `read_at`, `emailed_at`. |
+| `notification` | Durable per-user record: type, task/project links, activity link, title/body/url, JSONB payload, `read_at`, `emailed_at`, `pushed_at`. |
+| `push_subscription` | One browser push endpoint per device with its `p256dh`/`auth` client keys, owner, labels, `last_used_at` and failure count (unique endpoint). |
 | `notification_unsubscribe_token` | SHA-256 of a footer token, expiry, last-use stamp. Reusable until expiry. |
 | `email_outbox` | Rendered subject/text/html, template key/version/context, status, attempts, max attempts, next attempt, last error, sent stamp, unique idempotency key. |
 | `email_action_token` | SHA-256 of a password-reset or invitation bearer, purpose, expiry, `used_at`. |
@@ -84,7 +93,10 @@ token or from MCP.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET/PUT /api/v1/notification-preferences` | Read / versioned update (`expected_version`, 409 `preference_conflict`). |
+| `GET/PUT /api/v1/notification-preferences` | Read / versioned update (`expected_version`, 409 `preference_conflict`); includes the `push_enabled` switch. |
+| `GET /api/v1/push/config` | Whether web push is enabled plus the public VAPID key (never the private one). |
+| `GET/POST /api/v1/push/subscriptions` | List / register the caller's push devices (endpoint + client keys, labels). |
+| `DELETE /api/v1/push/subscriptions?endpoint=` or `/{id}` | Remove this browser or a listed device (owner-scoped, idempotent 204). |
 | `GET /api/v1/notification-mutes` | List the caller's mutes with joined names. |
 | `POST /api/v1/notification-mutes` | Mute exactly one `project_id` or `task_id` (invisible target: 404). |
 | `DELETE /api/v1/notification-mutes/{id}` | Remove a mute (someone else's: 404). |
@@ -153,9 +165,11 @@ security surface (MFA, session management, security audit) is documented in
 
 ## Secrets and logging
 
-- The SMTP password is a runtime secret: Fernet ciphertext in
-  `app_setting_secret`, write-only in the API, never in the outbox, and only
-  present in the effective `Settings` snapshot as a `SecretStr`.
+- The SMTP password and the web-push VAPID private key are runtime secrets:
+  Fernet ciphertext in `app_setting_secret`, write-only in the API, never in
+  the outbox or a push payload, and only present in the effective `Settings`
+  snapshot as `SecretStr` values. Push endpoints and client keys are device
+  capability material: never returned by the API and never logged.
 - Transport errors are reduced to an exception type plus a redacted, bounded
   detail (`app.log_redaction.redact_text`) before they reach `last_error` or
   logs. Unsubscribe/action tokens and their hashes are never logged.
@@ -175,3 +189,8 @@ security surface (MFA, session management, security audit) is documented in
   action tokens. Failed and dead-letter outbox rows stay for admin retry.
 - The unsubscribe route still passes the normal CSRF middleware (the SPA
   primes `/auth/csrf` first); it is unauthenticated but not CSRF-exempt.
+- Web push is best effort: the push service may drop a message (TTL,
+  offline device) and there is no delivery receipt. Rotating VAPID keys
+  invalidates every subscription. The mobile target is Android; iOS/Safari
+  push is out of scope, and a browser that denies notifications simply keeps
+  in-app/email.

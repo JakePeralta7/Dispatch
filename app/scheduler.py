@@ -50,6 +50,7 @@ from app.services.notification_delivery import (
 )
 from app.services.reminders import handle_reminder_job, scan_due_reminders
 from app.services.settings import reload_effective_settings
+from app.services.web_push import handle_push_job, scan_push_notifications
 
 logger = logging.getLogger("dispatch.scheduler")
 
@@ -81,6 +82,7 @@ class SchedulerTickResult:
     automations_enqueued: int = 0
     emails_enqueued: int = 0
     digests_enqueued: int = 0
+    pushes_enqueued: int = 0
     jobs_claimed: int = 0
     jobs_succeeded: int = 0
     jobs_failed: int = 0
@@ -97,6 +99,9 @@ JOB_HANDLERS: dict[str, JobHandler] = {
     "automation.run": handle_automation_run,
     "email.send": handle_email_job,
     "notification.digest": handle_digest_job,
+    # Web push rides the same queue: the scan enqueues one job per fresh
+    # notification and this handler owns per-device delivery/cleanup.
+    "push.send": handle_push_job,
 }
 
 #: Kind -> terminal-failure reconciliation. A job that exhausts its attempts
@@ -310,7 +315,7 @@ async def run_scheduler_tick(
 ) -> SchedulerTickResult:
     """One bounded scheduler pass (safe to call from tests)."""
     moment = now if now is not None else utcnow()
-    reminders = automations = emails = digests = 0
+    reminders = automations = emails = digests = pushes = 0
     reclaimed = 0
     claimed = succeeded = failed = dead = 0
     async with session_factory() as db:
@@ -325,6 +330,8 @@ async def run_scheduler_tick(
         digests = await scan_notification_digests(db, settings, now=moment)
         immediate = await scan_immediate_notifications(db, settings, now=moment)
         emails += immediate
+        # Web push is best effort and off unless VAPID keys are configured.
+        pushes = await scan_push_notifications(db, settings, now=moment)
     for _ in range(settings.scheduler_batch_size):
         outcome = await run_one_job(
             session_factory, now=moment, settings=settings, event_bus=event_bus
@@ -352,6 +359,7 @@ async def run_scheduler_tick(
         automations_enqueued=automations,
         emails_enqueued=emails,
         digests_enqueued=digests,
+        pushes_enqueued=pushes,
         jobs_claimed=claimed,
         jobs_succeeded=succeeded,
         jobs_failed=failed,

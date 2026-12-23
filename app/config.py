@@ -88,6 +88,12 @@ RUNTIME_SETTING_KEYS: tuple[str, ...] = (
     "smtp_from_name",
     "smtp_timeout_seconds",
     "public_base_url",
+    "web_push_enabled",
+    "web_push_vapid_public_key",
+    "web_push_vapid_private_key",
+    "web_push_subject",
+    "web_push_ttl_seconds",
+    "web_push_timeout_seconds",
 )
 
 #: Every legacy env variable spelling for the moved runtime keys.
@@ -561,6 +567,45 @@ class Settings(BaseSettings):
     public_base_url: str = Field(
         default="http://localhost:8000",
         validation_alias=AliasChoices("DISPATCH_PUBLIC_BASE_URL", "PUBLIC_BASE_URL"),
+    )
+
+    # Web Push (VAPID) for the installable PWA. The private key is a
+    # write-only runtime secret encrypted with DISPATCH_SETTINGS_KEY; only the
+    # public key is ever returned to the browser. Generate a pair with
+    # `python -m app.cli generate-vapid-keys` and paste both into Settings.
+    web_push_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("DISPATCH_WEB_PUSH_ENABLED", "WEB_PUSH_ENABLED"),
+    )
+    web_push_vapid_public_key: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "DISPATCH_WEB_PUSH_VAPID_PUBLIC_KEY", "WEB_PUSH_VAPID_PUBLIC_KEY"
+        ),
+    )
+    web_push_vapid_private_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices(
+            "DISPATCH_WEB_PUSH_VAPID_PRIVATE_KEY", "WEB_PUSH_VAPID_PRIVATE_KEY"
+        ),
+    )
+    web_push_subject: str = Field(
+        default="mailto:admin@localhost",
+        validation_alias=AliasChoices("DISPATCH_WEB_PUSH_SUBJECT", "WEB_PUSH_SUBJECT"),
+    )
+    web_push_ttl_seconds: int = Field(
+        default=86400,
+        ge=0,
+        le=2419200,
+        validation_alias=AliasChoices("DISPATCH_WEB_PUSH_TTL_SECONDS", "WEB_PUSH_TTL_SECONDS"),
+    )
+    web_push_timeout_seconds: int = Field(
+        default=10,
+        ge=1,
+        le=120,
+        validation_alias=AliasChoices(
+            "DISPATCH_WEB_PUSH_TIMEOUT_SECONDS", "WEB_PUSH_TIMEOUT_SECONDS"
+        ),
     )
 
     @property

@@ -23,6 +23,7 @@ import {
   useNotificationPreferences,
   useUpdateNotificationPreferences,
 } from '../api/hooks';
+import { PushDevices } from '../features/settings/PushDevices';
 
 const CADENCE_OPTIONS = [
   { value: 'immediate', label: 'Immediately' },
@@ -83,6 +84,7 @@ export function NotificationPreferencesPage() {
         expected_version: form.version,
         in_app_enabled: form.in_app_enabled,
         email_enabled: form.email_enabled,
+        push_enabled: form.push_enabled,
         digest_cadence: form.digest_cadence,
         digest_hour: form.digest_hour,
         timezone: form.timezone,
@@ -166,6 +168,21 @@ export function NotificationPreferencesPage() {
             />
           </div>
 
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm font-medium text-fg-muted">Push notifications</p>
+              <p className="text-xs text-fg-faint">
+                Background alerts on devices you enable below. Turn off to stop every push while
+                keeping the subscriptions registered.
+              </p>
+            </div>
+            <Switch
+              aria-label="Push notifications"
+              checked={form.push_enabled}
+              onCheckedChange={(checked) => setForm({ ...form, push_enabled: checked })}
+            />
+          </div>
+
           <Field
             id="notification-cadence"
             label="Email cadence"
@@ -225,6 +242,8 @@ export function NotificationPreferencesPage() {
             Save preferences
           </Button>
         </section>
+
+        <PushDevices />
 
         <section
           aria-labelledby="notification-mutes"

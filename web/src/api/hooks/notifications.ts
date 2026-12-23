@@ -8,6 +8,8 @@ import {
   inboxUnreadCountQueryKey,
   notificationMutesQueryKey,
   notificationPreferencesQueryKey,
+  pushConfigQueryKey,
+  pushSubscriptionsQueryKey,
 } from '../queryKeys';
 import type {
   ActionStatus,
@@ -20,6 +22,9 @@ import type {
   NotificationMuteRead,
   NotificationPreferenceRead,
   NotificationPreferenceUpdatePayload,
+  PushConfigRead,
+  PushSubscriptionCreatePayload,
+  PushSubscriptionRead,
   UnsubscribeResult,
 } from '../types';
 import { primeCsrf } from './common';
@@ -87,6 +92,58 @@ export function useDeleteNotificationMute() {
       void queryClient.invalidateQueries({ queryKey: notificationMutesQueryKey });
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
       void queryClient.invalidateQueries({ queryKey: inboxUnreadCountQueryKey });
+    },
+  });
+}
+
+/** Web-push availability and the public VAPID key (GET /push/config). */
+export function usePushConfig(enabled = true) {
+  return useQuery({
+    queryKey: pushConfigQueryKey,
+    queryFn: ({ signal }) => apiGet<PushConfigRead>('/push/config', { signal }),
+    enabled,
+    staleTime: 60000,
+  });
+}
+
+/** The caller's registered push devices (GET /push/subscriptions). */
+export function usePushSubscriptions(enabled = true) {
+  return useQuery({
+    queryKey: pushSubscriptionsQueryKey,
+    queryFn: ({ signal }) => apiGet<Items<PushSubscriptionRead>>('/push/subscriptions', { signal }),
+    enabled,
+  });
+}
+
+/** Register this browser's push endpoint (POST /push/subscriptions). */
+export function useSubscribePush() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: PushSubscriptionCreatePayload) => {
+      await primeCsrf();
+      return apiPost<PushSubscriptionRead>('/push/subscriptions', payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pushSubscriptionsQueryKey });
+    },
+  });
+}
+
+/**
+ * Remove a push device: by endpoint for this browser (DELETE with the query
+ * parameter) or by id for another listed device.
+ */
+export function useRemovePushSubscription() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (target: { endpoint: string } | { id: number }) => {
+      await primeCsrf();
+      const suffix =
+        'endpoint' in target ? `?endpoint=${encodeURIComponent(target.endpoint)}` : `/${target.id}`;
+      return apiDelete<void>(`/push/subscriptions${suffix}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pushSubscriptionsQueryKey });
     },
   });
 }

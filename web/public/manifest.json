@@ -10,6 +10,7 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
+  "launch_handler": { "client_mode": "focus-existing" },
   "background_color": "#0e1013",
   "theme_color": "#0e1013",
   "categories": ["productivity", "business"],
@@ -44,6 +45,12 @@
       "name": "Inbox",
       "short_name": "Inbox",
       "url": "/inbox",
+      "icons": [{ "src": "/icons/pwa-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Approvals",
+      "short_name": "Approvals",
+      "url": "/approvals",
       "icons": [{ "src": "/icons/pwa-192.png", "sizes": "192x192" }]
     }
   ]

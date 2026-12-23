@@ -27,6 +27,7 @@ from app.api import (
     password_reset,
     project_import,
     projects,
+    push,
     recurrence,
     saved_filters,
     scheduler,
@@ -67,6 +68,7 @@ api_router.include_router(goals.router)
 api_router.include_router(time_tracking.router)
 api_router.include_router(inbox.router)
 api_router.include_router(notifications.router)
+api_router.include_router(push.router)
 api_router.include_router(overview.router)
 api_router.include_router(export.router)
 api_router.include_router(project_import.router)

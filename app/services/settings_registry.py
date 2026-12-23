@@ -173,6 +173,19 @@ class SecretStringField(StringField):
 
 
 @dataclass(frozen=True, slots=True)
+class ContactField(StringField):
+    """VAPID contact: a ``mailto:`` address or an https URL (RFC 8292)."""
+
+    def normalize(self, value: Any) -> Any:
+        normalized: str = super().normalize(value)
+        if normalized.startswith("mailto:") and "@" in normalized[len("mailto:") :]:
+            return normalized
+        if normalized.startswith("https://") and len(normalized) > len("https://"):
+            return normalized
+        raise ValueError("must be a mailto: address or an https URL")
+
+
+@dataclass(frozen=True, slots=True)
 class TimezoneField(StringField):
     """IANA timezone name (validated here so the scheduler never sees junk)."""
 
@@ -734,6 +747,72 @@ _EMAIL_FIELDS = (
     ),
 )
 
+_PUSH_FIELDS = (
+    BooleanField(
+        key="web_push_enabled",
+        section="push",
+        label="Enable web push",
+        description=(
+            "Send background push notifications to subscribed browsers and "
+            "installed PWAs. Requires both VAPID keys below; nothing is sent "
+            "while disabled."
+        ),
+        default=False,
+    ),
+    StringField(
+        key="web_push_vapid_public_key",
+        section="push",
+        label="VAPID public key",
+        description=(
+            "Base64url uncompressed P-256 public key. It is served to the browser as "
+            "the applicationServerKey; generate a pair with "
+            "`python -m app.cli generate-vapid-keys`."
+        ),
+        default="",
+    ),
+    SecretStringField(
+        key="web_push_vapid_private_key",
+        section="push",
+        label="VAPID private key",
+        description=(
+            "Base64url 32-byte P-256 private key that signs the VAPID JWT. Write-only: "
+            "stored encrypted and never returned. Omit or send an empty string to keep, "
+            "a non-empty string to replace, or null to clear."
+        ),
+        default="",
+    ),
+    ContactField(
+        key="web_push_subject",
+        section="push",
+        label="VAPID contact",
+        description=(
+            "Contact for the push service operator, as a mailto: address or an https URL."
+        ),
+        default="mailto:admin@localhost",
+    ),
+    IntegerField(
+        key="web_push_ttl_seconds",
+        section="push",
+        label="Message TTL (seconds)",
+        description=(
+            "How long the push service may hold an undelivered message; 0 means "
+            "deliver now or drop it."
+        ),
+        default=86400,
+        min=0,
+        max=2419200,
+    ),
+    IntegerField(
+        key="web_push_timeout_seconds",
+        section="push",
+        label="Delivery timeout (seconds)",
+        description="Network timeout for one push-service request.",
+        default=10,
+        min=1,
+        max=120,
+    ),
+)
+
 _SECURITY_FIELDS = (
     EnumField(
         key="mfa_enforcement",
@@ -1005,6 +1084,41 @@ SECTIONS: tuple[SettingSection, ...] = (
                 title="Delivery tuning",
                 description="Network timeout for one SMTP conversation.",
                 keys=("smtp_timeout_seconds",),
+                advanced=True,
+            ),
+        ),
+    ),
+    SettingSection(
+        id="push",
+        title="Web push",
+        description=(
+            "Background push notifications for the installable PWA via the Web Push "
+            "protocol with VAPID. The private key is encrypted at rest and write-only."
+        ),
+        fields=_PUSH_FIELDS,
+        groups=(
+            SettingGroup(
+                id="delivery",
+                title="Push delivery",
+                description="Turn web push on and set who the push service may contact.",
+                keys=("web_push_enabled", "web_push_subject", "web_push_ttl_seconds"),
+            ),
+            SettingGroup(
+                id="keys",
+                title="VAPID keys",
+                description=(
+                    "The application-server key pair browsers pin their subscription to. "
+                    "Generate one with `python -m app.cli generate-vapid-keys`."
+                ),
+                keys=("web_push_vapid_public_key", "web_push_vapid_private_key"),
+                visible_when=(("web_push_enabled", "true"),),
+                note="Used when web push is enabled.",
+            ),
+            SettingGroup(
+                id="tuning",
+                title="Delivery tuning",
+                description="Network timeout for one push-service request.",
+                keys=("web_push_timeout_seconds",),
                 advanced=True,
             ),
         ),

@@ -104,6 +104,11 @@ Compose file on your own machine.
   field updates made offline are queued with visible pending/synced/failed/
   conflict states and replayed on reconnect (conflicts are resolved, never
   overwritten silently). See `docs/pwa.md`.
+- **Web push notifications** - VAPID-backed background notifications for the
+  installed PWA, with per-device subscriptions and a per-user switch. Payloads
+  are encrypted and carry only generic text, opaque ids and a task deep link;
+  the private VAPID key is a write-only runtime secret. See `docs/pwa.md` and
+  `docs/notifications.md`.
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
 - **Account security** - TOTP multi-factor authentication with hashed

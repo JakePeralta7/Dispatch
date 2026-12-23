@@ -3,6 +3,7 @@ import { lazy, type ReactNode, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { RequireAuth, RequireSetup } from './components/guards';
+import { NotificationNavigator } from './components/NotificationNavigator';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { SetupPage } from './pages/SetupPage';
@@ -152,75 +153,84 @@ export function RouteBoundary() {
  */
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route element={<RouteBoundary />}>
-        <Route path="/setup" element={<SetupPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/unsubscribe" element={withSuspense(<UnsubscribePage />)} />
-        <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
-        <Route path="/reset-password" element={withSuspense(<ResetPasswordPage />)} />
-        <Route path="/accept-invitation" element={withSuspense(<AcceptInvitationPage />)} />
-        {/* Capability link: the token authorizes the API calls; no shell or auth. */}
-        <Route path="/forms/:token" element={withSuspense(<PublicFormPage />)} />
-        {/* Read-only portal-lite: the share token authorizes the public API only. */}
-        <Route path="/share/:token" element={withSuspense(<PublicSharePage />)} />
-        <Route element={<RequireSetup />}>
-          <Route element={<RequireAuth />}>
-            <Route element={<AppShell />}>
-              <Route index element={<HomePage />} />
-              <Route path="projects/:projectId" element={withSuspense(<ProjectPage />)} />
-              <Route
-                path="projects/:projectId/settings"
-                element={withSuspense(<ProjectSettingsPage />)}
-              />
-              <Route
-                path="projects/:projectId/forms"
-                element={withSuspense(<ProjectFormsPage />)}
-              />
-              <Route
-                path="workspaces/:workspaceId/settings"
-                element={withSuspense(<WorkspaceSettingsPage />)}
-              />
-              <Route path="projects/:projectId/webhooks" element={withSuspense(<WebhooksPage />)} />
-              <Route
-                path="projects/:projectId/dashboard"
-                element={withSuspense(<ProjectDashboardPage />)}
-              />
-              <Route path="timesheets" element={withSuspense(<TimesheetsPage />)} />
-              <Route path="projects/:projectId/workload" element={withSuspense(<WorkloadPage />)} />
-              <Route path="workload" element={withSuspense(<WorkloadPage />)} />
-              <Route path="dashboards" element={withSuspense(<DashboardsPage />)} />
-              <Route path="dashboards/:dashboardId" element={withSuspense(<DashboardPage />)} />
-              <Route path="goals" element={withSuspense(<GoalsPage />)} />
-              <Route path="portfolios" element={withSuspense(<PortfoliosPage />)} />
-              <Route path="strategy" element={withSuspense(<StrategyMapPage />)} />
-              <Route
-                path="projects/:projectId/automations"
-                element={withSuspense(<AutomationsPage />)}
-              />
-              <Route
-                path="workspaces/:workspaceId/templates"
-                element={withSuspense(<TemplatesPage />)}
-              />
-              <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
-              <Route path="approvals" element={withSuspense(<ApprovalsPage />)} />
-              <Route path="inbox" element={withSuspense(<InboxPage />)} />
-              <Route path="search" element={withSuspense(<SearchPage />)} />
-              <Route path="settings/tokens" element={withSuspense(<TokensPage />)} />
-              <Route
-                path="settings/notifications"
-                element={withSuspense(<NotificationPreferencesPage />)}
-              />
-              <Route path="settings" element={withSuspense(<SettingsPage />)} />
-              <Route path="settings/security" element={withSuspense(<SecurityPage />)} />
-              <Route path="security-audit" element={withSuspense(<SecurityAuditPage />)} />
-              <Route path="users" element={withSuspense(<AdminUsersPage />)} />
-              <Route path="scheduler" element={withSuspense(<AdminSchedulerPage />)} />
+    <>
+      <NotificationNavigator />
+      <Routes>
+        <Route element={<RouteBoundary />}>
+          <Route path="/setup" element={<SetupPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/unsubscribe" element={withSuspense(<UnsubscribePage />)} />
+          <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
+          <Route path="/reset-password" element={withSuspense(<ResetPasswordPage />)} />
+          <Route path="/accept-invitation" element={withSuspense(<AcceptInvitationPage />)} />
+          {/* Capability link: the token authorizes the API calls; no shell or auth. */}
+          <Route path="/forms/:token" element={withSuspense(<PublicFormPage />)} />
+          {/* Read-only portal-lite: the share token authorizes the public API only. */}
+          <Route path="/share/:token" element={withSuspense(<PublicSharePage />)} />
+          <Route element={<RequireSetup />}>
+            <Route element={<RequireAuth />}>
+              <Route element={<AppShell />}>
+                <Route index element={<HomePage />} />
+                <Route path="projects/:projectId" element={withSuspense(<ProjectPage />)} />
+                <Route
+                  path="projects/:projectId/settings"
+                  element={withSuspense(<ProjectSettingsPage />)}
+                />
+                <Route
+                  path="projects/:projectId/forms"
+                  element={withSuspense(<ProjectFormsPage />)}
+                />
+                <Route
+                  path="workspaces/:workspaceId/settings"
+                  element={withSuspense(<WorkspaceSettingsPage />)}
+                />
+                <Route
+                  path="projects/:projectId/webhooks"
+                  element={withSuspense(<WebhooksPage />)}
+                />
+                <Route
+                  path="projects/:projectId/dashboard"
+                  element={withSuspense(<ProjectDashboardPage />)}
+                />
+                <Route path="timesheets" element={withSuspense(<TimesheetsPage />)} />
+                <Route
+                  path="projects/:projectId/workload"
+                  element={withSuspense(<WorkloadPage />)}
+                />
+                <Route path="workload" element={withSuspense(<WorkloadPage />)} />
+                <Route path="dashboards" element={withSuspense(<DashboardsPage />)} />
+                <Route path="dashboards/:dashboardId" element={withSuspense(<DashboardPage />)} />
+                <Route path="goals" element={withSuspense(<GoalsPage />)} />
+                <Route path="portfolios" element={withSuspense(<PortfoliosPage />)} />
+                <Route path="strategy" element={withSuspense(<StrategyMapPage />)} />
+                <Route
+                  path="projects/:projectId/automations"
+                  element={withSuspense(<AutomationsPage />)}
+                />
+                <Route
+                  path="workspaces/:workspaceId/templates"
+                  element={withSuspense(<TemplatesPage />)}
+                />
+                <Route path="my-tasks" element={withSuspense(<MyTasksPage />)} />
+                <Route path="approvals" element={withSuspense(<ApprovalsPage />)} />
+                <Route path="inbox" element={withSuspense(<InboxPage />)} />
+                <Route path="search" element={withSuspense(<SearchPage />)} />
+                <Route path="settings/tokens" element={withSuspense(<TokensPage />)} />
+                <Route
+                  path="settings/notifications"
+                  element={withSuspense(<NotificationPreferencesPage />)}
+                />
+                <Route path="settings" element={withSuspense(<SettingsPage />)} />
+                <Route path="settings/security" element={withSuspense(<SecurityPage />)} />
+                <Route path="security-audit" element={withSuspense(<SecurityAuditPage />)} />
+                <Route path="users" element={withSuspense(<AdminUsersPage />)} />
+                <Route path="scheduler" element={withSuspense(<AdminSchedulerPage />)} />
+              </Route>
             </Route>
           </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+      </Routes>
+    </>
   );
 }

@@ -73,8 +73,14 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
+interface FakeClient {
+  focus?: () => Promise<void>;
+  postMessage?: (message: unknown) => void;
+}
+
 interface HarnessOptions {
   fetchImpl?: FetchLike;
+  clients?: FakeClient[];
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -84,6 +90,9 @@ function createHarness(options: HarnessOptions = {}) {
     options.fetchImpl ?? ((async () => jsonResponse({ items: [] })) as unknown as FetchLike);
   const fetchSpy = vi.fn(fetchImpl);
   const skipWaiting = vi.fn(async () => {});
+  const showNotification = vi.fn(async () => {});
+  const openWindow = vi.fn(async () => {});
+  const clients = options.clients ?? [{ postMessage: (message: unknown) => posted.push(message) }];
   const self = {
     location: new URL(ORIGIN + '/'),
     addEventListener: (type: string, handler: (event: unknown) => void) => {
@@ -92,9 +101,11 @@ function createHarness(options: HarnessOptions = {}) {
       listeners.set(type, list);
     },
     skipWaiting,
+    registration: { showNotification },
     clients: {
       claim: vi.fn(async () => {}),
-      matchAll: vi.fn(async () => [{ postMessage: (message: unknown) => posted.push(message) }]),
+      matchAll: vi.fn(async () => clients),
+      openWindow,
     },
   };
   const caches = new FakeCacheStorage(fetchSpy);
@@ -135,7 +146,17 @@ function createHarness(options: HarnessOptions = {}) {
     await Promise.allSettled(waits);
   };
 
-  return { caches, dispatch, dispatchExtendable, dispatchFetch, fetchSpy, posted, skipWaiting };
+  return {
+    caches,
+    dispatch,
+    dispatchExtendable,
+    dispatchFetch,
+    fetchSpy,
+    openWindow,
+    posted,
+    showNotification,
+    skipWaiting,
+  };
 }
 
 function getRequest(path: string): Request {
@@ -154,7 +175,7 @@ describe('service worker', () => {
 
     await harness.dispatchExtendable('install', {});
 
-    const shell = harness.caches.stores.get('dispatch-shell-v2');
+    const shell = harness.caches.stores.get('dispatch-shell-v3');
     expect(shell).toBeDefined();
     expect([...(shell?.entries.keys() ?? [])].sort()).toEqual(
       expect.arrayContaining([`${ORIGIN}/`, `${ORIGIN}/manifest.json`]),
@@ -206,7 +227,7 @@ describe('service worker', () => {
 
     const live = await harness.dispatchFetch(getRequest(path));
     expect(await live?.json()).toEqual({ items: [{ id: 1 }] });
-    const apiCache = harness.caches.stores.get('dispatch-api-v2');
+    const apiCache = harness.caches.stores.get('dispatch-api-v3');
     const stored = await apiCache?.match(new Request(ORIGIN + path));
     expect(Number(stored?.headers.get('X-Dispatch-Cached-At'))).toBeGreaterThan(0);
 
@@ -255,7 +276,7 @@ describe('service worker', () => {
       },
     });
     await harness.dispatchExtendable('install', {});
-    const shell = harness.caches.stores.get('dispatch-shell-v2');
+    const shell = harness.caches.stores.get('dispatch-shell-v3');
     await shell?.delete('/');
     online = false;
 
@@ -289,13 +310,13 @@ describe('service worker', () => {
   it('clears every API cache on request but keeps the shell', async () => {
     const harness = createHarness();
     await harness.dispatchFetch(getRequest('/api/v1/projects'));
-    expect(harness.caches.stores.has('dispatch-api-v2')).toBe(true);
+    expect(harness.caches.stores.has('dispatch-api-v3')).toBe(true);
     await harness.dispatchExtendable('install', {});
 
     await harness.dispatchExtendable('message', { data: { type: 'dispatch:clear-api-cache' } });
 
-    expect(harness.caches.stores.has('dispatch-api-v2')).toBe(false);
-    expect(harness.caches.stores.has('dispatch-shell-v2')).toBe(true);
+    expect(harness.caches.stores.has('dispatch-api-v3')).toBe(false);
+    expect(harness.caches.stores.has('dispatch-shell-v3')).toBe(true);
   });
 
   it('never stores non-SPA navigation documents as the app shell', async () => {
@@ -319,12 +340,93 @@ describe('service worker', () => {
 
     await harness.dispatchFetch(navigationRequest('/api/v1/projects'));
     await harness.dispatchFetch(navigationRequest('/docs'));
-    const shell = harness.caches.stores.get('dispatch-shell-v2');
+    const shell = harness.caches.stores.get('dispatch-shell-v3');
     expect(await (await shell?.match('/'))?.text()).toBe('<html>shell</html>');
 
     online = false;
     const response = await harness.dispatchFetch(navigationRequest('/projects/1'));
     expect(await response?.text()).toBe('<html>shell</html>');
+  });
+
+  it('shows the generic push payload and keeps only the deep link', async () => {
+    const harness = createHarness();
+
+    await harness.dispatchExtendable('push', {
+      data: {
+        json: () => ({
+          title: 'Dispatch',
+          body: 'You have a new task assignment.',
+          tag: 'dispatch-notification-1',
+          url: '/projects/1?task=2',
+          data: { notification_id: 1, task_id: 2 },
+        }),
+      },
+    });
+
+    expect(harness.showNotification).toHaveBeenCalledWith(
+      'Dispatch',
+      expect.objectContaining({
+        body: 'You have a new task assignment.',
+        tag: 'dispatch-notification-1',
+        data: { notification_id: 1, task_id: 2, url: '/projects/1?task=2' },
+      }),
+    );
+  });
+
+  it('sanitizes an unsafe deep link and survives a malformed payload', async () => {
+    const harness = createHarness();
+
+    await harness.dispatchExtendable('push', {
+      data: {
+        json: () => ({ url: 'https://evil.example/steal', body: 42 }),
+      },
+    });
+    expect(harness.showNotification).toHaveBeenCalledWith(
+      'Dispatch',
+      expect.objectContaining({
+        body: 'You have new activity in Dispatch.',
+        data: { url: '/inbox' },
+      }),
+    );
+
+    await harness.dispatchExtendable('push', {
+      data: {
+        json: () => {
+          throw new SyntaxError('not json');
+        },
+      },
+    });
+    expect(harness.showNotification).toHaveBeenLastCalledWith(
+      'Dispatch',
+      expect.objectContaining({ data: { url: '/inbox' } }),
+    );
+  });
+
+  it('focuses an open window and forwards the notification deep link', async () => {
+    const focus = vi.fn(async () => {});
+    const postMessage = vi.fn();
+    const harness = createHarness({ clients: [{ focus, postMessage }] });
+
+    await harness.dispatchExtendable('notificationclick', {
+      notification: { close: vi.fn(), data: { url: '/projects/1?task=2' } },
+    });
+
+    expect(focus).toHaveBeenCalled();
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'dispatch:notification-navigate',
+      url: '/projects/1?task=2',
+    });
+    expect(harness.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('opens the sanitized deep link when no window is open', async () => {
+    const harness = createHarness({ clients: [] });
+
+    await harness.dispatchExtendable('notificationclick', {
+      notification: { close: vi.fn(), data: { url: '//evil.example/x' } },
+    });
+
+    expect(harness.openWindow).toHaveBeenCalledWith('/inbox');
   });
 
   it('drops expired API cache entries instead of serving them offline', async () => {
@@ -337,7 +439,7 @@ describe('service worker', () => {
     });
     const path = '/api/v1/projects/1';
     await harness.dispatchFetch(getRequest(path));
-    const cache = harness.caches.stores.get('dispatch-api-v2');
+    const cache = harness.caches.stores.get('dispatch-api-v3');
     const key = ORIGIN + path;
     const stored = await cache?.match(key);
     const stale = new Response(await stored?.text(), {

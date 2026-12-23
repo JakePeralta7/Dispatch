@@ -45,6 +45,7 @@ from app.db import create_engine, create_engine_from_settings, create_session_fa
 from app.logging_config import configure_logging
 from app.models import Attachment, SetupState, User
 from app.services import users as user_service
+from app.services.web_push import generate_vapid_keys
 from app.storage import iter_stored_entries, resolve_storage_key
 
 
@@ -305,6 +306,10 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="attachments directory to archive (default: DISPATCH_ATTACHMENT_DIR)",
     )
+    subparsers.add_parser(
+        "generate-vapid-keys",
+        help="Print a matching Web Push VAPID key pair for the Settings page",
+    )
     return parser
 
 
@@ -329,6 +334,12 @@ def main(argv: list[str] | None = None) -> int:
             attachments_dir=args.attachments_dir,
             settings=settings,
         )
+    if args.command == "generate-vapid-keys":
+        public_key, private_key = generate_vapid_keys()
+        # Operator output, shown once: paste both into Settings -> Web push.
+        print(f"VAPID public key:  {public_key}")
+        print(f"VAPID private key: {private_key}")
+        return 0
     if args.command != "create-admin":  # pragma: no cover - argparse enforces
         return 2
     password = _read_password()

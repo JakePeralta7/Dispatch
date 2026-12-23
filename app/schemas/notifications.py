@@ -15,6 +15,7 @@ class NotificationPreferenceRead(BaseModel):
 
     in_app_enabled: bool
     email_enabled: bool
+    push_enabled: bool
     digest_cadence: DigestCadence
     digest_hour: int
     timezone: str
@@ -27,6 +28,7 @@ class NotificationPreferenceUpdate(BaseModel):
     expected_version: int = Field(ge=1)
     in_app_enabled: bool | None = None
     email_enabled: bool | None = None
+    push_enabled: bool | None = None
     digest_cadence: DigestCadence | None = None
     digest_hour: int | None = Field(default=None, ge=0, le=23)
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
@@ -90,3 +92,38 @@ class InboxUnreadCount(BaseModel):
     """Unread derived-inbox entries for the nav badge."""
 
     unread: int
+
+
+class PushKeyPair(BaseModel):
+    """The browser subscription's encryption keys (never echoed back)."""
+
+    p256dh: str = Field(min_length=1, max_length=200)
+    auth: str = Field(min_length=1, max_length=100)
+
+
+class PushSubscriptionCreate(BaseModel):
+    """One browser push endpoint plus its client keys."""
+
+    endpoint: str = Field(min_length=1, max_length=2000)
+    keys: PushKeyPair
+    device_label: str | None = Field(default=None, max_length=100)
+    user_agent: str | None = Field(default=None, max_length=500)
+
+
+class PushSubscriptionRead(BaseModel):
+    """A subscription as its owner may see it: origin and labels, no keys."""
+
+    id: int
+    endpoint_origin: str
+    device_label: str | None
+    user_agent: str | None
+    created_at: datetime
+    updated_at: datetime
+    last_used_at: datetime | None
+
+
+class PushConfigRead(BaseModel):
+    """Application-server key the browser subscribes with (public half only)."""
+
+    enabled: bool
+    public_key: str | None

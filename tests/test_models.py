@@ -59,6 +59,7 @@ EXPECTED_TABLES = {
     "project_status_update",
     "project_task_sequence",
     "project_template",
+    "push_subscription",
     "saved_filter",
     "saved_view_default",
     "scheduler_job",

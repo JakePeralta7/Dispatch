@@ -36,6 +36,7 @@ function renderPage() {
           body: {
             in_app_enabled: false,
             email_enabled: true,
+            push_enabled: false,
             digest_cadence: 'daily',
             digest_hour: 8,
             timezone: 'UTC',
@@ -47,6 +48,7 @@ function renderPage() {
         body: {
           in_app_enabled: true,
           email_enabled: true,
+          push_enabled: true,
           digest_cadence: 'daily',
           digest_hour: 8,
           timezone: 'UTC',
@@ -54,6 +56,8 @@ function renderPage() {
         },
       };
     },
+    '/push/config': () => ({ body: { enabled: false, public_key: null } }),
+    '/push/subscriptions': () => ({ body: { items: [] } }),
     '/notification-mutes/7': (init) => {
       if (init.method === 'DELETE') {
         captured.deleted = 7;
@@ -103,9 +107,14 @@ describe('NotificationPreferencesPage', () => {
     const captured = renderPage();
     expect(await screen.findByText('Delivery')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('In-app notifications'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Push notifications' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save preferences' }));
     await waitFor(() =>
-      expect(captured.putBody).toMatchObject({ expected_version: 1, in_app_enabled: false }),
+      expect(captured.putBody).toMatchObject({
+        expected_version: 1,
+        in_app_enabled: false,
+        push_enabled: false,
+      }),
     );
   });
 

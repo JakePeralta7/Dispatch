@@ -43,6 +43,7 @@ class PreferenceValues:
 
     in_app_enabled: bool = True
     email_enabled: bool = True
+    push_enabled: bool = True
     digest_cadence: str = "daily"
     digest_hour: int = 8
     timezone: str = "UTC"
@@ -59,6 +60,7 @@ def preference_values(row: NotificationPreference | None) -> PreferenceValues:
     return PreferenceValues(
         in_app_enabled=bool(row.in_app_enabled),
         email_enabled=bool(row.email_enabled),
+        push_enabled=bool(row.push_enabled),
         digest_cadence=str(row.digest_cadence),
         digest_hour=int(row.digest_hour),
         timezone=str(row.timezone),

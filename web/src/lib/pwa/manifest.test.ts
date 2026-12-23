@@ -23,6 +23,8 @@ interface Manifest {
   background_color?: string;
   theme_color?: string;
   icons?: ManifestIcon[];
+  launch_handler?: { client_mode?: string };
+  shortcuts?: { name?: string; url?: string }[];
 }
 
 const manifest = JSON.parse(
@@ -52,6 +54,18 @@ describe('installable PWA surface', () => {
     expect(manifest.display).toBe('standalone');
     expect(manifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(manifest.background_color).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it('keeps shortcuts and launch handling inside the app scope', () => {
+    expect(manifest.launch_handler?.client_mode).toBe('focus-existing');
+    const shortcuts = manifest.shortcuts ?? [];
+    expect(shortcuts.map((shortcut) => shortcut.url)).toEqual(
+      expect.arrayContaining(['/my-tasks', '/inbox', '/approvals']),
+    );
+    for (const shortcut of shortcuts) {
+      expect(shortcut.name).toBeTruthy();
+      expect(shortcut.url).toMatch(/^\/[a-z-]*$/);
+    }
   });
 
   it('ships 192 and 512 any-purpose icons plus a maskable 512', () => {

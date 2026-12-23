@@ -49,6 +49,7 @@ from app.models.notifications import (
     NotificationMute,
     NotificationPreference,
     NotificationUnsubscribeToken,
+    PushSubscription,
 )
 from app.models.overview import ProjectOverview, ProjectResource, ProjectStatusUpdate
 from app.models.scheduler import (
@@ -126,6 +127,7 @@ __all__ = [
     "NotificationUnsubscribeToken",
     "Project",
     "ProjectCustomField",
+    "PushSubscription",
     "ProjectMember",
     "ProjectOverview",
     "ProjectResource",

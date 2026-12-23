@@ -16,7 +16,11 @@
  *   `dispatch-*` caches are deleted on activate;
  * - `dispatch:clear-api-cache` deletes every API cache (sent by the page on
  *   logout/login and user switch, so one account's private JSON can never be
- *   served to the next).
+ *   served to the next);
+ * - Web Push: `push` shows the (already generic, server-encrypted) payload
+ *   and `notificationclick` focuses an open window -- telling the SPA to
+ *   navigate to the deep link -- or opens the URL. Only same-origin absolute
+ *   paths are ever opened; anything else falls back to the inbox.
  *
  * Cached API responses carry X-Dispatch-Cached-At; when one is served the
  * page hears `dispatch:api-cache-served` so the offline banner can show how
@@ -25,7 +29,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = '2';
+const CACHE_VERSION = '3';
 const CACHE_PREFIX = 'dispatch-';
 const SHELL_CACHE = `${CACHE_PREFIX}shell-v${CACHE_VERSION}`;
 const STATIC_CACHE = `${CACHE_PREFIX}static-v${CACHE_VERSION}`;
@@ -299,4 +303,83 @@ self.addEventListener('sync', (event) => {
   if (event.tag === 'dispatch-offline-queue') {
     event.waitUntil(notifyClients({ type: 'dispatch:replay-queue' }));
   }
+});
+
+// --- Web Push ---------------------------------------------------------------
+
+const DEFAULT_NOTIFICATION_URL = '/inbox';
+const DEFAULT_NOTIFICATION_BODY = 'You have new activity in Dispatch.';
+const NOTIFICATION_ICON = '/icons/pwa-192.png';
+
+/**
+ * Only a same-origin absolute path may be opened from a notification; a
+ * forged payload could otherwise send the app to another origin or scheme.
+ */
+function safeNotificationUrl(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) {
+    return DEFAULT_NOTIFICATION_URL;
+  }
+  if (raw.includes('\\')) return DEFAULT_NOTIFICATION_URL;
+  for (const char of raw) {
+    if (char.charCodeAt(0) < 0x20) return DEFAULT_NOTIFICATION_URL;
+  }
+  try {
+    const url = new URL(raw, self.location.origin);
+    if (url.origin !== self.location.origin) return DEFAULT_NOTIFICATION_URL;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return DEFAULT_NOTIFICATION_URL;
+  }
+}
+
+/** Defensive coercion of the push payload into notification options. */
+function notificationFromPayload(data) {
+  const source = data && typeof data === 'object' ? data : {};
+  const extra = source.data && typeof source.data === 'object' ? source.data : {};
+  return {
+    title: typeof source.title === 'string' && source.title ? source.title : 'Dispatch',
+    options: {
+      body:
+        typeof source.body === 'string' && source.body
+          ? source.body
+          : DEFAULT_NOTIFICATION_BODY,
+      tag: typeof source.tag === 'string' ? source.tag : undefined,
+      icon: NOTIFICATION_ICON,
+      badge: NOTIFICATION_ICON,
+      data: { ...extra, url: safeNotificationUrl(source.url) },
+    },
+  };
+}
+
+self.addEventListener('push', (event) => {
+  let data = null;
+  try {
+    data = event.data ? event.data.json() : null;
+  } catch {
+    data = null;
+  }
+  const { title, options } = notificationFromPayload(data);
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data;
+  const url = safeNotificationUrl(data && data.url);
+  event.waitUntil(
+    (async () => {
+      const clientList = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      for (const client of clientList) {
+        if ('focus' in client) {
+          await client.focus();
+          client.postMessage({ type: 'dispatch:notification-navigate', url });
+          return;
+        }
+      }
+      if (self.clients.openWindow) await self.clients.openWindow(url);
+    })(),
+  );
 });

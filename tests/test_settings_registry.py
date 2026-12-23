@@ -189,6 +189,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "scheduler",
         "security",
         "email",
+        "push",
     )
     assert tuple(field.key for field in FIELDS) == (
         "log_level",
@@ -231,6 +232,12 @@ def test_section_and_field_metadata_snapshot() -> None:
         "smtp_from_name",
         "smtp_timeout_seconds",
         "public_base_url",
+        "web_push_enabled",
+        "web_push_vapid_public_key",
+        "web_push_vapid_private_key",
+        "web_push_subject",
+        "web_push_ttl_seconds",
+        "web_push_timeout_seconds",
     )
     assert {field.key: field.type for field in FIELDS} == {
         "log_level": "enum",
@@ -273,8 +280,14 @@ def test_section_and_field_metadata_snapshot() -> None:
         "smtp_from_name": "string",
         "smtp_timeout_seconds": "integer",
         "public_base_url": "string",
+        "web_push_enabled": "boolean",
+        "web_push_vapid_public_key": "string",
+        "web_push_vapid_private_key": "string",
+        "web_push_subject": "string",
+        "web_push_ttl_seconds": "integer",
+        "web_push_timeout_seconds": "integer",
     }
-    assert SECRET_KEYS == ("oidc_client_secret", "smtp_password")
+    assert SECRET_KEYS == ("oidc_client_secret", "smtp_password", "web_push_vapid_private_key")
     assert sorted(READ_ONLY_SETTING_KEYS) == [
         "attachment_dir",
         "backup_dir",
@@ -292,6 +305,7 @@ def test_section_and_field_metadata_snapshot() -> None:
         "settings_key",
         "smtp_password_configured",
         "storage_backend",
+        "web_push_vapid_private_key_configured",
     ]
     assert set(FIELD_BY_KEY) == {field.key for field in FIELDS}
     assert len(FIELD_BY_KEY) == len(FIELDS)

@@ -138,6 +138,7 @@ async def test_preferences_defaults_update_and_conflict(authed_client, db_sessio
         assert body == {
             "in_app_enabled": True,
             "email_enabled": True,
+            "push_enabled": True,
             "digest_cadence": "daily",
             "digest_hour": 8,
             "timezone": "UTC",

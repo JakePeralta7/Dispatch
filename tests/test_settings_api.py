@@ -150,6 +150,12 @@ async def test_get_settings_metadata_values_and_admin_only(
             "smtp_from_name",
             "smtp_timeout_seconds",
             "public_base_url",
+            "web_push_enabled",
+            "web_push_vapid_public_key",
+            "web_push_vapid_private_key",
+            "web_push_subject",
+            "web_push_ttl_seconds",
+            "web_push_timeout_seconds",
         }
         for field in fields.values():
             for key in (
@@ -662,6 +668,7 @@ async def test_get_settings_exposes_complete_group_metadata(
         "scheduler",
         "security",
         "email",
+        "push",
     }
     for section in sections.values():
         assert section["groups"], section["id"]

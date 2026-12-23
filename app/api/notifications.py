@@ -31,6 +31,7 @@ def _read(values: PreferenceValues) -> NotificationPreferenceRead:
     return NotificationPreferenceRead(
         in_app_enabled=values.in_app_enabled,
         email_enabled=values.email_enabled,
+        push_enabled=values.push_enabled,
         digest_cadence=values.digest_cadence,  # type: ignore[arg-type]
         digest_hour=values.digest_hour,
         timezone=values.timezone,
@@ -57,6 +58,7 @@ async def update_notification_preferences(
         expected_version=payload.expected_version,
         in_app_enabled=payload.in_app_enabled,
         email_enabled=payload.email_enabled,
+        push_enabled=payload.push_enabled,
         digest_cadence=payload.digest_cadence,
         digest_hour=payload.digest_hour,
         timezone=payload.timezone,

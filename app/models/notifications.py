@@ -7,7 +7,11 @@ E06 splits notification concerns deliberately:
 * ``notification`` is the durable, per-user record the email/digest pipeline
   needs (delivery state, digest batching, unsubscribe correlation). It is
   written best-effort next to the activity row and never replaces the inbox;
-* ``notification_preference`` / ``notification_mute`` hold routing choices;
+* ``notification_preference`` / ``notification_mute`` hold routing choices
+  (including the per-user web-push switch);
+* ``push_subscription`` stores one background-push endpoint per browser
+  install (endpoint plus the client's p256dh/auth encryption keys), owned by
+  its user and pruned when the push service reports it gone;
 * ``email_outbox`` is the durable outbound message with retry bookkeeping,
   driven by the E09 scheduler (``email.send`` jobs) instead of a second loop;
 * ``notification_unsubscribe_token`` and ``email_action_token`` store only
@@ -66,6 +70,9 @@ class NotificationPreference(TimestampMixin, Base):
         Boolean, nullable=False, default=True, server_default=text("true")
     )
     email_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    push_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
     digest_cadence: Mapped[str] = mapped_column(
@@ -145,6 +152,9 @@ class Notification(TimestampMixin, Base):
     )
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Set when a web-push job was enqueued (or the row was deliberately
+    #: skipped) so the push scan never replays a notification.
+    pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint(enum_check("type", NOTIFICATION_TYPES), name="type"),
@@ -167,6 +177,45 @@ class Notification(TimestampMixin, Base):
             "created_at",
             postgresql_where=text("emailed_at IS NULL"),
         ),
+        # Same shape for the web-push scan: fresh unpushed rows only.
+        Index(
+            "ix_notification_unpushed_created",
+            "created_at",
+            postgresql_where=text("pushed_at IS NULL"),
+        ),
+    )
+
+
+class PushSubscription(TimestampMixin, Base):
+    """One browser/device push endpoint owned by a user.
+
+    ``endpoint`` is the push service capability URL the browser minted;
+    ``p256dh``/``auth`` are the client's public key and auth secret used to
+    encrypt the payload (RFC 8291). They are device material, not user
+    credentials: never returned by the API, never logged, and deleted when
+    the push service answers 404/410. ``endpoint`` is unique because the
+    browser reuses one subscription per origin; a later user on the same
+    browser profile takes it over instead of creating a duplicate.
+    """
+
+    __tablename__ = "push_subscription"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    endpoint: Mapped[str] = mapped_column(Text, nullable=False)
+    p256dh: Mapped[str] = mapped_column(String(200), nullable=False)
+    auth: Mapped[str] = mapped_column(String(100), nullable=False)
+    device_label: Mapped[str | None] = mapped_column(String(100))
+    user_agent: Mapped[str | None] = mapped_column(String(500))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+
+    __table_args__ = (
+        CheckConstraint("failure_count >= 0", name="failure_count_nonnegative"),
+        UniqueConstraint("endpoint", name="uq_push_subscription_endpoint"),
+        Index("ix_push_subscription_user_id", "user_id"),
     )
 
 

@@ -122,6 +122,8 @@ export const inboxListQueryKey = (filters = '') =>
 export const inboxUnreadCountQueryKey = ['inbox-unread-count'] as const;
 export const notificationPreferencesQueryKey = ['notification-preferences'] as const;
 export const notificationMutesQueryKey = ['notification-mutes'] as const;
+export const pushConfigQueryKey = ['push-config'] as const;
+export const pushSubscriptionsQueryKey = ['push-subscriptions'] as const;
 export const emailStatusQueryKey = ['email-status'] as const;
 export const emailOutboxQueryKey = (filters = '') =>
   filters === '' ? (['email-outbox'] as const) : (['email-outbox', filters] as const);

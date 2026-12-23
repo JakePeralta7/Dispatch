@@ -3,8 +3,10 @@
 Dispatch ships as an installable Progressive Web App and keeps working
 through short network drops: recently viewed data stays readable, the app
 reopens offline for read-only use, and writes made offline are queued and
-replayed. There is no native app and no web push yet (push waits for the
-email/notification foundation, E06).
+replayed. The mobile target is Android (Chrome, or the installed PWA); iOS is
+not a current target and no iOS-specific behavior is implemented. Background
+notifications use standard Web Push (VAPID) with no app store, APNs or FCM
+account.
 
 ## What ships
 
@@ -13,7 +15,7 @@ email/notification foundation, E06).
 | Web app manifest | `web/public/manifest.json` | `start_url`/`scope` `/`, `display: standalone`, theme/background colours, 192/512 any-purpose icons, a 512 maskable icon, and My Tasks / Inbox shortcuts. |
 | Icons | `web/public/icons/*.png` | Generated from the shared `logo-mark.svg` by `node scripts/generate-pwa-icons.mjs` (Playwright Chromium). `public/` must stay SVG-free (`check:icons` enforces it); `.gitattributes` marks `*.png` binary so the `web/** text eol=lf` rule cannot corrupt them. |
 | iOS / theme metadata | `web/index.html` | Manifest link, `apple-touch-icon`, two `theme-color` metas (light/dark), `apple-mobile-web-app-*`. |
-| Service worker | `web/public/sw.js` | Served verbatim at `/sw.js` (no bundler step), registered by `web/src/lib/pwa/register.ts` in production builds only. |
+| Service worker | `web/public/sw.js` | Served verbatim at `/sw.js` (no bundler step), registered by `web/src/lib/pwa/register.ts` in production builds only. Handles `push` and `notificationclick` besides caching/offline. |
 | Offline fallback page | `web/public/offline.html` | Standalone page shown when neither the network nor a cached shell is available. |
 
 The app is served at the origin root (Vite base `/`): the manifest, worker
@@ -71,6 +73,77 @@ offline banner is shown and nothing is trusted online - reconnecting
 refetches `/auth/me` immediately and a 401 redirects to `/login`. A 401 is
 never bypassed, and no mutation can reach the server while offline.
 
+## Push notifications (Web Push + VAPID)
+
+Background notifications are ordinary Web Push: the browser's push service
+delivers an encrypted message to `sw.js`, which shows it and deep-links into
+the task on click. No third-party account or native shell is involved, and
+Dispatch stays the only server that knows what the message means.
+
+### Enabling
+
+1. Generate a VAPID key pair once: `python -m app.cli generate-vapid-keys`.
+   It prints the base64url public key and the 32-byte private key.
+2. In **Settings -> Web push**, enable web push and paste both keys (plus the
+   contact `mailto:`/https subject the push service may use). The private key
+   is a write-only secret: encrypted with `DISPATCH_SETTINGS_KEY`, never
+   returned by the API and never logged. `GET /api/v1/settings` reports only
+   `web_push_vapid_private_key_configured`.
+3. Serve Dispatch over HTTPS. Push is unavailable on plain HTTP outside
+   localhost. Android Chrome (and the installed PWA) is the supported mobile
+   client; iOS/Safari web push is out of scope.
+
+`GET /api/v1/push/config` returns `{enabled, public_key}` for the page; the
+private key is never part of any response. Rotating the pair invalidates every
+existing subscription (they are bound to the old key), so users must
+re-enable push afterwards.
+
+### Devices and preferences
+
+- `GET/POST /api/v1/push/subscriptions` list and register devices;
+  `DELETE /api/v1/push/subscriptions?endpoint=...` removes this browser and
+  `DELETE /api/v1/push/subscriptions/{id}` removes a listed device.
+- A subscription is one browser endpoint with the client's `p256dh`/`auth`
+  encryption keys, owned by the signed-in user. The endpoint is unique: a
+  second user on the same browser profile takes it over. Each user may hold at
+  most 20 endpoints. The API returns only the push service origin, labels and
+  timestamps -- never endpoints or keys.
+- The per-user `push_enabled` switch lives with the other routing settings
+  (`/settings/notifications`, `PUT /api/v1/notification-preferences`). A
+  device still has to subscribe explicitly; the switch only gates delivery.
+- `/settings/notifications` shows this browser's state (supported, permission,
+  enabled) and the account's registered devices, with clear fallbacks when
+  push is unsupported, blocked or disabled by the administrator.
+
+### Payload privacy
+
+Messages are encrypted for the subscription (RFC 8291, `aes128gcm`) and signed
+with VAPID (RFC 8292). The push service sees ciphertext and metadata only. The
+plaintext is deliberately opaque:
+
+- a fixed title (`Dispatch`) and a generic body chosen by notification type
+  ("You have a new task assignment."), never task titles, actor names,
+  comment excerpts or task keys;
+- opaque ids (`notification_id`, `type`, `project_id`, `task_id`) and the
+  in-app deep link (the existing `/projects/{id}?task={id}` route).
+
+The worker coerces the payload defensively and opens only same-origin
+absolute paths; anything else falls back to `/inbox`. Clicking a notification
+focuses an open window (posting `dispatch:notification-navigate` to the SPA) or
+opens the URL.
+
+### Delivery
+
+A scheduler scan turns fresh (`<= 7 days`), unpushed notification rows into
+idempotent `push.send` jobs; only users with a subscription older than the
+notification are eligible, so enabling push never replays history. The job
+re-checks the preference, account state, project visibility and mutes at
+delivery time. Each device is isolated: a 404/410 deletes it, a 2xx stamps it
+used, and repeated failures eventually prune it. Delivery is best effort; a
+job retries only when no device succeeded and a failure was retryable. Push
+never queues offline -- a subscription is a server-side capability -- and
+approval decisions are never taken from a notification.
+
 ## Offline write queue
 
 Queueable writes are **task creation, comments/replies and task field
@@ -122,8 +195,9 @@ Semantics worth knowing:
 - `pnpm check:pwa` (after `pnpm build`) verifies the manifest fields, icon
   files and PNG dimensions, the shell links, `sw.js` and `offline.html` in
   `dist/`. It runs in CI after the web build.
-- Unit tests: `web/src/lib/pwa/*` (manifest, worker behaviour in a VM with
-  fake caches, registration) and `web/src/lib/offline/*` (queue replay,
+- Unit tests: `web/src/lib/pwa/*` (manifest, worker behaviour -- including
+  push/notification click -- in a VM with fake caches, registration, push
+  helpers) and `web/src/lib/offline/*` (queue replay,
   conflict classification and backoff, cancel, coalescing, storage,
   per-user isolation, cache freshness, offline profile, auth purge).
 - End-to-end: `web/e2e/offline.spec.ts` covers the manifest link, offline

@@ -80,6 +80,7 @@ async def update_preference(
     expected_version: int,
     in_app_enabled: bool | None = None,
     email_enabled: bool | None = None,
+    push_enabled: bool | None = None,
     digest_cadence: str | None = None,
     digest_hour: int | None = None,
     timezone: str | None = None,
@@ -111,6 +112,8 @@ async def update_preference(
         row.in_app_enabled = in_app_enabled
     if email_enabled is not None:
         row.email_enabled = email_enabled
+    if push_enabled is not None:
+        row.push_enabled = push_enabled
     if digest_cadence is not None:
         row.digest_cadence = digest_cadence
     if digest_hour is not None:
