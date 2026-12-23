@@ -52,7 +52,8 @@ class HomeReducerTest {
         val failed = reduce(HomeState(), HomeAction.LoadFailed("boom"))
         val refreshed = reduce(failed, HomeAction.Refresh)
         assertEquals(HomeState.Phase.Loading, refreshed.phase)
-        assertTrue(refreshed.refreshing)
+        // Nothing to keep, so no pull indicator over the skeleton.
+        assertFalse(refreshed.refreshing)
     }
 
     @Test

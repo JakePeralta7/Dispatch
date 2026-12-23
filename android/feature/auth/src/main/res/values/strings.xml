@@ -22,4 +22,6 @@
     <string name="setup_local_network_allow">Allow</string>
     <string name="setup_local_network_denied">Access was denied. Grant it later in system settings, or use adb reverse over loopback.</string>
     <string name="setup_username">@%1$s</string>
+    <string name="setup_server_too_old">Server %1$s is older than the minimum this app supports (%2$s).</string>
+    <string name="setup_save_failed">Could not save the server. Try again.</string>
 </resources>

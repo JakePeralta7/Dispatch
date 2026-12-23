@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,8 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -116,47 +117,55 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            ConnectionStrip(state = state, onAction = onAction, onOpenSettings = onOpenSettings)
-            HorizontalDivider(color = colors.hairline)
-            ProjectsHeader(count = state.projects.size)
-            PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = { onAction(HomeAction.Refresh) },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                when {
-                    state.phase == HomeState.Phase.Loading && state.projects.isEmpty() ->
-                        SkeletonList(rows = 7)
-                    state.phase == HomeState.Phase.Failed && state.projects.isEmpty() -> ErrorState(
-                        message = state.error ?: stringResource(R.string.home_error_default),
-                        onRetry = { onAction(HomeAction.Refresh) },
-                    )
-                    state.isEmpty -> EmptyState(
-                        title = stringResource(R.string.home_empty_title),
-                        detail = stringResource(R.string.home_empty_detail),
-                        actionLabel = stringResource(R.string.home_refresh),
-                        onAction = { onAction(HomeAction.Refresh) },
-                    )
-                    else -> LazyColumn(
-                        state = listState,
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = DispatchSpacing.contentMaxWidth)
+                        .fillMaxSize(),
+                ) {
+                    ConnectionStrip(state = state, onAction = onAction, onOpenSettings = onOpenSettings)
+                    HorizontalDivider(color = colors.hairline)
+                    ProjectsHeader(count = state.projects.size)
+                    PullToRefreshBox(
+                        isRefreshing = state.refreshing,
+                        onRefresh = { onAction(HomeAction.Refresh) },
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = DispatchSpacing.xxl),
                     ) {
-                        state.error?.let { message ->
-                            item(key = "error") {
-                                ErrorBanner(
-                                    message = message,
-                                    modifier = Modifier.padding(DispatchSpacing.screenInset),
-                                    onRetry = { onAction(HomeAction.Refresh) },
-                                )
-                            }
-                        }
-                        items(state.projects, key = { it.id }) { project ->
-                            ProjectRow(
-                                project = project,
-                                onClick = { onOpenProject(project.id, project.name) },
+                        when {
+                            state.phase == HomeState.Phase.Loading && state.projects.isEmpty() ->
+                                SkeletonList(rows = 7)
+                            state.phase == HomeState.Phase.Failed && state.projects.isEmpty() -> ErrorState(
+                                message = state.error ?: stringResource(R.string.home_error_default),
+                                onRetry = { onAction(HomeAction.Refresh) },
                             )
-                            HorizontalDivider(color = colors.hairline)
+                            state.isEmpty -> EmptyState(
+                                title = stringResource(R.string.home_empty_title),
+                                detail = stringResource(R.string.home_empty_detail),
+                                actionLabel = stringResource(R.string.home_refresh),
+                                onAction = { onAction(HomeAction.Refresh) },
+                            )
+                            else -> LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = DispatchSpacing.xxl),
+                            ) {
+                                state.error?.let { message ->
+                                    item(key = "error") {
+                                        ErrorBanner(
+                                            message = message,
+                                            modifier = Modifier.padding(DispatchSpacing.screenInset),
+                                            onRetry = { onAction(HomeAction.Refresh) },
+                                        )
+                                    }
+                                }
+                                items(state.projects, key = { it.id }) { project ->
+                                    ProjectRow(
+                                        project = project,
+                                        onClick = { onOpenProject(project.id, project.name) },
+                                    )
+                                    HorizontalDivider(color = colors.hairline)
+                                }
+                            }
                         }
                     }
                 }
@@ -258,7 +267,7 @@ private fun ProjectsHeader(count: Int) {
                 color = DispatchTheme.colors.surfaceMuted,
                 contentColor = DispatchTheme.colors.textMuted,
                 shape = DispatchShapes.pill,
-                modifier = Modifier.semantics { contentDescription = description },
+                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
             ) {
                 Text(
                     text = count.toString(),
@@ -314,6 +323,7 @@ private fun ProjectRow(project: ProjectSummary, onClick: () -> Unit) {
 
 @Preview(name = "Light", showBackground = true)
 @Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Tablet", showBackground = true, widthDp = 1000, heightDp = 700)
 @Composable
 private fun HomeScreenPreview() {
     DispatchTheme {

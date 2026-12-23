@@ -55,13 +55,6 @@ object DispatchRadius {
     val xl: Dp = 24.dp
 }
 
-/** Shared motion durations (ms): quick state changes to emphasized pushes. */
-object DispatchMotion {
-    const val Fast = 120
-    const val Base = 180
-    const val Emphasized = 240
-}
-
 /** WCAG relative-luminance contrast, shared by the theme test and docs. */
 object Contrast {
     fun relativeLuminance(color: androidx.compose.ui.graphics.Color): Double {

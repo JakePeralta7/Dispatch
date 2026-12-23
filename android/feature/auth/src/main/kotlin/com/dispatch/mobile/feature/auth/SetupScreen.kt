@@ -1,5 +1,7 @@
 package com.dispatch.mobile.feature.auth
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -68,18 +70,17 @@ import com.dispatch.mobile.core.design.DispatchTheme
 import com.dispatch.mobile.core.design.DispatchTypography
 import com.dispatch.mobile.core.security.SecureScreen
 import com.dispatch.mobile.core.security.TokenFormat
+import com.dispatch.mobile.core.security.messageRes
 import com.dispatch.mobile.core.ui.DispatchPrimaryButton
 import com.dispatch.mobile.core.ui.DispatchScaffold
 import com.dispatch.mobile.core.ui.DispatchTextField
 import com.dispatch.mobile.core.ui.ErrorBanner
+import com.dispatch.mobile.server.ServerVersion
 import com.dispatch.mobile.server.net.CleartextPolicy
 import com.dispatch.mobile.server.net.ServerUrlResult
 import com.dispatch.mobile.server.net.ServerUrls
 
-/** Android 17's runtime permission for reaching LAN hosts (loopback is exempt). */
-private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-
-/** Android 17 is API 37; the constant's name is not in the compile SDK enum. */
+/** Android 17 is API 37; the permission constant exists but has no Build.VERSION_CODES name. */
 private const val LOCAL_NETWORK_API = 37
 
 /**
@@ -131,7 +132,7 @@ fun SetupScreen(
         }
     }
     val localTokenError = remember(state.token) {
-        if (state.token.isBlank()) null else TokenFormat.validationMessage(state.token)
+        if (state.token.isBlank()) null else TokenFormat.validationError(state.token)
     }
     val showPermission = !localNetwork.granted && isLocalNetworkTarget(state.serverUrl)
 
@@ -197,8 +198,8 @@ fun SetupScreen(
                     placeholder = stringResource(R.string.setup_api_token_placeholder),
                     enabled = state.inputsEnabled,
                     isError = state.tokenError != null || (tokenTouched && localTokenError != null),
-                    supportingText = state.tokenError
-                        ?: (if (tokenTouched) localTokenError else null)
+                    supportingText = state.tokenError?.let { stringResource(it.messageRes()) }
+                        ?: (if (tokenTouched) localTokenError?.let { stringResource(it.messageRes()) } else null)
                         ?: stringResource(R.string.setup_api_token_helper),
                     leadingIcon = DispatchIcons.Key,
                     trailingIcon = {
@@ -256,28 +257,49 @@ fun SetupScreen(
                     loading = state.phase == SetupState.Phase.Testing,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                state.error?.let { message ->
+                state.error?.let { failure ->
                     ErrorBanner(
-                        message = message,
+                        message = when (failure) {
+                            is SetupFailure.ServerTooOld -> stringResource(
+                                R.string.setup_server_too_old,
+                                failure.serverVersion,
+                                ServerVersion.MIN_SERVER_VERSION,
+                            )
+                            is SetupFailure.Message -> failure.text
+                            SetupFailure.SaveFailed -> stringResource(R.string.setup_save_failed)
+                        },
                         modifier = Modifier.bringIntoViewRequester(errorSummary),
                     )
                 }
-                if (state.phase == SetupState.Phase.Tested) {
-                    ConnectedCard(state = state)
-                    DispatchPrimaryButton(
-                        text = if (state.phase == SetupState.Phase.Saving) {
-                            stringResource(R.string.setup_saving)
-                        } else {
-                            stringResource(R.string.setup_save_continue)
-                        },
-                        onClick = { onAction(SetupAction.Save) },
-                        enabled = state.canSave,
-                        loading = state.phase == SetupState.Phase.Saving,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                SaveSection(state = state, onAction = onAction)
             }
         }
+    }
+}
+
+/**
+ * The tested-identity card and Save button, kept mounted while the save runs.
+ * While [SetupState.Phase.Saving] the button shows progress and stays enabled
+ * (the button itself ignores taps while loading).
+ */
+@Composable
+private fun SaveSection(state: SetupState, onAction: (SetupAction) -> Unit) {
+    if (!state.showsSaveAction) return
+    Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg)) {
+        if (state.identity != null) {
+            ConnectedCard(state = state)
+        }
+        DispatchPrimaryButton(
+            text = if (state.phase == SetupState.Phase.Saving) {
+                stringResource(R.string.setup_saving)
+            } else {
+                stringResource(R.string.setup_save_continue)
+            },
+            onClick = { onAction(SetupAction.Save) },
+            enabled = state.canSave || state.phase == SetupState.Phase.Saving,
+            loading = state.phase == SetupState.Phase.Saving,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -453,12 +475,17 @@ private fun rememberLocalNetworkPermission(context: Context): LocalNetworkPermis
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return LocalNetworkPermissionState(granted, denied) { launcher.launch(ACCESS_LOCAL_NETWORK) }
+    return LocalNetworkPermissionState(granted, denied) { launcher.launch(localNetworkPermission) }
 }
 
+// A compile-time String constant, safe on every API level. Lint flags the field
+// as API 37 because it cannot see that the value is inlined; the runtime use is
+// guarded by LOCAL_NETWORK_API.
+@SuppressLint("InlinedApi")
+private val localNetworkPermission: String = Manifest.permission.ACCESS_LOCAL_NETWORK
 private fun hasLocalNetworkPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < LOCAL_NETWORK_API ||
-        ContextCompat.checkSelfPermission(context, ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, localNetworkPermission) == PackageManager.PERMISSION_GRANTED
 
 /**
  * True when the typed URL points at a private/LAN host that is not loopback.
@@ -486,6 +513,26 @@ private fun ConnectedCardPreview() {
                         identity = Identity("Ada Lovelace", "ada", isInstanceAdmin = true),
                         serverVersion = "0.1.0",
                     ),
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Saving progress", showBackground = true)
+@Composable
+private fun SaveSectionSavingPreview() {
+    DispatchTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(DispatchSpacing.xxl)) {
+                SaveSection(
+                    state = SetupState(
+                        phase = SetupState.Phase.Saving,
+                        identity = Identity("Ada Lovelace", "ada", isInstanceAdmin = false),
+                        serverVersion = "0.1.0",
+                        tested = TestedCredentials("http://10.0.2.2:8888", "dsp_faketoken123456"),
+                    ),
+                    onAction = {},
                 )
             }
         }

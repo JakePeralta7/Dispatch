@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.dispatch.mobile.core.security.TokenFormat
 import com.dispatch.mobile.server.ProbeResult
 import com.dispatch.mobile.server.ServerSession
-import com.dispatch.mobile.server.ServerVersion
 import com.dispatch.mobile.server.net.DispatchApi
 import com.dispatch.mobile.server.net.ApiError
 import com.dispatch.mobile.server.net.ServerUrl
@@ -70,8 +69,8 @@ class SetupViewModel(private val gateway: SetupGateway) : ViewModel() {
             }
         }
         val token = snapshot.token.trim()
-        TokenFormat.validationMessage(token)?.let { message ->
-            _state.update { it.copy(phase = SetupState.Phase.Idle, tokenError = message) }
+        TokenFormat.validationError(token)?.let { error ->
+            _state.update { it.copy(phase = SetupState.Phase.Idle, tokenError = error) }
             return
         }
         val generation = snapshot.generation
@@ -96,13 +95,15 @@ class SetupViewModel(private val gateway: SetupGateway) : ViewModel() {
                         it,
                         SetupAction.TestFailed(
                             generation,
-                            "Server ${result.serverVersion} is older than the minimum this app supports " +
-                                "(${ServerVersion.MIN_SERVER_VERSION}).",
+                            SetupFailure.ServerTooOld(result.serverVersion),
                         ),
                     )
                 }
                 is ProbeResult.Failure -> _state.update {
-                    reduce(it, SetupAction.TestFailed(generation, result.error.userMessage()))
+                    reduce(
+                        it,
+                        SetupAction.TestFailed(generation, SetupFailure.Message(result.error.userMessage())),
+                    )
                 }
             }
         }
@@ -122,9 +123,10 @@ class SetupViewModel(private val gateway: SetupGateway) : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                val message = (error as? ApiError)?.userMessage()
-                    ?: "Could not save the server. Try again."
-                _state.update { reduce(it, SetupAction.SaveFailed(message)) }
+                val failure = (error as? ApiError)?.userMessage()
+                    ?.let(SetupFailure::Message)
+                    ?: SetupFailure.SaveFailed
+                _state.update { reduce(it, SetupAction.SaveFailed(failure)) }
             }
         }
     }

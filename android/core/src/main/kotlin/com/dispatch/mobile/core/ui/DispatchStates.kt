@@ -51,7 +51,7 @@ import com.dispatch.mobile.core.design.LocalReduceMotion
  * second stop for the spinner or its text.
  */
 @Composable
-fun LoadingState(label: String? = null, modifier: Modifier = Modifier) {
+fun LoadingState(modifier: Modifier = Modifier, label: String? = null) {
     val text = label ?: stringResource(R.string.common_loading_content)
     Box(
         modifier = modifier
@@ -173,11 +173,7 @@ fun ErrorBanner(
         color = colors.dangerContainer,
         contentColor = colors.onDangerContainer,
         shape = DispatchShapes.card,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics {
-                liveRegion = LiveRegionMode.Assertive
-            },
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(start = DispatchSpacing.md, end = DispatchSpacing.xs, top = DispatchSpacing.xs, bottom = DispatchSpacing.xs),
@@ -188,7 +184,11 @@ fun ErrorBanner(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    // The live region belongs to the node that carries the
+                    // text; an unmerged Surface would announce nothing.
+                    .semantics { liveRegion = LiveRegionMode.Assertive },
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -226,16 +226,22 @@ fun OfflineBanner(text: String, modifier: Modifier = Modifier) {
  * and one "Loading" announcement for the whole block.
  */
 @Composable
-fun SkeletonList(rows: Int = 6, modifier: Modifier = Modifier) {
+fun SkeletonList(modifier: Modifier = Modifier, rows: Int = 6) {
     val reduceMotion = LocalReduceMotion.current
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val pulsing by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 900), RepeatMode.Reverse),
-        label = "skeleton-alpha",
-    )
-    val alpha = if (reduceMotion) 0.5f else pulsing
+    // Infinite decoration is the one animation the platform's animator scale
+    // does not stop, so it is skipped entirely under reduce motion.
+    val alpha = if (reduceMotion) {
+        0.5f
+    } else {
+        val transition = rememberInfiniteTransition(label = "skeleton")
+        val pulsing by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 900), RepeatMode.Reverse),
+            label = "skeleton-alpha",
+        )
+        pulsing
+    }
     val label = stringResource(R.string.common_loading_content)
     Column(
         modifier = modifier

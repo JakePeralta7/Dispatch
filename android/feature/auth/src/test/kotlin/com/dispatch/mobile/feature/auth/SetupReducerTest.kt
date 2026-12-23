@@ -63,7 +63,7 @@ class SetupReducerTest {
     fun `a late failure from an older generation is ignored`() {
         val inFlight = testing()
         val edited = reduce(inFlight, SetupAction.ServerUrlChanged("http://10.0.2.2:9999"))
-        val late = reduce(edited, SetupAction.TestFailed(inFlight.generation, "stale"))
+        val late = reduce(edited, SetupAction.TestFailed(inFlight.generation, SetupFailure.Message("stale")))
         assertEquals(edited, late)
         assertNull(late.error)
     }
@@ -93,9 +93,12 @@ class SetupReducerTest {
 
     @Test
     fun `save failure returns to idle with a message and no tested credentials`() {
-        val failed = reduce(tested(), SetupAction.SaveFailed("Could not save the server."))
+        val failed = reduce(
+            tested(),
+            SetupAction.SaveFailed(SetupFailure.Message("Could not save the server.")),
+        )
         assertEquals(SetupState.Phase.Idle, failed.phase)
-        assertEquals("Could not save the server.", failed.error)
+        assertEquals(SetupFailure.Message("Could not save the server."), failed.error)
         assertNull(failed.tested)
         assertFalse(failed.canSave)
     }
@@ -111,11 +114,21 @@ class SetupReducerTest {
     fun `failure clears identity and returns to idle`() {
         val failed = reduce(
             SetupState(phase = SetupState.Phase.Testing, identity = identity),
-            SetupAction.TestFailed(0, "The token was rejected."),
+            SetupAction.TestFailed(0, SetupFailure.Message("The token was rejected.")),
         )
         assertEquals(SetupState.Phase.Idle, failed.phase)
         assertNull(failed.identity)
-        assertEquals("The token was rejected.", failed.error)
+        assertEquals(SetupFailure.Message("The token was rejected."), failed.error)
+    }
+
+    @Test
+    fun `save action stays visible while saving`() {
+        val tested = tested()
+        assertTrue(tested.showsSaveAction)
+        val saving = reduce(tested, SetupAction.Save)
+        assertEquals(SetupState.Phase.Saving, saving.phase)
+        assertTrue(saving.showsSaveAction)
+        assertFalse(SetupState().showsSaveAction)
     }
 
     @Test

@@ -32,7 +32,7 @@ class TasksReducerTest {
         val refreshed = reduceTaskList(failed, TaskListAction.Refresh)
         assertEquals(TaskListState.Phase.Loading, refreshed.phase)
         assertEquals(null, refreshed.error)
-        assertTrue(refreshed.refreshing)
+        assertFalse(refreshed.refreshing)
     }
 
     @Test
@@ -52,14 +52,28 @@ class TasksReducerTest {
 
     @Test
     fun `realtime status transitions`() {
-        assertEquals(
-            RealtimeStatus.Connecting,
-            reduceTaskList(TaskListState(), TaskListAction.RealtimeChanged(RealtimeStatus.Connecting)).realtime,
+        assertFalse(TaskListState().realtimeAttempted)
+        val connecting = reduceTaskList(
+            TaskListState(),
+            TaskListAction.RealtimeChanged(RealtimeStatus.Connecting),
         )
+        assertEquals(RealtimeStatus.Connecting, connecting.realtime)
+        assertTrue(connecting.realtimeAttempted)
         assertEquals(
             RealtimeStatus.Connected,
-            reduceTaskList(TaskListState(), TaskListAction.RealtimeChanged(RealtimeStatus.Connected)).realtime,
+            reduceTaskList(connecting, TaskListAction.RealtimeChanged(RealtimeStatus.Connected)).realtime,
         )
+    }
+
+    @Test
+    fun `a failed refresh keeps rows and the error even when a filter hides them`() {
+        val ready = reduceTaskList(TaskListState(), TaskListAction.TasksLoaded(listOf(task)))
+        val filtered = reduceTaskList(ready, TaskListAction.StatusFilterChanged("Done"))
+        assertTrue(filtered.visibleTasks().isEmpty())
+        val failed = reduceTaskList(filtered, TaskListAction.LoadFailed("network"))
+        assertEquals("network", failed.error)
+        assertEquals(1, failed.tasks.size)
+        assertEquals(TaskListState.Phase.Ready, failed.phase)
     }
 
     @Test

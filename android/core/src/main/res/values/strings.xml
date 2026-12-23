@@ -7,8 +7,6 @@
     <string name="common_loading">Loading</string>
     <string name="common_search">Search</string>
     <string name="common_more">More options</string>
-    <string name="common_show">Show</string>
-    <string name="common_hide">Hide</string>
     <string name="common_show_token">Show API token</string>
     <string name="common_hide_token">Hide API token</string>
     <string name="common_back_to_projects">Back to projects</string>
@@ -37,6 +35,9 @@
     <string name="common_due_on">Due %1$s</string>
     <string name="common_secure_entry">Secure entry</string>
     <string name="common_secure_entry_detail">Your token is encrypted on this device and never logged.</string>
+    <string name="token_error_blank">Paste an API token created in Dispatch web settings.</string>
+    <string name="token_error_prefix">Dispatch API tokens start with dsp_.</string>
+    <string name="token_error_malformed">That does not look like a Dispatch API token.</string>
     <string name="common_section_projects">Projects</string>
     <string name="common_section_details">Details</string>
     <plurals name="common_overdue_days">

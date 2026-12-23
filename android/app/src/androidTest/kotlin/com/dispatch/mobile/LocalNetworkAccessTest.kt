@@ -1,5 +1,6 @@
 package com.dispatch.mobile
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -26,7 +27,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class LocalNetworkAccessTest {
-    private val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+    private val permission = Manifest.permission.ACCESS_LOCAL_NETWORK
 
     private fun connect(host: String): Throwable? = runCatching {
         Socket().use { socket ->

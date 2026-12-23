@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,8 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -149,13 +150,11 @@ fun TaskListScreen(
                             }
                         }
                     }
-                    Box {
-                        DispatchIconAction(
-                            icon = DispatchIcons.MoreVert,
-                            contentDescription = stringResource(R.string.tasks_more_actions),
-                            onClick = { onAction(TaskListAction.Refresh) },
-                        )
-                    }
+                    DispatchIconAction(
+                        icon = DispatchIcons.Refresh,
+                        contentDescription = stringResource(R.string.tasks_refresh),
+                        onClick = { onAction(TaskListAction.Refresh) },
+                    )
                 },
             )
         },
@@ -165,53 +164,61 @@ fun TaskListScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (state.realtime == RealtimeStatus.Disconnected) {
-                OfflineBanner(text = stringResource(R.string.tasks_offline))
-            }
-            if (state.statuses.isNotEmpty()) {
-                StatusFilters(state = state, onAction = onAction)
-            }
-            HorizontalDivider(color = colors.hairline)
-            PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = { onAction(TaskListAction.Refresh) },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                val visible = state.visibleTasks()
-                when {
-                    state.phase == TaskListState.Phase.Loading && state.tasks.isEmpty() ->
-                        SkeletonList(rows = 8)
-                    state.phase == TaskListState.Phase.Failed && state.tasks.isEmpty() -> ErrorState(
-                        message = state.error ?: stringResource(R.string.tasks_error_default),
-                        onRetry = { onAction(TaskListAction.Refresh) },
-                    )
-                    state.isEmpty -> EmptyState(
-                        title = stringResource(R.string.tasks_empty_title),
-                        detail = stringResource(R.string.tasks_empty_detail),
-                    )
-                    visible.isEmpty() -> EmptyState(
-                        title = stringResource(R.string.tasks_empty_filtered_title),
-                        detail = stringResource(R.string.tasks_empty_filtered_detail),
-                        actionLabel = stringResource(R.string.tasks_show_all),
-                        onAction = { onAction(TaskListAction.StatusFilterChanged(null)) },
-                    )
-                    else -> LazyColumn(
-                        state = listState,
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = DispatchSpacing.contentMaxWidth)
+                        .fillMaxSize(),
+                ) {
+                    if (state.realtimeAttempted && state.realtime == RealtimeStatus.Disconnected) {
+                        OfflineBanner(text = stringResource(R.string.tasks_offline))
+                    }
+                    if (state.statuses.isNotEmpty()) {
+                        StatusFilters(state = state, onAction = onAction)
+                    }
+                    HorizontalDivider(color = colors.hairline)
+                    // Hoisted out of the list states so a filter that hides every row
+                    // cannot hide a failed refresh.
+                    if (state.error != null && state.tasks.isNotEmpty()) {
+                        ErrorBanner(
+                            message = state.error,
+                            modifier = Modifier.padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
+                            onRetry = { onAction(TaskListAction.Refresh) },
+                        )
+                    }
+                    PullToRefreshBox(
+                        isRefreshing = state.refreshing,
+                        onRefresh = { onAction(TaskListAction.Refresh) },
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = DispatchSpacing.xxl),
                     ) {
-                        state.error?.let { message ->
-                            item(key = "error") {
-                                ErrorBanner(
-                                    message = message,
-                                    modifier = Modifier.padding(DispatchSpacing.screenInset),
-                                    onRetry = { onAction(TaskListAction.Refresh) },
-                                )
+                        val visible = state.visibleTasks()
+                        when {
+                            state.phase == TaskListState.Phase.Loading && state.tasks.isEmpty() ->
+                                SkeletonList(rows = 8)
+                            state.phase == TaskListState.Phase.Failed && state.tasks.isEmpty() -> ErrorState(
+                                message = state.error ?: stringResource(R.string.tasks_error_default),
+                                onRetry = { onAction(TaskListAction.Refresh) },
+                            )
+                            state.isEmpty -> EmptyState(
+                                title = stringResource(R.string.tasks_empty_title),
+                                detail = stringResource(R.string.tasks_empty_detail),
+                            )
+                            visible.isEmpty() -> EmptyState(
+                                title = stringResource(R.string.tasks_empty_filtered_title),
+                                detail = stringResource(R.string.tasks_empty_filtered_detail),
+                                actionLabel = stringResource(R.string.tasks_show_all),
+                                onAction = { onAction(TaskListAction.StatusFilterChanged(null)) },
+                            )
+                            else -> LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = DispatchSpacing.xxl),
+                            ) {
+                                items(visible, key = { it.id }) { task ->
+                                    TaskRow(task = task, onClick = { onOpenTask(task.id) })
+                                    HorizontalDivider(color = colors.hairline)
+                                }
                             }
-                        }
-                        items(visible, key = { it.id }) { task ->
-                            TaskRow(task = task, onClick = { onOpenTask(task.id) })
-                            HorizontalDivider(color = colors.hairline)
                         }
                     }
                 }
@@ -233,7 +240,7 @@ private fun CountPill(count: Int) {
         color = DispatchTheme.colors.surfaceMuted,
         contentColor = DispatchTheme.colors.textMuted,
         shape = DispatchShapes.pill,
-        modifier = Modifier.semantics { contentDescription = description },
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
         Text(
             text = count.toString(),
@@ -316,6 +323,7 @@ private fun TaskRow(task: TaskSummary, onClick: () -> Unit) {
 
 @Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Dark 200% font", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, fontScale = 2f)
+@Preview(name = "Tablet", showBackground = true, widthDp = 1000, heightDp = 700)
 @Composable
 private fun TaskListScreenPreview() {
     DispatchTheme {

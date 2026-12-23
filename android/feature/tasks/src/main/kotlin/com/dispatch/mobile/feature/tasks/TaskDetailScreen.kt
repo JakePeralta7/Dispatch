@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +114,7 @@ fun TaskDetailScreen(
                     Box {
                         DispatchIconAction(
                             icon = DispatchIcons.MoreVert,
-                            contentDescription = stringResource(R.string.tasks_more_actions),
+                            contentDescription = stringResource(R.string.task_detail_actions),
                             onClick = { menu = true },
                         )
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -140,106 +142,114 @@ fun TaskDetailScreen(
             )
             state.task != null -> {
                 val task = state.task ?: return@DispatchScaffold
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg),
+                        .padding(padding),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    state.error?.let { message ->
-                        ErrorBanner(
-                            message = message,
-                            onRetry = { onAction(TaskDetailAction.Refresh) },
-                        )
-                    }
-                    Text(
-                        text = task.title,
-                        style = DispatchTypography.headline,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = DispatchSpacing.contentMaxWidth)
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg),
                     ) {
-                        StatusChip(task.status, StatusCategory.from(task.statusCategory))
-                        PriorityBadge(task.priority)
-                        DueLabel(task.dueDate)
-                    }
-                    Breadcrumb(projectName = projectName, projectId = task.projectId, key = task.key)
-                    HorizontalDivider(color = colors.hairline)
-                    PropertyRow(label = stringResource(R.string.task_detail_assignee)) {
-                        val assignee = task.assigneeName
-                        if (assignee == null) {
-                            Text(
-                                stringResource(R.string.tasks_unassigned),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textMuted,
+                        state.error?.let { message ->
+                            ErrorBanner(
+                                message = message,
+                                onRetry = { onAction(TaskDetailAction.Refresh) },
                             )
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
-                            ) {
-                                Avatar(name = assignee, size = 20.dp)
-                                Text(assignee, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(
+                            text = task.title,
+                            style = DispatchTypography.headline,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                        ) {
+                            StatusChip(task.status, StatusCategory.from(task.statusCategory))
+                            PriorityBadge(task.priority)
+                            DueLabel(task.dueDate)
+                        }
+                        Breadcrumb(projectName = projectName, projectId = task.projectId, key = task.key)
+                        HorizontalDivider(color = colors.hairline)
+                        PropertyRow(label = stringResource(R.string.task_detail_assignee)) {
+                            val assignee = task.assigneeName
+                            if (assignee == null) {
+                                Text(
+                                    stringResource(R.string.tasks_unassigned),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textMuted,
+                                )
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                                ) {
+                                    Avatar(name = assignee, size = 20.dp)
+                                    Text(assignee, style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
-                    }
-                    PropertyRow(label = stringResource(R.string.task_detail_due)) {
-                        DueLabel(task.dueDate)
-                    }
-                    PropertyRow(label = stringResource(R.string.task_detail_subtasks)) {
-                        Text(
-                            stringResource(
-                                R.string.task_detail_subtask_progress,
-                                task.subtaskDone,
-                                task.subtaskTotal,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    HorizontalDivider(color = colors.hairline)
-                    Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
-                        Text(
-                            stringResource(R.string.task_detail_description),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        DescriptionBody(task.description)
-                    }
-                    if (task.subtasks.isNotEmpty()) {
-                        SubtaskSection(task)
-                    }
-                    if (task.tags.isNotEmpty()) {
+                        PropertyRow(label = stringResource(R.string.task_detail_due)) {
+                            DueLabel(task.dueDate)
+                        }
+                        PropertyRow(label = stringResource(R.string.task_detail_subtasks)) {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.task_detail_subtask_progress,
+                                    task.subtaskDone,
+                                    task.subtaskDone,
+                                    task.subtaskTotal,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        HorizontalDivider(color = colors.hairline)
                         Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
                             Text(
-                                stringResource(R.string.task_detail_tags),
+                                stringResource(R.string.task_detail_description),
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
-                                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
-                            ) {
-                                task.tags.forEach { tag -> TagChip(name = tag.name, color = tag.color) }
+                            DescriptionBody(task.description)
+                        }
+                        if (task.subtasks.isNotEmpty()) {
+                            SubtaskSection(task)
+                        }
+                        if (task.tags.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
+                                Text(
+                                    stringResource(R.string.task_detail_tags),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                                    verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                                ) {
+                                    task.tags.forEach { tag -> TagChip(name = tag.name, color = tag.color) }
+                                }
                             }
                         }
-                    }
-                    HorizontalDivider(color = colors.hairline)
-                    Column {
-                        Text(
-                            stringResource(R.string.task_detail_details),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(bottom = DispatchSpacing.sm),
-                        )
-                        PropertyRow(label = stringResource(R.string.task_detail_version)) {
-                            Text("v${task.version}", style = DispatchTypography.monoMedium)
+                        HorizontalDivider(color = colors.hairline)
+                        Column {
+                            Text(
+                                stringResource(R.string.task_detail_details),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(bottom = DispatchSpacing.sm),
+                            )
+                            PropertyRow(label = stringResource(R.string.task_detail_version)) {
+                                Text("v${task.version}", style = DispatchTypography.monoMedium)
+                            }
+                            PropertyRow(label = stringResource(R.string.task_detail_task_id)) {
+                                Text("#${task.id}", style = DispatchTypography.monoMedium)
+                            }
                         }
-                        PropertyRow(label = stringResource(R.string.task_detail_task_id)) {
-                            Text("#${task.id}", style = DispatchTypography.monoMedium)
-                        }
+                        ReadOnlyNotice()
                     }
-                    ReadOnlyNotice()
                 }
             }
         }
@@ -304,7 +314,12 @@ private fun SubtaskSection(task: TaskDetailView) {
     Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
         Text(stringResource(R.string.task_detail_subtasks), style = MaterialTheme.typography.titleMedium)
         val progressDescription = stringResource(R.string.task_detail_subtask_progress_label) + ": " +
-            stringResource(R.string.task_detail_subtask_progress, task.subtaskDone, task.subtaskTotal)
+            pluralStringResource(
+                R.plurals.task_detail_subtask_progress,
+                task.subtaskDone,
+                task.subtaskDone,
+                task.subtaskTotal,
+            )
         LinearProgressIndicator(
             progress = { fraction },
             modifier = Modifier
@@ -316,7 +331,12 @@ private fun SubtaskSection(task: TaskDetailView) {
             trackColor = colors.surfaceMuted,
         )
         Text(
-            stringResource(R.string.task_detail_subtask_progress, task.subtaskDone, task.subtaskTotal),
+            pluralStringResource(
+                R.plurals.task_detail_subtask_progress,
+                task.subtaskDone,
+                task.subtaskDone,
+                task.subtaskTotal,
+            ),
             style = MaterialTheme.typography.labelMedium,
             color = colors.textMuted,
         )

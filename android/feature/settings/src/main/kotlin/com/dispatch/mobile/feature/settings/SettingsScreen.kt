@@ -2,10 +2,12 @@ package com.dispatch.mobile.feature.settings
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -17,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,85 +55,92 @@ fun SettingsScreen(
         modifier = modifier,
         topBar = { DispatchTopAppBar(title = { TopBarTitle(stringResource(R.string.settings_title)) }) },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = DispatchSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xl),
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            GroupedSection(title = stringResource(R.string.settings_section_server)) {
-                SettingsRow(
-                    icon = DispatchIcons.Server,
-                    title = stringResource(R.string.settings_server_host),
-                    value = serverHost.ifBlank { stringResource(R.string.settings_server_none) },
-                    showDivider = false,
-                )
-            }
-            GroupedSection(title = stringResource(R.string.settings_section_app)) {
-                SettingsRow(
-                    icon = DispatchIcons.Info,
-                    title = stringResource(R.string.settings_app_version),
-                    value = appVersion,
-                )
-                SettingsRow(
-                    icon = DispatchIcons.Server,
-                    title = stringResource(R.string.settings_min_server_version),
-                    value = ServerVersion.MIN_SERVER_VERSION,
-                    showDivider = false,
-                )
-            }
-            GroupedSection(title = stringResource(R.string.settings_section_session)) {
-                SettingsRow(
-                    icon = DispatchIcons.SignOut,
-                    title = stringResource(R.string.settings_sign_out),
-                    destructive = true,
-                    onClick = { confirmSignOut = true },
-                    onClickLabel = stringResource(R.string.settings_sign_out_action),
-                    showDivider = false,
-                )
-            }
-            if (showDevtools) {
-                GroupedSection(title = stringResource(R.string.settings_section_diagnostics)) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = DispatchSpacing.contentMaxWidth)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = DispatchSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xl),
+            ) {
+                GroupedSection(title = stringResource(R.string.settings_section_server)) {
                     SettingsRow(
-                        icon = DispatchIcons.Key,
-                        title = stringResource(R.string.settings_devtools),
-                        value = stringResource(R.string.settings_devtools_detail),
-                        onClick = onOpenDevtools,
+                        icon = DispatchIcons.Server,
+                        title = stringResource(R.string.settings_server_host),
+                        value = serverHost.ifBlank { stringResource(R.string.settings_server_none) },
                         showDivider = false,
                     )
                 }
-            }
-            GroupedSection(title = stringResource(R.string.settings_section_system)) {
-                SettingsRow(
-                    icon = DispatchIcons.Info,
-                    title = stringResource(R.string.settings_system),
-                    value = stringResource(R.string.settings_system_detail),
-                    onClick = onOpenSystem,
-                    showDivider = false,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
-            ) {
-                Text(
-                    stringResource(R.string.settings_about_title),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                    stringResource(R.string.settings_about_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DispatchTheme.colors.textFaint,
-                )
-                Text(
-                    stringResource(R.string.settings_about_version, appVersion),
-                    style = DispatchTypography.monoSmall,
-                    color = DispatchTheme.colors.textFaint,
-                )
+                GroupedSection(title = stringResource(R.string.settings_section_app)) {
+                    SettingsRow(
+                        icon = DispatchIcons.Info,
+                        title = stringResource(R.string.settings_app_version),
+                        value = appVersion,
+                    )
+                    SettingsRow(
+                        icon = DispatchIcons.Server,
+                        title = stringResource(R.string.settings_min_server_version),
+                        value = ServerVersion.MIN_SERVER_VERSION,
+                        showDivider = false,
+                    )
+                }
+                GroupedSection(title = stringResource(R.string.settings_section_session)) {
+                    SettingsRow(
+                        icon = DispatchIcons.SignOut,
+                        title = stringResource(R.string.settings_sign_out),
+                        destructive = true,
+                        onClick = { confirmSignOut = true },
+                        onClickLabel = stringResource(R.string.settings_sign_out_action),
+                        showDivider = false,
+                    )
+                }
+                if (showDevtools) {
+                    GroupedSection(title = stringResource(R.string.settings_section_diagnostics)) {
+                        SettingsRow(
+                            icon = DispatchIcons.Key,
+                            title = stringResource(R.string.settings_devtools),
+                            value = stringResource(R.string.settings_devtools_detail),
+                            onClick = onOpenDevtools,
+                            showDivider = false,
+                        )
+                    }
+                }
+                GroupedSection(title = stringResource(R.string.settings_section_system)) {
+                    SettingsRow(
+                        icon = DispatchIcons.Info,
+                        title = stringResource(R.string.settings_system),
+                        value = stringResource(R.string.settings_system_detail),
+                        onClick = onOpenSystem,
+                        showDivider = false,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                ) {
+                    Text(
+                        stringResource(R.string.settings_about_title),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        stringResource(R.string.settings_about_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DispatchTheme.colors.textFaint,
+                    )
+                    Text(
+                        stringResource(R.string.settings_about_version, appVersion),
+                        style = DispatchTypography.monoSmall,
+                        color = DispatchTheme.colors.textFaint,
+                    )
+                }
             }
         }
     }

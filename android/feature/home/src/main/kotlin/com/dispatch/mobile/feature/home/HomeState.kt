@@ -46,7 +46,7 @@ fun reduce(state: HomeState, action: HomeAction): HomeState = when (action) {
     // Pull-to-refresh keeps the loaded rows; only an empty list falls back to
     // the initial loading state.
     HomeAction.Refresh -> state.copy(
-        refreshing = true,
+        refreshing = state.projects.isNotEmpty(),
         error = null,
         phase = if (state.projects.isEmpty()) HomeState.Phase.Loading else state.phase,
     )

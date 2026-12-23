@@ -166,7 +166,7 @@ class SetupViewModelTest {
 
         assertEquals(SetupState.Phase.Idle, viewModel.state.value.phase)
         assertEquals(
-            "Could not reach the server. Check the URL and network.",
+            SetupFailure.Message("Could not reach the server. Check the URL and network."),
             viewModel.state.value.error,
         )
         assertTrue(gateway.saved.isEmpty())

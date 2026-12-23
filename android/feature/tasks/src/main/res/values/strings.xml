@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tasks_title">Tasks</string>
-    <string name="tasks_more_actions">Task actions</string>
     <string name="tasks_refresh">Refresh</string>
     <string name="tasks_sort">Sort tasks</string>
     <string name="tasks_sort_default">Board order</string>
@@ -26,13 +25,17 @@
     </plurals>
 
     <string name="task_detail_title">Task</string>
+    <string name="task_detail_actions">Task actions</string>
     <string name="task_detail_error_default">Could not load the task.</string>
     <string name="task_detail_refresh">Refresh task</string>
     <string name="task_detail_project">Project</string>
     <string name="task_detail_assignee">Assignee</string>
     <string name="task_detail_due">Due</string>
     <string name="task_detail_subtasks">Subtasks</string>
-    <string name="task_detail_subtask_progress">%1$d of %2$d done</string>
+    <plurals name="task_detail_subtask_progress">
+        <item quantity="one">%1$d of %2$d done</item>
+        <item quantity="other">%1$d of %2$d done</item>
+    </plurals>
     <string name="task_detail_description">Description</string>
     <string name="task_detail_no_description">No description.</string>
     <string name="task_detail_tags">Tags</string>

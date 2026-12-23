@@ -1,5 +1,7 @@
 package com.dispatch.mobile.feature.auth
 
+import com.dispatch.mobile.core.security.TokenValidationError
+
 /** Identity shown after a successful /auth/me probe. */
 data class Identity(
     val displayName: String,
@@ -12,6 +14,17 @@ data class TestedCredentials(
     val serverUrl: String,
     val token: String,
 )
+
+/**
+ * A setup failure that is safe to show. [ServerTooOld] and [SaveFailed] map to
+ * string resources in the UI; [Message] is already-safe English from
+ * `ApiError.userMessage()` (a documented M0 localisation exception).
+ */
+sealed interface SetupFailure {
+    data class ServerTooOld(val serverVersion: String) : SetupFailure
+    data class Message(val text: String) : SetupFailure
+    data object SaveFailed : SetupFailure
+}
 
 /**
  * Setup screen state. A pure reducer owns every transition so the flow can be
@@ -31,9 +44,9 @@ data class SetupState(
     val tested: TestedCredentials? = null,
     val serverVersion: String? = null,
     val identity: Identity? = null,
-    val error: String? = null,
+    val error: SetupFailure? = null,
     val urlError: String? = null,
-    val tokenError: String? = null,
+    val tokenError: TokenValidationError? = null,
     val saved: Boolean = false,
 ) {
     sealed interface Phase {
@@ -51,6 +64,13 @@ data class SetupState(
         get() = serverUrl.isNotBlank() && token.isNotBlank() && inputsEnabled
 
     val canSave: Boolean get() = phase == Phase.Tested && tested != null
+
+    /**
+     * The tested-identity card and Save action stay on screen while the save is
+     * in flight, so a slow Keystore/DataStore write shows progress instead of
+     * looking like a freeze.
+     */
+    val showsSaveAction: Boolean get() = phase == Phase.Tested || phase == Phase.Saving
 }
 
 sealed interface SetupAction {
@@ -65,9 +85,9 @@ sealed interface SetupAction {
         val identity: Identity,
     ) : SetupAction
 
-    data class TestFailed(val generation: Long, val message: String) : SetupAction
+    data class TestFailed(val generation: Long, val failure: SetupFailure) : SetupAction
     data object Saved : SetupAction
-    data class SaveFailed(val message: String) : SetupAction
+    data class SaveFailed(val failure: SetupFailure) : SetupAction
 }
 
 fun reduce(state: SetupState, action: SetupAction): SetupState = when (action) {
@@ -115,7 +135,7 @@ fun reduce(state: SetupState, action: SetupAction): SetupState = when (action) {
                 phase = SetupState.Phase.Idle,
                 tested = null,
                 identity = null,
-                error = action.message,
+                error = action.failure,
             )
         }
     }
@@ -123,7 +143,7 @@ fun reduce(state: SetupState, action: SetupAction): SetupState = when (action) {
     is SetupAction.SaveFailed -> state.copy(
         phase = SetupState.Phase.Idle,
         tested = null,
-        error = action.message,
+        error = action.failure,
     )
 }
 

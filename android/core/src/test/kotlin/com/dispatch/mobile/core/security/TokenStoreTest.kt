@@ -32,11 +32,13 @@ class TokenStoreTest {
     }
 
     @Test
-    fun `validation messages never echo the token`() {
+    fun `validation classifies tokens without carrying their value`() {
+        assertNull(TokenFormat.validationError("dsp_abcdefghijkl"))
+        assertEquals(TokenValidationError.Blank, TokenFormat.validationError(""))
+        assertEquals(TokenValidationError.MissingPrefix, TokenFormat.validationError("secret-value"))
+        assertEquals(TokenValidationError.Malformed, TokenFormat.validationError("dsp_has spaces"))
+        // The error is an enum with no payload: it cannot echo the token.
         val bad = "secret-value"
-        val message = TokenFormat.validationMessage(bad)
-        assertTrue(message != null)
-        assertFalse(message!!.contains(bad))
-        assertNull(TokenFormat.validationMessage("dsp_abcdefghijkl"))
+        assertFalse(TokenFormat.validationError(bad).toString().contains(bad))
     }
 }

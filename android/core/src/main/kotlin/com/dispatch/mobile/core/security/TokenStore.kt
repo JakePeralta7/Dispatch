@@ -1,5 +1,7 @@
 package com.dispatch.mobile.core.security
 
+import com.dispatch.mobile.core.R
+
 /**
  * Sealed storage for `dsp_` API tokens.
  *
@@ -30,11 +32,25 @@ object TokenFormat {
         return BODY.matches(trimmed.removePrefix(PREFIX))
     }
 
-    /** A safe, token-free explanation for the setup screen. */
-    fun validationMessage(token: String): String? = when {
-        token.isBlank() -> "Paste an API token created in Dispatch web settings."
-        !token.trim().startsWith(PREFIX) -> "Dispatch API tokens start with dsp_."
-        !isValid(token) -> "That does not look like a Dispatch API token."
+    /**
+     * The failed shape check, or null when the token is well formed. The enum
+     * carries no token text, so it can never be echoed or logged; the UI maps
+     * it to a string resource.
+     */
+    fun validationError(token: String): TokenValidationError? = when {
+        token.isBlank() -> TokenValidationError.Blank
+        !token.trim().startsWith(PREFIX) -> TokenValidationError.MissingPrefix
+        !isValid(token) -> TokenValidationError.Malformed
         else -> null
     }
+}
+
+/** Which part of the `dsp_` shape failed. */
+enum class TokenValidationError { Blank, MissingPrefix, Malformed }
+
+/** The user-facing explanation for a [TokenValidationError] (English-only in M0). */
+fun TokenValidationError.messageRes(): Int = when (this) {
+    TokenValidationError.Blank -> R.string.token_error_blank
+    TokenValidationError.MissingPrefix -> R.string.token_error_prefix
+    TokenValidationError.Malformed -> R.string.token_error_malformed
 }

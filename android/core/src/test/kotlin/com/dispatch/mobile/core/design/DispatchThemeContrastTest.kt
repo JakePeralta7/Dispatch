@@ -80,4 +80,38 @@ class DispatchThemeContrastTest {
             assertContrast("scheme outline", scheme.outline, scheme.surface, 3.0)
         }
     }
+
+    @Test
+    fun `every on-colour pair in the m3 scheme meets aa`() {
+        for (dark in listOf(false, true)) {
+            for (highContrast in listOf(false, true)) {
+                val name = when {
+                    dark && highContrast -> "hc-dark"
+                    dark -> "dark"
+                    highContrast -> "hc-light"
+                    else -> "light"
+                }
+                val scheme = DispatchPalette.resolve(dark, highContrast).toColorScheme()
+                val pairs = listOf(
+                    "onPrimary" to (scheme.onPrimary to scheme.primary),
+                    "onPrimaryContainer" to (scheme.onPrimaryContainer to scheme.primaryContainer),
+                    "onSecondary" to (scheme.onSecondary to scheme.secondary),
+                    "onSecondaryContainer" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
+                    "onTertiary" to (scheme.onTertiary to scheme.tertiary),
+                    "onTertiaryContainer" to (scheme.onTertiaryContainer to scheme.tertiaryContainer),
+                    "onBackground" to (scheme.onBackground to scheme.background),
+                    "onSurface" to (scheme.onSurface to scheme.surface),
+                    "onSurfaceVariant" to (scheme.onSurfaceVariant to scheme.surfaceVariant),
+                    "onError" to (scheme.onError to scheme.error),
+                    "onErrorContainer" to (scheme.onErrorContainer to scheme.errorContainer),
+                    "inverseOnSurface" to (scheme.inverseOnSurface to scheme.inverseSurface),
+                    "onSurface/container" to (scheme.onSurface to scheme.surfaceContainer),
+                    "onSurface/containerHighest" to (scheme.onSurface to scheme.surfaceContainerHighest),
+                )
+                pairs.forEach { (label, colors) ->
+                    assertContrast("$name $label", colors.first, colors.second, 4.5)
+                }
+            }
+        }
+    }
 }

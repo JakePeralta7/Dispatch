@@ -28,7 +28,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 
-/** Whether the platform asks animations to be reduced (animator duration scale 0). */
+/**
+ * Whether the platform asks animations to be reduced (animator duration scale 0).
+ *
+ * Compose animation APIs (including Navigation3's NavDisplay transitions)
+ * already scale with the platform animator duration scale; this flag exists
+ * for infinite or decorative animations, which the platform does not stop.
+ */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 /**

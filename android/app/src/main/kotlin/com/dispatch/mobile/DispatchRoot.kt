@@ -9,6 +9,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dispatch.mobile.core.ui.DispatchScaffold
 import com.dispatch.mobile.core.ui.LoadingState
@@ -49,7 +50,10 @@ fun DispatchRoot(container: AppContainer) {
     }
     when (val current = active) {
         ActiveServerState.Loading -> DispatchScaffold { padding ->
-            LoadingState(modifier = Modifier.padding(padding))
+            LoadingState(
+                modifier = Modifier.padding(padding),
+                label = stringResource(R.string.app_starting),
+            )
         }
         ActiveServerState.None -> EntryViewModelScope("setup", holder) {
             SetupRoute(

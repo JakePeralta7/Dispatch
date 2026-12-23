@@ -78,7 +78,9 @@ The one Gradle task that must stay green before review:
 - Edge-to-edge: `enableEdgeToEdge()` in `MainActivity`, `safeDrawing`/IME
   insets in screens, and `values`/`values-night` window themes for the cold
   start background and system bar icon appearance.
-- Every string lives in its module's `strings.xml`; English-only in M0.
+- New UI copy lives in each module's `strings.xml` (plurals for counts);
+  English-only in M0. A few pre-existing non-UI messages are still plain
+  English - see the localisation exceptions in `docs/toolchain.md`.
 
 ## Connecting
 

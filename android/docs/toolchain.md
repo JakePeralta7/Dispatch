@@ -95,6 +95,24 @@ tests, so run them on a dedicated device.
   for builds that enforce the documented runtime permission, and a denied
   LAN socket is mapped to a typed transport error instead of a crash.
 
+## Localisation (M0)
+
+English-only. Composables read per-module `strings.xml`, and token-shape
+errors are carried as a `TokenValidationError` enum mapped to core string
+resources at the UI edge (`TokenFormat.validationError` ->
+`messageRes()`), as are Setup failures that are not server text
+(`SetupFailure.ServerTooOld`/`SaveFailed`).
+
+Documented exceptions that still produce English text outside resources until
+M1: `ApiError.userMessage()` (`:server`, shown in banners), realtime failure
+reasons in `RealtimeClient`, and the fallback messages in the Home, Tasks and
+Setup ViewModels. They are user-safe by contract (no token, URL or task text)
+but not localisable.
+
+Navigation transitions are Compose/Material animations and therefore already
+follow the platform animator duration scale; `LocalReduceMotion` additionally
+stops the infinite skeleton pulse.
+
 ## Lint
 
 Android Lint with `abortOnError = true`; version-availability checks are

@@ -56,6 +56,8 @@ data class TaskListState(
     /** A refresh is in flight; loaded rows stay visible. */
     val refreshing: Boolean = false,
     val realtime: RealtimeStatus = RealtimeStatus.Disconnected,
+    /** True once the socket has reported anything, so the first frame is not "Offline". */
+    val realtimeAttempted: Boolean = false,
     /** A realtime problem kept for diagnostics; the REST-backed list stays visible. */
     val realtimeError: String? = null,
     val projectName: String = "",
@@ -105,9 +107,10 @@ sealed interface TaskListAction {
 }
 
 fun reduceTaskList(state: TaskListState, action: TaskListAction): TaskListState = when (action) {
-    // A refresh never wipes rows that are already on screen.
+    // A refresh never wipes rows that are already on screen, and it only shows
+    // the pull indicator when there is content to keep.
     TaskListAction.Refresh -> state.copy(
-        refreshing = true,
+        refreshing = state.tasks.isNotEmpty(),
         error = null,
         phase = if (state.tasks.isEmpty()) TaskListState.Phase.Loading else state.phase,
     )
@@ -126,10 +129,12 @@ fun reduceTaskList(state: TaskListState, action: TaskListAction): TaskListState 
     )
     is TaskListAction.RealtimeChanged -> state.copy(
         realtime = action.status,
+        realtimeAttempted = true,
         realtimeError = if (action.status == RealtimeStatus.Connected) null else state.realtimeError,
     )
     is TaskListAction.RealtimeError -> state.copy(
         realtime = RealtimeStatus.Disconnected,
+        realtimeAttempted = true,
         realtimeError = action.message,
     )
     is TaskListAction.SortChanged -> state.copy(sort = action.sort)
