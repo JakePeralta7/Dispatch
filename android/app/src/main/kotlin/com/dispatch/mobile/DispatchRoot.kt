@@ -1,8 +1,12 @@
 package com.dispatch.mobile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dispatch.mobile.core.design.DispatchTheme
 import com.dispatch.mobile.core.ui.LoadingState
@@ -20,14 +24,23 @@ sealed interface ActiveServerState {
 
 /**
  * Root gate: wait for the saved-server metadata, then show either setup or the
- * navigation host. Signing out flips the flow back to setup automatically and
- * disposes the navigation entry ViewModel stores (closing sockets and wiping
- * in-memory tokens).
+ * navigation host. Sign-out runs here (outside the navigation composition):
+ * it disconnects the server and clears every entry store only after the token
+ * is gone, so no ViewModel or socket survives it.
  */
 @Composable
 fun DispatchRoot(container: AppContainer) {
     DispatchTheme {
         val session = container.session
+        val holder: EntryViewModelStoreHolder = viewModel()
+        var signingOut by remember { mutableStateOf(false) }
+        LaunchedEffect(signingOut) {
+            if (signingOut) {
+                session.disconnect()
+                holder.clearAll()
+                signingOut = false
+            }
+        }
         val active by produceState<ActiveServerState>(ActiveServerState.Loading, session) {
             session.activeServer.collect { entry ->
                 value = entry?.let { ActiveServerState.Configured(it) } ?: ActiveServerState.None
@@ -35,19 +48,17 @@ fun DispatchRoot(container: AppContainer) {
         }
         when (val current = active) {
             ActiveServerState.Loading -> LoadingState("Starting Dispatch")
-            ActiveServerState.None -> {
-                val holder: EntryViewModelStoreHolder = viewModel()
-                EntryViewModelScope("setup", holder) {
-                    SetupRoute(
-                        gateway = ServerSessionSetupGateway(session),
-                        onSaved = {},
-                    )
-                }
+            ActiveServerState.None -> EntryViewModelScope("setup", holder) {
+                SetupRoute(
+                    gateway = ServerSessionSetupGateway(session),
+                    onSaved = {},
+                )
             }
             is ActiveServerState.Configured -> DispatchNav(
                 session = session,
                 entry = current.entry,
                 appVersion = BuildConfig.VERSION_NAME,
+                onSignOut = { signingOut = true },
             )
         }
     }

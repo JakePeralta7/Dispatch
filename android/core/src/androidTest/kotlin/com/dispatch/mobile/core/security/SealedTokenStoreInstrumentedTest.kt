@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -75,25 +76,33 @@ class SealedTokenStoreInstrumentedTest {
     }
 
     @Test
-    fun keystoreAndFileIoNeverRunOnTheMainThread() = runBlocking {
+    fun keystoreAndFileIoStayOffTheMainThread() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val violations = AtomicInteger()
         val executor = Executors.newSingleThreadExecutor()
-        StrictMode.setThreadPolicy(
-            StrictMode.ThreadPolicy.Builder()
-                .detectDiskReads()
-                .detectDiskWrites()
-                .penaltyListener(executor) { violations.incrementAndGet() }
-                .build(),
-        )
-        try {
-            // runBlocking parks the test thread while the store does its
-            // Keystore/file work on Dispatchers.IO.
-            store.put("strict", TOKEN)
-            assertEquals(TOKEN, store.get("strict"))
-        } finally {
-            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().permitAll().build())
-            executor.shutdown()
+        // StrictMode's thread policy is per-thread, so run the store *from the
+        // main thread*: any Keystore or file work that leaked onto it would be
+        // reported. (Binder latency to keystore2 itself is not something
+        // StrictMode measures; this test covers disk reads/writes on main.)
+        instrumentation.runOnMainSync {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .penaltyListener(executor) { violations.incrementAndGet() }
+                    .build(),
+            )
+            try {
+                runBlocking {
+                    store.put("strict", TOKEN)
+                    assertEquals(TOKEN, store.get("strict"))
+                }
+            } finally {
+                StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().permitAll().build())
+            }
         }
+        executor.shutdown()
+        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS))
         assertEquals(0, violations.get())
     }
 

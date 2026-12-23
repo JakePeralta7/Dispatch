@@ -47,6 +47,11 @@
     }
   ],
   "relations": [],
+  "approval": {
+    "task_id": 235,
+    "state": "not_required",
+    "version": 1
+  },
   "subtask_total": 0,
   "subtask_done": 0,
   "attachment_count": 0,

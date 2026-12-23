@@ -11,7 +11,8 @@ settings and system integration are wired placeholders for M1.
 
 ## Requirements
 
-- JDK 17+ (CI pins 17; Gradle also runs on 21/25 while compiling to JVM 17).
+- JDK 17+ (CI pins 17; locally `scripts/check.sh`/`check.ps1` use Android
+  Studio's bundled JBR when `JAVA_HOME` is unset; Gradle compiles to JVM 17).
 - Android SDK with `platforms;android-37.1` and `build-tools;37.0.0`
   (`ANDROID_HOME` or `ANDROID_SDK_ROOT`).
 - Android device/emulator API 33+.

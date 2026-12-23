@@ -69,6 +69,8 @@ class ServerRegistryCodecTest {
                 first.copy(scheme = "ftp"),
                 first.copy(port = 0),
                 first.copy(basePath = "/a/../b"),
+                first.copy(basePath = "/bad\u0001path"),
+                first.copy(host = "bad host"),
                 first.copy(label = "x".repeat(101)),
             ),
         )

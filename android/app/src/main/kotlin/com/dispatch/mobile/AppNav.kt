@@ -1,6 +1,7 @@
 package com.dispatch.mobile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -70,10 +71,16 @@ fun DispatchNav(
     session: ServerSession,
     entry: ServerEntry,
     appVersion: String,
+    onSignOut: () -> Unit,
 ) {
     val backStack = rememberNavBackStack(HomeKey)
     // Activity-scoped holder; each NavEntry below gets its own store from it.
     val holder: EntryViewModelStoreHolder = viewModel()
+    // Keep stores for entries still in the back stack. NavDisplay stops
+    // composing entries below the top on forward navigation and the whole
+    // tree on rotation, so disposal alone must never clear a store.
+    val routeKeys = backStack.mapNotNull { route -> (route as? AppRoute)?.let(::routeKey) }.toSet()
+    LaunchedEffect(routeKeys) { holder.retain(routeKeys) }
     val back: () -> Unit = { backStack.removeLastOrNull() }
     fun push(route: AppRoute) {
         // Guard against double taps pushing two entries that would share a key.
@@ -89,6 +96,7 @@ fun DispatchNav(
                         HomeRoute(
                             session = session,
                             showDevtools = BuildConfig.DEBUG,
+                            onSignOut = onSignOut,
                             onOpenProject = { id, name -> push(ProjectTasksKey(id, name)) },
                             onOpenInbox = { push(InboxKey) },
                             onOpenApprovals = { push(ApprovalsKey) },

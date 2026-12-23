@@ -11,7 +11,7 @@ means updating both files.
 | Gradle wrapper | 9.8.2 | `gradle/wrapper/gradle-wrapper.properties` |
 | Android Gradle Plugin | 9.4.1 | AGP 9 brings built-in Kotlin; no `kotlin-android` plugin is applied |
 | Kotlin | 2.4.21 | Compose and kotlinx.serialization compiler plugins use the same version |
-| JDK | 17 in CI; 17+ locally | `jvmTarget = 17` and Java source/target 17 without `jvmToolchain` so a host JDK 21/25 does not force a toolchain download |
+| JDK | 17 in CI; Android Studio's bundled JBR (25) or any JDK 17+ locally | `jvmTarget = 17` and Java source/target 17 without `jvmToolchain`, so Gradle runs on the installed JDK and never downloads a toolchain |
 | minSdk / targetSdk | 33 / 37 | plan default; minSdk 26 is an open decision |
 | compileSdk | 37, minor 1 | needs `platforms;android-37.1`; Compose 1.13 requires 37.1 |
 
@@ -39,8 +39,12 @@ justification when its M1 feature lands.
 ## SDK strategy
 
 - `minSdk 33`, `targetSdk 37`, `compileSdk 37.1` (plan values).
-- Android 37.1 is the installed platform on the development host and the
-  emulator system image; `android-37.0` remains for older checkouts.
+- Local builds use Android Studio's bundled JBR and the installed Android SDK
+  (`ANDROID_HOME`); `scripts/check.sh`/`check.ps1` look for the JBR only when
+  `JAVA_HOME` is unset. CI pins Temurin JDK 17. No Gradle toolchain or JDK is
+  downloaded.
+- Android 37.1 is the SDK-manager-installed platform on the development host
+  and the emulator system image; `android-37.0` remains for older checkouts.
 - No Firebase/Google services configuration exists in M0.
 
 ## API models and contract guard

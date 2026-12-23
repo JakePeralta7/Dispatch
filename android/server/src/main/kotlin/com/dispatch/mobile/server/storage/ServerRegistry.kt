@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** One configured server. The token lives sealed outside this metadata. */
 @Serializable
@@ -99,7 +100,8 @@ object ServerRegistryCodec {
             if (!entry.basePath.startsWith("/") || entry.basePath.endsWith("/")) return false
             if (entry.basePath.split('/').any { it == "." || it == ".." }) return false
         }
-        return entry.toServerUrlOrNull() != null
+        val url = entry.toServerUrlOrNull() ?: return false
+        return url.httpUrl("/api/v1/healthz").toHttpUrlOrNull() != null
     }
 
     fun upsert(state: ServerRegistryState, entry: ServerEntry): ServerRegistryState {

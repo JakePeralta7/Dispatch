@@ -55,6 +55,9 @@ class SetupViewModel(private val gateway: SetupGateway) : ViewModel() {
     }
 
     private fun testConnection() {
+        // Ignore a second tap while a probe is in flight: cancelling here
+        // would leave the state stuck in Testing.
+        if (!_state.value.canTest) return
         probeJob?.cancel()
         _state.update { reduce(it, SetupAction.TestConnection) }
         val snapshot = _state.value

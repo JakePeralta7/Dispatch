@@ -91,6 +91,44 @@ class EntryViewModelStoreHolderTest {
     }
 
     @Test
+    fun `retain keeps live entries across forward navigation and rotation`() = runTest(dispatcher) {
+        val holder = EntryViewModelStoreHolder()
+        val home = marker(holder, "home")
+        val tasks = marker(holder, "tasks-1")
+        val detail = marker(holder, "task-9")
+        runCurrent()
+
+        // Forward navigation: all three keys stay in the back stack even
+        // though NavDisplay stops composing the entries below the top.
+        holder.retain(setOf("home", "tasks-1", "task-9"))
+        advanceUntilIdle()
+        assertFalse(home.cancelled)
+        assertFalse(tasks.cancelled)
+        assertFalse(detail.cancelled)
+
+        // Rotation: the composition is recreated but the holder survives, so
+        // re-resolving the same key returns the same ViewModel instance.
+        assertSame(detail, marker(holder, "task-9"))
+
+        // Popping task detail clears only its store.
+        holder.retain(setOf("home", "tasks-1"))
+        advanceUntilIdle()
+        assertFalse(home.cancelled)
+        assertFalse(tasks.cancelled)
+        assertTrue(detail.cancelled)
+
+        // Popping tasks keeps home.
+        holder.retain(setOf("home"))
+        advanceUntilIdle()
+        assertFalse(home.cancelled)
+        assertTrue(tasks.cancelled)
+
+        holder.clearAll()
+        advanceUntilIdle()
+        assertTrue(home.cancelled)
+    }
+
+    @Test
     fun `a cleared entry starts fresh on re-entry`() = runTest(dispatcher) {
         val holder = EntryViewModelStoreHolder()
         val first = marker(holder, "task-9")

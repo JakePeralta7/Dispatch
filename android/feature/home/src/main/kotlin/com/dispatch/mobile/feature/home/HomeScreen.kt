@@ -44,6 +44,7 @@ fun HomeRoute(
     onOpenSettings: () -> Unit,
     onOpenSystem: () -> Unit,
     onOpenDevtools: () -> Unit,
+    onSignOut: () -> Unit,
     showDevtools: Boolean = false,
     viewModel: HomeViewModel = viewModel(
         factory = viewModelFactory { initializer { HomeViewModel(session) } },
@@ -60,6 +61,7 @@ fun HomeRoute(
         onOpenSettings = onOpenSettings,
         onOpenSystem = onOpenSystem,
         onOpenDevtools = onOpenDevtools,
+        onSignOut = onSignOut,
         showDevtools = showDevtools,
     )
 }
@@ -76,6 +78,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenSystem: () -> Unit,
     onOpenDevtools: () -> Unit,
+    onSignOut: () -> Unit,
     showDevtools: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -85,7 +88,7 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("Dispatch") },
                 actions = {
-                    TextButton(onClick = { onAction(HomeAction.SignOut) }) { Text("Sign out") }
+                    TextButton(onClick = onSignOut) { Text("Sign out") }
                 },
             )
         },

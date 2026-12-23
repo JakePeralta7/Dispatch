@@ -3,6 +3,7 @@ package com.dispatch.mobile.server.net
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * A validated Dispatch server base: scheme + host + port + optional base path.
@@ -21,9 +22,15 @@ data class ServerUrl(
     init {
         require(scheme == "http" || scheme == "https") { "unsupported scheme" }
         require(host.isNotBlank()) { "host is required" }
+        require(host.none { it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) {
+            "host contains forbidden characters"
+        }
         require(port in 1..65535) { "invalid port" }
         require(basePath.isEmpty() || basePath.startsWith("/")) { "base path must start with /" }
         require(!basePath.endsWith("/")) { "base path must not end with /" }
+        require(basePath.none { it.code < 0x20 || it.code == 0x7f }) {
+            "base path contains control characters"
+        }
     }
 
     val isCleartext: Boolean get() = scheme == "http"
@@ -107,6 +114,9 @@ object ServerUrls {
             return ServerUrlResult.Invalid("The URL must not contain spaces.")
         }
         val serverUrl = ServerUrl(scheme, host, port, path)
+        if (serverUrl.httpUrl("/api/v1/healthz").toHttpUrlOrNull() == null) {
+            return ServerUrlResult.Invalid("That does not look like a valid server URL.")
+        }
         if (!CleartextPolicy.allows(serverUrl)) {
             return ServerUrlResult.Invalid(
                 "Plain http:// is only allowed for private or local network servers. Use https:// for this host.",

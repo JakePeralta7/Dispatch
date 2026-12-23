@@ -136,6 +136,24 @@ class SetupViewModelTest {
     }
 
     @Test
+    fun `a second test tap while testing does not cancel the running probe`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val gateway = FakeGateway(ArrayDeque(listOf(api(gate))))
+        val viewModel = SetupViewModel(gateway)
+        viewModel.enter()
+        viewModel.onAction(SetupAction.TestConnection)
+        runCurrent()
+
+        // Ignored: canTest is false while Testing. If it cancelled the probe
+        // the state would stay Testing forever and the gate would never apply.
+        viewModel.onAction(SetupAction.TestConnection)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(SetupState.Phase.Tested, viewModel.state.value.phase)
+    }
+
+    @Test
     fun `save failure returns to idle with a safe message`() = runTest(dispatcher) {
         val gateway = FakeGateway(ArrayDeque(listOf(api())))
         gateway.saveError = ApiError.Transport(RuntimeException("boom"))

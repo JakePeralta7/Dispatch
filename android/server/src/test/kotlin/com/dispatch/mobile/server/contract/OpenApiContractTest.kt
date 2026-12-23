@@ -168,6 +168,10 @@ class OpenApiContractTest {
                         properties != null -> errors += "$location.$key is not declared"
                     }
                 }
+                (schema["required"] as? JsonArray)?.forEach { required ->
+                    val name = required.jsonPrimitive.content
+                    if (!value.containsKey(name)) errors += "$location is missing required '$name'"
+                }
             }
             "array" -> {
                 if (value !is JsonArray) {
@@ -194,5 +198,38 @@ class OpenApiContractTest {
             "null" -> if (value != JsonNull) errors += "$location expected null"
             else -> Unit // free-form (no type) or unsupported keyword: nothing to check
         }
+        if (value is JsonPrimitive && !(value is JsonNull)) {
+            (schema["enum"] as? JsonArray)?.let { allowed ->
+                if (allowed.none { it == value }) {
+                    errors += "$location '$value' is not in the enum $allowed"
+                }
+            }
+            val format = schema["format"]?.jsonPrimitive?.content
+            if (value.isString && format != null) {
+                val invalid = when (format) {
+                    "date" -> runCatching { java.time.LocalDate.parse(value.content) }.isFailure
+                    "date-time" -> runCatching { java.time.OffsetDateTime.parse(value.content) }.isFailure
+                    else -> false
+                }
+                if (invalid) errors += "$location '$value' is not a valid $format"
+            }
+        }
+    }
+
+    @Test
+    fun `validator rejects a missing required field and an invalid enum`() {
+        val schema = DispatchJson.default.parseToJsonElement(
+            """{"type":"object","required":["id"],"properties":{
+               "id":{"type":"integer"},
+               "priority":{"type":"string","enum":["low","high"]}}}""",
+        ).jsonObject
+        val errors = mutableListOf<String>()
+        validate(schema, DispatchJson.default.parseToJsonElement("""{"priority":"urgent"}"""), "sample", errors)
+        assertTrue("errors=$errors", errors.any { it.contains("required 'id'") })
+        assertTrue("errors=$errors", errors.any { it.contains("enum") })
+
+        val valid = mutableListOf<String>()
+        validate(schema, DispatchJson.default.parseToJsonElement("""{"id":1,"priority":"low"}"""), "sample", valid)
+        assertTrue("errors=$valid", valid.isEmpty())
     }
 }

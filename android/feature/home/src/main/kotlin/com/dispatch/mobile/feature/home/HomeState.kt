@@ -27,7 +27,6 @@ sealed interface HomeAction {
     data class ProjectsLoaded(val projects: List<ProjectSummary>) : HomeAction
     data class LoadFailed(val message: String) : HomeAction
     data class ServerHostKnown(val host: String) : HomeAction
-    data object SignOut : HomeAction
 }
 
 fun reduce(state: HomeState, action: HomeAction): HomeState = when (action) {
@@ -42,5 +41,4 @@ fun reduce(state: HomeState, action: HomeAction): HomeState = when (action) {
         error = action.message,
     )
     is HomeAction.ServerHostKnown -> state.copy(serverHost = action.host)
-    HomeAction.SignOut -> state
 }

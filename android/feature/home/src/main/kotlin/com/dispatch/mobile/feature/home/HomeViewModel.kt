@@ -22,7 +22,6 @@ class HomeViewModel(private val session: ServerSession) : ViewModel() {
     fun onAction(action: HomeAction) {
         when (action) {
             HomeAction.Refresh -> load()
-            HomeAction.SignOut -> signOut()
             else -> _state.update { reduce(it, action) }
         }
     }
@@ -50,9 +49,5 @@ class HomeViewModel(private val session: ServerSession) : ViewModel() {
                 _state.update { reduce(it, HomeAction.LoadFailed(message)) }
             }
         }
-    }
-
-    private fun signOut() {
-        viewModelScope.launch { session.disconnect() }
     }
 }
