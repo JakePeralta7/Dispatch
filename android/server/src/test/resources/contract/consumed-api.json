@@ -1,0 +1,45 @@
+{
+  "schemas": {
+    "UserRead": [
+      "id", "username", "email", "display_name", "is_instance_admin", "is_disabled"
+    ],
+    "ProjectRead": [
+      "id", "name", "slug", "key_prefix", "description", "role", "is_archived"
+    ],
+    "StatusSummary": ["id", "name", "category"],
+    "TaskRead": [
+      "id", "key", "task_number", "project_id", "title", "description_text",
+      "priority", "status", "status_id", "assignee", "due_date", "version",
+      "subtask_total", "subtask_done", "updated_at"
+    ],
+    "TaskDetailRead": [
+      "id", "key", "task_number", "project_id", "title", "description_text",
+      "priority", "status", "status_id", "assignee", "due_date", "version",
+      "subtasks", "tags", "subtask_total", "subtask_done", "updated_at"
+    ],
+    "TagRead": ["id", "name", "color"],
+    "UserRef": ["id", "username", "display_name"],
+    "TicketRead": ["ticket", "expires_in"],
+    "ErrorResponse": [
+      "type", "title", "status", "detail", "code", "instance", "request_id", "errors"
+    ],
+    "FieldError": ["field", "code", "detail"],
+    "Items_ProjectRead_": ["items"],
+    "Items_TaskRead_": ["items"]
+  },
+  "paths": [
+    "/api/v1/healthz",
+    "/api/v1/auth/me",
+    "/api/v1/projects",
+    "/api/v1/projects/{project_id}/tasks",
+    "/api/v1/tasks/{task_id}",
+    "/api/v1/ws/tickets"
+  ],
+  "fixtures": {
+    "UserRead": "fixtures/me.json",
+    "Items_ProjectRead_": "fixtures/projects.json",
+    "Items_TaskRead_": "fixtures/tasks.json",
+    "TaskDetailRead": "fixtures/task_detail.json",
+    "ErrorResponse": ["fixtures/problem_401.json", "fixtures/problem_409.json", "fixtures/problem_422.json"]
+  }
+}

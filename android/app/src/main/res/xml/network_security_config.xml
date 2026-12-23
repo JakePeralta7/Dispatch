@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is permitted at the manifest level because Android cannot express
+  address ranges; TransportSecurityInterceptor refuses http:// for anything
+  that is not a private/lab host. User-installed CAs are not trusted in M0.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

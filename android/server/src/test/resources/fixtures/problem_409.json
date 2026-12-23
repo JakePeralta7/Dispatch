@@ -1,0 +1,10 @@
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "The resource changed since you read it.",
+  "code": "version_conflict",
+  "instance": "/api/v1/tasks/235",
+  "request_id": "req_sanitized_2",
+  "errors": null
+}

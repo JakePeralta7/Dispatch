@@ -1,0 +1,26 @@
+plugins {
+    id("dispatch.android.library")
+}
+
+android {
+    namespace = "com.dispatch.mobile.core"
+    // Shared JVM test fakes (InMemoryTokenStore) for every module's unit tests.
+    testFixtures {
+        enable = true
+    }
+}
+
+dependencies {
+    api(platform(libs.compose.bom))
+    api(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.serialization.json)
+    api(libs.compose.ui)
+    api(libs.compose.foundation)
+    api(libs.compose.material3)
+    api(libs.compose.ui.tooling.preview)
+    api(libs.androidx.core.ktx)
+    api(libs.androidx.lifecycle.runtime.compose)
+    debugApi(libs.compose.ui.tooling)
+    testFixturesApi(libs.junit)
+    testFixturesApi(libs.kotlinx.coroutines.test)
+}

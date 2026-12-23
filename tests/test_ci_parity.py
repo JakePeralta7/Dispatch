@@ -146,3 +146,39 @@ def test_verify_command_without_ci_step_is_reported_missing() -> None:
     )
     ci_set = _normalized_set(_run_commands(CI_PATH.read_text(encoding="utf-8")))
     assert _missing(_verify_commands(verify_text), ci_set) == ["uv lock --check --brand-new"]
+
+
+def test_android_job_is_path_filtered_and_mirrored() -> None:
+    ci_text = CI_PATH.read_text(encoding="utf-8")
+    assert "needs.changes.outputs.android == 'true'" in ci_text
+    assert "^(android/|web/openapi\\.json)" in ci_text
+    assert "bash scripts/check.sh" in ci_text
+    verify_text = VERIFY_PATH.read_text(encoding="utf-8")
+    assert "bash scripts/check.sh" in verify_text
+    # F2: an unavailable SDK is a loud incomplete, never a silent pass.
+    assert "SKIPPED: Android SDK not installed" in verify_text
+
+
+def _load_verify():  # noqa: ANN202 - test helper
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("dispatch_verify", VERIFY_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_android_sdk_detection(monkeypatch, tmp_path) -> None:
+    module = _load_verify()
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.delenv("ANDROID_HOME", raising=False)
+    monkeypatch.delenv("ANDROID_SDK_ROOT", raising=False)
+    assert module._android_sdk_available() is False
+    monkeypatch.setenv("ANDROID_HOME", str(tmp_path))
+    assert module._android_sdk_available() is True
+    monkeypatch.delenv("ANDROID_HOME")
+    android = tmp_path / "android"
+    android.mkdir()
+    (android / "local.properties").write_text(f"sdk.dir={tmp_path}\n", encoding="utf-8")
+    assert module._android_sdk_available() is True

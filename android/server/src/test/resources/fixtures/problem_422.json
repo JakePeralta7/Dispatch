@@ -1,0 +1,16 @@
+{
+  "type": "about:blank",
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "detail": "The request body is invalid.",
+  "code": "validation_error",
+  "instance": "/api/v1/projects/5/tasks",
+  "request_id": "req_sanitized_3",
+  "errors": [
+    {
+      "field": "title",
+      "code": "string_too_long",
+      "detail": "String should have at most 500 characters."
+    }
+  ]
+}

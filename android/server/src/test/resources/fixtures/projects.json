@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": 5,
+      "workspace_id": 3,
+      "name": "Ecosystem Architecture Backlog",
+      "slug": "eab",
+      "key_prefix": "EAB",
+      "description": "Cross-app architecture work.",
+      "is_archived": false,
+      "dependency_enforcement": "warn",
+      "created_at": "2026-01-01T00:00:00Z",
+      "updated_at": "2026-12-23T00:00:00Z",
+      "role": "admin"
+    },
+    {
+      "id": 6,
+      "workspace_id": 3,
+      "name": "Dispatch",
+      "slug": "dispatch",
+      "key_prefix": "DSP",
+      "description": null,
+      "is_archived": false,
+      "dependency_enforcement": "warn",
+      "created_at": "2026-01-01T00:00:00Z",
+      "updated_at": "2026-12-23T00:00:00Z",
+      "role": "member"
+    }
+  ]
+}

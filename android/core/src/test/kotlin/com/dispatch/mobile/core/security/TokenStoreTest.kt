@@ -1,0 +1,41 @@
+package com.dispatch.mobile.core.security
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TokenStoreTest {
+    @Test
+    fun `in-memory store round-trips and deletes`() {
+        val store = InMemoryTokenStore()
+        assertFalse(store.has("srv"))
+        store.put("srv", "dsp_token")
+        assertTrue(store.has("srv"))
+        assertEquals("dsp_token", store.get("srv"))
+        store.delete("srv")
+        assertNull(store.get("srv"))
+        assertFalse(store.has("srv"))
+    }
+
+    @Test
+    fun `token format accepts dispatch shaped tokens`() {
+        assertTrue(TokenFormat.isValid("dsp_abcdefghijkl"))
+        assertTrue(TokenFormat.isValid("dsp_A-b_9LongEnough"))
+        assertFalse(TokenFormat.isValid(""))
+        assertFalse(TokenFormat.isValid("abc"))
+        assertFalse(TokenFormat.isValid("dsp_"))
+        assertFalse(TokenFormat.isValid("dsp_has spaces"))
+        assertFalse(TokenFormat.isValid("Bearer dsp_abcdefghijkl"))
+    }
+
+    @Test
+    fun `validation messages never echo the token`() {
+        val bad = "secret-value"
+        val message = TokenFormat.validationMessage(bad)
+        assertTrue(message != null)
+        assertFalse(message!!.contains(bad))
+        assertNull(TokenFormat.validationMessage("dsp_abcdefghijkl"))
+    }
+}

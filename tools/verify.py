@@ -21,6 +21,14 @@ path relative to the repo root (the frontend steps run in `web/` and the
 dispatch-mcp steps in `mcp/dispatch-mcp/`, matching each CI job's
 `working-directory`). The command string is always the last
 element of the tuple, which is what the parity test extracts.
+
+Two kinds of entries are explicit about not running locally:
+* steps marked `(CI-only)` (the Android path filter and SDK package install)
+  only make sense inside GitHub Actions and are skipped with a note;
+* `Android check` is skipped with a loud message when no Android SDK is
+  configured, and the script then exits 2 ("incomplete, not a pass") instead
+  of pretending everything passed. Set `ANDROID_HOME`/`ANDROID_SDK_ROOT`
+  (and a JDK 17+) to run it.
 """
 
 from __future__ import annotations
@@ -105,6 +113,27 @@ COMMANDS: list[tuple[str, ...]] = [
         "print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); "
         "sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)\"",
     ),
+    # Android subproject (android/): the CI job is path-filtered by the
+    # `changes` job, then installs SDK packages and runs the one check.
+    (
+        "Android change filter (CI-only)",
+        'base="${{ github.event.pull_request.base.sha || github.event.before }}"\n'
+        "android=false\n"
+        'if [ "${{ github.event_name }}" = "workflow_call" ]; then\n'
+        "  android=false\n"
+        'elif [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then\n'
+        "  android=true\n"
+        'elif git diff --name-only "$base" "${{ github.sha }}" '
+        "| grep -Eq '^(android/|web/openapi\\.json)'; then\n"
+        "  android=true\n"
+        "fi\n"
+        'echo "android=$android" >> "$GITHUB_OUTPUT"',
+    ),
+    (
+        "Android SDK packages (CI-only)",
+        'yes | sdkmanager "platforms;android-37.1" "build-tools;37.0.0" > /dev/null',
+    ),
+    ("Android check", "android", "bash scripts/check.sh"),
 ]
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"
@@ -265,11 +294,42 @@ def _run_step(
     return 0
 
 
+def _android_sdk_available() -> bool:
+    """True when ANDROID_HOME/ANDROID_SDK_ROOT or android/local.properties points at an SDK."""
+    for key in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        value = os.environ.get(key, "").strip()
+        if value and Path(value).is_dir():
+            return True
+    local = ROOT / "android" / "local.properties"
+    if local.is_file():
+        for line in local.read_text(encoding="utf-8").splitlines():
+            if line.startswith("sdk.dir="):
+                return Path(line.split("=", 1)[1].strip()).is_dir()
+    return False
+
+
+_GIT_BASH_CANDIDATES = (
+    r"C:\Program Files\Git\bin\bash.exe",
+    r"C:\Program Files\Git\usr\bin\bash.exe",
+)
+
+
+def _android_check_command(command: str) -> str:
+    """Prefer Git Bash on Windows (the `bash` on PATH may be the WSL shim)."""
+    if os.name != "nt":
+        return command
+    for candidate in _GIT_BASH_CANDIDATES:
+        if Path(candidate).is_file():
+            return f'"{candidate}" scripts/check.sh'
+    return "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1"
+
+
 def main() -> int:
     if not os.environ.get(TEST_DATABASE_URL_ENV, "").strip() and not _docker_available():
         print(_NO_DATABASE_MESSAGE, file=sys.stderr, flush=True)
         return 1
 
+    skipped: list[str] = []
     for entry in COMMANDS:
         if len(entry) == 3:
             name, cwd, command = entry
@@ -277,6 +337,20 @@ def main() -> int:
         else:
             name, command = entry
             step_cwd = ROOT
+        if name.endswith("(CI-only)"):
+            print(f"==> {name}: skipped locally (runs in GitHub Actions only)", flush=True)
+            continue
+        if name == "Android check":
+            if not _android_sdk_available():
+                print(
+                    "SKIPPED: Android SDK not installed - the Android checks did NOT run "
+                    "(set ANDROID_HOME or ANDROID_SDK_ROOT).",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                skipped.append(name)
+                continue
+            command = _android_check_command(command)
         if name == _TEST_STEP:
             try:
                 with _postgres_database() as url:
@@ -289,6 +363,14 @@ def main() -> int:
             code = _run_step(name, command, cwd=step_cwd)
         if code != 0:
             return code
+    if skipped:
+        print(
+            f"Incomplete, NOT a pass: {len(skipped)} check(s) skipped: {', '.join(skipped)}. "
+            "Install the missing tooling to run them.",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 2
     print("All checks passed.")
     return 0
 

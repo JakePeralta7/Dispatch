@@ -1,0 +1,10 @@
+{
+  "type": "about:blank",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "A valid session or API token is required.",
+  "code": "unauthorized",
+  "instance": "/api/v1/projects",
+  "request_id": "req_sanitized_1",
+  "errors": null
+}

@@ -21,6 +21,13 @@ task by task — check what exists at HEAD before assuming a feature works.
   this REST API (own `pyproject.toml`/`uv.lock`/`Dockerfile`, local-only on
   the `dispatch-mcp` branch). Its own `AGENTS.md`/`README.md` govern it;
   `app/` does not import it and it does not import `app/`.
+- `android/` is the native Android client subproject (Kotlin + Jetpack
+  Compose, Android-only). Its own `README.md`/`docs/toolchain.md` govern it;
+  the module list is fixed in `android/settings.gradle.kts` and
+  `android/scripts/check.sh` is the one check. It consumes the same
+  `/api/v1` contract as the other clients, so a contract change must update
+  its DTOs/fixtures in the same PR (`web/openapi.json` is the shared source).
+  It contains no server code and never touches the database.
 - Keep the flat `app/` layout, one responsibility per module, short lowercase
   `snake_case` module names, `CapWords` classes, `Error`-suffixed exceptions.
   Test files mirror the module under test (`tests/test_config.py` for
@@ -166,6 +173,14 @@ task by task — check what exists at HEAD before assuming a feature works.
   first — Compose fails fast without it); `docker compose up --build` boots
   app + Postgres. Digests in `Dockerfile`/`compose.yaml` are pinned on
   purpose: bump them deliberately, never float a tag.
+- Android (`android/`): `scripts/check.sh` runs `assembleDebug`,
+  `lintDebug` and `testDebugUnitTest` with JDK 17+, `ANDROID_HOME`, and
+  `platforms;android-37.1` + `build-tools;37.0.0`. The CI `android` job is
+  path-filtered on `android/**` and `web/openapi.json`; `tools/verify.py`
+  mirrors it and reports an explicit skip with exit code 2 (incomplete,
+  never a pass) when no Android SDK is configured. The JVM tests include the
+  `web/openapi.json` contract guard, so a consumed endpoint or property
+  cannot disappear silently.
 
 ## Sibling repos worth copying from (read, then write your own code)
 - `E:\Git\Plogger` — flat `app/` layout, `AGENTS.md` shape, verify/CI parity,

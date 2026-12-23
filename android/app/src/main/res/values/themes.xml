@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose owns all drawing; this is only the window shell. -->
+    <style name="Theme.Dispatch" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAFAF9</item>
+    </style>
+</resources>

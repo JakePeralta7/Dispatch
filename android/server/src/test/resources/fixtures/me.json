@@ -1,0 +1,12 @@
+{
+  "id": 1,
+  "username": "admin",
+  "email": "admin@example.test",
+  "display_name": "Admin",
+  "is_instance_admin": true,
+  "is_disabled": false,
+  "has_password": true,
+  "last_login_at": "2026-12-20T10:00:00Z",
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-01T00:00:00Z"
+}

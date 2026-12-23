@@ -1,0 +1,72 @@
+# Android toolchain (M0)
+
+Every version lives in `android/gradle/libs.versions.toml` (the single source
+of truth). This file records the pins chosen for M0 and why; bumping a pin
+means updating both files.
+
+## Build
+
+| Component | Pin | Notes |
+| --- | --- | --- |
+| Gradle wrapper | 9.8.2 | `gradle/wrapper/gradle-wrapper.properties` |
+| Android Gradle Plugin | 9.4.1 | AGP 9 brings built-in Kotlin; no `kotlin-android` plugin is applied |
+| Kotlin | 2.4.21 | Compose and kotlinx.serialization compiler plugins use the same version |
+| JDK | 17 in CI; 17+ locally | `jvmTarget = 17` and Java source/target 17 without `jvmToolchain` so a host JDK 21/25 does not force a toolchain download |
+| minSdk / targetSdk | 33 / 37 | plan default; minSdk 26 is an open decision |
+| compileSdk | 37, minor 1 | needs `platforms;android-37.1`; Compose 1.13 requires 37.1 |
+
+## Libraries (M0 only)
+
+| Library | Pin |
+| --- | --- |
+| Compose BOM (Compose UI/foundation/material3) | 2026.11.01 |
+| Navigation3 (runtime + ui) | 1.2.0 |
+| OkHttp (+ MockWebServer for tests) | 5.5.1 |
+| kotlinx.serialization | 1.12.0 |
+| kotlinx.coroutines | 1.11.0 |
+| DataStore preferences | 1.3.0 |
+| androidx activity-compose | 1.13.0 |
+| androidx lifecycle (runtime/viewmodel compose) | 2.11.0 |
+| androidx core-ktx | 1.19.1 |
+| JUnit4 / Turbine | 4.13.2 / 1.2.1 |
+
+WorkManager, Glance, Coil, CameraX, Firebase Messaging, zxing, biometric and
+browser are intentionally **not** pinned yet: no M0 code uses them, and the
+catalog only carries what the build needs. Add each with a one-line
+justification when its M1 feature lands.
+
+## SDK strategy
+
+- `minSdk 33`, `targetSdk 37`, `compileSdk 37.1` (plan values).
+- Android 37.1 is the installed platform on the development host and the
+  emulator system image; `android-37.0` remains for older checkouts.
+- No Firebase/Google services configuration exists in M0.
+
+## API models and contract guard
+
+The plan allowed either generated Kotlin models from `web/openapi.json` or
+hand-written DTOs with a contract test. **M0 takes the documented fallback:**
+
+- `:server` DTOs are hand-written and cover exactly the fields the app
+  consumes (`model/Models.kt`).
+- `OpenApiContractTest` (a normal JVM unit test) reads the committed
+  `web/openapi.json` and `contract/consumed-api.json` and fails if a consumed
+  path, schema or property disappeared, or if a sanitized fixture uses an
+  undeclared property. Fixtures are also decoded into the DTOs.
+- The Android CI job is path-filtered on `web/openapi.json` as well as
+  `android/**`, so a server contract change cannot silently skip the guard.
+
+Generation can replace this later without touching the HTTP layer.
+
+## Test stack
+
+JUnit4 + kotlinx-coroutines-test + Turbine on the JVM; MockWebServer for wire
+tests; Android Keystore is exercised only on a device (JVM tests use the
+in-memory `TokenStore` fake from `:core` testFixtures). Compose UI and
+instrumented tests are not part of M0.
+
+## Lint
+
+Android Lint with `abortOnError = true`; version-availability checks are
+disabled because the catalog is pinned deliberately; `MissingTranslation` is a
+warning (English-only in M0). ktlint/detekt are not added in M0.

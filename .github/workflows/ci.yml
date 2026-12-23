@@ -234,3 +234,59 @@ jobs:
         run: |
           python -c "import glob, re, sys, zipfile; wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)"
 
+
+  # Native Android client (android/ subproject, Kotlin/Compose). Path-filtered:
+  # it runs only when android/** or the committed OpenAPI spec changed, so the
+  # other jobs keep their unconditional behavior. The changes job's git diff is
+  # mirrored in tools/verify.py (CI-only there).
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect Android changes
+        id: filter
+        shell: bash
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          android=false
+          if [ "${{ github.event_name }}" = "workflow_call" ]; then
+            android=false
+          elif [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            android=true
+          elif git diff --name-only "$base" "${{ github.sha }}" | grep -Eq '^(android/|web/openapi\.json)'; then
+            android=true
+          fi
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+
+  # Pins copied from opencode-mobile's Android workflow (same sibling the
+  # conventions come from): setup-java, setup-android and setup-gradle.
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Install Android SDK packages
+        run: yes | sdkmanager "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Android check
+        working-directory: android
+        run: bash scripts/check.sh
