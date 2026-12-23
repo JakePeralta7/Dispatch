@@ -2888,6 +2888,9 @@ export interface paths {
         /**
          * Delete Push Subscription
          * @description Remove the caller's subscription for one endpoint (idempotent).
+         *
+         *     The endpoint travels in a header, not the URL: it is a device capability
+         *     and query strings are exactly what proxies and access logs record.
          */
         delete: operations["delete_push_subscription_api_v1_push_subscriptions_delete"];
         options?: never;
@@ -18328,10 +18331,10 @@ export interface operations {
     };
     delete_push_subscription_api_v1_push_subscriptions_delete: {
         parameters: {
-            query: {
-                endpoint: string;
+            query?: never;
+            header: {
+                "X-Push-Endpoint": string;
             };
-            header?: never;
             path?: never;
             cookie?: never;
         };

@@ -29498,17 +29498,17 @@
     },
     "/api/v1/push/subscriptions": {
       "delete": {
-        "description": "Remove the caller's subscription for one endpoint (idempotent).",
+        "description": "Remove the caller's subscription for one endpoint (idempotent).\n\nThe endpoint travels in a header, not the URL: it is a device capability\nand query strings are exactly what proxies and access logs record.",
         "operationId": "delete_push_subscription_api_v1_push_subscriptions_delete",
         "parameters": [
           {
-            "in": "query",
-            "name": "endpoint",
+            "in": "header",
+            "name": "X-Push-Endpoint",
             "required": true,
             "schema": {
               "maxLength": 2000,
               "minLength": 1,
-              "title": "Endpoint",
+              "title": "X-Push-Endpoint",
               "type": "string"
             }
           }

@@ -7,10 +7,14 @@ back in the test exactly like a service worker would.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import os
+import time
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -28,15 +32,20 @@ from app.models import (
     SchedulerJob,
     utcnow,
 )
+from app.scheduler import run_scheduler_tick
 from app.services.web_push import (
     MAX_SUBSCRIPTION_FAILURES,
     PushDeliveryError,
     b64url_decode,
     b64url_encode,
     deliver_notification,
+    drain_bounded,
     encrypt_web_push_payload,
     generate_vapid_keys,
     handle_push_job,
+    http_push_sender,
+    retryable_send_error,
+    safe_url_path,
     scan_push_notifications,
     validate_subscription_keys,
     validate_vapid_keys,
@@ -339,12 +348,14 @@ async def test_push_config_and_subscription_lifecycle(app, authed_client, db_ses
         assert again.status_code == 201
         assert again.json()["id"] == item["id"]
 
-        removed = await client.delete("/api/v1/push/subscriptions", params={"endpoint": ENDPOINT})
+        removed = await client.delete(
+            "/api/v1/push/subscriptions", headers={"X-Push-Endpoint": ENDPOINT}
+        )
         assert removed.status_code == 204
         assert (await client.get("/api/v1/push/subscriptions")).json()["items"] == []
         # Idempotent: an unknown endpoint is still a 204.
         assert (
-            await client.delete("/api/v1/push/subscriptions", params={"endpoint": ENDPOINT})
+            await client.delete("/api/v1/push/subscriptions", headers={"X-Push-Endpoint": ENDPOINT})
         ).status_code == 204
 
 
@@ -405,12 +416,102 @@ async def test_subscription_is_per_user_and_takes_over_a_shared_browser(
         assert takeover.json()["id"] == first.json()["id"]
         # The first user cannot delete a subscription that is no longer theirs.
         assert (
-            await client.delete("/api/v1/push/subscriptions", params={"endpoint": ENDPOINT})
+            await client.delete("/api/v1/push/subscriptions", headers={"X-Push-Endpoint": ENDPOINT})
         ).status_code == 204
     rows = (
         await db_session.scalars(select(PushSubscription).execution_options(populate_existing=True))
     ).all()
     assert rows == []
+
+
+async def test_takeover_requires_the_browser_keys_and_respects_the_cap(
+    app, authed_client, db_session, monkeypatch
+) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    monkeypatch.setattr("app.services.web_push.MAX_SUBSCRIPTIONS_PER_USER", 1)
+    _ua_key, p256dh, auth = _ua_keys()
+    _other_key, other_p256dh, other_auth = _ua_keys()
+    async with authed_client(env["owner"]) as client:
+        assert (
+            await client.post(
+                "/api/v1/push/subscriptions",
+                json={"endpoint": ENDPOINT, "keys": {"p256dh": p256dh, "auth": auth}},
+            )
+        ).status_code == 201
+    async with authed_client(env["other"]) as client:
+        # Knowing the endpoint is not enough: the browser keys must match.
+        stolen = await client.post(
+            "/api/v1/push/subscriptions",
+            json={
+                "endpoint": ENDPOINT,
+                "keys": {"p256dh": other_p256dh, "auth": other_auth},
+            },
+        )
+        assert stolen.status_code == 409, stolen.text
+        assert stolen.json()["code"] == "push_subscription_conflict"
+        # At the cap, even a legitimate shared-browser takeover is refused.
+        assert (
+            await client.post(
+                "/api/v1/push/subscriptions",
+                json={
+                    "endpoint": "http://127.0.0.1:9/push/other",
+                    "keys": {"p256dh": other_p256dh, "auth": other_auth},
+                },
+            )
+        ).status_code == 201
+        over = await client.post(
+            "/api/v1/push/subscriptions",
+            json={"endpoint": ENDPOINT, "keys": {"p256dh": p256dh, "auth": auth}},
+        )
+        assert over.status_code == 409, over.text
+        assert over.json()["code"] == "push_subscription_limit"
+    row = await db_session.scalar(
+        select(PushSubscription)
+        .where(PushSubscription.endpoint == ENDPOINT)
+        .execution_options(populate_existing=True)
+    )
+    assert row is not None
+    assert row.user_id == env["owner"].id
+
+
+async def test_repeated_registration_does_not_grow_the_device_list(
+    app, authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    _ua_key, p256dh, auth = _ua_keys()
+    async with authed_client(env["owner"]) as client:
+        for _ in range(3):
+            response = await client.post(
+                "/api/v1/push/subscriptions",
+                json={"endpoint": ENDPOINT, "keys": {"p256dh": p256dh, "auth": auth}},
+            )
+            assert response.status_code == 201
+        listed = await client.get("/api/v1/push/subscriptions")
+        assert len(listed.json()["items"]) == 1
+
+
+async def test_delete_requires_the_header_not_a_query_string(
+    app, authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    _ua_key, p256dh, auth = _ua_keys()
+    async with authed_client(env["owner"]) as client:
+        assert (
+            await client.post(
+                "/api/v1/push/subscriptions",
+                json={"endpoint": ENDPOINT, "keys": {"p256dh": p256dh, "auth": auth}},
+            )
+        ).status_code == 201
+        # The endpoint must never ride in the URL query string.
+        assert (
+            await client.delete("/api/v1/push/subscriptions", params={"endpoint": ENDPOINT})
+        ).status_code == 422
+        assert (
+            await client.delete("/api/v1/push/subscriptions", headers={"X-Push-Endpoint": ENDPOINT})
+        ).status_code == 204
 
 
 async def test_subscription_cap_and_invalid_endpoint(
@@ -449,6 +550,53 @@ async def test_subscription_cap_and_invalid_endpoint(
             },
         )
         assert bad_keys.status_code == 422
+        # Right length and tag, but not a point on P-256: rejected up front.
+        not_a_point = b64url_encode(b"\x04" + b"\x00" * 64)
+        off_curve = await client.post(
+            "/api/v1/push/subscriptions",
+            json={
+                "endpoint": "http://127.0.0.1:9/push/fourth",
+                "keys": {"p256dh": not_a_point, "auth": auth},
+            },
+        )
+        assert off_curve.status_code == 422
+        assert off_curve.json()["code"] == "push_subscription_invalid"
+
+
+async def test_long_header_user_agent_is_truncated_to_the_column(
+    app, authed_client, db_session
+) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    _ua_key, p256dh, auth = _ua_keys()
+    async with authed_client(env["owner"]) as client:
+        created = await client.post(
+            "/api/v1/push/subscriptions",
+            json={"endpoint": ENDPOINT, "keys": {"p256dh": p256dh, "auth": auth}},
+            headers={"User-Agent": "A" * 700},
+        )
+        assert created.status_code == 201, created.text
+        assert len(created.json()["user_agent"]) == 500
+        listed = await client.get("/api/v1/push/subscriptions")
+        assert len(listed.json()["items"][0]["user_agent"]) == 500
+
+
+async def test_endpoint_is_bounded_by_encoded_bytes(app, authed_client, db_session) -> None:
+    env = await _env(db_session)
+    _configure_app(app)
+    _ua_key, p256dh, auth = _ua_keys()
+    # Under 2000 characters but over 2000 UTF-8 bytes: the unique btree index
+    # entry would be at risk, so registration rejects it as invalid.
+    endpoint = "http://127.0.0.1:9/" + "\u00e9" * 1000
+    assert len(endpoint) < 2000
+    assert len(endpoint.encode("utf-8")) > 2000
+    async with authed_client(env["owner"]) as client:
+        response = await client.post(
+            "/api/v1/push/subscriptions",
+            json={"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
+        )
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "push_subscription_invalid"
 
 
 async def test_private_key_is_never_returned_by_settings_or_push_config(
@@ -736,3 +884,228 @@ async def test_handler_keeps_cleanup_after_a_retryable_failure(db_session) -> No
         await db_session.scalars(select(PushSubscription).execution_options(populate_existing=True))
     ).all()
     assert [row.endpoint for row in remaining] == ["http://127.0.0.1:9/push/retry"]
+
+
+async def test_sender_exception_classification_and_pruning(db_session) -> None:
+    assert retryable_send_error(httpx.ConnectError("down")) is True
+    assert retryable_send_error(httpx.ReadTimeout("slow")) is False
+    assert retryable_send_error(TimeoutError()) is False
+    assert retryable_send_error(ValueError("bad key")) is False
+
+    env = await _env(db_session)
+    settings = _push_settings()
+    _key, p256dh, auth = _ua_keys()
+    row = PushSubscription(
+        user_id=env["owner"].id,
+        endpoint=ENDPOINT,
+        p256dh=p256dh,
+        auth=auth,
+        failure_count=MAX_SUBSCRIPTION_FAILURES - 1,
+    )
+    db_session.add(row)
+    await db_session.commit()
+    notification = await _notification(db_session, env)
+
+    # A deterministic crypto/key failure counts toward pruning.
+    result = await deliver_notification(
+        db_session, notification, settings, sender=FakeSender(ValueError("bad key")), now=NOW
+    )
+    assert result.failed == 1
+    assert result.retryable == 0
+    assert (
+        await db_session.scalar(select(PushSubscription).execution_options(populate_existing=True))
+    ) is None
+
+    # A connect failure is retryable and only increments the failure count.
+    second = PushSubscription(
+        user_id=env["owner"].id,
+        endpoint="http://127.0.0.1:9/push/second",
+        p256dh=p256dh,
+        auth=auth,
+    )
+    db_session.add(second)
+    await db_session.commit()
+    result = await deliver_notification(
+        db_session, notification, settings, sender=FakeSender(httpx.ConnectError("down")), now=NOW
+    )
+    assert result.retryable == 1
+    await db_session.refresh(second)
+    assert second.failure_count == 1
+
+    # An ambiguous read timeout is at-most-once: failed, never retried.
+    result = await deliver_notification(
+        db_session, notification, settings, sender=FakeSender(httpx.ReadTimeout("slow")), now=NOW
+    )
+    assert result.failed == 1
+    assert result.retryable == 0
+
+
+async def test_delivery_revalidates_the_target_before_sending(db_session) -> None:
+    env = await _env(db_session)
+    # Private targets are denied by this snapshot, unlike the registration
+    # settings: the same policy must run again immediately before the send.
+    settings = _push_settings(webhook_allow_private_targets=False)
+    _key, p256dh, auth = _ua_keys()
+    row = PushSubscription(user_id=env["owner"].id, endpoint=ENDPOINT, p256dh=p256dh, auth=auth)
+    db_session.add(row)
+    await db_session.commit()
+    notification = await _notification(db_session, env)
+    sender = FakeSender(201)
+
+    result = await deliver_notification(db_session, notification, settings, sender=sender, now=NOW)
+
+    assert sender.calls == []
+    assert result.failed == 1
+    await db_session.refresh(row)
+    assert row.failure_count == 1
+
+
+def test_safe_url_path_rejects_normalizing_dot_segments() -> None:
+    assert safe_url_path("/projects/1?task=2") == "/projects/1?task=2"
+    for unsafe in (
+        "/..//evil.example",
+        "/%2e%2e//evil.example",
+        "/a/..//evil.example",
+        "//evil.example",
+        "https://evil.example/x",
+        "/a\\b",
+    ):
+        assert safe_url_path(unsafe) == "/inbox", unsafe
+
+
+async def test_disabling_push_stamps_the_backlog(app, authed_client, db_session) -> None:
+    env = await _env(db_session)
+    notification = await _notification(db_session, env)
+
+    async with authed_client(env["owner"]) as client:
+        response = await client.put(
+            "/api/v1/notification-preferences",
+            json={"expected_version": 1, "push_enabled": False},
+        )
+        assert response.status_code == 200, response.text
+
+    await db_session.refresh(notification)
+    # Turning the switch back on must not deliver up to seven days of events.
+    assert notification.pushed_at is not None
+
+
+# --- sender hardening (local throwaway HTTP endpoints, no external network) ---
+
+
+async def _read_http_request(reader: asyncio.StreamReader) -> None:
+    while True:
+        line = await reader.readline()
+        if line in {b"\r\n", b"\n", b""}:
+            return
+
+
+async def _serve(handler) -> tuple[str, asyncio.Server]:
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    return f"http://127.0.0.1:{port}/capability/secret", server
+
+
+async def _close(server: asyncio.Server) -> None:
+    server.close()
+    await server.wait_closed()
+
+
+async def test_drain_bounded_stops_at_the_limit() -> None:
+    consumed = 0
+
+    class FakeResponse:
+        async def aiter_bytes(self):
+            nonlocal consumed
+            for _ in range(100):
+                consumed += 1000
+                yield b"x" * 1000
+
+    await drain_bounded(FakeResponse(), limit=4096)  # type: ignore[arg-type]
+
+    assert consumed == 5000  # stopped on the first chunk past the limit
+    assert consumed < 100_000
+
+
+async def test_sender_redacts_the_capability_url_from_logs(caplog) -> None:
+    async def ok(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            await _read_http_request(reader)
+            writer.write(b"HTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\nok")
+            await writer.drain()
+        finally:
+            writer.close()
+
+    endpoint, server = await _serve(ok)
+    try:
+        with caplog.at_level(logging.INFO):
+            status = await http_push_sender(5)(endpoint, {}, b"payload")
+    finally:
+        await _close(server)
+
+    assert status == 201
+    origin = endpoint.rsplit("/capability/secret", 1)[0]
+    assert "/capability/secret" not in caplog.text
+    assert f"{origin}/[redacted]" in caplog.text
+
+
+async def test_sender_times_out_on_a_slow_endpoint() -> None:
+    async def slow(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            await _read_http_request(reader)
+            writer.write(b"HTTP/1.1 201 Created\r\nContent-Length: 100\r\n\r\n")
+            await writer.drain()
+            await asyncio.sleep(2)  # never sends the body
+        except ConnectionError, asyncio.CancelledError:
+            pass
+        finally:
+            writer.close()
+
+    endpoint, server = await _serve(slow)
+    started = time.monotonic()
+    try:
+        with pytest.raises((TimeoutError, httpx.TimeoutException)):
+            await http_push_sender(1)(endpoint, {}, b"payload")
+        elapsed = time.monotonic() - started
+    finally:
+        await _close(server)
+
+    assert elapsed < 5
+
+
+async def test_sender_returns_promptly_from_a_huge_response() -> None:
+    async def huge(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            await _read_http_request(reader)
+            writer.write(b"HTTP/1.1 201 Created\r\nContent-Length: 5000000\r\n\r\n")
+            await writer.drain()
+            for _ in range(5000):
+                writer.write(b"x" * 1000)
+                await writer.drain()
+        except ConnectionError, asyncio.CancelledError:
+            pass
+        finally:
+            writer.close()
+
+    endpoint, server = await _serve(huge)
+    started = time.monotonic()
+    try:
+        status = await http_push_sender(5)(endpoint, {}, b"payload")
+        elapsed = time.monotonic() - started
+    finally:
+        await _close(server)
+
+    assert status == 201
+    assert elapsed < 5
+
+
+async def test_scheduler_tick_enqueues_push_jobs(db_session, session_factory) -> None:
+    env = await _env(db_session)
+    settings = _push_settings(scheduler_batch_size=1)
+    await _subscription(db_session, env["owner"])
+    await _notification(db_session, env)
+
+    result = await run_scheduler_tick(
+        session_factory, settings, now=utcnow() + timedelta(minutes=5)
+    )
+
+    assert result.pushes_enqueued == 1

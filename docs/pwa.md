@@ -12,7 +12,7 @@ account.
 
 | Piece | Location | Notes |
 | --- | --- | --- |
-| Web app manifest | `web/public/manifest.json` | `start_url`/`scope` `/`, `display: standalone`, theme/background colours, 192/512 any-purpose icons, a 512 maskable icon, and My Tasks / Inbox shortcuts. |
+| Web app manifest | `web/public/manifest.json` | `start_url`/`scope` `/`, `display: standalone`, theme/background colours, 192/512 any-purpose icons, a 512 maskable icon, My Tasks / Inbox / Approvals shortcuts, and `launch_handler: focus-existing`. |
 | Icons | `web/public/icons/*.png` | Generated from the shared `logo-mark.svg` by `node scripts/generate-pwa-icons.mjs` (Playwright Chromium). `public/` must stay SVG-free (`check:icons` enforces it); `.gitattributes` marks `*.png` binary so the `web/** text eol=lf` rule cannot corrupt them. |
 | iOS / theme metadata | `web/index.html` | Manifest link, `apple-touch-icon`, two `theme-color` metas (light/dark), `apple-mobile-web-app-*`. |
 | Service worker | `web/public/sw.js` | Served verbatim at `/sw.js` (no bundler step), registered by `web/src/lib/pwa/register.ts` in production builds only. Handles `push` and `notificationclick` besides caching/offline. |
@@ -95,19 +95,25 @@ Dispatch stays the only server that knows what the message means.
 
 `GET /api/v1/push/config` returns `{enabled, public_key}` for the page; the
 private key is never part of any response. Rotating the pair invalidates every
-existing subscription (they are bound to the old key), so users must
-re-enable push afterwards.
+existing subscription (they are bound to the old key); enabling push again on a
+device detects the key mismatch, drops the stale browser subscription and
+subscribes with the new key. Devices stay silent until someone re-enables them
+there.
 
 ### Devices and preferences
 
 - `GET/POST /api/v1/push/subscriptions` list and register devices;
-  `DELETE /api/v1/push/subscriptions?endpoint=...` removes this browser and
-  `DELETE /api/v1/push/subscriptions/{id}` removes a listed device.
+  `DELETE /api/v1/push/subscriptions` with the `X-Push-Endpoint` header removes
+  this browser (the endpoint is a capability, so it never rides in a query
+  string) and `DELETE /api/v1/push/subscriptions/{id}` removes a listed device.
 - A subscription is one browser endpoint with the client's `p256dh`/`auth`
   encryption keys, owned by the signed-in user. The endpoint is unique: a
-  second user on the same browser profile takes it over. Each user may hold at
-  most 20 endpoints. The API returns only the push service origin, labels and
-  timestamps -- never endpoints or keys.
+  second user on the same browser profile may take it over only by presenting
+  the same client keys the browser stored (knowing the URL alone is not
+  enough), and the per-user cap applies to takeovers too. A takeover resets the
+  subscription's age, so the new owner never receives the previous owner's
+  queued events. Each user may hold at most 20 endpoints. The API returns only
+  the push service origin, labels and timestamps -- never endpoints or keys.
 - The per-user `push_enabled` switch lives with the other routing settings
   (`/settings/notifications`, `PUT /api/v1/notification-preferences`). A
   device still has to subscribe explicitly; the switch only gates delivery.
@@ -127,22 +133,27 @@ plaintext is deliberately opaque:
 - opaque ids (`notification_id`, `type`, `project_id`, `task_id`) and the
   in-app deep link (the existing `/projects/{id}?task={id}` route).
 
-The worker coerces the payload defensively and opens only same-origin
-absolute paths; anything else falls back to `/inbox`. Clicking a notification
-focuses an open window (posting `dispatch:notification-navigate` to the SPA) or
-opens the URL.
+The worker coerces the payload defensively and, after URL normalization,
+opens only same-origin absolute paths (a dot-segment path that normalizes to
+`//host` is rejected); anything else falls back to `/inbox`. Clicking a
+notification focuses an open window (posting `dispatch:notification-navigate`
+to the SPA) or opens the URL.
 
 ### Delivery
 
 A scheduler scan turns fresh (`<= 7 days`), unpushed notification rows into
-idempotent `push.send` jobs; only users with a subscription older than the
-notification are eligible, so enabling push never replays history. The job
-re-checks the preference, account state, project visibility and mutes at
-delivery time. Each device is isolated: a 404/410 deletes it, a 2xx stamps it
-used, and repeated failures eventually prune it. Delivery is best effort; a
-job retries only when no device succeeded and a failure was retryable. Push
-never queues offline -- a subscription is a server-side capability -- and
-approval decisions are never taken from a notification.
+idempotent `push.send` jobs; only events newer than the subscription are
+eligible, and turning the push switch off stamps the backlog as handled, so
+enabling push never replays history. The job re-validates the target against
+the SSRF policy and re-checks the preference, account state, project
+visibility and mutes at delivery time (a DNS change after registration is
+re-checked; the residual rebinding window matches webhooks). Each device is
+isolated: a 404/410 deletes it, a 2xx stamps it used, and repeated failures
+eventually prune it. Delivery is best effort; a job retries only when no
+device succeeded and a failure was retryable (connect-level failures; an
+ambiguous read timeout stays at-most-once). Push never queues offline -- a
+subscription is a server-side capability -- and approval decisions are never
+taken from a notification.
 
 ## Offline write queue
 

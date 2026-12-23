@@ -9,7 +9,9 @@ write-only in the settings store and is never serialized here.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Request, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Request, Response
 
 from app.api.deps import Caller, DbSession
 from app.config import Settings
@@ -84,9 +86,20 @@ async def create_push_subscription(
 async def delete_push_subscription(
     db: DbSession,
     current: Caller,
-    endpoint: str = Query(min_length=1, max_length=2000),
+    endpoint: Annotated[
+        str,
+        Header(
+            alias="X-Push-Endpoint",
+            min_length=1,
+            max_length=web_push.PUSH_ENDPOINT_MAX_LENGTH,
+        ),
+    ],
 ) -> Response:
-    """Remove the caller's subscription for one endpoint (idempotent)."""
+    """Remove the caller's subscription for one endpoint (idempotent).
+
+    The endpoint travels in a header, not the URL: it is a device capability
+    and query strings are exactly what proxies and access logs record.
+    """
     await web_push.remove_subscription(db, current.user.id, endpoint)
     return Response(status_code=204)
 

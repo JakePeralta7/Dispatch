@@ -193,6 +193,7 @@ export function PushDevices() {
                   type="button"
                   variant="danger-outline"
                   size="sm"
+                  aria-label={`Remove ${device.device_label ?? device.endpoint_origin}`}
                   className="ms-auto touch-target"
                   loading={
                     remove.isPending &&

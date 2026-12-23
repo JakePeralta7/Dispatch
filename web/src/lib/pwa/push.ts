@@ -68,14 +68,21 @@ export function urlBase64ToUint8Array(value: string): Uint8Array<ArrayBuffer> {
  * the inbox, so a forged payload cannot navigate the app elsewhere.
  */
 export function sanitizeNotificationUrl(url: unknown): string {
-  if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//')) return '/inbox';
-  if (url.includes('\\') || [...url].some((char) => char.charCodeAt(0) < 0x20)) return '/inbox';
+  const fallback = '/inbox';
+  if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//')) return fallback;
+  if (url.includes('\\') || [...url].some((char) => char.charCodeAt(0) < 0x20)) return fallback;
   try {
     const parsed = new URL(url, 'https://dispatch.invalid');
-    if (parsed.origin !== 'https://dispatch.invalid') return '/inbox';
+    if (parsed.origin !== 'https://dispatch.invalid') return fallback;
+    // Dot segments are normalized by URL parsing: `/..//evil.com` becomes a
+    // pathname of `//evil.com`, which a browser would treat as another
+    // origin. Require exactly one leading slash after normalization.
+    if (!parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) {
+      return fallback;
+    }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
-    return '/inbox';
+    return fallback;
   }
 }
 
@@ -116,9 +123,23 @@ export class PushPermissionError extends Error {
   }
 }
 
+/** Whether a subscription's pinned key equals the server's current key. */
+export function matchesApplicationServerKey(
+  existing: ArrayBuffer | null | undefined,
+  expected: Uint8Array<ArrayBuffer>,
+): boolean {
+  if (!existing) return false;
+  const bytes = new Uint8Array(existing);
+  if (bytes.length !== expected.length) return false;
+  return bytes.every((byte, index) => byte === expected[index]);
+}
+
 /**
- * Ask permission and subscribe this browser, reusing an existing
- * subscription. Throws PushPermissionError when the user declines.
+ * Ask permission and subscribe this browser. An existing subscription is
+ * reused only when it is bound to the server's current VAPID key; after a key
+ * rotation it is unsubscribed first, otherwise pushes would be silently
+ * rejected while the UI still said "enabled". Throws PushPermissionError when
+ * the user declines.
  */
 export async function subscribeToPush(
   registration: Pick<ServiceWorkerRegistration, 'pushManager'>,
@@ -126,11 +147,15 @@ export async function subscribeToPush(
 ): Promise<PushSubscription> {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new PushPermissionError(permission);
+  const key = urlBase64ToUint8Array(applicationServerKey);
   const existing = await registration.pushManager.getSubscription();
-  if (existing) return existing;
+  if (existing) {
+    if (matchesApplicationServerKey(existing.options.applicationServerKey, key)) return existing;
+    await existing.unsubscribe();
+  }
   return registration.pushManager.subscribe({
     userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(applicationServerKey),
+    applicationServerKey: key,
   });
 }
 

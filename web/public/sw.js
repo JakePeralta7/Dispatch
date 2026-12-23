@@ -326,6 +326,11 @@ function safeNotificationUrl(raw) {
   try {
     const url = new URL(raw, self.location.origin);
     if (url.origin !== self.location.origin) return DEFAULT_NOTIFICATION_URL;
+    // Dot segments normalize during parsing: `/..//evil.com` yields the
+    // pathname `//evil.com`, which a browser treats as another origin.
+    if (!url.pathname.startsWith('/') || url.pathname.startsWith('//')) {
+      return DEFAULT_NOTIFICATION_URL;
+    }
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return DEFAULT_NOTIFICATION_URL;

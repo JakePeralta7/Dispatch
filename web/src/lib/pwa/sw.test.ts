@@ -389,6 +389,15 @@ describe('service worker', () => {
       }),
     );
 
+    // Dot segments normalize to `//evil.example`, which is another origin.
+    await harness.dispatchExtendable('push', {
+      data: { json: () => ({ url: '/..//evil.example' }) },
+    });
+    expect(harness.showNotification).toHaveBeenLastCalledWith(
+      'Dispatch',
+      expect.objectContaining({ data: { url: '/inbox' } }),
+    );
+
     await harness.dispatchExtendable('push', {
       data: {
         json: () => {

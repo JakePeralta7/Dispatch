@@ -120,6 +120,14 @@ async def update_preference(
         row.digest_hour = digest_hour
     if timezone is not None:
         row.timezone = timezone
+    if push_enabled is False:
+        # Turning push off suppresses the backlog too: an event that was never
+        # pushed must not arrive days later when the switch is turned back on.
+        await db.execute(
+            update(Notification)
+            .where(Notification.user_id == user_id, Notification.pushed_at.is_(None))
+            .values(pushed_at=utcnow())
+        )
     row.version += 1
     await db.commit()
     return preference_values(row)

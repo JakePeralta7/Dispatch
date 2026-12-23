@@ -191,6 +191,6 @@ security surface (MFA, session management, security audit) is documented in
   primes `/auth/csrf` first); it is unauthenticated but not CSRF-exempt.
 - Web push is best effort: the push service may drop a message (TTL,
   offline device) and there is no delivery receipt. Rotating VAPID keys
-  invalidates every subscription. The mobile target is Android; iOS/Safari
-  push is out of scope, and a browser that denies notifications simply keeps
-  in-app/email.
+  invalidates every subscription (re-enabling on a device re-subscribes it with
+  the new key). The mobile target is Android; iOS/Safari push is out of scope,
+  and a browser that denies notifications simply keeps in-app/email.

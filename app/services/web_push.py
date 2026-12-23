@@ -28,6 +28,7 @@ unless the operator allows private targets).
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -35,7 +36,7 @@ import os
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 from cryptography.hazmat.primitives import hashes, serialization
@@ -84,8 +85,16 @@ PUSH_SCAN_LIMIT = 100
 PUSH_FRESHNESS = timedelta(days=7)
 #: Quiet period so an event's own transaction commits before a scan reads it.
 SETTLE_DELAY = timedelta(minutes=1)
-#: Endpoint URL bound shared with the API schema.
+#: Endpoint URL bounds shared with the API schema: the column is text, but the
+#: unique btree index has a ~2704-byte entry limit, so the byte bound is what
+#: actually protects the insert (2000 chars of multi-byte text can exceed it).
 PUSH_ENDPOINT_MAX_LENGTH = 2000
+PUSH_ENDPOINT_MAX_BYTES = 2000
+#: Column bounds for the optional labels (a header-supplied UA is untrusted).
+PUSH_USER_AGENT_MAX_LENGTH = 500
+PUSH_DEVICE_LABEL_MAX_LENGTH = 100
+#: A push service's response is tiny; read at most this much and drop the rest.
+PUSH_RESPONSE_BODY_LIMIT = 4096
 #: After this many failed attempts a subscription stops being retried.
 MAX_SUBSCRIPTION_FAILURES = 5
 
@@ -285,6 +294,11 @@ def safe_url_path(path: str | None) -> str:
     parts = urlsplit(candidate)
     if parts.scheme or parts.netloc:
         return DEFAULT_URL
+    # Dot segments would normalize to a protocol-relative path in the browser
+    # (`/..//evil.example` -> `//evil.example`), so reject them here too.
+    decoded = unquote(parts.path)
+    if decoded.startswith("//") or any(segment in {".", ".."} for segment in decoded.split("/")):
+        return DEFAULT_URL
     return candidate[:500]
 
 
@@ -319,6 +333,8 @@ def validate_push_endpoint(endpoint: str) -> str:
     candidate = endpoint.strip()
     if not candidate or len(candidate) > PUSH_ENDPOINT_MAX_LENGTH:
         raise ValueError("endpoint length is out of range")
+    if len(candidate.encode("utf-8")) > PUSH_ENDPOINT_MAX_BYTES:
+        raise ValueError("endpoint is too long when encoded")
     if any(char.isspace() or ord(char) < 0x20 for char in candidate):
         raise ValueError("endpoint must not contain whitespace or control characters")
     parts = urlsplit(candidate)
@@ -337,9 +353,19 @@ def validate_push_endpoint(endpoint: str) -> str:
 
 
 def validate_subscription_keys(p256dh: str, auth: str) -> None:
-    """Raise ``ValueError`` unless the client keys decode to the right sizes."""
-    if len(b64url_decode(p256dh)) != P256DH_KEY_BYTES:
+    """Raise ``ValueError`` unless the client keys are a usable P-256 pair.
+
+    The point is parsed here, not only at send time: a 65-byte blob that is
+    not a valid curve point would otherwise be stored and fail every delivery
+    for that device forever.
+    """
+    raw = b64url_decode(p256dh)
+    if len(raw) != P256DH_KEY_BYTES or raw[0] != 4:
         raise ValueError("p256dh must be a 65-byte uncompressed P-256 point")
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw)
+    except ValueError as exc:
+        raise ValueError("p256dh is not a valid P-256 public key") from exc
     if len(b64url_decode(auth)) != AUTH_SECRET_BYTES:
         raise ValueError("auth must be 16 bytes")
 
@@ -358,18 +384,78 @@ class PushDeliveryResult:
 PushSender = Callable[[str, dict[str, str], bytes], Awaitable[int]]
 
 
+class _PushUrlRedaction(logging.Filter):
+    """Redact a push capability URL from httpx's INFO request line.
+
+    httpx logs ``HTTP Request: POST <full url> "HTTP/1.1 201"`` at INFO for
+    every request, and the endpoint path is the device capability. Only the
+    origin is kept; the path/query become ``[redacted]``. Matching is scoped
+    to the origin being sent to, so unrelated httpx logs are untouched.
+    """
+
+    def __init__(self, origin: str) -> None:
+        super().__init__()
+        self.origin = origin
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        raw_args = record.args if isinstance(record.args, tuple) else (record.args,)
+        redacted: list[object] = []
+        changed = False
+        for arg in raw_args:
+            text = str(arg)
+            if text.startswith(self.origin + "/"):
+                redacted.append(f"{self.origin}/[redacted]")
+                changed = True
+            else:
+                redacted.append(arg)
+        if changed:
+            record.args = tuple(redacted)
+        return True
+
+
+async def drain_bounded(response: httpx.Response, limit: int = PUSH_RESPONSE_BODY_LIMIT) -> None:
+    """Read at most *limit* response bytes, then stop (the connection closes)."""
+    seen = 0
+    async for chunk in response.aiter_bytes():
+        seen += len(chunk)
+        if seen >= limit:
+            break
+
+
 def http_push_sender(timeout_seconds: int) -> PushSender:
-    """Default sender: one POST to the push service, no redirects or proxies."""
+    """Default sender: one POST to the push service, no redirects or proxies.
+
+    Hardening mirrors the webhook sender where it matters: the response is
+    streamed and bounded (a hostile endpoint cannot buffer gigabytes), the
+    whole request runs under one ``asyncio.timeout`` total deadline (a
+    slow-drip server cannot pin the scheduler tick), redirects are not
+    followed and proxy/netrc environment settings are ignored. The httpx
+    INFO request line is redacted for the duration of the send so the
+    capability URL never reaches the logs.
+    """
 
     async def send(endpoint: str, headers: dict[str, str], body: bytes) -> int:
-        async with httpx.AsyncClient(
-            timeout=float(timeout_seconds),
-            follow_redirects=False,
-            trust_env=False,
-            verify=webhook_ssl_verify(),
-        ) as client:
-            response = await client.post(endpoint, content=body, headers=headers)
-            return response.status_code
+        parts = urlsplit(endpoint)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        httpx_logger = logging.getLogger("httpx")
+        redaction = _PushUrlRedaction(origin)
+        httpx_logger.addFilter(redaction)
+        try:
+            timeout = float(timeout_seconds)
+            async with asyncio.timeout(timeout):
+                async with httpx.AsyncClient(
+                    timeout=httpx.Timeout(timeout),
+                    follow_redirects=False,
+                    trust_env=False,
+                    verify=webhook_ssl_verify(),
+                ) as client:
+                    async with client.stream(
+                        "POST", endpoint, content=body, headers=headers
+                    ) as response:
+                        await drain_bounded(response)
+                        return response.status_code
+        finally:
+            httpx_logger.removeFilter(redaction)
 
     return send
 
@@ -385,17 +471,24 @@ async def register_subscription(
     user_agent: str | None,
     settings: Settings,
 ) -> PushSubscription:
-    """Create or take over one browser subscription for *user*.
+    """Create or refresh one browser subscription for *user*.
 
-    The endpoint is unique per browser profile, so a second login on the same
-    profile moves the row to the new user instead of duplicating it. A user
-    may hold at most :data:`MAX_SUBSCRIPTIONS_PER_USER` endpoints.
+    The endpoint is unique per browser profile. A second login on the same
+    profile may move the row to the new user, but only when it presents the
+    same ``p256dh``/``auth`` the browser stored for that endpoint: knowing the
+    URL alone must not let anyone steal a device's pushes. The per-user cap is
+    enforced for new endpoints and for takeovers alike, and a takeover resets
+    ``created_at`` so the new owner never receives the previous owner's
+    queued notifications.
     """
     try:
         candidate = validate_push_endpoint(endpoint)
         validate_subscription_keys(p256dh, auth)
     except ValueError as exc:
         raise AppError("push_subscription_invalid", str(exc), 422) from exc
+    # The UA header is attacker-controlled and the column is bounded.
+    user_agent = user_agent[:PUSH_USER_AGENT_MAX_LENGTH] if user_agent else None
+    device_label = device_label[:PUSH_DEVICE_LABEL_MAX_LENGTH] if device_label else None
     try:
         await validate_webhook_url(
             candidate,
@@ -410,21 +503,50 @@ async def register_subscription(
         ) from exc
 
     existing = await db.scalar(
-        select(PushSubscription.id).where(PushSubscription.endpoint == candidate)
+        select(PushSubscription)
+        .where(PushSubscription.endpoint == candidate)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    if existing is None:
-        count = await db.scalar(
-            select(func.count())
-            .select_from(PushSubscription)
-            .where(PushSubscription.user_id == user.id)
-        )
-        if int(count or 0) >= MAX_SUBSCRIPTIONS_PER_USER:
+    takeover = existing is not None and existing.user_id != user.id
+    if takeover:
+        assert existing is not None
+        if existing.p256dh != p256dh or existing.auth != auth:
             raise conflict(
-                "push_subscription_limit",
-                "Too many push devices are registered for this account. Remove one first.",
+                "push_subscription_conflict",
+                "This browser endpoint is already registered to another account.",
             )
-    # ON CONFLICT makes two concurrent registrations of one browser one row:
-    # a later login on the same profile takes the endpoint over in place.
+    count_where = [PushSubscription.user_id == user.id]
+    if existing is not None:
+        count_where.append(PushSubscription.id != existing.id)
+    count = int(
+        await db.scalar(select(func.count()).select_from(PushSubscription).where(*count_where)) or 0
+    )
+    if count >= MAX_SUBSCRIPTIONS_PER_USER:
+        raise conflict(
+            "push_subscription_limit",
+            "Too many push devices are registered for this account. Remove one first.",
+        )
+    if existing is not None:
+        existing.user_id = user.id
+        existing.p256dh = p256dh
+        existing.auth = auth
+        existing.device_label = device_label
+        existing.user_agent = user_agent
+        existing.failure_count = 0
+        if takeover:
+            # The device now belongs to a new account: never deliver events
+            # that predate this registration (the scan compares created_at).
+            existing.created_at = utcnow()
+        await db.commit()
+        await db.refresh(existing)
+        # Ids only: the endpoint and keys are capability material.
+        logger.info(
+            "push subscription registered user_id=%s subscription_id=%s", user.id, existing.id
+        )
+        return existing
+    # Two concurrent first registrations of one browser race here: the loser
+    # inserts nothing and then refreshes the winner's row for the same user.
     row_id = await db.scalar(
         pg_insert(PushSubscription)
         .values(
@@ -435,24 +557,29 @@ async def register_subscription(
             device_label=device_label,
             user_agent=user_agent,
         )
-        .on_conflict_do_update(
-            index_elements=["endpoint"],
-            set_={
-                "user_id": user.id,
-                "p256dh": p256dh,
-                "auth": auth,
-                "device_label": device_label,
-                "user_agent": user_agent,
-                "failure_count": 0,
-                "updated_at": utcnow(),
-            },
-        )
+        .on_conflict_do_nothing(index_elements=["endpoint"])
         .returning(PushSubscription.id)
     )
-    await db.commit()
-    row = await db.get(PushSubscription, row_id)
-    assert row is not None
-    # Ids only: the endpoint and keys are capability material.
+    if row_id is None:
+        await db.rollback()
+        row = await db.scalar(
+            select(PushSubscription)
+            .where(PushSubscription.endpoint == candidate)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        assert row is not None
+        row.p256dh = p256dh
+        row.auth = auth
+        row.device_label = device_label
+        row.user_agent = user_agent
+        row.failure_count = 0
+        await db.commit()
+        await db.refresh(row)
+    else:
+        await db.commit()
+        row = await db.get(PushSubscription, row_id)
+        assert row is not None
     logger.info("push subscription registered user_id=%s subscription_id=%s", user.id, row.id)
     return row
 
@@ -506,6 +633,19 @@ async def remove_subscription_by_id(db: AsyncSession, user_id: int, subscription
     return True
 
 
+def retryable_send_error(exc: BaseException) -> bool:
+    """Whether a sender exception is worth retrying.
+
+    Connect-level failures never reached the push service, so a retry is
+    safe. Read timeouts and the total deadline are ambiguous (the message may
+    already be accepted): they stay at-most-once and only count toward
+    pruning, never toward a retry.
+    """
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+        return True
+    return isinstance(exc, OSError) and not isinstance(exc, TimeoutError)
+
+
 async def deliver_notification(
     db: AsyncSession,
     notification: Notification,
@@ -555,6 +695,29 @@ async def deliver_notification(
     private_key = settings.web_push_vapid_private_key.get_secret_value()
     sent = gone = failed = retryable = 0
     for subscription in subscriptions:
+        # Re-validate immediately before the send (DNS can change since
+        # registration), exactly like the webhook dispatcher; the residual
+        # rebinding window is documented in docs/pwa.md.
+        try:
+            await validate_webhook_url(
+                subscription.endpoint,
+                allow_private_targets=settings.webhook_allow_private_targets,
+                allowed_hosts=tuple(settings.webhook_allowed_hosts),
+            )
+        except WebhookUrlError as exc:
+            subscription.failure_count += 1
+            if exc.transient:
+                retryable += 1
+            else:
+                failed += 1
+            logger.warning(
+                "push target rejected subscription_id=%s transient=%s",
+                subscription.id,
+                exc.transient,
+            )
+            if subscription.failure_count >= MAX_SUBSCRIPTION_FAILURES:
+                await db.delete(subscription)
+            continue
         try:
             body = encrypt_web_push_payload(
                 payload, p256dh=subscription.p256dh, auth=subscription.auth
@@ -569,29 +732,36 @@ async def deliver_notification(
             )
             status = await sender(subscription.endpoint, headers, body)
         except Exception as exc:  # noqa: BLE001 - one device must not stop the rest
-            failed += 1
+            subscription.failure_count += 1
+            if retryable_send_error(exc):
+                retryable += 1
+            else:
+                failed += 1
             logger.warning(
                 "push send failed subscription_id=%s error=%s",
                 subscription.id,
                 type(exc).__name__,
             )
+            if subscription.failure_count >= MAX_SUBSCRIPTION_FAILURES:
+                await db.delete(subscription)
             continue
         if status in {404, 410}:
             # The push service says the endpoint is gone: drop it for good.
             await db.delete(subscription)
             gone += 1
-        elif 200 <= status < 300:
+            continue
+        if 200 <= status < 300:
             subscription.last_used_at = moment
             subscription.failure_count = 0
             sent += 1
-        elif status == 429 or status >= 500:
-            subscription.failure_count += 1
+            continue
+        subscription.failure_count += 1
+        if status == 429 or status >= 500:
             retryable += 1
         else:
-            subscription.failure_count += 1
             failed += 1
-        if subscription.failure_count >= MAX_SUBSCRIPTION_FAILURES and status not in {404, 410}:
-            # Repeated permanent failures (bad keys, revoked VAPID): stop
+        if subscription.failure_count >= MAX_SUBSCRIPTION_FAILURES:
+            # Repeated failures (bad keys, revoked VAPID, dead host): stop
             # retrying this device forever.
             await db.delete(subscription)
     await db.commit()

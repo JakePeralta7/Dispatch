@@ -130,17 +130,20 @@ export function useSubscribePush() {
 }
 
 /**
- * Remove a push device: by endpoint for this browser (DELETE with the query
- * parameter) or by id for another listed device.
+ * Remove a push device: by endpoint for this browser (sent in a header, never
+ * a query string) or by id for another listed device.
  */
 export function useRemovePushSubscription() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (target: { endpoint: string } | { id: number }) => {
       await primeCsrf();
-      const suffix =
-        'endpoint' in target ? `?endpoint=${encodeURIComponent(target.endpoint)}` : `/${target.id}`;
-      return apiDelete<void>(`/push/subscriptions${suffix}`);
+      if ('endpoint' in target) {
+        return apiDelete<void>('/push/subscriptions', {
+          headers: { 'X-Push-Endpoint': target.endpoint },
+        });
+      }
+      return apiDelete<void>(`/push/subscriptions/${target.id}`);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: pushSubscriptionsQueryKey });
