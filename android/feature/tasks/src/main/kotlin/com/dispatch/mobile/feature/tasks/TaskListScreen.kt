@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.dispatch.mobile.core.design.DispatchTheme
 import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.core.ui.DueLabel
@@ -330,7 +331,7 @@ private fun TaskRow(task: TaskSummary, onClick: () -> Unit) {
 @Preview(name = "Tablet", showBackground = true, widthDp = 1000, heightDp = 700)
 @Composable
 private fun TaskListScreenPreview() {
-    EcosystemTheme {
+    DispatchTheme {
         TaskListScreen(
             state = TaskListState(
                 phase = TaskListState.Phase.Ready,

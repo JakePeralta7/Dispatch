@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.dispatch.mobile.core.design.DispatchTheme
 import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.server.ServerVersion
 import io.github.jakeperalta7.uicomponents.kit.EcosystemGroupedSection
@@ -68,7 +69,7 @@ fun SettingsScreen(
                     .padding(vertical = EcosystemTheme.spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xl),
             ) {
-                EcosystemGroupedSection(title = stringResource(R.string.settings_section_server)) {
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_server).uppercase()) {
                     EcosystemSettingsRow(
                         icon = DispatchIcons.Server,
                         title = stringResource(R.string.settings_server_host),
@@ -76,7 +77,7 @@ fun SettingsScreen(
                         showDivider = false,
                     )
                 }
-                EcosystemGroupedSection(title = stringResource(R.string.settings_section_app)) {
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_app).uppercase()) {
                     EcosystemSettingsRow(
                         icon = EcosystemIcons.Info,
                         title = stringResource(R.string.settings_app_version),
@@ -89,7 +90,7 @@ fun SettingsScreen(
                         showDivider = false,
                     )
                 }
-                EcosystemGroupedSection(title = stringResource(R.string.settings_section_session)) {
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_session).uppercase()) {
                     EcosystemSettingsRow(
                         icon = DispatchIcons.SignOut,
                         title = stringResource(R.string.settings_sign_out),
@@ -100,7 +101,7 @@ fun SettingsScreen(
                     )
                 }
                 if (showDevtools) {
-                    EcosystemGroupedSection(title = stringResource(R.string.settings_section_diagnostics)) {
+                    EcosystemGroupedSection(title = stringResource(R.string.settings_section_diagnostics).uppercase()) {
                         EcosystemSettingsRow(
                             icon = EcosystemIcons.Key,
                             title = stringResource(R.string.settings_devtools),
@@ -110,7 +111,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                EcosystemGroupedSection(title = stringResource(R.string.settings_section_system)) {
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_system).uppercase()) {
                     EcosystemSettingsRow(
                         icon = EcosystemIcons.Info,
                         title = stringResource(R.string.settings_system),
@@ -174,7 +175,7 @@ fun SettingsScreen(
 @Preview(name = "Light", showBackground = true)
 @Composable
 private fun SettingsScreenPreview() {
-    EcosystemTheme {
+    DispatchTheme {
         SettingsScreen(
             serverHost = "10.0.2.2",
             appVersion = "0.1.0",

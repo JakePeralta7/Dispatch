@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.dispatch.mobile.core.design.DispatchTheme
 import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.core.ui.DueLabel
@@ -449,7 +450,7 @@ private fun SkeletonBar(
 @Preview(name = "Light", showBackground = true)
 @Composable
 private fun TaskDetailScreenPreview() {
-    EcosystemTheme {
+    DispatchTheme {
         TaskDetailScreen(
             state = TaskDetailState(
                 phase = TaskDetailState.Phase.Ready,

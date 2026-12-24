@@ -30,10 +30,23 @@ rootProject.name = "dispatch-android"
 // `-PuseLocalKit`; never enabled by default and never passed in CI. Point at
 // another checkout with `-PlocalKitDir=<ui-components/android>`. A worktree
 // checkout sits deeper than the main one, so resolve the documented candidates.
-if (providers.gradleProperty("useLocalKit").isPresent) {
-    val explicitDir = providers.gradleProperty("localKitDir").orNull
+val useLocalKitValue = providers.gradleProperty("useLocalKit").orNull
+val useLocalKit = when {
+    useLocalKitValue == null -> false
+    useLocalKitValue.isBlank() || useLocalKitValue.equals("true", ignoreCase = true) -> true
+    useLocalKitValue.equals("false", ignoreCase = true) -> false
+    else -> error(
+        "-PuseLocalKit only accepts true/false (or no value); was '$useLocalKitValue'.",
+    )
+}
+if (useLocalKit) {
+    val explicitDir = providers.gradleProperty("localKitDir").orNull?.takeIf { it.isNotBlank() }
     val localKitDir = if (explicitDir != null) {
-        file(explicitDir)
+        file(explicitDir).also { dir ->
+            if (!dir.isDirectory) {
+                error("-PlocalKitDir is not a directory: $explicitDir")
+            }
+        }
     } else {
         listOf(
             "../ui-components/android",

@@ -113,9 +113,14 @@ The one Gradle task that must stay green before review:
 
 - **Token-truth visual deltas:** consuming the shared token scale replaces the
   old copied Dispatch values: display/brand 28 -> 24 sp, titleLarge 20 -> 18 sp,
-  labelMedium 12 -> 13 sp, and sheet radius 16 -> 14 dp. High-contrast and
-  danger tones now use the shared generic token transformation instead of
-  Dispatch's hand-tuned overrides.
+  labelMedium 12 -> 13 sp, monoSmall 11 -> 12 sp, monoMedium 12 -> 13 sp,
+  labelSmall 11 -> 12 sp, and sheet radius 16 -> 14 dp. Shared primitives also
+  change chip vertical padding 3 -> 4 dp, enforce a 48 dp minimum height on
+  filter pills, and shrink the settings chevron 18 -> 16 dp (row icons stay
+  20 dp). High-contrast and danger tones now use the shared generic token
+  transformation instead of Dispatch's hand-tuned overrides. Section headers
+  render text verbatim in the kit, so Dispatch passes already-uppercased
+  localized titles to keep the all-caps styling.
 - **Dependency verification (pending human-gated release):** the Central
   artifact and release PGP key do not exist yet (EAB-137 human gates), so
   `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
@@ -124,8 +129,13 @@ The one Gradle task that must stay green before review:
 
   ```bash
   cd android
-  ./gradlew --write-verification-metadata sha256,pgp --export-keys help
+  ./gradlew --write-verification-metadata sha256,pgp --export-keys \
+    assembleDebug lintDebug testDebugUnitTest
   ```
+
+  Use tasks that resolve the Android compile/test/lint classpaths (the gate
+  task list above; `help` does not resolve them and can produce incomplete
+  metadata/keyring).
 
   Review the bootstrapped entries (never trust repositories blindly), commit
   both files, add

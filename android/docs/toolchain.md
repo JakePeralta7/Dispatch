@@ -96,8 +96,12 @@ tests, so run them on a dedicated device.
   around the unchanged Navigation3 routes.
 - Expected token-truth visual deltas versus the copied Dispatch values:
   display/brand 28 -> 24 sp, titleLarge 20 -> 18 sp, labelMedium 12 -> 13 sp,
-  sheet radius 16 -> 14 dp; high-contrast/danger tones use the shared generic
-  token transformation.
+  monoSmall 11 -> 12 sp, monoMedium 12 -> 13 sp, labelSmall 11 -> 12 sp,
+  sheet radius 16 -> 14 dp; chip vertical padding 3 -> 4 dp; `FilterPill`
+  enforces a 48 dp minimum height; the settings chevron shrinks 18 -> 16 dp
+  (row icons stay 20 dp); high-contrast/danger tones use the shared generic
+  token transformation. Section headers are rendered verbatim by the kit, so
+  callers pass already-uppercased localized titles to keep all-caps styling.
 - **Local kit development:** `-PuseLocalKit` enables a strictly opt-in
   composite substitution of `:kit`/`:tokens` from a local
   `ui-components/android` checkout (`settings.gradle.kts` checks
@@ -109,8 +113,10 @@ tests, so run them on a dedicated device.
   key are human-gated and not yet published, so verified metadata/keyring are
   intentionally not committed yet. After the first signed release, bootstrap
   `gradle/verification-metadata.xml` + `gradle/verification-keyring.keys` with
-  `./gradlew --write-verification-metadata sha256,pgp --export-keys help`,
-  add `<trusted-key id="<40-hex-release-fingerprint>" group="io.github.jakeperalta7.uicomponents"/>`
+  `./gradlew --write-verification-metadata sha256,pgp --export-keys assembleDebug lintDebug testDebugUnitTest`
+  (resolving tasks, not `help`, so the Android compile/test/lint classpaths
+  are captured), add
+  `<trusted-key id="<40-hex-release-fingerprint>" group="io.github.jakeperalta7.uicomponents"/>`
   (version stripped) and `<trusted-artifacts>` for sources/javadoc, and keep
   `--dependency-verification` enabled in CI (never `off`).
 - Edge-to-edge (`enableEdgeToEdge()`), `safeDrawing` and IME insets, plus

@@ -8,6 +8,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.dispatch.mobile.core.design.DispatchIcons
 import com.dispatch.mobile.devtools.DevtoolsScreen
 import com.dispatch.mobile.feature.approvals.ApprovalsScreen
 import com.dispatch.mobile.feature.home.HomeRoute
@@ -21,9 +22,8 @@ import com.dispatch.mobile.navigation.EntryViewModelScope
 import com.dispatch.mobile.navigation.EntryViewModelStoreHolder
 import com.dispatch.mobile.server.ServerSession
 import com.dispatch.mobile.server.storage.ServerEntry
-import kotlinx.serialization.Serializable
 import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
-import com.dispatch.mobile.core.design.DispatchIcons
+import kotlinx.serialization.Serializable
 
 /** Every destination in M0. Feature modules never navigate themselves; :app wires these. */
 @Serializable

@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dispatch.mobile.core.R as CoreR
+import com.dispatch.mobile.core.design.DispatchTheme
 import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.security.SecureScreen
 import com.dispatch.mobile.core.security.TokenFormat
@@ -502,7 +503,7 @@ internal fun isLocalNetworkTarget(urlText: String): Boolean {
 @Preview(name = "Connected card light", showBackground = true)
 @Composable
 private fun ConnectedCardPreview() {
-    EcosystemTheme {
+    DispatchTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(EcosystemTheme.spacing.xxl)) {
                 ConnectedCard(
@@ -520,7 +521,7 @@ private fun ConnectedCardPreview() {
 @Preview(name = "Saving progress", showBackground = true)
 @Composable
 private fun SaveSectionSavingPreview() {
-    EcosystemTheme {
+    DispatchTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(EcosystemTheme.spacing.xxl)) {
                 SaveSection(

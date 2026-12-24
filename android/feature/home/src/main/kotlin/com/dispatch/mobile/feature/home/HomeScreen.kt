@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.dispatch.mobile.core.design.DispatchTheme
 import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.core.ui.StatusDot
@@ -330,7 +331,7 @@ private fun ProjectRow(project: ProjectSummary, onClick: () -> Unit) {
 @Preview(name = "Tablet", showBackground = true, widthDp = 1000, heightDp = 700)
 @Composable
 private fun HomeScreenPreview() {
-    EcosystemTheme {
+    DispatchTheme {
         HomeScreen(
             state = HomeState(
                 phase = HomeState.Phase.Ready,
