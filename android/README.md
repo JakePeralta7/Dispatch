@@ -112,7 +112,7 @@ The one Gradle task that must stay green before review:
   `-PlocalKitDir=<path to ui-components/android>`:
 
   ```bash
-  # Run from android/; works in E:\Git\Dispatch and E:\Git\worktrees\<task>
+  # Run from android/ in the main checkout or a worktree
   ./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest
   ./gradlew -PuseLocalKit -PlocalKitDir=/path/to/ui-components/android \
     assembleDebug lintDebug testDebugUnitTest

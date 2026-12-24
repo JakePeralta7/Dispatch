@@ -32,7 +32,7 @@ expired range is simply history that has aged out.
 Everything else is kept: tasks, comments, and attachments are
 product data (soft-deleted rows stay restorable), and orphaned
 attachment files remain the manual stop-the-app `storage-sweep` CLI
-described under Backup and restore. Webhook delivery retention is
+described under [Backup and restore](backup-restore.md). Webhook delivery retention is
 separate from the activity horizon: deleting a subscription still
 cascades its whole delivery log immediately.
 
@@ -45,7 +45,7 @@ immediately but are **restart_required**: the sweep loop starts with the
 startup snapshot, so changes take effect after the app process restarts
 (the UI shows a restart banner listing the saved fields). Legacy
 `DISPATCH_RETENTION_*` env values are imported once only (see
-"Legacy runtime env import" above).
+[Legacy runtime env import](configuration.md#legacy-runtime-env-import-one-time)).
 
 ## Scheduler, recurring tasks and reminders
 
@@ -66,7 +66,7 @@ inside the reminder window, then delivered as system `activity_event` rows
 (`task.due_soon` / `task.overdue`) with a NULL actor -- exactly what the
 derived inbox already shows the assignee, creator and watchers. The same
 events also write durable notification rows that E06's email/digest pipeline
-delivers when SMTP is configured (see "Notifications and email"). The
+delivers when SMTP is configured (see [Notifications and email](#notifications-and-email)). The
 scan is a page, not a starvation cap: (task, kind, due date) triples that
 already have a job or ledger row are excluded, so later tasks are reached
 even past the page size. Due dates are calendar dates, so a minute lead

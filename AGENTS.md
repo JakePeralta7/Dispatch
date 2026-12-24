@@ -151,11 +151,11 @@ per-app pins inside the baseline majors; `docs/toolchain.md` records them.
 
 ## Sibling repos worth copying from (read, then write your own code)
 
-- `E:\Git\Plogger` — flat `app/` layout, `AGENTS.md` shape, verify/CI parity,
+- `Plogger` — flat `app/` layout, `AGENTS.md` shape, verify/CI parity,
   logging/request-id middleware, trusted-proxy handling, single-process
   WebSocket rationale.
-- `C:\Git\Ampy3` — pydantic-settings shape (trusted-proxies parsing, URL
+- `Ampy3` — pydantic-settings shape (trusted-proxies parsing, URL
   construction), Alembic-at-startup approach.
-- `C:\Git\mcp-gateway` — Dockerfile `uv sync --frozen` builder pattern,
+- `mcp-gateway` — Dockerfile `uv sync --frozen` builder pattern,
   per-boot setup-token standard, digest pinning.
-- `E:\Git\Dossier` — `compose.yaml` `x-hardening`/`x-logging` anchors.
+- `Dossier` — `compose.yaml` `x-hardening`/`x-logging` anchors.

@@ -44,7 +44,7 @@ in-process bus, so Compose pins exactly one app replica (see
 > `/var/lib/postgresql`. Postgres 19 keeps its data under
 > `/var/lib/postgresql/19/docker`; an existing Postgres 18 volume
 > (`18/docker`) is refused by the Postgres 19 entrypoint and is not upgraded
-> in place. Back up and migrate via "Major-version upgrades" above before
+> in place. Back up and migrate via [Major-version upgrades](backup-restore.md#major-version-upgrades) before
 > starting Postgres 19, preserving the old data until the new instance is
 > verified.
 >

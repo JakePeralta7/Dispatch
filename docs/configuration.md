@@ -21,7 +21,7 @@ database and is edited in the UI/API.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_PASSWORD` | yes | Postgres password (URL-safe; see Quickstart). Compose fails fast without it. |
+| `DATABASE_PASSWORD` | yes | Postgres password (URL-safe; see [Quickstart](deployment.md#quickstart-compose)). Compose fails fast without it. |
 | `DISPATCH_PORT` | no | Host port for the app (default `8080`, loopback only). |
 | `DISPATCH_BIND_HOST` | no | Host bind address (default `127.0.0.1`). |
 | `DISPATCH_ATTACHMENT_DIR` | no | Where attachment bytes live (default `data/attachments` locally; `/data/attachments` in Compose). |
@@ -34,7 +34,7 @@ database and is edited in the UI/API.
 | `DISPATCH_WEBHOOK_DISPATCH_INTERVAL_SECONDS` / `DISPATCH_WEBHOOK_TIMEOUT_SECONDS` | no | Dispatcher tick interval (default `5`) and per-request HTTP timeout (default `10`). |
 | `DISPATCH_WEBHOOK_MAX_ATTEMPTS` / `DISPATCH_WEBHOOK_RETRY_BASE_SECONDS` / `DISPATCH_WEBHOOK_RETRY_MAX_SECONDS` | no | Retry budget: attempts before dead-letter (default `8`), first backoff (default `30`) and backoff cap (default `3600`). |
 | `DISPATCH_WEBHOOK_ALLOW_PRIVATE_TARGETS` / `DISPATCH_WEBHOOK_ALLOWED_HOSTS` | no | SSRF policy: private-network targets are denied by default; set the boolean to allow all, or scope an allowlist of comma-separated hostnames/CIDRs. See [webhooks.md](webhooks.md). |
-| `DISPATCH_DB_POOL_SIZE` / `DISPATCH_DB_MAX_OVERFLOW` | no | App connection pool: steady size / overflow burst (defaults `10` / `5`, so at most 15 connections per app process). See the connection budget below. |
+| `DISPATCH_DB_POOL_SIZE` / `DISPATCH_DB_MAX_OVERFLOW` | no | App connection pool: steady size / overflow burst (defaults `10` / `5`, so at most 15 connections per app process). See the [database connection budget](database.md#database-connection-budget). |
 | `DISPATCH_DB_POOL_TIMEOUT_SECONDS` | no | Seconds a borrower waits for a free pooled connection before failing (default `30`). |
 | `DISPATCH_DB_POOL_RECYCLE_SECONDS` | no | Seconds a pooled connection may live before it is recycled (default `3600`). |
 | `DISPATCH_DB_STATEMENT_TIMEOUT_MS` | no | Per-connection server-side statement timeout in milliseconds for web/CLI queries (default `60000`; `0` disables). Migrations always run without one. |
@@ -70,12 +70,12 @@ badges.
 | --- | --- | --- | --- |
 | General | `log_level` (enum `debug`/`info`/`warning`/`error`/`critical`), `enable_docs` (bool) | `info`, `false` | **restart_required**: persisted immediately, applied after the app process restarts (startup logging/docs wiring). Runtime docs are off by default; the OpenAPI spec is always exported at build time to `contracts/openapi-v1.json`. |
 | Single sign-on | `oidc_enabled`, `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret` (write-only), `oidc_redirect_uri` | `false`, empty strings | Request-scoped live in the single-replica process: a saved change applies on the next request without restart. Disabled or incomplete configuration fails closed (404/no issuer contact); URLs must be absolute http(s) URLs. |
-| Network and cookies | `trusted_proxies` (list of addresses/CIDRs), `cookie_secure` (bool) | `[]`, `false` | Request-time app checks read the saved snapshot live (proxy trust for client IP/login throttle/cookie/OIDC decisions, Secure-cookie posture). See the listener nuance below. |
+| Network and cookies | `trusted_proxies` (list of addresses/CIDRs), `cookie_secure` (bool) | `[]`, `false` | Request-time app checks read the saved snapshot live (proxy trust for client IP/login throttle/cookie/OIDC decisions, Secure-cookie posture). See the [listener nuance](#trusted-proxies). |
 | Attachments | `attachment_max_bytes` (int >= 1) | `26214400` (25 MiB) | Request-scoped live: saved change caps the next upload. |
 | Custom fields | `custom_fields_per_project_limit` (int 1-1000) | `100` | Request-scoped live: the next enablement check uses the saved cap. |
 | Retention | `retention_enabled`, `retention_activity_days`, `retention_interval_seconds`, `retention_batch_size`, `retention_max_per_run`, `retention_webhook_delivery_days`, `retention_webhook_delivery_max_per_subscription` | `true`, `90`, `900`, `500`, `5000`, `30`, `1000` | **restart_required**: persisted immediately, applied after the app process restarts (the retention loop starts with the startup snapshot). Webhook delivery retention only prunes finished deliveries; pending rows are the outbox and a replay chain is pruned bottom-up. |
 | Scheduler and reminders | `scheduler_enabled`, `scheduler_interval_seconds`, `scheduler_batch_size`, `scheduler_max_attempts`, `reminder_due_soon_minutes`, `reminder_overdue_enabled`, `reminder_timezone` | `true`, `15`, `50`, `5`, `1440`, `true`, `UTC` | **restart_required**: persisted immediately, applied after the app process restarts (the scheduler loop starts with the startup snapshot). `reminder_timezone` must be an IANA name; a task can override or disable its due-soon lead. |
-| Security | `mfa_enforcement` (enum `off`/`admins`/`all`), `mfa_grace_days`, `mfa_issuer`, `security_retention_days`, `security_export_max_rows` | `off`, `7`, `Dispatch`, `365`, `50000` | MFA policy/grace/issuer and the export cap are live (read at the next login or export); `security_retention_days` is **restart_required** because the retention loop starts with the startup snapshot. See `security.md`. |
+| Security | `mfa_enforcement` (enum `off`/`admins`/`all`), `mfa_grace_days`, `mfa_issuer`, `security_retention_days`, `security_export_max_rows` | `off`, `7`, `Dispatch`, `365`, `50000` | MFA policy/grace/issuer and the export cap are live (read at the next login or export); `security_retention_days` is **restart_required** because the retention loop starts with the startup snapshot. See [`security.md`](security.md). |
 | Email | `email_enabled`, `smtp_host`, `smtp_port`, `smtp_security` (enum `starttls`/`ssl`/`none`), `smtp_username`, `smtp_password` (write-only), `smtp_from_address`, `smtp_from_name`, `smtp_timeout_seconds`, `public_base_url` | `false`, empty, `587`, `starttls`, empty, empty, `dispatch@localhost`, `Dispatch`, `15`, `http://localhost:8000` | Live: the scheduler reloads the settings snapshot each pass, so saved SMTP changes apply on the next tick. `public_base_url` is the absolute base for links in email; set it to the URL users reach Dispatch at. The password is encrypted at rest and never returned. |
 
 **Secrets are write-only.** `GET /api/v1/settings` returns non-secret values

@@ -28,7 +28,7 @@
   cancel or re-request. Pending approvals badge tasks and filter the list,
   and a workspace-wide `/approvals` list doubles as My Approvals, backed by
   in-app/email notifications and webhook events. Approval never changes the
-  task status. See `approvals.md`.
+  task status. See [`approvals.md`](approvals.md).
 - **Custom fields** — a workspace-level library of typed fields (text,
   number, date, single/multi-select, checkbox) enabled per project with
   required/default settings; typed task values are validated on write and
@@ -51,7 +51,7 @@
   rich-text brief, key facts, resource links and a members/roles summary,
   plus a status-update stream (on track / at risk / off track / on hold /
   complete) that drives the project health chip and carries its own
-  discussion with @mentions. See `project-overview.md`.
+  discussion with @mentions. See [`project-overview.md`](project-overview.md).
 - **File attachments** — streaming uploads (25 MiB default cap) stored on
   local disk with content-type sniffing, scoped downloads, and soft delete.
 - **Search, inbox, saved views** — full-text search across tasks and
@@ -60,18 +60,18 @@
   including a month/week calendar with drag-to-reschedule.
 - **Import/export** - project JSON archive import (dry run, user mapping)
   and CSV/JSON export, importers for Asana/Monday/Trello/Jira exports, and a
-  streaming workspace/instance NDJSON export; see `import-export.md`.
+  streaming workspace/instance NDJSON export; see [`import-export.md`](import-export.md).
 - **Workload & capacity planning** - per-assignee workload for a
   workspace or project in calendar week/month buckets from open tasks,
   due dates and estimates, with a configurable points/hours unit, default
   and per-user weekly capacity, over-capacity highlights, filters,
   drag-or-dialog version-checked reassignment and a dashboard workload
-  widget. See `workload.md`.
+  widget. See [`workload.md`](workload.md).
 - **Templates** - save a project as a reusable workspace template
   (statuses, boards, fields, tasks, subtasks, tags, relations and relative
   dates) and instantiate it with a new name, start date and owner,
   weekend-aware date shifting and an assignee policy; task templates
-  prefill repeated tasks and their subtasks. See `templates.md`.
+  prefill repeated tasks and their subtasks. See [`templates.md`](templates.md).
 - **External sharing** - workspace guests scoped to explicitly granted
   projects (read-only or comment access) and public read-only share links for
   a project, board or task with expiry, revocation and optional password.
@@ -83,42 +83,42 @@
   manual progress or visibility-scoped rollups from linked projects/tasks,
   and project portfolios with per-project completion/health rollups. The web
   UI adds `/goals`, `/portfolios` and a `/strategy` map; dashboards can
-  embed goal and portfolio widgets. See `goals-portfolios.md`.
+  embed goal and portfolio widgets. See [`goals-portfolios.md`](goals-portfolios.md).
 - **Time tracking and timesheets** - log manual time or run a start/stop
   timer on any task (with a billable flag), see task totals vs the estimate,
   and submit a weekly timesheet for workspace admin+ review
   (draft/submitted/approved/rejected with versioned approve/reject/withdraw).
   Entries are private to their owner (project admins+ can review); timesheet
   and project-time CSV exports are formula-neutralised. Dashboards gain a
-  `time` widget. See `time-tracking.md`.
+  `time` widget. See [`time-tracking.md`](time-tracking.md).
 - **Installable app and offline use** - an installable PWA with a manifest,
   service worker and app-shell cache; recently viewed projects, tasks, My
   Tasks and Inbox stay readable offline, and task creates, comments and
   field updates made offline are queued with visible pending/synced/failed/
   conflict states and replayed on reconnect (conflicts are resolved, never
-  overwritten silently). See `pwa.md`.
+  overwritten silently). See [`pwa.md`](pwa.md).
 - **Web push notifications** - VAPID-backed background notifications for the
   installed PWA, with per-device subscriptions and a per-user switch. Payloads
   are encrypted and carry only generic text, opaque ids and a task deep link;
-  the private VAPID key is a write-only runtime secret. See `pwa.md` and
-  `notifications.md`.
+  the private VAPID key is a write-only runtime secret. See [`pwa.md`](pwa.md) and
+  [`notifications.md`](notifications.md).
 - **API tokens** — personal `dsp_...` tokens with read or write scope for
   scripts and integrations (the plaintext secret is shown once, at creation).
 - **Account security** - TOTP multi-factor authentication with hashed
   single-use recovery codes and an admin enforcement policy, self-service
   password reset/invitation pages, session listing and revocation (self and
   admin), and a dedicated redacted security audit log with admin filters and
-  CSV/NDJSON export. See `security.md`.
+  CSV/NDJSON export. See [`security.md`](security.md).
 - **Outbound webhooks** — project-scoped subscriptions to task, comment,
   project and status events, delivered as signed JSON with retries, a
-  delivery log, replay and dead letters (see "Webhooks" below).
+  delivery log, replay and dead letters (see [Webhooks](webhooks.md)).
 - **Automation rules** - project- or workspace-scoped rules with event,
   due-date and scheduled triggers, AND/OR conditions over task fields and
   custom fields, and ordered actions (assign, status, priority, dates, tags,
   watchers, comments, notifications, task creation, webhooks). Runs execute
   as durable scheduler jobs with retry/dead-letter, per-action results and a
   run log; rules are capped, validated against live rows and protected from
-  loops (see "Automations" below).
+  loops (see [Automations](automations.md)).
 - **Instance administration** — instance admins manage user accounts
   (create, disable, reset passwords) and runtime settings from the admin UI
   (`/users`, `/settings`). Runtime settings are stored in Postgres; secrets

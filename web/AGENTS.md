@@ -11,13 +11,16 @@ Run from `web/` (pnpm version pinned by `packageManager`, currently
 
 - Install: `pnpm install --frozen-lockfile` (lockfile `pnpm-lock.yaml` is
   committed; never hand-edit).
-- Contract types: `pnpm run check:api` runs `gen:api` then fails on a diff.
-  `gen:api` runs `uv run --project .. python -m app export-openapi` and
+- Contract types: `pnpm run gen:api` regenerates the committed
+  `contracts/openapi-v1.json` via `uv run --project .. python -m app
+  export-openapi` and regenerates `src/api/schema.d.ts` with
   `pnpm --filter dispatch-gen-api exec openapi-typescript
-  ../../contracts/openapi-v1.json -o ../src/api/schema.d.ts`, then verifies
-  `contracts/openapi-v1.json`, `src/api/schema.d.ts` and query-key ownership
-  (`@jakeperalta7/ui-components/tooling/check-query-keys.mjs` against
-  `src/api/queryKeys.ts`). **Never hand-edit `src/api/schema.d.ts`** or
+  ../../contracts/openapi-v1.json -o ../src/api/schema.d.ts`.
+  `pnpm run check:api` runs `gen:api` and verifies the result with
+  `git diff --exit-code -- ../contracts/openapi-v1.json
+  src/api/schema.d.ts` plus query-key ownership
+  (`@jakeperalta7/ui-components/tooling/check-query-keys.mjs --owner
+  src/api/queryKeys.ts`). **Never hand-edit `src/api/schema.d.ts`** or
   duplicate the contract; regenerate from the canonical
   `contracts/openapi-v1.json` in the same change as any contract/consumer
   update.

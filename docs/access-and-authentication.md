@@ -6,7 +6,7 @@ workspace owner/admin, or a project member. Anything you cannot see is
 indistinguishable from something that does not exist (404); a visible project
 you lack the role for returns 403 instead. Viewers are read-only.
 
-- **Instance admins** (created at setup, via the CLI above, or by another
+- **Instance admins** (created at setup, via the [first-run CLI](deployment.md#first-run-the-setup-token), or by another
   instance admin) can do everything and manage user accounts.
 - **Workspace roles**, ranked: owner > admin > member > viewer.
 - **Project members** carry the same role scale inside their project.
@@ -81,7 +81,7 @@ Operator checklist:
    Redirect URIs must match byte-for-byte, so register the HTTPS endpoint
    exactly as you deploy it (scheme, host, and path), never a wildcard.
 2. Ensure bootstrap `DISPATCH_SETTINGS_KEY` is set (at least 32
-   characters; see Configuration) so the client secret can be stored
+   characters; see [Configuration](configuration.md)) so the client secret can be stored
    encrypted. Sign in as an instance admin, open `/settings` → Single
    sign-on, enter Enable single sign-on, Issuer URL (for example
    `https://issuer.example.test`), Client ID, Redirect URI, and Client

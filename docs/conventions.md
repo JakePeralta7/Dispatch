@@ -1,25 +1,10 @@
 # Conventions and documented deviations
 
 ## API conventions
-- Task creation (`POST /api/v1/projects/{project_id}/tasks`) accepts an
-  optional `Idempotency-Key` header (1–255 chars). The key is scoped per
-  project + caller + endpoint and stored only as SHA-256 for 7 days
-  (`task_idempotency`, migration `0006`): a retry with the same key and body
-  replays the stored 201 response with `Idempotency-Replayed: true` and no
-  second `task.created` activity; a different body is 422
-  `idempotency_key_reused`, an in-flight claim is 409 `idempotency_in_progress`,
-  and a malformed key is 400 `idempotency_key_invalid`. Without the header
-  nothing changes.
 
-- Multiple assignees (E17, migration `0014`): `task_assignee` holds the
-  full set with exactly one primary row when non-empty. `Task.assignee_id`
-  stays the API-compatible primary and must mirror that row. PATCH
-  `assignees[]` replaces the set; `assignee_id` selects the primary, and
-  alone keeps the legacy semantics (non-null adds, null clears all).
-  Subresource routes `PUT/DELETE /tasks/{id}/assignees/{user_id}` and
-  `POST /tasks/{id}/assignees/{user_id}/primary` are idempotent and bump the
-  task version, so a stale version-checked PATCH conflicts instead of
-  clobbering them.
+See [`api.md`](api.md) for the canonical API conventions (task version
+concurrency, task-creation idempotency and multiple assignees). The contract
+and generated-surface rules are in the same page.
 
 ## Documented deviations (do not "fix" these)
 - **TanStack Query** for frontend data fetching (not SWR/trpc etc.), with

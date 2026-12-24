@@ -24,7 +24,9 @@ create/drop scratch databases (the guard's own tests do this).
 
 Startup runs `alembic upgrade head` with the baseline-stamp recovery in
 `app/db.py`. The whole check/restamp/upgrade sequence is serialised by a
-PostgreSQL session advisory lock keyed `(0, 0x4D494752)` (`"MIGR"`), released
+PostgreSQL session advisory lock keyed `(0, 0x4D494752)` (`"MIGR"`), held on
+its own connection and released on both success and failure, so two
+concurrent starters cannot race the recovery or the migration itself.
 
 ## Verification matrix
 

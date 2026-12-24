@@ -68,17 +68,19 @@ concise package-local `README.md`/`AGENTS.md`/`CHANGELOG.md` linking back here.
 
 ## Subprojects
 
-- [`web/AGENTS.md`](../web/AGENTS.md) - frontend commands, ui-components
-  integration, generated API types, icons submodule and browser tests.
-- [`clients/python/README.md`](../clients/python/README.md) and
-  [`clients/python/AGENTS.md`](../clients/python/AGENTS.md) - `dispatch-client`
-  package and contract/model checks.
-- [`mcp.md`](mcp.md), [`../mcp/dispatch-mcp/README.md`](../mcp/dispatch-mcp/README.md),
+- Web SPA: [`../web/AGENTS.md`](../web/AGENTS.md) - frontend commands,
+  ui-components integration, generated API types, icons submodule and browser
+  tests.
+- Python client: [`../clients/python/README.md`](../clients/python/README.md)
+  and [`../clients/python/AGENTS.md`](../clients/python/AGENTS.md) -
+  `dispatch-client` package and contract/model checks.
+- MCP server: [`mcp.md`](mcp.md),
+  [`../mcp/dispatch-mcp/README.md`](../mcp/dispatch-mcp/README.md),
   [`../mcp/dispatch-mcp/AGENTS.md`](../mcp/dispatch-mcp/AGENTS.md) and
   [`../mcp/dispatch-mcp/CHANGELOG.md`](../mcp/dispatch-mcp/CHANGELOG.md) -
   `dispatch-mcp` server, path-dependency transition and release notes.
-- [`android/README.md`](android/README.md) and
-  [`android/toolchain.md`](android/toolchain.md) -
-  [`../android/README.md`](../android/README.md) and
-  [`../android/AGENTS.md`](../android/AGENTS.md) - native Android client,
-  toolchain pins, contract guard and module graph.
+- Android client: [`android/README.md`](android/README.md) and
+  [`android/toolchain.md`](android/toolchain.md) (docs-portal pages), plus
+  package-local [`../android/README.md`](../android/README.md) and
+  [`../android/AGENTS.md`](../android/AGENTS.md) - native client, toolchain
+  pins, contract guard and module graph.

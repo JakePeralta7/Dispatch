@@ -26,7 +26,7 @@ scrape_configs:
 ```
 
 The job name `dispatch` above is the shape the rules below assume; the
-the Metrics section of [`operations.md`](operations.md#metrics) defines the endpoint and series but no job
+Metrics section of [`operations.md`](operations.md#metrics) defines the endpoint and series but no job
 name. `/metrics` is unauthenticated and reveals the route inventory and
 process statistics; restrict it at your reverse proxy or firewall so
 only your scraper can reach it (see [Metrics](operations.md#metrics)).

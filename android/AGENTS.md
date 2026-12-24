@@ -66,7 +66,7 @@ never be passed in CI. The default build resolves the published Maven Central
 
 ## OpenAPI contract guard
 
-`:server` DTOs are hand-written (`.model/Models.kt`; the documented M0
+`:server` DTOs are hand-written (`model/Models.kt`; the documented M0
 fallback to generated Kotlin models). `OpenApiContractTest` (a normal JVM
 unit test) reads the committed canonical
 [`contracts/openapi-v1.json`](../contracts/openapi-v1.json) plus

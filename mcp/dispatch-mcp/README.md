@@ -92,7 +92,7 @@ Example MCP client configuration (adjust the project path):
       "args": [
         "run",
         "--project",
-        "E:\\Git\\Dispatch\\mcp\\dispatch-mcp",
+        "/path/to/Dispatch/mcp/dispatch-mcp",
         "python",
         "-m",
         "dispatch_mcp"
