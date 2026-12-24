@@ -8,7 +8,6 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import com.dispatch.mobile.core.design.DispatchIcons
 import com.dispatch.mobile.devtools.DevtoolsScreen
 import com.dispatch.mobile.feature.approvals.ApprovalsScreen
 import com.dispatch.mobile.feature.home.HomeRoute
@@ -23,6 +22,8 @@ import com.dispatch.mobile.navigation.EntryViewModelStoreHolder
 import com.dispatch.mobile.server.ServerSession
 import com.dispatch.mobile.server.storage.ServerEntry
 import kotlinx.serialization.Serializable
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
+import com.dispatch.mobile.core.design.DispatchIcons
 
 /** Every destination in M0. Feature modules never navigate themselves; :app wires these. */
 @Serializable
@@ -77,7 +78,7 @@ internal enum class TopLevelDestination(
     Projects(HomeKey, R.string.app_nav_projects, DispatchIcons.Projects),
     Inbox(InboxKey, R.string.app_nav_inbox, DispatchIcons.Inbox),
     Approvals(ApprovalsKey, R.string.app_nav_approvals, DispatchIcons.Approvals),
-    Settings(SettingsKey, R.string.app_nav_settings, DispatchIcons.Settings),
+    Settings(SettingsKey, R.string.app_nav_settings, EcosystemIcons.Settings),
 }
 
 /** Which tab a route belongs to; project/task/search routes belong to Projects. */

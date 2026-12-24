@@ -24,16 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.DispatchTopAppBar
-import com.dispatch.mobile.core.ui.GroupedSection
-import com.dispatch.mobile.core.ui.SettingsRow
-import com.dispatch.mobile.core.ui.TopBarTitle
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.server.ServerVersion
+import io.github.jakeperalta7.uicomponents.kit.EcosystemGroupedSection
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemSettingsRow
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopAppBar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopBarTitle
+import com.dispatch.mobile.core.design.DispatchIcons
 
 /**
  * The real Settings tab: server identity, app/build facts, sign out (the only
@@ -51,9 +50,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
-    DispatchScaffold(
+    EcosystemScaffold(
         modifier = modifier,
-        topBar = { DispatchTopAppBar(title = { TopBarTitle(stringResource(R.string.settings_title)) }) },
+        topBar = { EcosystemTopAppBar(title = { EcosystemTopBarTitle(stringResource(R.string.settings_title)) }) },
     ) { padding ->
         Box(
             modifier = Modifier
@@ -63,35 +62,35 @@ fun SettingsScreen(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = DispatchSpacing.contentMaxWidth)
+                    .widthIn(max = EcosystemTheme.spacing.contentMaxWidth)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = DispatchSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xl),
+                    .padding(vertical = EcosystemTheme.spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xl),
             ) {
-                GroupedSection(title = stringResource(R.string.settings_section_server)) {
-                    SettingsRow(
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_server)) {
+                    EcosystemSettingsRow(
                         icon = DispatchIcons.Server,
                         title = stringResource(R.string.settings_server_host),
                         value = serverHost.ifBlank { stringResource(R.string.settings_server_none) },
                         showDivider = false,
                     )
                 }
-                GroupedSection(title = stringResource(R.string.settings_section_app)) {
-                    SettingsRow(
-                        icon = DispatchIcons.Info,
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_app)) {
+                    EcosystemSettingsRow(
+                        icon = EcosystemIcons.Info,
                         title = stringResource(R.string.settings_app_version),
                         value = appVersion,
                     )
-                    SettingsRow(
+                    EcosystemSettingsRow(
                         icon = DispatchIcons.Server,
                         title = stringResource(R.string.settings_min_server_version),
                         value = ServerVersion.MIN_SERVER_VERSION,
                         showDivider = false,
                     )
                 }
-                GroupedSection(title = stringResource(R.string.settings_section_session)) {
-                    SettingsRow(
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_session)) {
+                    EcosystemSettingsRow(
                         icon = DispatchIcons.SignOut,
                         title = stringResource(R.string.settings_sign_out),
                         destructive = true,
@@ -101,9 +100,9 @@ fun SettingsScreen(
                     )
                 }
                 if (showDevtools) {
-                    GroupedSection(title = stringResource(R.string.settings_section_diagnostics)) {
-                        SettingsRow(
-                            icon = DispatchIcons.Key,
+                    EcosystemGroupedSection(title = stringResource(R.string.settings_section_diagnostics)) {
+                        EcosystemSettingsRow(
+                            icon = EcosystemIcons.Key,
                             title = stringResource(R.string.settings_devtools),
                             value = stringResource(R.string.settings_devtools_detail),
                             onClick = onOpenDevtools,
@@ -111,9 +110,9 @@ fun SettingsScreen(
                         )
                     }
                 }
-                GroupedSection(title = stringResource(R.string.settings_section_system)) {
-                    SettingsRow(
-                        icon = DispatchIcons.Info,
+                EcosystemGroupedSection(title = stringResource(R.string.settings_section_system)) {
+                    EcosystemSettingsRow(
+                        icon = EcosystemIcons.Info,
                         title = stringResource(R.string.settings_system),
                         value = stringResource(R.string.settings_system_detail),
                         onClick = onOpenSystem,
@@ -123,8 +122,8 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                        .padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
                 ) {
                     Text(
                         stringResource(R.string.settings_about_title),
@@ -133,12 +132,12 @@ fun SettingsScreen(
                     Text(
                         stringResource(R.string.settings_about_body),
                         style = MaterialTheme.typography.bodySmall,
-                        color = DispatchTheme.colors.textFaint,
+                        color = EcosystemTheme.colors.textFaint,
                     )
                     Text(
                         stringResource(R.string.settings_about_version, appVersion),
-                        style = DispatchTypography.monoSmall,
-                        color = DispatchTheme.colors.textFaint,
+                        style = EcosystemTheme.typography.monoSmall,
+                        color = EcosystemTheme.colors.textFaint,
                     )
                 }
             }
@@ -175,7 +174,7 @@ fun SettingsScreen(
 @Preview(name = "Light", showBackground = true)
 @Composable
 private fun SettingsScreenPreview() {
-    DispatchTheme {
+    EcosystemTheme {
         SettingsScreen(
             serverHost = "10.0.2.2",
             appVersion = "0.1.0",

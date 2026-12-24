@@ -2,8 +2,8 @@ package com.dispatch.mobile.feature.inbox
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.dispatch.mobile.core.design.DispatchIcons
 import com.dispatch.mobile.core.ui.FeatureUnavailable
+import com.dispatch.mobile.core.design.DispatchIcons
 
 /** M0 stub: navigation is wired, behavior lands in M1. */
 @Composable

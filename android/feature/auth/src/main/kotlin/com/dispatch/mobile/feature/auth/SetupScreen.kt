@@ -63,22 +63,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dispatch.mobile.core.R as CoreR
-import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchShapes
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.security.SecureScreen
 import com.dispatch.mobile.core.security.TokenFormat
 import com.dispatch.mobile.core.security.messageRes
-import com.dispatch.mobile.core.ui.DispatchPrimaryButton
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.DispatchTextField
-import com.dispatch.mobile.core.ui.ErrorBanner
 import com.dispatch.mobile.server.ServerVersion
 import com.dispatch.mobile.server.net.CleartextPolicy
 import com.dispatch.mobile.server.net.ServerUrlResult
 import com.dispatch.mobile.server.net.ServerUrls
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorBanner
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
+import io.github.jakeperalta7.uicomponents.kit.EcosystemPrimaryButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTextField
+import com.dispatch.mobile.core.design.DispatchIcons
 
 /** Android 17 is API 37; the permission constant exists but has no Build.VERSION_CODES name. */
 private const val LOCAL_NETWORK_API = 37
@@ -136,7 +134,7 @@ fun SetupScreen(
     }
     val showPermission = !localNetwork.granted && isLocalNetworkTarget(state.serverUrl)
 
-    DispatchScaffold(
+    EcosystemScaffold(
         modifier = modifier,
     ) { padding ->
         Box(
@@ -152,21 +150,21 @@ fun SetupScreen(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = DispatchSpacing.xxl, vertical = DispatchSpacing.xxl),
-                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg),
+                    .padding(horizontal = EcosystemTheme.spacing.xxl, vertical = EcosystemTheme.spacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.lg),
             ) {
                 BrandMark()
                 Text(
                     stringResource(R.string.setup_title),
-                    style = DispatchTypography.headline,
+                    style = EcosystemTheme.typography.headline,
                 )
                 Text(
                     stringResource(R.string.setup_description),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = DispatchTheme.colors.textMuted,
+                    color = EcosystemTheme.colors.textMuted,
                 )
                 SecureEntryNote()
-                DispatchTextField(
+                EcosystemTextField(
                     value = state.serverUrl,
                     onValueChange = { onAction(SetupAction.ServerUrlChanged(it)) },
                     label = stringResource(R.string.setup_server_url),
@@ -191,7 +189,7 @@ fun SetupScreen(
                         .focusRequester(urlFocus)
                         .onFocusChanged { if (!it.isFocused) urlTouched = true },
                 )
-                DispatchTextField(
+                EcosystemTextField(
                     value = state.token,
                     onValueChange = { onAction(SetupAction.TokenChanged(it)) },
                     label = stringResource(R.string.setup_api_token),
@@ -201,14 +199,14 @@ fun SetupScreen(
                     supportingText = state.tokenError?.let { stringResource(it.messageRes()) }
                         ?: (if (tokenTouched) localTokenError?.let { stringResource(it.messageRes()) } else null)
                         ?: stringResource(R.string.setup_api_token_helper),
-                    leadingIcon = DispatchIcons.Key,
+                    leadingIcon = EcosystemIcons.Key,
                     trailingIcon = {
                         IconButton(
                             onClick = { onAction(SetupAction.ToggleTokenVisibility) },
                             enabled = state.inputsEnabled,
                         ) {
                             Icon(
-                                if (state.tokenVisible) DispatchIcons.VisibilityOff else DispatchIcons.Visibility,
+                                if (state.tokenVisible) EcosystemIcons.VisibilityOff else EcosystemIcons.Visibility,
                                 contentDescription = stringResource(
                                     if (state.tokenVisible) CoreR.string.common_hide_token else CoreR.string.common_show_token,
                                 ),
@@ -241,7 +239,7 @@ fun SetupScreen(
                         onAllow = localNetwork.request,
                     )
                 }
-                DispatchPrimaryButton(
+                EcosystemPrimaryButton(
                     text = if (state.phase == SetupState.Phase.Testing) {
                         stringResource(R.string.setup_testing)
                     } else {
@@ -258,7 +256,7 @@ fun SetupScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 state.error?.let { failure ->
-                    ErrorBanner(
+                    EcosystemErrorBanner(
                         message = when (failure) {
                             is SetupFailure.ServerTooOld -> stringResource(
                                 R.string.setup_server_too_old,
@@ -285,11 +283,11 @@ fun SetupScreen(
 @Composable
 private fun SaveSection(state: SetupState, onAction: (SetupAction) -> Unit) {
     if (!state.showsSaveAction) return
-    Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg)) {
+    Column(verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.lg)) {
         if (state.identity != null) {
             ConnectedCard(state = state)
         }
-        DispatchPrimaryButton(
+        EcosystemPrimaryButton(
             text = if (state.phase == SetupState.Phase.Saving) {
                 stringResource(R.string.setup_saving)
             } else {
@@ -307,7 +305,7 @@ private fun SaveSection(state: SetupState, onAction: (SetupAction) -> Unit) {
 private fun BrandMark() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.md),
     ) {
         Surface(
             color = MaterialTheme.colorScheme.primary,
@@ -321,7 +319,7 @@ private fun BrandMark() {
         }
         Text(
             stringResource(R.string.setup_brand),
-            style = DispatchTypography.brand,
+            style = EcosystemTheme.typography.display,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -330,19 +328,19 @@ private fun BrandMark() {
 /** Lock chip + one line: the screen is FLAG_SECURE and the token never leaves memory unsealed. */
 @Composable
 private fun SecureEntryNote() {
-    val colors = DispatchTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs)) {
+    val colors = EcosystemTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs)) {
         Surface(
             color = colors.accentContainer,
             contentColor = colors.onAccentContainer,
-            shape = DispatchShapes.pill,
+            shape = EcosystemTheme.shapes.pill,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = DispatchSpacing.md, vertical = DispatchSpacing.xs),
+                modifier = Modifier.padding(horizontal = EcosystemTheme.spacing.md, vertical = EcosystemTheme.spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
             ) {
-                Icon(DispatchIcons.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                Icon(EcosystemIcons.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
                 Text(stringResource(CoreR.string.common_secure_entry), style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -357,22 +355,22 @@ private fun SecureEntryNote() {
 /** The Android 17 local-network permission rationale and request. */
 @Composable
 private fun LocalNetworkCard(denied: Boolean, onAllow: () -> Unit) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     Surface(
         color = colors.warningContainer,
         contentColor = colors.onWarningContainer,
-        shape = DispatchShapes.card,
+        shape = EcosystemTheme.shapes.card,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(DispatchSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+            modifier = Modifier.padding(EcosystemTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
             ) {
-                Icon(DispatchIcons.Offline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(EcosystemIcons.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(
                     stringResource(R.string.setup_local_network_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -400,20 +398,20 @@ private fun LocalNetworkCard(denied: Boolean, onAllow: () -> Unit) {
 
 @Composable
 private fun ConnectedCard(state: SetupState) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     Surface(
         color = colors.successContainer,
         contentColor = colors.onSuccessContainer,
-        shape = DispatchShapes.card,
+        shape = EcosystemTheme.shapes.card,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(DispatchSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+            modifier = Modifier.padding(EcosystemTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
             ) {
                 Icon(DispatchIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(
@@ -504,9 +502,9 @@ internal fun isLocalNetworkTarget(urlText: String): Boolean {
 @Preview(name = "Connected card light", showBackground = true)
 @Composable
 private fun ConnectedCardPreview() {
-    DispatchTheme {
+    EcosystemTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.padding(DispatchSpacing.xxl)) {
+            Column(Modifier.padding(EcosystemTheme.spacing.xxl)) {
                 ConnectedCard(
                     SetupState(
                         phase = SetupState.Phase.Tested,
@@ -522,9 +520,9 @@ private fun ConnectedCardPreview() {
 @Preview(name = "Saving progress", showBackground = true)
 @Composable
 private fun SaveSectionSavingPreview() {
-    DispatchTheme {
+    EcosystemTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.padding(DispatchSpacing.xxl)) {
+            Column(Modifier.padding(EcosystemTheme.spacing.xxl)) {
                 SaveSection(
                     state = SetupState(
                         phase = SetupState.Phase.Saving,

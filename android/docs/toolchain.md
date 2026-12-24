@@ -28,6 +28,7 @@ means updating both files.
 | androidx activity-compose | 1.13.0 |
 | androidx lifecycle (runtime/viewmodel compose) | 2.11.0 |
 | androidx core-ktx | 1.19.1 |
+| ui-components Android tokens/kit | 0.1.0 (`io.github.jakeperalta7.uicomponents:tokens`, `:kit`) | exact `uiKit` pin; catalog `uiKitTokens`/`uiKitKit`; Dispatch keeps its Compose BOM alignment. `:core` consumes `EcosystemTheme`/`Ecosystem*`; Dispatch amber is only `DispatchAccent` (`AccentScale`). |
 | JUnit4 / Turbine | 4.13.2 / 1.2.1 |
 | androidx.test ext:junit / runner | 1.3.0 / 1.7.0 (instrumented tests) |
 | Compose UI test (ui-test-junit4 / ui-test-manifest) | BOM-managed, no separate version | instrumented Setup semantics assertions and the manifest-provided test activity |
@@ -80,12 +81,38 @@ tests, so run them on a dedicated device.
 
 ## UI stack and platform behavior
 
-- `:core` owns the design system (`design/`): `DispatchTheme` with semantic
-  `DispatchColors`, complete light/dark/high-contrast M3 schemes
-  (`surfaceTint` transparent, dynamic colour never used), the type scale,
-  shapes/spacing tokens and hand-built icons; `ui/` holds the shared
-  primitives. `:app` owns the adaptive shell (bottom bar below 840 dp, rail
-  from 840 dp) around the unchanged Navigation3 routes.
+- `:core` consumes the shared ui-components Android design system from Maven
+  Central (`io.github.jakeperalta7.uicomponents:tokens|kit:0.1.0`, exact pin
+  `uiKit` in `gradle/libs.versions.toml`). `EcosystemTheme` supplies the
+  light/dark/high-contrast palettes, complete M3 scheme (`surfaceTint`
+  transparent, no dynamic colour), type scale, shapes/spacing and generic
+  primitives; the thin `DispatchTheme` wrapper only passes `DispatchAccent`
+  (`AccentScale`, mirrored from `web/src/accent.css`) as the app's amber
+  override. Dispatch keeps app/domain icons (`DispatchIcons`) and domain
+  composites (`StatusChip`, `PriorityBadge`, `DueLabel`, `TagChip`,
+  `FeatureUnavailable`, `StatusDot`, `DiagnosticRow`), all strings/resources,
+  screens, navigation, ViewModels and security/logging/network/session logic.
+  `:app` owns the adaptive shell (bottom bar below 840 dp, rail from 840 dp)
+  around the unchanged Navigation3 routes.
+- Expected token-truth visual deltas versus the copied Dispatch values:
+  display/brand 28 -> 24 sp, titleLarge 20 -> 18 sp, labelMedium 12 -> 13 sp,
+  sheet radius 16 -> 14 dp; high-contrast/danger tones use the shared generic
+  token transformation.
+- **Local kit development:** `-PuseLocalKit` enables a strictly opt-in
+  composite substitution of `:kit`/`:tokens` from a local
+  `ui-components/android` checkout (`settings.gradle.kts` checks
+  `../ui-components/android` plus the worktree candidates, or pass
+  `-PlocalKitDir=<path>`). Never enabled by default and never passed in CI;
+  the default build resolves the pinned Central artifacts. Example:
+  `./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest`.
+- **Dependency verification (pending):** the Central artifacts and release PGP
+  key are human-gated and not yet published, so verified metadata/keyring are
+  intentionally not committed yet. After the first signed release, bootstrap
+  `gradle/verification-metadata.xml` + `gradle/verification-keyring.keys` with
+  `./gradlew --write-verification-metadata sha256,pgp --export-keys help`,
+  add `<trusted-key id="<40-hex-release-fingerprint>" group="io.github.jakeperalta7.uicomponents"/>`
+  (version stripped) and `<trusted-artifacts>` for sources/javadoc, and keep
+  `--dependency-verification` enabled in CI (never `off`).
 - Edge-to-edge (`enableEdgeToEdge()`), `safeDrawing` and IME insets, plus
   `values`/`values-night` window themes and system bar icon appearance.
 - Android 17 local network: `ACCESS_LOCAL_NETWORK` is declared and Setup

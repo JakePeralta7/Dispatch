@@ -16,11 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.dispatch.mobile.core.R
-import com.dispatch.mobile.core.design.DispatchShapes
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
+import io.github.jakeperalta7.uicomponents.kit.EcosystemBackButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemContentUnavailable
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTextButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopAppBar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopBarTitle
 
 /**
  * An honest, user-facing placeholder for a surface whose behavior lands in a
@@ -37,12 +40,19 @@ fun FeatureUnavailable(
     onBackToProjects: (() -> Unit)? = null,
     planned: List<String> = emptyList(),
 ) {
-    DispatchScaffold(
+    EcosystemScaffold(
         modifier = modifier,
         topBar = {
-            DispatchTopAppBar(
-                title = { TopBarTitle(title) },
-                navigation = onBack?.let { back -> { DispatchBackButton(back) } },
+            EcosystemTopAppBar(
+                title = { EcosystemTopBarTitle(title) },
+                navigation = onBack?.let { back ->
+                    {
+                        EcosystemBackButton(
+                            onClick = back,
+                            contentDescription = stringResource(R.string.common_back),
+                        )
+                    }
+                },
             )
         },
     ) { padding ->
@@ -53,37 +63,43 @@ fun FeatureUnavailable(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ContentUnavailable(
+            EcosystemContentUnavailable(
                 icon = icon,
                 title = title,
                 description = purpose,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = DispatchSpacing.xxxl),
+                    .padding(top = EcosystemTheme.spacing.xxxl),
             )
             Surface(
-                color = DispatchTheme.colors.accentContainer,
-                contentColor = DispatchTheme.colors.onAccentContainer,
-                shape = DispatchShapes.pill,
+                color = EcosystemTheme.colors.accentContainer,
+                contentColor = EcosystemTheme.colors.onAccentContainer,
+                shape = EcosystemTheme.shapes.pill,
             ) {
                 Text(
                     text = stringResource(R.string.common_coming_m1),
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = DispatchSpacing.md, vertical = DispatchSpacing.xs),
+                    modifier = Modifier.padding(
+                        horizontal = EcosystemTheme.spacing.md,
+                        vertical = EcosystemTheme.spacing.xs,
+                    ),
                 )
             }
             if (planned.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = DispatchSpacing.xxxl, vertical = DispatchSpacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                        .padding(
+                            horizontal = EcosystemTheme.spacing.xxxl,
+                            vertical = EcosystemTheme.spacing.xl,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
                 ) {
                     planned.forEach { item ->
                         Text(
                             text = "\u2022 $item",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DispatchTheme.colors.textMuted,
+                            color = EcosystemTheme.colors.textMuted,
                             textAlign = TextAlign.Start,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -91,10 +107,10 @@ fun FeatureUnavailable(
                 }
             }
             if (onBackToProjects != null) {
-                DispatchTextButton(
+                EcosystemTextButton(
                     text = stringResource(R.string.common_back_to_projects),
                     onClick = onBackToProjects,
-                    modifier = Modifier.padding(bottom = DispatchSpacing.xxl),
+                    modifier = Modifier.padding(bottom = EcosystemTheme.spacing.xxl),
                 )
             }
         }

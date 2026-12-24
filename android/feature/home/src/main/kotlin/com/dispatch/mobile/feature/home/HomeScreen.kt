@@ -46,22 +46,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchShapes
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
-import com.dispatch.mobile.core.ui.DispatchIconAction
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.DispatchTopAppBar
-import com.dispatch.mobile.core.ui.EmptyState
-import com.dispatch.mobile.core.ui.ErrorBanner
-import com.dispatch.mobile.core.ui.ErrorState
-import com.dispatch.mobile.core.ui.KeyBadge
-import com.dispatch.mobile.core.ui.SkeletonList
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
+import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.core.ui.StatusDot
-import com.dispatch.mobile.core.ui.TopBarTitle
 import com.dispatch.mobile.server.ServerSession
+import io.github.jakeperalta7.uicomponents.kit.EcosystemEmptyState
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorBanner
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorState
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIconButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
+import io.github.jakeperalta7.uicomponents.kit.EcosystemKeyBadge
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemSkeletonList
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopAppBar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopBarTitle
+
+private val ProjectRowMinHeight = 64.dp
 
 /** M0 home: the project list of the active server. */
 @Composable
@@ -96,17 +96,18 @@ fun HomeScreen(
 ) {
     val listState = rememberLazyListState()
     val hairline by remember { derivedStateOf { listState.canScrollBackward } }
-    val colors = DispatchTheme.colors
-    DispatchScaffold(
+    val colors = EcosystemTheme.colors
+    EcosystemScaffold(
         modifier = modifier,
         topBar = {
-            DispatchTopAppBar(
-                title = { TopBarTitle(stringResource(R.string.home_app_title)) },
+            EcosystemTopAppBar(
+                title = { EcosystemTopBarTitle(stringResource(R.string.home_app_title)) },
                 hairline = hairline,                actions = {
-                    DispatchIconAction(
-                        icon = DispatchIcons.Search,
+                    EcosystemIconButton(
+                        icon = EcosystemIcons.Search,
                         contentDescription = stringResource(com.dispatch.mobile.core.R.string.common_search),
                         onClick = onOpenSearch,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
             )
@@ -120,7 +121,7 @@ fun HomeScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = DispatchSpacing.contentMaxWidth)
+                        .widthIn(max = EcosystemTheme.spacing.contentMaxWidth)
                         .fillMaxSize(),
                 ) {
                     ConnectionStrip(state = state, onAction = onAction, onOpenSettings = onOpenSettings)
@@ -133,12 +134,14 @@ fun HomeScreen(
                     ) {
                         when {
                             state.phase == HomeState.Phase.Loading && state.projects.isEmpty() ->
-                                SkeletonList(rows = 7)
-                            state.phase == HomeState.Phase.Failed && state.projects.isEmpty() -> ErrorState(
+                                EcosystemSkeletonList(label = stringResource(CoreR.string.common_loading_content), rows = 7)
+                            state.phase == HomeState.Phase.Failed && state.projects.isEmpty() -> EcosystemErrorState(
+                                title = stringResource(CoreR.string.common_something_went_wrong),
                                 message = state.error ?: stringResource(R.string.home_error_default),
+                                retryLabel = stringResource(CoreR.string.common_retry),
                                 onRetry = { onAction(HomeAction.Refresh) },
                             )
-                            state.isEmpty -> EmptyState(
+                            state.isEmpty -> EcosystemEmptyState(
                                 title = stringResource(R.string.home_empty_title),
                                 detail = stringResource(R.string.home_empty_detail),
                                 actionLabel = stringResource(R.string.home_refresh),
@@ -147,13 +150,14 @@ fun HomeScreen(
                             else -> LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = DispatchSpacing.xxl),
+                                contentPadding = PaddingValues(bottom = EcosystemTheme.spacing.xxl),
                             ) {
                                 state.error?.let { message ->
                                     item(key = "error") {
-                                        ErrorBanner(
+                                        EcosystemErrorBanner(
                                             message = message,
-                                            modifier = Modifier.padding(DispatchSpacing.screenInset),
+                                            modifier = Modifier.padding(EcosystemTheme.spacing.screenInset),
+                                            retryLabel = stringResource(CoreR.string.common_retry),
                                             onRetry = { onAction(HomeAction.Refresh) },
                                         )
                                     }
@@ -181,7 +185,7 @@ private fun ConnectionStrip(
     onAction: (HomeAction) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     var menu by remember { mutableStateOf(false) }
     val label = when (state.connection) {
         HomeConnection.Connected -> stringResource(R.string.home_connection_connected)
@@ -198,9 +202,9 @@ private fun ConnectionStrip(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .padding(start = DispatchSpacing.screenInset, end = DispatchSpacing.xs),
+            .padding(start = EcosystemTheme.spacing.screenInset, end = EcosystemTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
     ) {
         StatusDot(color = dot)
         Text(
@@ -211,16 +215,16 @@ private fun ConnectionStrip(
         )
         Text(
             text = state.serverHost,
-            style = DispatchTypography.monoMedium,
+            style = EcosystemTheme.typography.monoMedium,
             color = colors.textFaint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(DispatchSpacing.touchTarget)) {
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(EcosystemTheme.spacing.touchTarget)) {
                 Icon(
-                    DispatchIcons.MoreVert,
+                    EcosystemIcons.MoreVert,
                     contentDescription = stringResource(R.string.home_server_actions),
                     tint = colors.textMuted,
                 )
@@ -228,7 +232,7 @@ private fun ConnectionStrip(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.home_refresh)) },
-                    leadingIcon = { Icon(DispatchIcons.Refresh, contentDescription = null) },
+                    leadingIcon = { Icon(EcosystemIcons.Refresh, contentDescription = null) },
                     onClick = {
                         menu = false
                         onAction(HomeAction.Refresh)
@@ -236,7 +240,7 @@ private fun ConnectionStrip(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.home_open_settings)) },
-                    leadingIcon = { Icon(DispatchIcons.Settings, contentDescription = null) },
+                    leadingIcon = { Icon(EcosystemIcons.Settings, contentDescription = null) },
                     onClick = {
                         menu = false
                         onOpenSettings()
@@ -252,27 +256,27 @@ private fun ProjectsHeader(count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
+            .padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
     ) {
         Text(
             text = stringResource(R.string.home_projects_header),
-            style = DispatchTypography.titleLarge,
+            style = EcosystemTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
         if (count > 0) {
             val description = pluralStringResource(R.plurals.home_project_count, count, count)
             Surface(
-                color = DispatchTheme.colors.surfaceMuted,
-                contentColor = DispatchTheme.colors.textMuted,
-                shape = DispatchShapes.pill,
+                color = EcosystemTheme.colors.surfaceMuted,
+                contentColor = EcosystemTheme.colors.textMuted,
+                shape = EcosystemTheme.shapes.pill,
                 modifier = Modifier.clearAndSetSemantics { contentDescription = description },
             ) {
                 Text(
                     text = count.toString(),
-                    style = DispatchTypography.monoMedium,
-                    modifier = Modifier.padding(horizontal = DispatchSpacing.sm, vertical = 2.dp),
+                    style = EcosystemTheme.typography.monoMedium,
+                    modifier = Modifier.padding(horizontal = EcosystemTheme.spacing.sm, vertical = 2.dp),
                 )
             }
         }
@@ -281,18 +285,18 @@ private fun ProjectsHeader(count: Int) {
 
 @Composable
 private fun ProjectRow(project: ProjectSummary, onClick: () -> Unit) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     val openLabel = stringResource(R.string.home_open_project, project.name)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = DispatchSpacing.projectRowHeight)
+            .heightIn(min = ProjectRowMinHeight)
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick)
-            .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
+            .padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.md),
     ) {
-        KeyBadge(project.keyPrefix.take(4))
+        EcosystemKeyBadge(project.keyPrefix.take(4))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = project.name,
@@ -313,7 +317,7 @@ private fun ProjectRow(project: ProjectSummary, onClick: () -> Unit) {
             )
         }
         Icon(
-            DispatchIcons.ChevronRight,
+            EcosystemIcons.ChevronRight,
             contentDescription = null,
             tint = colors.textFaint,
             modifier = Modifier.size(18.dp),
@@ -326,7 +330,7 @@ private fun ProjectRow(project: ProjectSummary, onClick: () -> Unit) {
 @Preview(name = "Tablet", showBackground = true, widthDp = 1000, heightDp = 700)
 @Composable
 private fun HomeScreenPreview() {
-    DispatchTheme {
+    EcosystemTheme {
         HomeScreen(
             state = HomeState(
                 phase = HomeState.Phase.Ready,

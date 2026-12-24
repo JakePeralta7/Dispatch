@@ -11,13 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.LoadingState
 import com.dispatch.mobile.feature.auth.ServerSessionSetupGateway
 import com.dispatch.mobile.feature.auth.SetupRoute
 import com.dispatch.mobile.navigation.EntryViewModelScope
 import com.dispatch.mobile.navigation.EntryViewModelStoreHolder
 import com.dispatch.mobile.server.storage.ServerEntry
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemLoadingState
 
 sealed interface ActiveServerState {
     data object Loading : ActiveServerState
@@ -49,8 +49,8 @@ fun DispatchRoot(container: AppContainer) {
         }
     }
     when (val current = active) {
-        ActiveServerState.Loading -> DispatchScaffold { padding ->
-            LoadingState(
+        ActiveServerState.Loading -> EcosystemScaffold { padding ->
+            EcosystemLoadingState(
                 modifier = Modifier.padding(padding),
                 label = stringResource(R.string.app_starting),
             )

@@ -16,17 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
-import com.dispatch.mobile.core.ui.CenteredContent
-import com.dispatch.mobile.core.ui.DispatchBackButton
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.DispatchTextButton
-import com.dispatch.mobile.core.ui.DispatchTopAppBar
-import com.dispatch.mobile.core.ui.TopBarTitle
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
+import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.server.ServerVersion
 import com.dispatch.mobile.server.debug.DebugEventLog
+import io.github.jakeperalta7.uicomponents.kit.EcosystemBackButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemContent
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTextButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopAppBar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopBarTitle
 
 /**
  * Debug diagnostics: what the app is pointed at, which server version it
@@ -41,26 +40,26 @@ fun DevtoolsScreen(
     modifier: Modifier = Modifier,
 ) {
     val events by DebugEventLog.shared.events.collectAsStateWithLifecycle()
-    DispatchScaffold(
+    EcosystemScaffold(
         modifier = modifier,
         topBar = {
-            DispatchTopAppBar(
-                title = { TopBarTitle(stringResource(R.string.devtools_title)) },
-                navigation = { DispatchBackButton(onBack) },
+            EcosystemTopAppBar(
+                title = { EcosystemTopBarTitle(stringResource(R.string.devtools_title)) },
+                navigation = { EcosystemBackButton(onClick = onBack, contentDescription = stringResource(CoreR.string.common_back)) },
             )
         },
     ) { padding ->
-        CenteredContent(
+        EcosystemContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
         ) {
             Text(
                 stringResource(R.string.devtools_section_build),
                 style = MaterialTheme.typography.labelSmall,
-                color = DispatchTheme.colors.textFaint,
+                color = EcosystemTheme.colors.textFaint,
             )
             DiagnosticLine(stringResource(R.string.devtools_app_version), appVersion)
             DiagnosticLine(stringResource(R.string.devtools_min_server), ServerVersion.MIN_SERVER_VERSION)
@@ -73,30 +72,30 @@ fun DevtoolsScreen(
                 stringResource(R.string.devtools_network_policy_value),
             )
             HorizontalDivider(
-                color = DispatchTheme.colors.hairline,
-                modifier = Modifier.padding(vertical = DispatchSpacing.sm),
+                color = EcosystemTheme.colors.hairline,
+                modifier = Modifier.padding(vertical = EcosystemTheme.spacing.sm),
             )
             Text(
                 stringResource(R.string.devtools_section_connection),
                 style = MaterialTheme.typography.labelSmall,
-                color = DispatchTheme.colors.textFaint,
+                color = EcosystemTheme.colors.textFaint,
             )
             if (events.isEmpty()) {
                 Text(
                     stringResource(R.string.devtools_connection_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = DispatchTheme.colors.textMuted,
+                    color = EcosystemTheme.colors.textMuted,
                 )
             } else {
                 events.forEach { event ->
                     Text(
                         text = event,
-                        style = DispatchTypography.monoSmall,
-                        color = DispatchTheme.colors.textMuted,
+                        style = EcosystemTheme.typography.monoSmall,
+                        color = EcosystemTheme.colors.textMuted,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                DispatchTextButton(
+                EcosystemTextButton(
                     text = stringResource(R.string.devtools_clear),
                     onClick = { DebugEventLog.shared.clear() },
                 )
@@ -104,8 +103,8 @@ fun DevtoolsScreen(
             Text(
                 stringResource(R.string.devtools_privacy_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = DispatchTheme.colors.textFaint,
-                modifier = Modifier.padding(top = DispatchSpacing.md),
+                color = EcosystemTheme.colors.textFaint,
+                modifier = Modifier.padding(top = EcosystemTheme.spacing.md),
             )
         }
     }
@@ -117,7 +116,7 @@ private fun DiagnosticLine(label: String, value: String) {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = DispatchTheme.colors.textFaint,
+            color = EcosystemTheme.colors.textFaint,
         )
         Text(
             value,

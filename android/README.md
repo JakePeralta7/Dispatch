@@ -66,12 +66,19 @@ The one Gradle task that must stay green before review:
 
 ## UI architecture
 
-- `:core` owns the design system: `DispatchTheme` (light/dark/high-contrast,
-  dynamic colour deliberately off so the amber identity survives), semantic
-  colour roles beyond Material's, the type scale (system sans; mono only for
-  keys, counts, hosts and versions), shape/spacing tokens, hand-built 24 dp
-  icons and shared primitives (`DispatchScaffold`, top bar, chips, rows,
-  states, fields, buttons).
+- `:core` consumes the shared `ui-components` Android design system
+  (`io.github.jakeperalta7.uicomponents:tokens` and `:kit`, pinned in
+  `gradle/libs.versions.toml` as `uiKitTokens`/`uiKitKit` at the exact
+  `uiKit` version). `EcosystemTheme` (applied through the thin
+  `DispatchTheme` wrapper) provides the tokens, light/dark/high-contrast
+  palettes, Material 3 scheme, type scale, shapes, spacing, system bars and
+  generic primitives (`Ecosystem*`). Dispatch supplies its amber identity
+  solely as the `DispatchAccent` `AccentScale`; no Dispatch colour/token or
+  generic primitive is copied into `:core`. App/domain icons
+  (`DispatchIcons`) and domain composites (`StatusChip`, `PriorityBadge`,
+  `DueLabel`, `TagChip`, `FeatureUnavailable`, `StatusDot`, `DiagnosticRow`)
+  stay app-owned, as do all strings/resources, screens, navigation,
+  ViewModels and security/logging/network/session behaviour.
 - `:app` owns the adaptive shell: `NavigationBar` below 840 dp and
   `NavigationRail` from 840 dp around the Navigation3 host. Route keys and the
   entry-scoped ViewModel stores are unchanged by the shell.
@@ -81,6 +88,54 @@ The one Gradle task that must stay green before review:
 - New UI copy lives in each module's `strings.xml` (plurals for counts);
   English-only in M0. A few pre-existing non-UI messages are still plain
   English - see the localisation exceptions in `docs/toolchain.md`.
+
+### Shared design kit
+
+- **Exact pin:** `uiKit = "0.1.0"` in `gradle/libs.versions.toml` feeds
+  `uiKitTokens` (`io.github.jakeperalta7.uicomponents:tokens`) and `uiKitKit`
+  (`io.github.jakeperalta7.uicomponents:kit`); both are `api` dependencies of
+  `:core`. Dispatch keeps its Compose BOM (2026.11.01) to align the kit's
+  explicit Compose versions. The release path resolves the published Maven
+  Central artifacts; the default build does not include the local checkout.
+- **Local development override (`-PuseLocalKit`):** strictly opt-in composite
+  substitution in `settings.gradle.kts` for iterating against a local
+  `ui-components/android` checkout. Never enabled by default and never passed
+  in CI. It resolves `../ui-components/android`, then the worktree candidates
+  (`../../` and `../../../ui-components/android`), or an explicit
+  `-PlocalKitDir=<path to ui-components/android>`:
+
+  ```bash
+  # Run from android/; works in E:\Git\Dispatch and E:\Git\worktrees\<task>
+  ./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest
+  ./gradlew -PuseLocalKit -PlocalKitDir=/path/to/ui-components/android \
+    assembleDebug lintDebug testDebugUnitTest
+  ```
+
+- **Token-truth visual deltas:** consuming the shared token scale replaces the
+  old copied Dispatch values: display/brand 28 -> 24 sp, titleLarge 20 -> 18 sp,
+  labelMedium 12 -> 13 sp, and sheet radius 16 -> 14 dp. High-contrast and
+  danger tones now use the shared generic token transformation instead of
+  Dispatch's hand-tuned overrides.
+- **Dependency verification (pending human-gated release):** the Central
+  artifact and release PGP key do not exist yet (EAB-137 human gates), so
+  `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
+  are not committed and no placeholder key/metadata is fabricated. After the
+  first signed release is published, bootstrap from Android Studio's JBR/SDK:
+
+  ```bash
+  cd android
+  ./gradlew --write-verification-metadata sha256,pgp --export-keys help
+  ```
+
+  Review the bootstrapped entries (never trust repositories blindly), commit
+  both files, add
+  `<trusted-key id="<40-hex-release-key-fingerprint>" group="io.github.jakeperalta7.uicomponents"/>`
+  (version stripped) plus `<trusted-artifacts>` for sources/javadoc artifacts,
+  and keep `--dependency-verification` enabled (never `off`) in CI. Until that
+  release exists, the pinned default build cannot resolve from Maven Central;
+  local gates use `-PuseLocalKit`. The local composite is
+  configuration-isolated and host verification metadata still governs once
+  committed.
 
 ## Connecting
 

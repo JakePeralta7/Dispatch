@@ -1,23 +1,30 @@
 package com.dispatch.mobile.core.design
 
 import androidx.compose.ui.graphics.Color
+import io.github.jakeperalta7.uicomponents.kit.EcosystemColors
+import io.github.jakeperalta7.uicomponents.kit.EcosystemContrast
+import io.github.jakeperalta7.uicomponents.kit.EcosystemPalette
+import io.github.jakeperalta7.uicomponents.kit.toColorScheme
+import io.github.jakeperalta7.uicomponents.tokens.HslColor
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.roundToInt
 
 /**
- * WCAG 2.2 contrast guard for the semantic palette: 4.5:1 for text tokens,
- * 3:1 for control boundaries and focus rings. The decorative hairline is not a
- * control boundary and is deliberately excluded.
+ * Dispatch's only design-token override is the amber accent. Pin that it
+ * matches `web/src/accent.css` and that the shared token/theme resolution with
+ * that accent still meets WCAG 2.2 AA: 4.5:1 for text tokens, 3:1 for control
+ * boundaries and focus rings. The decorative hairline is excluded.
  */
 class DispatchThemeContrastTest {
     private fun assertContrast(pair: String, fg: Color, bg: Color, minimum: Double) {
-        val ratio = Contrast.ratio(fg, bg)
+        val ratio = EcosystemContrast.ratio(fg, bg)
         val rounded = (ratio * 100).roundToInt() / 100.0
         assertTrue("$pair is $rounded:1, needs $minimum:1", ratio >= minimum)
     }
 
-    private fun assertPalette(name: String, colors: DispatchColors) {
+    private fun assertPalette(name: String, colors: EcosystemColors) {
         assertContrast("$name text/surface", colors.text, colors.surface, 4.5)
         assertContrast("$name text/canvas", colors.text, colors.canvas, 4.5)
         assertContrast("$name muted/surface", colors.textMuted, colors.surface, 4.5)
@@ -35,22 +42,41 @@ class DispatchThemeContrastTest {
     }
 
     @Test
-    fun `light palette meets wcag aa`() = assertPalette("light", DispatchPalette.resolve(dark = false))
+    fun `dispatch accent matches the web accent scale`() {
+        assertEquals(HslColor(26f, 70f, 96f).color, DispatchAccent.light.accent50)
+        assertEquals(HslColor(26f, 75f, 90f).color, DispatchAccent.light.accent100)
+        assertEquals(HslColor(26f, 90f, 37f).color, DispatchAccent.light.accent500)
+        assertEquals(HslColor(26f, 90f, 31f).color, DispatchAccent.light.accent600)
+        assertEquals(HslColor(26f, 90f, 24f).color, DispatchAccent.light.accent700)
+        assertEquals(HslColor(0f, 0f, 100f).color, DispatchAccent.light.accentFg)
+
+        assertEquals(HslColor(43f, 60f, 14f).color, DispatchAccent.dark.accent50)
+        assertEquals(HslColor(43f, 65f, 20f).color, DispatchAccent.dark.accent100)
+        assertEquals(HslColor(43f, 96f, 56f).color, DispatchAccent.dark.accent500)
+        assertEquals(HslColor(43f, 96f, 62f).color, DispatchAccent.dark.accent600)
+        assertEquals(HslColor(43f, 96f, 69f).color, DispatchAccent.dark.accent700)
+        assertEquals(HslColor(33f, 100f, 8f).color, DispatchAccent.dark.accentFg)
+    }
 
     @Test
-    fun `dark palette meets wcag aa`() = assertPalette("dark", DispatchPalette.resolve(dark = true))
+    fun `light palette meets wcag aa`() =
+        assertPalette("light", EcosystemPalette.resolve(dark = false, accent = DispatchAccent))
+
+    @Test
+    fun `dark palette meets wcag aa`() =
+        assertPalette("dark", EcosystemPalette.resolve(dark = true, accent = DispatchAccent))
 
     @Test
     fun `high contrast palettes are stronger than standard`() {
         for (dark in listOf(false, true)) {
-            val standard = DispatchPalette.resolve(dark)
-            val high = DispatchPalette.resolve(dark, highContrast = true)
+            val standard = EcosystemPalette.resolve(dark, accent = DispatchAccent)
+            val high = EcosystemPalette.resolve(dark, highContrast = true, accent = DispatchAccent)
             assertTrue(high.highContrast)
             assertPalette(if (dark) "hc-dark" else "hc-light", high)
             assertTrue(
                 "high contrast must not weaken the control boundary",
-                Contrast.ratio(high.controlBorder, high.surface) >=
-                    Contrast.ratio(standard.controlBorder, standard.surface),
+                EcosystemContrast.ratio(high.controlBorder, high.surface) >=
+                    EcosystemContrast.ratio(standard.controlBorder, standard.surface),
             )
         }
     }
@@ -58,11 +84,11 @@ class DispatchThemeContrastTest {
     @Test
     fun `control border is distinguishable from the decorative hairline`() {
         for (dark in listOf(false, true)) {
-            val colors = DispatchPalette.resolve(dark)
+            val colors = EcosystemPalette.resolve(dark, accent = DispatchAccent)
             assertTrue(colors.controlBorder != colors.hairline)
             assertTrue(
-                Contrast.ratio(colors.controlBorder, colors.surface) >
-                    Contrast.ratio(colors.hairline, colors.surface),
+                EcosystemContrast.ratio(colors.controlBorder, colors.surface) >
+                    EcosystemContrast.ratio(colors.hairline, colors.surface),
             )
         }
     }
@@ -70,7 +96,7 @@ class DispatchThemeContrastTest {
     @Test
     fun `m3 scheme is complete and never tints`() {
         for (dark in listOf(false, true)) {
-            val scheme = DispatchPalette.resolve(dark).toColorScheme()
+            val scheme = EcosystemPalette.resolve(dark, accent = DispatchAccent).toColorScheme()
             assertTrue(scheme.surfaceTint == Color.Transparent)
             assertTrue(scheme.surfaceContainer != scheme.surfaceContainerHighest)
             assertTrue(scheme.errorContainer != scheme.surface)
@@ -91,7 +117,11 @@ class DispatchThemeContrastTest {
                     highContrast -> "hc-light"
                     else -> "light"
                 }
-                val scheme = DispatchPalette.resolve(dark, highContrast).toColorScheme()
+                val scheme = EcosystemPalette.resolve(
+                    dark,
+                    highContrast = highContrast,
+                    accent = DispatchAccent,
+                ).toColorScheme()
                 val pairs = listOf(
                     "onPrimary" to (scheme.onPrimary to scheme.primary),
                     "onPrimaryContainer" to (scheme.onPrimaryContainer to scheme.primaryContainer),

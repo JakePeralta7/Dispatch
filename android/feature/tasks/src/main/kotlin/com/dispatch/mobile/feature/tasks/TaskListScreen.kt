@@ -47,28 +47,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchShapes
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
-import com.dispatch.mobile.core.ui.Avatar
-import com.dispatch.mobile.core.ui.DispatchBackButton
-import com.dispatch.mobile.core.ui.DispatchIconAction
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.DispatchTopAppBar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
+import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.core.ui.DueLabel
-import com.dispatch.mobile.core.ui.EmptyState
-import com.dispatch.mobile.core.ui.ErrorBanner
-import com.dispatch.mobile.core.ui.ErrorState
-import com.dispatch.mobile.core.ui.FilterPill
-import com.dispatch.mobile.core.ui.KeyBadge
-import com.dispatch.mobile.core.ui.OfflineBanner
 import com.dispatch.mobile.core.ui.PriorityBadge
-import com.dispatch.mobile.core.ui.SkeletonList
 import com.dispatch.mobile.core.ui.StatusChip
 import com.dispatch.mobile.core.ui.StatusCategory
 import com.dispatch.mobile.server.ServerSession
+import io.github.jakeperalta7.uicomponents.kit.EcosystemAvatar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemBackButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemEmptyState
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorBanner
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorState
+import io.github.jakeperalta7.uicomponents.kit.EcosystemFilterPill
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIconButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
+import io.github.jakeperalta7.uicomponents.kit.EcosystemKeyBadge
+import io.github.jakeperalta7.uicomponents.kit.EcosystemOfflineBanner
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemSkeletonList
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopAppBar
+import com.dispatch.mobile.core.design.DispatchIcons
 
 @Composable
 fun TaskListRoute(
@@ -102,16 +101,16 @@ fun TaskListScreen(
     val listState = rememberLazyListState()
     val hairline by remember { derivedStateOf { listState.canScrollBackward } }
     var sortMenu by remember { mutableStateOf(false) }
-    val colors = DispatchTheme.colors
-    DispatchScaffold(
+    val colors = EcosystemTheme.colors
+    EcosystemScaffold(
         modifier = modifier,
         topBar = {
-            DispatchTopAppBar(
+            EcosystemTopAppBar(
                 title = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
                     ) {
                         Text(
                             text = state.projectName.ifBlank { stringResource(R.string.tasks_title) },
@@ -124,21 +123,22 @@ fun TaskListScreen(
                         }
                     }
                 },
-                navigation = { DispatchBackButton(onBack) },
+                navigation = { EcosystemBackButton(onClick = onBack, contentDescription = stringResource(CoreR.string.common_back)) },
                 hairline = hairline,
                 actions = {
                     Box {
-                        DispatchIconAction(
+                        EcosystemIconButton(
                             icon = DispatchIcons.Sort,
                             contentDescription = stringResource(R.string.tasks_sort),
                             onClick = { sortMenu = true },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                             TaskSort.entries.forEach { option ->
                                 DropdownMenuItem(
                                     text = { Text(stringResource(option.labelRes())) },
                                     leadingIcon = if (state.sort == option) {
-                                        { Icon(DispatchIcons.Check, contentDescription = null) }
+                                        { Icon(EcosystemIcons.Check, contentDescription = null) }
                                     } else {
                                         null
                                     },
@@ -150,10 +150,11 @@ fun TaskListScreen(
                             }
                         }
                     }
-                    DispatchIconAction(
-                        icon = DispatchIcons.Refresh,
+                    EcosystemIconButton(
+                        icon = EcosystemIcons.Refresh,
                         contentDescription = stringResource(R.string.tasks_refresh),
                         onClick = { onAction(TaskListAction.Refresh) },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
             )
@@ -167,11 +168,11 @@ fun TaskListScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = DispatchSpacing.contentMaxWidth)
+                        .widthIn(max = EcosystemTheme.spacing.contentMaxWidth)
                         .fillMaxSize(),
                 ) {
                     if (state.realtimeAttempted && state.realtime == RealtimeStatus.Disconnected) {
-                        OfflineBanner(text = stringResource(R.string.tasks_offline))
+                        EcosystemOfflineBanner(text = stringResource(R.string.tasks_offline))
                     }
                     if (state.statuses.isNotEmpty()) {
                         StatusFilters(state = state, onAction = onAction)
@@ -180,9 +181,10 @@ fun TaskListScreen(
                     // Hoisted out of the list states so a filter that hides every row
                     // cannot hide a failed refresh.
                     if (state.error != null && state.tasks.isNotEmpty()) {
-                        ErrorBanner(
+                        EcosystemErrorBanner(
                             message = state.error,
-                            modifier = Modifier.padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.sm),
+                            modifier = Modifier.padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.sm),
+                            retryLabel = stringResource(CoreR.string.common_retry),
                             onRetry = { onAction(TaskListAction.Refresh) },
                         )
                     }
@@ -194,16 +196,18 @@ fun TaskListScreen(
                         val visible = state.visibleTasks()
                         when {
                             state.phase == TaskListState.Phase.Loading && state.tasks.isEmpty() ->
-                                SkeletonList(rows = 8)
-                            state.phase == TaskListState.Phase.Failed && state.tasks.isEmpty() -> ErrorState(
+                                EcosystemSkeletonList(label = stringResource(CoreR.string.common_loading_content), rows = 8)
+                            state.phase == TaskListState.Phase.Failed && state.tasks.isEmpty() -> EcosystemErrorState(
+                                title = stringResource(CoreR.string.common_something_went_wrong),
                                 message = state.error ?: stringResource(R.string.tasks_error_default),
+                                retryLabel = stringResource(CoreR.string.common_retry),
                                 onRetry = { onAction(TaskListAction.Refresh) },
                             )
-                            state.isEmpty -> EmptyState(
+                            state.isEmpty -> EcosystemEmptyState(
                                 title = stringResource(R.string.tasks_empty_title),
                                 detail = stringResource(R.string.tasks_empty_detail),
                             )
-                            visible.isEmpty() -> EmptyState(
+                            visible.isEmpty() -> EcosystemEmptyState(
                                 title = stringResource(R.string.tasks_empty_filtered_title),
                                 detail = stringResource(R.string.tasks_empty_filtered_detail),
                                 actionLabel = stringResource(R.string.tasks_show_all),
@@ -212,7 +216,7 @@ fun TaskListScreen(
                             else -> LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = DispatchSpacing.xxl),
+                                contentPadding = PaddingValues(bottom = EcosystemTheme.spacing.xxl),
                             ) {
                                 items(visible, key = { it.id }) { task ->
                                     TaskRow(task = task, onClick = { onOpenTask(task.id) })
@@ -237,15 +241,15 @@ private fun TaskSort.labelRes(): Int = when (this) {
 private fun CountPill(count: Int) {
     val description = pluralStringResource(R.plurals.tasks_count, count, count)
     Surface(
-        color = DispatchTheme.colors.surfaceMuted,
-        contentColor = DispatchTheme.colors.textMuted,
-        shape = DispatchShapes.pill,
+        color = EcosystemTheme.colors.surfaceMuted,
+        contentColor = EcosystemTheme.colors.textMuted,
+        shape = EcosystemTheme.shapes.pill,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
         Text(
             text = count.toString(),
-            style = DispatchTypography.monoMedium,
-            modifier = Modifier.padding(horizontal = DispatchSpacing.sm, vertical = 2.dp),
+            style = EcosystemTheme.typography.monoMedium,
+            modifier = Modifier.padding(horizontal = EcosystemTheme.spacing.sm, vertical = 2.dp),
         )
     }
 }
@@ -256,17 +260,17 @@ private fun StatusFilters(state: TaskListState, onAction: (TaskListAction) -> Un
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+            .padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterPill(
+        EcosystemFilterPill(
             label = stringResource(R.string.tasks_filter_all),
             selected = state.filterStatus == null,
             onClick = { onAction(TaskListAction.StatusFilterChanged(null)) },
         )
         state.statuses.forEach { status ->
-            FilterPill(
+            EcosystemFilterPill(
                 label = status,
                 selected = state.filterStatus == status,
                 onClick = {
@@ -289,8 +293,8 @@ private fun TaskRow(task: TaskSummary, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick)
-            .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.md),
+            .padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.md),
     ) {
         StatusGlyph(category = category, modifier = Modifier.padding(top = 2.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -301,18 +305,18 @@ private fun TaskRow(task: TaskSummary, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             FlowRow(
-                modifier = Modifier.padding(top = DispatchSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                modifier = Modifier.padding(top = EcosystemTheme.spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
             ) {
-                KeyBadge(task.key)
+                EcosystemKeyBadge(task.key)
                 StatusChip(status = task.status, category = category)
                 if (task.priority != "none") PriorityBadge(task.priority)
                 DueLabel(task.dueDate)
             }
         }
         if (assignee != null) {
-            Avatar(
+            EcosystemAvatar(
                 name = assignee,
                 size = 28.dp,
                 contentDescription = stringResource(R.string.tasks_assignee, assignee),
@@ -326,7 +330,7 @@ private fun TaskRow(task: TaskSummary, onClick: () -> Unit) {
 @Preview(name = "Tablet", showBackground = true, widthDp = 1000, heightDp = 700)
 @Composable
 private fun TaskListScreenPreview() {
-    DispatchTheme {
+    EcosystemTheme {
         TaskListScreen(
             state = TaskListState(
                 phase = TaskListState.Phase.Ready,

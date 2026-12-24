@@ -2,10 +2,7 @@ package com.dispatch.mobile.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -17,17 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dispatch.mobile.core.R
 import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchShapes
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
+import io.github.jakeperalta7.uicomponents.kit.EcosystemChipSurface
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -55,13 +47,13 @@ fun StatusChip(
     category: StatusCategory,
     modifier: Modifier = Modifier,
 ) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     val (container, content, icon) = when (category) {
         StatusCategory.Done -> Triple(colors.successContainer, colors.onSuccessContainer, DispatchIcons.CheckCircle)
         StatusCategory.InProgress -> Triple(colors.warningContainer, colors.onWarningContainer, DispatchIcons.Clock)
         StatusCategory.Todo -> Triple(colors.neutralContainer, colors.onNeutralContainer, DispatchIcons.CircleOutline)
     }
-    Chip(container = container, content = content, modifier = modifier) {
+    EcosystemChipSurface(containerColor = container, contentColor = content, modifier = modifier) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
         Text(status, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -70,7 +62,7 @@ fun StatusChip(
 /** Priority as flag + label: urgent danger, high amber, medium neutral outline, low muted. */
 @Composable
 fun PriorityBadge(priority: String, modifier: Modifier = Modifier) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     val normalized = priority.lowercase(Locale.ROOT)
     val label = when (normalized) {
         "urgent" -> stringResource(R.string.common_priority_urgent)
@@ -85,7 +77,7 @@ fun PriorityBadge(priority: String, modifier: Modifier = Modifier) {
         "medium" -> colors.neutralContainer to colors.onNeutralContainer
         else -> colors.neutralContainer to colors.textFaint
     }
-    Chip(container = container, content = content, modifier = modifier) {
+    EcosystemChipSurface(containerColor = container, contentColor = content, modifier = modifier) {
         Icon(DispatchIcons.Flag, contentDescription = null, modifier = Modifier.size(14.dp))
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
@@ -101,7 +93,7 @@ fun DueLabel(
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
 ) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     val parsed = remember(dueDate) {
         dueDate?.let { raw -> runCatching { LocalDate.parse(raw.take(10)) }.getOrNull() }
     }
@@ -123,7 +115,7 @@ fun DueLabel(
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
         modifier = modifier,
     ) {
         Icon(DispatchIcons.Calendar, contentDescription = null, modifier = Modifier.size(14.dp), tint = color)
@@ -134,73 +126,15 @@ fun DueLabel(
 /** A project tag with its server colour (falling back to the neutral tint). */
 @Composable
 fun TagChip(name: String, color: String?, modifier: Modifier = Modifier) {
-    val dot = remember(color) { parseHexColor(color) } ?: DispatchTheme.colors.accent
-    Chip(
-        container = DispatchTheme.colors.neutralContainer,
-        content = DispatchTheme.colors.onNeutralContainer,
+    val colors = EcosystemTheme.colors
+    val dot = remember(color) { parseHexColor(color) } ?: colors.accent
+    EcosystemChipSurface(
+        containerColor = colors.neutralContainer,
+        contentColor = colors.onNeutralContainer,
         modifier = modifier,
     ) {
-        Surface(color = dot, shape = DispatchShapes.dot, modifier = Modifier.size(8.dp)) {}
+        Surface(color = dot, shape = EcosystemTheme.shapes.dot, modifier = Modifier.size(8.dp)) {}
         Text(name, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-/** The mono key badge: `DSP-123` in a tight tinted rectangle. */
-@Composable
-fun KeyBadge(key: String, modifier: Modifier = Modifier) {
-    Surface(
-        color = DispatchTheme.colors.surfaceMuted,
-        contentColor = DispatchTheme.colors.textMuted,
-        shape = DispatchShapes.chip,
-        modifier = modifier,
-    ) {
-        Text(
-            text = key,
-            style = DispatchTypography.monoSmall,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = DispatchSpacing.xs, vertical = 2.dp),
-        )
-    }
-}
-
-/** Filter pill for status filters; selected reads as filled accent, unselected as outline. */
-@Composable
-fun FilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, maxLines = 1) },
-        shape = DispatchShapes.pill,
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun Chip(
-    container: Color,
-    content: Color,
-    modifier: Modifier = Modifier,
-    body: @Composable () -> Unit,
-) {
-    Surface(color = container, contentColor = content, shape = DispatchShapes.pill, modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = DispatchSpacing.sm, vertical = 3.dp)
-                .semantics(mergeDescendants = true) { },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
-        ) {
-            body()
-        }
     }
 }
 

@@ -5,14 +5,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchTheme
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.ui.StatusCategory
+import com.dispatch.mobile.core.design.DispatchIcons
 
 /** The leading status glyph, always paired with the status chip's text. */
 @Composable
 fun StatusGlyph(category: StatusCategory, modifier: Modifier = Modifier) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     val (icon, tint) = when (category) {
         StatusCategory.Done -> DispatchIcons.CheckCircle to colors.onSuccessContainer
         StatusCategory.InProgress -> DispatchIcons.Clock to colors.onWarningContainer

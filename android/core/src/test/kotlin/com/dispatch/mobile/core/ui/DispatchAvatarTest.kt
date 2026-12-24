@@ -1,5 +1,6 @@
 package com.dispatch.mobile.core.ui
 
+import io.github.jakeperalta7.uicomponents.kit.initialsOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

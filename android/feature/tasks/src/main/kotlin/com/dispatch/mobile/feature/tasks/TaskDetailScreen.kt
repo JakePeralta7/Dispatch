@@ -46,26 +46,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchShapes
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
-import com.dispatch.mobile.core.design.DispatchTypography
-import com.dispatch.mobile.core.ui.Avatar
-import com.dispatch.mobile.core.ui.DispatchBackButton
-import com.dispatch.mobile.core.ui.DispatchIconAction
-import com.dispatch.mobile.core.ui.DispatchScaffold
-import com.dispatch.mobile.core.ui.DispatchTopAppBar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
+import com.dispatch.mobile.core.R as CoreR
 import com.dispatch.mobile.core.ui.DueLabel
-import com.dispatch.mobile.core.ui.ErrorBanner
-import com.dispatch.mobile.core.ui.ErrorState
-import com.dispatch.mobile.core.ui.KeyBadge
 import com.dispatch.mobile.core.ui.PriorityBadge
-import com.dispatch.mobile.core.ui.PropertyRow
 import com.dispatch.mobile.core.ui.StatusChip
 import com.dispatch.mobile.core.ui.StatusCategory
 import com.dispatch.mobile.core.ui.TagChip
 import com.dispatch.mobile.server.ServerSession
+import io.github.jakeperalta7.uicomponents.kit.EcosystemAvatar
+import io.github.jakeperalta7.uicomponents.kit.EcosystemBackButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorBanner
+import io.github.jakeperalta7.uicomponents.kit.EcosystemErrorState
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIconButton
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
+import io.github.jakeperalta7.uicomponents.kit.EcosystemKeyBadge
+import io.github.jakeperalta7.uicomponents.kit.EcosystemPropertyRow
+import io.github.jakeperalta7.uicomponents.kit.EcosystemScaffold
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTopAppBar
+import com.dispatch.mobile.core.design.DispatchIcons
 
 @Composable
 fun TaskDetailRoute(
@@ -96,31 +95,32 @@ fun TaskDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val colors = DispatchTheme.colors
-    DispatchScaffold(
+    val colors = EcosystemTheme.colors
+    EcosystemScaffold(
         modifier = modifier,
         topBar = {
-            DispatchTopAppBar(
+            EcosystemTopAppBar(
                 title = {
                     Text(
                         text = state.task?.key ?: stringResource(R.string.task_detail_title),
-                        style = DispatchTypography.monoLarge,
+                        style = EcosystemTheme.typography.monoLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                navigation = { DispatchBackButton(onBack) },
+                navigation = { EcosystemBackButton(onClick = onBack, contentDescription = stringResource(CoreR.string.common_back)) },
                 actions = {
                     Box {
-                        DispatchIconAction(
-                            icon = DispatchIcons.MoreVert,
+                        EcosystemIconButton(
+                            icon = EcosystemIcons.MoreVert,
                             contentDescription = stringResource(R.string.task_detail_actions),
                             onClick = { menu = true },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.task_detail_refresh)) },
-                                leadingIcon = { Icon(DispatchIcons.Refresh, contentDescription = null) },
+                                leadingIcon = { Icon(EcosystemIcons.Refresh, contentDescription = null) },
                                 onClick = {
                                     menu = false
                                     onAction(TaskDetailAction.Refresh)
@@ -135,13 +135,15 @@ fun TaskDetailScreen(
         when {
             state.phase == TaskDetailState.Phase.Loading && state.task == null ->
                 DetailSkeleton(modifier = Modifier.padding(padding))
-            state.phase == TaskDetailState.Phase.Failed && state.task == null -> ErrorState(
+            state.phase == TaskDetailState.Phase.Failed && state.task == null -> EcosystemErrorState(
+                title = stringResource(CoreR.string.common_something_went_wrong),
                 message = state.error ?: stringResource(R.string.task_detail_error_default),
                 modifier = Modifier.padding(padding),
+                retryLabel = stringResource(CoreR.string.common_retry),
                 onRetry = { onAction(TaskDetailAction.Refresh) },
             )
             state.task != null -> {
-                val task = state.task ?: return@DispatchScaffold
+                val task = state.task ?: return@EcosystemScaffold
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -150,26 +152,27 @@ fun TaskDetailScreen(
                 ) {
                     Column(
                         modifier = Modifier
-                            .widthIn(max = DispatchSpacing.contentMaxWidth)
+                            .widthIn(max = EcosystemTheme.spacing.contentMaxWidth)
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = DispatchSpacing.screenInset, vertical = DispatchSpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(DispatchSpacing.lg),
+                            .padding(horizontal = EcosystemTheme.spacing.screenInset, vertical = EcosystemTheme.spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.lg),
                     ) {
                         state.error?.let { message ->
-                            ErrorBanner(
+                            EcosystemErrorBanner(
                                 message = message,
+                                retryLabel = stringResource(CoreR.string.common_retry),
                                 onRetry = { onAction(TaskDetailAction.Refresh) },
                             )
                         }
                         Text(
                             text = task.title,
-                            style = DispatchTypography.headline,
+                            style = EcosystemTheme.typography.headline,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
                         ) {
                             StatusChip(task.status, StatusCategory.from(task.statusCategory))
                             PriorityBadge(task.priority)
@@ -177,7 +180,7 @@ fun TaskDetailScreen(
                         }
                         Breadcrumb(projectName = projectName, projectId = task.projectId, key = task.key)
                         HorizontalDivider(color = colors.hairline)
-                        PropertyRow(label = stringResource(R.string.task_detail_assignee)) {
+                        EcosystemPropertyRow(label = stringResource(R.string.task_detail_assignee)) {
                             val assignee = task.assigneeName
                             if (assignee == null) {
                                 Text(
@@ -188,17 +191,17 @@ fun TaskDetailScreen(
                             } else {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                                    horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
                                 ) {
-                                    Avatar(name = assignee, size = 20.dp)
+                                    EcosystemAvatar(name = assignee, size = 20.dp)
                                     Text(assignee, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
-                        PropertyRow(label = stringResource(R.string.task_detail_due)) {
+                        EcosystemPropertyRow(label = stringResource(R.string.task_detail_due)) {
                             DueLabel(task.dueDate)
                         }
-                        PropertyRow(label = stringResource(R.string.task_detail_subtasks)) {
+                        EcosystemPropertyRow(label = stringResource(R.string.task_detail_subtasks)) {
                             Text(
                                 pluralStringResource(
                                     R.plurals.task_detail_subtask_progress,
@@ -210,7 +213,7 @@ fun TaskDetailScreen(
                             )
                         }
                         HorizontalDivider(color = colors.hairline)
-                        Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm)) {
                             Text(
                                 stringResource(R.string.task_detail_description),
                                 style = MaterialTheme.typography.titleMedium,
@@ -221,14 +224,14 @@ fun TaskDetailScreen(
                             SubtaskSection(task)
                         }
                         if (task.tags.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm)) {
                                 Text(
                                     stringResource(R.string.task_detail_tags),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
-                                    verticalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+                                    horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
+                                    verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
                                 ) {
                                     task.tags.forEach { tag -> TagChip(name = tag.name, color = tag.color) }
                                 }
@@ -239,13 +242,13 @@ fun TaskDetailScreen(
                             Text(
                                 stringResource(R.string.task_detail_details),
                                 style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(bottom = DispatchSpacing.sm),
+                                modifier = Modifier.padding(bottom = EcosystemTheme.spacing.sm),
                             )
-                            PropertyRow(label = stringResource(R.string.task_detail_version)) {
-                                Text("v${task.version}", style = DispatchTypography.monoMedium)
+                            EcosystemPropertyRow(label = stringResource(R.string.task_detail_version)) {
+                                Text("v${task.version}", style = EcosystemTheme.typography.monoMedium)
                             }
-                            PropertyRow(label = stringResource(R.string.task_detail_task_id)) {
-                                Text("#${task.id}", style = DispatchTypography.monoMedium)
+                            EcosystemPropertyRow(label = stringResource(R.string.task_detail_task_id)) {
+                                Text("#${task.id}", style = EcosystemTheme.typography.monoMedium)
                             }
                         }
                         ReadOnlyNotice()
@@ -260,22 +263,22 @@ fun TaskDetailScreen(
 private fun Breadcrumb(projectName: String, projectId: Long, key: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.xs),
     ) {
         Text(
             text = projectName.ifBlank { stringResource(R.string.task_detail_project) + " $projectId" },
             style = MaterialTheme.typography.bodySmall,
-            color = DispatchTheme.colors.textMuted,
+            color = EcosystemTheme.colors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Icon(
-            DispatchIcons.ChevronRight,
+            EcosystemIcons.ChevronRight,
             contentDescription = null,
-            tint = DispatchTheme.colors.textFaint,
+            tint = EcosystemTheme.colors.textFaint,
             modifier = Modifier.size(14.dp),
         )
-        Text(key, style = DispatchTypography.monoSmall, color = DispatchTheme.colors.textFaint)
+        Text(key, style = EcosystemTheme.typography.monoSmall, color = EcosystemTheme.colors.textFaint)
     }
 }
 
@@ -288,10 +291,10 @@ private fun DescriptionBody(text: String) {
         Text(
             stringResource(R.string.task_detail_no_description),
             style = MaterialTheme.typography.bodyMedium,
-            color = DispatchTheme.colors.textFaint,
+            color = EcosystemTheme.colors.textFaint,
         )
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.md)) {
+        Column(verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.md)) {
             paragraphs.forEach { paragraph ->
                 Text(
                     text = paragraph.trim(),
@@ -305,13 +308,13 @@ private fun DescriptionBody(text: String) {
 
 @Composable
 private fun SubtaskSection(task: TaskDetailView) {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     val fraction = if (task.subtaskTotal > 0) {
         task.subtaskDone.toFloat() / task.subtaskTotal
     } else {
         0f
     }
-    Column(verticalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm)) {
         Text(stringResource(R.string.task_detail_subtasks), style = MaterialTheme.typography.titleMedium)
         val progressDescription = stringResource(R.string.task_detail_subtask_progress_label) + ": " +
             pluralStringResource(
@@ -325,7 +328,7 @@ private fun SubtaskSection(task: TaskDetailView) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(DispatchShapes.pill)
+                .clip(EcosystemTheme.shapes.pill)
                 .clearAndSetSemantics { contentDescription = progressDescription },
             color = colors.onSuccessContainer,
             trackColor = colors.surfaceMuted,
@@ -344,9 +347,9 @@ private fun SubtaskSection(task: TaskDetailView) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = DispatchSpacing.sm),
+                    .padding(vertical = EcosystemTheme.spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
             ) {
                 Icon(
                     if (subtask.done) DispatchIcons.CheckCircle else DispatchIcons.CircleOutline,
@@ -365,7 +368,7 @@ private fun SubtaskSection(task: TaskDetailView) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                KeyBadge(subtask.key)
+                EcosystemKeyBadge(subtask.key)
             }
         }
     }
@@ -373,19 +376,19 @@ private fun SubtaskSection(task: TaskDetailView) {
 
 @Composable
 private fun ReadOnlyNotice() {
-    val colors = DispatchTheme.colors
+    val colors = EcosystemTheme.colors
     Surface(
         color = colors.surfaceMuted,
         contentColor = colors.textMuted,
-        shape = DispatchShapes.card,
+        shape = EcosystemTheme.shapes.card,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(DispatchSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm),
+            modifier = Modifier.padding(EcosystemTheme.spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm),
             verticalAlignment = Alignment.Top,
         ) {
-            Icon(DispatchIcons.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(EcosystemIcons.Info, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
                 stringResource(R.string.task_detail_read_only),
                 style = MaterialTheme.typography.bodySmall,
@@ -400,23 +403,23 @@ private fun DetailSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(DispatchSpacing.screenInset)
+            .padding(EcosystemTheme.spacing.screenInset)
             .clearAndSetSemantics { contentDescription = label },
-        verticalArrangement = Arrangement.spacedBy(DispatchSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.md),
     ) {
         SkeletonBar(widthFraction = 0.8f, height = 28)
         SkeletonBar(widthFraction = 0.4f, height = 14)
-        Row(horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.sm)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.sm)) {
             repeat(3) { SkeletonBar(widthFraction = 0f, height = 24, width = 80) }
         }
-        HorizontalDivider(color = DispatchTheme.colors.hairline)
+        HorizontalDivider(color = EcosystemTheme.colors.hairline)
         repeat(4) {
-            Row(horizontalArrangement = Arrangement.spacedBy(DispatchSpacing.md)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(EcosystemTheme.spacing.md)) {
                 SkeletonBar(widthFraction = 0f, height = 12, width = 80)
                 SkeletonBar(widthFraction = 1f, height = 12)
             }
         }
-        HorizontalDivider(color = DispatchTheme.colors.hairline)
+        HorizontalDivider(color = EcosystemTheme.colors.hairline)
         SkeletonBar(widthFraction = 0.3f, height = 16)
         SkeletonBar(widthFraction = 1f, height = 12)
         SkeletonBar(widthFraction = 0.9f, height = 12)
@@ -438,7 +441,7 @@ private fun SkeletonBar(
     Box(
         modifier = size
             .clip(RoundedCornerShape(4.dp))
-            .background(DispatchTheme.colors.surfaceMuted),
+            .background(EcosystemTheme.colors.surfaceMuted),
     )
 }
 
@@ -446,7 +449,7 @@ private fun SkeletonBar(
 @Preview(name = "Light", showBackground = true)
 @Composable
 private fun TaskDetailScreenPreview() {
-    DispatchTheme {
+    EcosystemTheme {
         TaskDetailScreen(
             state = TaskDetailState(
                 phase = TaskDetailState.Phase.Ready,

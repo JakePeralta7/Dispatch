@@ -2,8 +2,8 @@ package com.dispatch.mobile.feature.system
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.dispatch.mobile.core.design.DispatchIcons
 import com.dispatch.mobile.core.ui.FeatureUnavailable
+import io.github.jakeperalta7.uicomponents.kit.EcosystemIcons
 
 /**
  * M0 stub for OS integration. FCM sits behind a PushTokenProvider interface in
@@ -14,7 +14,7 @@ fun SystemScreen(onBack: () -> Unit, onBackToProjects: () -> Unit) {
     FeatureUnavailable(
         title = stringResource(R.string.system_title),
         purpose = stringResource(R.string.system_purpose),
-        icon = DispatchIcons.Info,
+        icon = EcosystemIcons.Info,
         onBack = onBack,
         onBackToProjects = onBackToProjects,
         planned = listOf(

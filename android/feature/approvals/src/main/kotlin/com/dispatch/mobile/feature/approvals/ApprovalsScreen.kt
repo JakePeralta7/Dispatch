@@ -2,8 +2,8 @@ package com.dispatch.mobile.feature.approvals
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.dispatch.mobile.core.design.DispatchIcons
 import com.dispatch.mobile.core.ui.FeatureUnavailable
+import com.dispatch.mobile.core.design.DispatchIcons
 
 /**
  * M0 stub. Approvals stay read-only until the server enforces step-up for

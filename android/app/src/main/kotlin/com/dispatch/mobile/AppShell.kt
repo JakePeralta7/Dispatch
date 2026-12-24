@@ -26,9 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.jakeperalta7.uicomponents.kit.EcosystemTheme
 import com.dispatch.mobile.core.design.DispatchIcons
-import com.dispatch.mobile.core.design.DispatchSpacing
-import com.dispatch.mobile.core.design.DispatchTheme
 
 /**
  * Adaptive navigation around the Navigation3 host: bottom bar on compact and
@@ -71,7 +70,7 @@ private fun DispatchNavigationBar(
     selected: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
 ) {
-    NavigationBar(containerColor = DispatchTheme.colors.surface) {
+    NavigationBar(containerColor = EcosystemTheme.colors.surface) {
         TopLevelDestination.entries.forEach { destination ->
             val label = stringResource(destination.labelRes)
             NavigationBarItem(
@@ -91,21 +90,21 @@ private fun DispatchNavigationRail(
     onSelect: (TopLevelDestination) -> Unit,
 ) {
     NavigationRail(
-        containerColor = DispatchTheme.colors.surface,
+        containerColor = EcosystemTheme.colors.surface,
         header = {
             Surface(
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .padding(vertical = DispatchSpacing.md)
+                    .padding(vertical = EcosystemTheme.spacing.md)
                     .size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(DispatchIcons.Projects, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
             }
-            Spacer(Modifier.height(DispatchSpacing.sm))
+            Spacer(Modifier.height(EcosystemTheme.spacing.sm))
         },
     ) {
         TopLevelDestination.entries.forEach { destination ->
