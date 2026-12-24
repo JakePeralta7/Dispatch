@@ -1221,9 +1221,11 @@ async def test_workload_month_granularity_over_http(authed_client, db_session) -
 
 async def test_workload_timezone_today_drives_range_and_overdue(authed_client, db_session) -> None:
     """Two zones 26h apart always disagree on the date; each drives its own range."""
-    env = await _env(db_session, second_project=False)
-    async with authed_client(env["owner"]) as client:
-        for tz in ("Pacific/Kiritimati", "Etc/GMT+12"):
+    for index, tz in enumerate(("Pacific/Kiritimati", "Etc/GMT+12")):
+        # Isolate each zone in its own workspace so the two cases' due tasks can
+        # never be counted together when their local week Mondays coincide.
+        env = await _env(db_session, name=f"Tz{index}", second_project=False)
+        async with authed_client(env["owner"]) as client:
             today = datetime.now(ZoneInfo(tz)).date()
             monday = today - timedelta(days=today.weekday())
             await _task(

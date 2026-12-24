@@ -1318,6 +1318,7 @@ class NotificationPreferenceRead(BaseModel):
     digest_hour: Annotated[int, Field(title="Digest Hour")]
     email_enabled: Annotated[bool, Field(title="Email Enabled")]
     in_app_enabled: Annotated[bool, Field(title="In App Enabled")]
+    push_enabled: Annotated[bool, Field(title="Push Enabled")]
     timezone: Annotated[str, Field(title="Timezone")]
     version: Annotated[int, Field(title="Version")]
 
@@ -1336,6 +1337,7 @@ class NotificationPreferenceUpdate(BaseModel):
     email_enabled: Annotated[bool | None, Field(title="Email Enabled")] = None
     expected_version: Annotated[int, Field(ge=1, title="Expected Version")]
     in_app_enabled: Annotated[bool | None, Field(title="In App Enabled")] = None
+    push_enabled: Annotated[bool | None, Field(title="Push Enabled")] = None
     timezone: Annotated[Timezone | None, Field(title="Timezone")] = None
 
 
@@ -1686,6 +1688,41 @@ class PublicTaskSummary(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
 
 
+class PushConfigRead(BaseModel):
+    enabled: Annotated[bool, Field(title="Enabled")]
+    public_key: Annotated[str | None, Field(title="Public Key")]
+
+
+class PushKeyPair(BaseModel):
+    auth: Annotated[str, Field(max_length=100, min_length=1, title="Auth")]
+    p256dh: Annotated[str, Field(max_length=200, min_length=1, title="P256Dh")]
+
+
+class DeviceLabel(RootModel[str]):
+    root: Annotated[str, Field(max_length=100, title="Device Label")]
+
+
+class UserAgent(RootModel[str]):
+    root: Annotated[str, Field(max_length=500, title="User Agent")]
+
+
+class PushSubscriptionCreate(BaseModel):
+    device_label: Annotated[DeviceLabel | None, Field(title="Device Label")] = None
+    endpoint: Annotated[str, Field(max_length=2000, min_length=1, title="Endpoint")]
+    keys: PushKeyPair
+    user_agent: Annotated[UserAgent | None, Field(title="User Agent")] = None
+
+
+class PushSubscriptionRead(BaseModel):
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    device_label: Annotated[str | None, Field(title="Device Label")]
+    endpoint_origin: Annotated[str, Field(title="Endpoint Origin")]
+    id: Annotated[int, Field(title="Id")]
+    last_used_at: Annotated[AwareDatetime | None, Field(title="Last Used At")]
+    updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
+    user_agent: Annotated[str | None, Field(title="User Agent")]
+
+
 class Database(StrEnum):
     ok = "ok"
     unavailable = "unavailable"
@@ -1926,9 +1963,11 @@ class Type1(StrEnum):
 
 
 class SettingsFieldRead(BaseModel):
+    advanced: Annotated[bool | None, Field(title="Advanced")] = False
     configured: Annotated[bool | None, Field(title="Configured")] = False
     default: Annotated[Any | None, Field(title="Default")] = None
     description: Annotated[str, Field(title="Description")]
+    group: Annotated[str | None, Field(title="Group")] = None
     key: Annotated[str, Field(title="Key")]
     label: Annotated[str, Field(title="Label")]
     max: Annotated[int | None, Field(title="Max")] = None
@@ -1939,9 +1978,22 @@ class SettingsFieldRead(BaseModel):
     type: Annotated[Type1, Field(title="Type")]
 
 
+class SettingsGroupRead(BaseModel):
+    advanced: Annotated[bool | None, Field(title="Advanced")] = False
+    anchor: Annotated[str, Field(title="Anchor")]
+    description: Annotated[str, Field(title="Description")]
+    id: Annotated[str, Field(title="Id")]
+    note: Annotated[str | None, Field(title="Note")] = None
+    title: Annotated[str, Field(title="Title")]
+    visible_when: Annotated[dict[str, str] | None, Field(title="Visible When")] = None
+
+
 class SettingsSectionRead(BaseModel):
     description: Annotated[str, Field(title="Description")]
     fields: Annotated[list[SettingsFieldRead], Field(title="Fields")]
+    groups: Annotated[
+        list[SettingsGroupRead] | None, Field(title="Groups", validate_default=True)
+    ] = []
     id: Annotated[str, Field(title="Id")]
     title: Annotated[str, Field(title="Title")]
 
@@ -3131,6 +3183,10 @@ class ItemsProjectRead(BaseModel):
 
 class ItemsProjectTemplateRead(BaseModel):
     items: Annotated[list[ProjectTemplateRead], Field(title="Items")]
+
+
+class ItemsPushSubscriptionRead(BaseModel):
+    items: Annotated[list[PushSubscriptionRead], Field(title="Items")]
 
 
 class ItemsSavedFilterRead(BaseModel):
