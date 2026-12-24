@@ -20320,6 +20320,10 @@
           "title": "In App Enabled",
           "type": "boolean"
         },
+        "push_enabled": {
+          "title": "Push Enabled",
+          "type": "boolean"
+        },
         "timezone": {
           "title": "Timezone",
           "type": "string"
@@ -53891,6 +53895,10 @@
           "title": "In App Enabled",
           "type": "boolean"
         },
+        "push_enabled": {
+          "title": "Push Enabled",
+          "type": "boolean"
+        },
         "timezone": {
           "title": "Timezone",
           "type": "string"
@@ -53905,6 +53913,7 @@
         "digest_hour",
         "email_enabled",
         "in_app_enabled",
+        "push_enabled",
         "timezone",
         "version"
       ],
