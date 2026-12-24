@@ -97,6 +97,12 @@ The one Gradle task that must stay green before review:
   `:core`. Dispatch keeps its Compose BOM (2026.11.01) to align the kit's
   explicit Compose versions. The release path resolves the published Maven
   Central artifacts; the default build does not include the local checkout.
+  Release `android-v0.1.0` (ui-components `e625d1f`, Central deployment
+  `17cc6c14-8240-4db9-9dbf-fc9ac9291b8a`) is published; release PGP key
+  primary fingerprint `D029DB1C1A45D41AECB9B583BB64C3F5CD029787` (signing
+  subkey `7E900E149F82FEF29A2CB793CBDD775D0B1E9FB5`). All `:tokens`/`:kit`
+  0.1.0 artifacts, checksums and `.asc` signatures verified anonymously from
+  Maven Central.
 - **Local development override (`-PuseLocalKit`):** strictly opt-in composite
   substitution in `settings.gradle.kts` for iterating against a local
   `ui-components/android` checkout. Never enabled by default and never passed
@@ -121,11 +127,12 @@ The one Gradle task that must stay green before review:
   transformation instead of Dispatch's hand-tuned overrides. Section headers
   render text verbatim in the kit, so Dispatch passes already-uppercased
   localized titles to keep the all-caps styling.
-- **Dependency verification (pending human-gated release):** the Central
-  artifact and release PGP key do not exist yet (EAB-137 human gates), so
-  `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
-  are not committed and no placeholder key/metadata is fabricated. After the
-  first signed release is published, bootstrap from Android Studio's JBR/SDK:
+- **Dependency verification (follow-up, not yet committed):** `0.1.0` is
+  published and signed, but `gradle/verification-metadata.xml` and
+  `gradle/verification-keyring.keys` are deferred to a follow-up task, so the
+  default build currently resolves the pinned Maven Central artifacts without
+  committed verification metadata. Bootstrap from Android Studio's JBR/SDK
+  with the gate tasks (not `help`):
 
   ```bash
   cd android
@@ -133,19 +140,12 @@ The one Gradle task that must stay green before review:
     assembleDebug lintDebug testDebugUnitTest
   ```
 
-  Use tasks that resolve the Android compile/test/lint classpaths (the gate
-  task list above; `help` does not resolve them and can produce incomplete
-  metadata/keyring).
-
   Review the bootstrapped entries (never trust repositories blindly), commit
   both files, add
-  `<trusted-key id="<40-hex-release-key-fingerprint>" group="io.github.jakeperalta7.uicomponents"/>`
+  `<trusted-key id="D029DB1C1A45D41AECB9B583BB64C3F5CD029787" group="io.github.jakeperalta7.uicomponents"/>`
   (version stripped) plus `<trusted-artifacts>` for sources/javadoc artifacts,
-  and keep `--dependency-verification` enabled (never `off`) in CI. Until that
-  release exists, the pinned default build cannot resolve from Maven Central;
-  local gates use `-PuseLocalKit`. The local composite is
-  configuration-isolated and host verification metadata still governs once
-  committed.
+  and keep `--dependency-verification` enabled (never `off`) in CI. The local
+  composite remains configuration-isolated for `-PuseLocalKit` development.
 
 ## Connecting
 

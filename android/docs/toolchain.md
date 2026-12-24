@@ -109,14 +109,18 @@ tests, so run them on a dedicated device.
   `-PlocalKitDir=<path>`). Never enabled by default and never passed in CI;
   the default build resolves the pinned Central artifacts. Example:
   `./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest`.
-- **Dependency verification (pending):** the Central artifacts and release PGP
-  key are human-gated and not yet published, so verified metadata/keyring are
-  intentionally not committed yet. After the first signed release, bootstrap
-  `gradle/verification-metadata.xml` + `gradle/verification-keyring.keys` with
+- **Dependency verification (follow-up, not yet committed):** `0.1.0` is
+  published on Maven Central (ui-components `android-v0.1.0` at `e625d1f`;
+  release key `D029DB1C1A45D41AECB9B583BB64C3F5CD029787`, signing subkey
+  `7E900E149F82FEF29A2CB793CBDD775D0B1E9FB5`), but the verification
+  metadata/keyring bootstrap is deferred to a follow-up task. The default build
+  resolves the pinned signed Central artifacts without committed metadata.
+  Bootstrap `gradle/verification-metadata.xml` + `gradle/verification-keyring.keys`
+  with
   `./gradlew --write-verification-metadata sha256,pgp --export-keys assembleDebug lintDebug testDebugUnitTest`
   (resolving tasks, not `help`, so the Android compile/test/lint classpaths
   are captured), add
-  `<trusted-key id="<40-hex-release-fingerprint>" group="io.github.jakeperalta7.uicomponents"/>`
+  `<trusted-key id="D029DB1C1A45D41AECB9B583BB64C3F5CD029787" group="io.github.jakeperalta7.uicomponents"/>`
   (version stripped) and `<trusted-artifacts>` for sources/javadoc, and keep
   `--dependency-verification` enabled in CI (never `off`).
 - Edge-to-edge (`enableEdgeToEdge()`), `safeDrawing` and IME insets, plus
