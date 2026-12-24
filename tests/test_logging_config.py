@@ -274,7 +274,7 @@ def test_setup_token_exemption_is_scoped_to_the_bootstrap_emission() -> None:
     # dispatch.auth.setup + exact template "setup_token=%s", the single
     # call site in app/auth/setup.py) survives redaction, because the
     # operator retrieves the first-run token by grepping the logs
-    # (README) and the token rotates per boot / dies at setup completion.
+    # (docs/deployment.md) and the token rotates per boot / dies at setup completion.
     with _captured("dispatch.auth.setup") as stream:
         logging.getLogger("dispatch.auth.setup").info("setup_token=%s", "tok-bootstrap-1")
     assert "setup_token=tok-bootstrap-1" in stream.getvalue()

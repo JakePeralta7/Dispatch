@@ -1,0 +1,89 @@
+# Development
+
+```sh
+uv sync --frozen
+uv run pytest
+python tools/verify.py   # the full CI gate: lockfile, lint, format, types, tests
+python -m app            # run the backend directly (reads .env / environment); mounts web/dist if present
+```
+
+Tests run against real PostgreSQL 19 (there is no SQLite path). For the test
+step, `tools/verify.py` starts a throwaway `postgres:19-alpine` container on a
+free loopback port — the same digest `compose.yaml` deploys — and removes it
+afterwards; CI mirrors this with a `services: postgres` container. Both use the
+`dispatch_test` database. To use an existing server instead, set
+`DISPATCH_TEST_DATABASE_URL` to a PostgreSQL 19 database whose name contains
+`_test` (for example `postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test`)
+before running `uv run pytest`. The fixtures truncate every table and the
+migration tests drop the `public` schema, so the suite refuses any database
+without that marker unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set to
+acknowledge the data loss. The role must own the database and be able to
+create/drop scratch databases (the guard's own tests do this).
+
+## Schema migrations
+
+Startup runs `alembic upgrade head` with the baseline-stamp recovery in
+`app/db.py`. The whole check/restamp/upgrade sequence is serialised by a
+PostgreSQL session advisory lock keyed `(0, 0x4D494752)` (`"MIGR"`), released
+
+## Verification matrix
+
+`python tools/verify.py` runs the exact CI command list locally, in order
+(backend, frontend steps with `web` as cwd, dispatch-mcp steps with
+`mcp/dispatch-mcp` as cwd, dispatch-client steps with `clients/python` as
+cwd, then Android), stopping at the first failure. It executes stdlib
+`subprocess` argv lists with no shell, so it behaves the same on Windows and
+Linux. `tests/test_ci_parity.py` fails when `tools/verify.py` and
+`.github/workflows/ci.yml` drift in either direction. Android entries marked
+CI-only are skipped with a note locally; an unavailable Android SDK makes the
+verifier report an explicit incomplete skip with exit code 2 (never a silent
+pass).
+
+- **Backend:** `uv lock --check`, `uv sync --frozen`,
+  `uv run ruff check app tests tools scripts`,
+  `uv run ruff format --check app tests tools scripts`,
+  `uv run mypy app tests`, `uv run lint-imports`, `uv run pytest -q`,
+  `uv audit`, and the locked `uv export` + `uvx pip-audit --require-hashes`
+  dependency audit. Ruff targets `py314` at line-length 100; mypy runs with
+  `check_untyped_defs`. `uv run lint-imports` enforces the `.importlinter`
+  layer ratchet (baselined violations only; new ones fail).
+- **Test database:** real PostgreSQL 19 only - no SQLite, no `create_all`
+  fallback, no skipped database tests. The test step reads
+  `DISPATCH_TEST_DATABASE_URL`; when unset, `tools/verify.py` provisions a
+  throwaway digest-pinned `postgres:19-alpine` container (the same digest
+  `compose.yaml` deploys), removes it afterwards including on failure, and CI
+  uses a `services: postgres` container; both name the database
+  `dispatch_test`. The session fixture runs `alembic upgrade head` once and
+  each test starts from `TRUNCATE ... RESTART IDENTITY CASCADE`. Destructive
+  fixtures (per-test truncation, migration schema resets) refuse a database
+  whose name lacks `_test` unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set.
+- **Frontend (`web/`):** `pnpm install --frozen-lockfile`, `pnpm run
+  check:api`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`,
+  `pnpm check:pwa`, `pnpm check:bundle`, `pnpm check:icons`,
+  `pnpm check:tokens`, `pnpm check:contrast`. `@ui` compiles the installed
+  `@jakeperalta7/ui-components@2.2.0` source (public npm registry, no install
+  auth); the `sharedIcons` Vite plugin emits only `*.svg` files from the
+  `web/icons` submodule into `dist/`. `web/tsconfig.json` and
+  `web/biome.json` extend the ui-components `tooling/` bases; host deviations
+  are recorded in `web/AGENTS.md` (Biome strict JSON has no comments).
+  Frontend contract tests consume shared ui-components fixtures/suites
+  (`@jakeperalta7/ui-components/test/errorEnvelopes`,
+  `.../test/http-conformance`); host-specific policy cases stay in host
+  tests.
+- **Deployment:** `docker compose config` validates the merged stack (set
+  `DATABASE_PASSWORD` first; Compose fails fast without it); `docker compose
+  up --build` boots app + Postgres. Digests in `Dockerfile`/`compose.yaml`
+  are pinned deliberately - bump them deliberately, never float a tag.
+- **Android (`android/`):** `scripts/check.sh` runs `assembleDebug`,
+  `lintDebug` and `testDebugUnitTest` with JDK 17+, `ANDROID_HOME`/
+  `ANDROID_SDK_ROOT`, and `platforms;android-37.1` + `build-tools;37.0.0`.
+  The CI `android` job is path-filtered on `android/**` and
+  `contracts/openapi-v1.json`, and the JVM tests include
+  `OpenApiContractTest` reading that contract (see
+  [`android/AGENTS.md`](../android/AGENTS.md)).
+- **Toolchain:** the ecosystem baseline is the hub's
+  `docs/toolchain-baseline.md`; this repo's pin ledger is
+  [`toolchain.md`](toolchain.md), enforced by `tests/test_version_trains.py`.
+  Dependency automation entries live in `.github/dependabot.yml` (three uv
+  lockfiles, npm `/web`, Docker `/` and `/mcp/dispatch-mcp`, docker-compose,
+  GitHub Actions and gitsubmodule).

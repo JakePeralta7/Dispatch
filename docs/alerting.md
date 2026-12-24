@@ -11,7 +11,7 @@ to Dispatch, and no rule depends on new Dispatch instrumentation (the
 readiness rule uses an existing endpoint via an optional operator
 prober, described below). The series semantics are the ones the
 existing `/metrics` endpoint already serves — see
-[Metrics](../README.md#metrics) in the README.
+[Metrics](operations.md#metrics).
 
 ## Scrape shape
 
@@ -26,10 +26,10 @@ scrape_configs:
 ```
 
 The job name `dispatch` above is the shape the rules below assume; the
-README's Metrics section defines the endpoint and series but no job
+the Metrics section of [`operations.md`](operations.md#metrics) defines the endpoint and series but no job
 name. `/metrics` is unauthenticated and reveals the route inventory and
 process statistics; restrict it at your reverse proxy or firewall so
-only your scraper can reach it (see [Metrics](../README.md#metrics)).
+only your scraper can reach it (see [Metrics](operations.md#metrics)).
 The default Compose publish is loopback (`127.0.0.1:8080` on the host;
 see `compose.yaml`), so a scraper on another host needs a reachable
 bind or proxy path in your deployment — adjust that in your own
@@ -377,8 +377,8 @@ of papered over with invented rules:
   tarball + manifest, manifest last) and exports nothing to
   `/metrics`; scheduling it and alerting on missing or stale sets are
   operator tooling wrapped around the producer from the outside (see
-  "Scheduling, encryption, shipping" in the README's Backup and
-  restore section). So there is deliberately **no backup-age alert
+  the "Scheduling, encryption, shipping" section of
+  [`backup-restore.md`](backup-restore.md)). So there is deliberately **no backup-age alert
   rule** here. Manual check instead — the newest manifest in your
   backup directory:
 

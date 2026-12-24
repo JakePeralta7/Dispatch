@@ -7,13 +7,17 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 - Install: `uv sync --group dev` (Python >= 3.14; creates `.venv`).
 - `check` (edit loop): `uv run ruff check . && uv run ruff format --check . && uv run mypy src`.
 - `check:commit`: the above plus `uv run pytest -q`.
-- `dispatch-client` is a real dependency pinned to `1.1.0` with a
-  monorepo path source (`../../clients/python` in `[tool.uv.sources]`);
-  `uv sync` installs it from the checkout, and after the PyPI release the
-  source override can be dropped. There is no legacy fallback: the suite
-  always runs against the shared client. TLS verification cannot be
-  disabled: `verify=False` is rejected by the facade and
-  `create_transport`.
+- `dispatch-client` is a real dependency pinned exactly to `1.1.0` with a
+  transient monorepo path source (`../../clients/python` in
+  `[tool.uv.sources]`); `uv sync` installs it from the checkout. Transition:
+  owner is the Dispatch repo maintainers (`@JakePeralta7`); removal trigger is
+  publishing `dispatch-client==1.1.0` to PyPI (via the tag-gated client
+  release) and then dropping the `[tool.uv.sources]` entry and re-locking so
+  the exact pin resolves from PyPI. Until then the MCP image must be built
+  from the Dispatch repo root so `clients/python` is inside the build context.
+  There is no legacy fallback: the suite always runs against the shared
+  client. TLS verification cannot be disabled: `verify=False` is rejected by
+  the facade and `create_transport`.
 - `integration` tier (live, opt-in): seed a local Dispatch first
   (`uv run python evals/seed.py` with `DISPATCH_URL` + a write-scope
   `DISPATCH_API_TOKEN`), then `DISPATCH_INTEGRATION=1 uv run pytest -q -m integration`.
@@ -315,6 +319,9 @@ Guidance for AI agents working on the dispatch-mcp codebase.
 | `.env.example` | Live | Adding or renaming an environment variable |
 | `pyproject.toml` | Live | Dependencies, scripts, Python version |
 | `AGENTS.md` | Live | Commands, layout, conventions, verification tiers |
+| `CHANGELOG.md` | Live | Independent `dispatch-mcp` release notes |
+| `../../docs/mcp.md` | Live | Subproject overview and path-dependency transition |
+| `../../docs/README.md` | Live | Dispatch documentation index |
 
 Code and this instruction file win over Live docs; Live docs win over
 `README.md` prose where they disagree. If you change a convention, change
@@ -332,6 +339,7 @@ the version first. There are no git release tags.
 To release: bump `version` in `pyproject.toml`, `_version.py`, the
 server-metadata assertion in `tests/test_runtime.py`, and the two version
 literals in `.github/workflows/release.yml` (the immutable-tag gate and the
-build-push tags); refresh `uv.lock` (`uv lock`) and the CHANGELOG note; run the
-`check:commit` tier; then merge to `main`. `tests/test_release_workflow.py`
+build-push tags); refresh `uv.lock` (`uv lock`) and the `CHANGELOG.md` note
+(`mcp/dispatch-mcp/CHANGELOG.md`; root `CHANGELOG.md` stays the umbrella); run
+the `check:commit` tier; then merge to `main`. `tests/test_release_workflow.py`
 fails if the workflow literals drift from `pyproject.toml`.

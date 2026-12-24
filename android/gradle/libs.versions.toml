@@ -1,5 +1,5 @@
 # Single source of truth for every dependency. Modules reference entries here;
-# add an entry (with a one-line justification in docs/toolchain.md) rather than
+# add an entry (with a one-line justification in docs/android/toolchain.md) rather than
 # hard-coding coordinates in a module build file.
 [versions]
 agp = "9.4.1"
@@ -42,7 +42,7 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 
-# Shared ui-components Android design system (exact pin; see docs/toolchain.md).
+# Shared ui-components Android design system (exact pin; see docs/android/toolchain.md).
 # Compose stays BOM-aligned by Dispatch; the kit publishes explicit Compose
 # versions that this build's BOM aligns.
 uiKitTokens = { module = "io.github.jakeperalta7.uicomponents:tokens", version.ref = "uiKit" }

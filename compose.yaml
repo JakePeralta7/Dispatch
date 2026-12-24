@@ -29,11 +29,11 @@ services:
       POSTGRES_USER: ${DATABASE_USERNAME:-dispatch}
       # Fail fast: starting without a database password is a configuration
       # error, never a silent default. Set DATABASE_PASSWORD in the shell
-      # or in a local `.env` (see README.md).
+      # or in a local `.env` (see docs/deployment.md).
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD before starting Dispatch}
       POSTGRES_DB: ${DATABASE_NAME:-dispatch}
-      # Connection-budget ceiling for every app pool (see README
-      # "Database connection budget"). Applied only when Postgres first
+      # Connection-budget ceiling for every app pool (see
+      # docs/database.md). Applied only when Postgres first
       # initialises an empty data directory; an existing pgdata volume
       # keeps its current setting until an operator runs ALTER SYSTEM +
       # restart (or recreates the volume from a backup).
@@ -43,7 +43,7 @@ services:
       # (/var/lib/postgresql/19/docker), so mount the parent directory.
       # An existing Postgres 18 volume (18/docker) is refused by the
       # Postgres 19 entrypoint; back it up and migrate before starting
-      # Postgres 19 (see README "Major-version upgrades").
+      # Postgres 19 (see docs/backup-restore.md#major-version-upgrades).
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -91,7 +91,7 @@ services:
       DISPATCH_SETTINGS_KEY: ${DISPATCH_SETTINGS_KEY:-}
       # Connection-pool budget (forwarded from the host; defaults match
       # app.config.Settings). Raising these requires re-checking the
-      # arithmetic against max_connections in README's budget section.
+      # arithmetic against max_connections in docs/database.md.
       DISPATCH_DB_POOL_SIZE: ${DISPATCH_DB_POOL_SIZE:-10}
       DISPATCH_DB_MAX_OVERFLOW: ${DISPATCH_DB_MAX_OVERFLOW:-5}
       DISPATCH_DB_POOL_TIMEOUT_SECONDS: ${DISPATCH_DB_POOL_TIMEOUT_SECONDS:-30}

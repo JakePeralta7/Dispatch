@@ -1,5 +1,5 @@
 """Explicit pool budget: engine kwargs from Settings and the documented
-arithmetic against Postgres ``max_connections`` (compose.yaml + README).
+arithmetic against Postgres ``max_connections`` (compose.yaml + docs/database.md).
 
 Unit cases build engines that never connect (the URLs are inert); the live
 case reads ``current_setting('statement_timeout')`` back from a real
@@ -172,11 +172,12 @@ def test_documented_budget_matches_code_and_compose() -> None:
     per_process = settings.db_pool_size + settings.db_max_overflow
     assert per_process == DEFAULT_POOL_SIZE + DEFAULT_MAX_OVERFLOW
 
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert str(max_connections) in readme
+    database_doc = (REPO_ROOT / "docs" / "database.md").read_text(encoding="utf-8")
+    assert str(max_connections) in database_doc
     for replicas in (1, 2, 4, 8):
         worst_case = replicas * per_process
         assert worst_case <= 0.7 * max_connections
-        assert re.search(rf"\|\s*{worst_case}\s*\|", readme), (
-            f"README budget table is missing the {replicas}-process worst case {worst_case}"
+        assert re.search(rf"\|\s*{worst_case}\s*\|", database_doc), (
+            f"docs/database.md budget table is missing the {replicas}-process "
+            f"worst case {worst_case}"
         )

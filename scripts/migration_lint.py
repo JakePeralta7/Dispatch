@@ -1,7 +1,8 @@
 """Static expand/contract lint for Alembic revisions.
 
 The database is upgraded in place by every replica at startup while old
-replicas are still serving (see the Schema migrations section of README.md), so an
+replicas are still serving (see the Schema migrations section of
+docs/development.md), so an
 Alembic ``upgrade()`` must be backward compatible with the previous release's
 code: expand first, contract in a later release. This script inspects each
 revision's ``upgrade()`` (and local helper functions it calls) with the AST

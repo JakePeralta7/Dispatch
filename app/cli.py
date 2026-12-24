@@ -9,7 +9,7 @@ never printed.
 backup writes a live backup set (pg_dump custom-format dump + attachments
 tarball + JSON manifest) via app.backup, while the app keeps running;
 scheduling, encryption and shipping of the finished set are operator
-tooling (see README "Backup and restore").
+tooling (see docs/backup-restore.md).
 
 storage-sweep lists objects in the attachment directory that no
 non-deleted attachment row references (true orphans, plus objects whose

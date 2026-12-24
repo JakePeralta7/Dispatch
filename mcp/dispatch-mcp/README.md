@@ -623,14 +623,23 @@ docker build -f mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .
 ```
 
 `dispatch_mcp.client` is a compatibility facade over the shared
-`dispatch_client` package, which is a real dependency pinned to `1.1.0` with a
-monorepo path source (`../../clients/python` in `[tool.uv.sources]`). `uv sync`
-installs it from the checkout; after the PyPI release the source override can
-be dropped. There is no legacy fallback client, and TLS verification cannot
-be disabled (`verify=False` is rejected).
+`dispatch_client` package, which is a real dependency pinned exactly to `1.1.0`
+with a transitional monorepo path source (`../../clients/python` in
+`[tool.uv.sources]`). `uv sync` installs it from the checkout. Owner: Dispatch
+repo maintainers (`@JakePeralta7`); removal trigger: once
+`dispatch-client==1.1.0` is published to PyPI (tag-gated release), drop the
+`[tool.uv.sources]` entry and re-lock so the exact pin resolves from PyPI.
+Until then the image must be built from the Dispatch repo root so
+`clients/python` is in the build context (`docker build -f
+mcp/dispatch-mcp/Dockerfile -t dispatch-mcp:dev .`). There is no legacy
+fallback client, and TLS verification cannot be disabled (`verify=False` is
+rejected).
 
 This subproject lives inside the Dispatch repo; commits are local-only on
-the `dispatch-mcp` branch and nothing is published.
+the `dispatch-mcp` branch and nothing is published. See
+[`../../docs/mcp.md`](../../docs/mcp.md), the
+[Dispatch docs index](../../docs/README.md), and
+[`CHANGELOG.md`](CHANGELOG.md) for the independent release notes.
 
 ## License
 

@@ -87,7 +87,8 @@ The one Gradle task that must stay green before review:
   start background and system bar icon appearance.
 - New UI copy lives in each module's `strings.xml` (plurals for counts);
   English-only in M0. A few pre-existing non-UI messages are still plain
-  English - see the localisation exceptions in `docs/toolchain.md`.
+  English - see the localisation exceptions in
+  [`docs/android/toolchain.md`](../docs/android/toolchain.md).
 
 ### Shared design kit
 
@@ -212,5 +213,6 @@ defaults: minSdk 33, Android-only, FCM behind an interface in M1.
 
 ## Documentation
 
-- [`docs/toolchain.md`](docs/toolchain.md) - exact versions and model strategy.
-- Dispatch `docs/android/` - shared subproject documentation and toolchain notes.
+- [`docs/android/toolchain.md`](../docs/android/toolchain.md) - exact versions and model strategy.
+- Dispatch `docs/` ([index](../docs/README.md)) - shared subproject documentation and operations runbooks.
+- Dispatch `AGENTS.md` / `README.md` - how this subproject fits the monorepo.

@@ -2,7 +2,9 @@
 
 Python client for the Dispatch task-board REST API (`/api/v1`), maintained in
 `clients/python` in the [Dispatch](https://github.com/JakePeralta7/Dispatch)
-repository.
+repository. Dispatch repo-wide documentation lives in the
+[docs index](../../docs/README.md); the canonical API contract and generated
+surface rules are in [`docs/api.md`](../../docs/api.md).
 
 The client is layered: a transport layer (httpx behind injectable protocols),
 an error hierarchy mapped to Dispatch's RFC 9457 problem envelope

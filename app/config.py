@@ -201,8 +201,8 @@ class Settings(BaseSettings):
         default=DEFAULT_DATABASE_URL,
         validation_alias=AliasChoices("DATABASE_URL", "DISPATCH_DATABASE_URL"),
     )
-    # Connection-pool budget (deployment plumbing; see README "Database
-    # connection budget" for the arithmetic against Postgres
+    # Connection-pool budget (deployment plumbing; see docs/database.md
+    # for the arithmetic against Postgres
     # ``max_connections``). ``app.db.create_engine`` defaults pin these same
     # values for URL-only callers. ``db_statement_timeout_ms`` is a per-
     # connection server-side query bound (0 disables); the migration role
@@ -348,7 +348,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DISPATCH_COOKIE_SECURE", "COOKIE_SECURE"),
     )
     # Optional single sign-on (OIDC authorization-code flow; see
-    # app/auth/oidc.py and the README "Single sign-on" section). Default OFF:
+    # app/auth/oidc.py and docs/access-and-authentication.md). Default OFF:
     # password login posture is unchanged until an operator enables it.
     # All values are generic deployment plumbing supplied by the operator;
     # nothing issuer-specific is baked in. The client secret follows the
@@ -388,8 +388,8 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=AliasChoices("DISPATCH_ENABLE_DOCS", "ENABLE_DOCS"),
     )
-    # Finite retention sweeps (DP8; see app/retention.py and the README
-    # "Retention sweeps" section). Default ON in code: activity/inbox
+    # Finite retention sweeps (DP8; see app/retention.py and the
+    # docs/operations.md retention section). Default ON in code: activity/inbox
     # rows older than retention_activity_days are deleted in bounded,
     # metered batches by the lifespan loop, and expired sessions are
     # purged on their own expires_at. Live-host enablement is the

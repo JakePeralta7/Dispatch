@@ -1,6 +1,9 @@
 # AGENTS.md
 
-Guidance for AI agents working on `dispatch-client` (`clients/python`).
+Guidance for AI agents working on `dispatch-client` (`clients/python`). The
+repo-wide docs index is [`../../docs/README.md`](../../docs/README.md); the
+canonical contract/generated-surface rules are in
+[`../../docs/api.md`](../../docs/api.md).
 
 ## This is an independent uv project
 

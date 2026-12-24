@@ -72,7 +72,7 @@ class Base(DeclarativeBase):
 
 
 # Explicit pool budget for every production engine (Ampy3 template; see
-# README "Database connection budget" for the arithmetic against Postgres
+# docs/database.md for the arithmetic against Postgres
 # ``max_connections=200`` in compose.yaml). This module stays settings-free:
 # callers pass numbers from ``app.config.Settings`` (see
 # :func:`create_engine_from_settings`), and these defaults pin the same

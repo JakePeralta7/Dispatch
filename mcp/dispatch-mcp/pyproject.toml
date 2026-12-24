@@ -6,8 +6,11 @@ readme = "README.md"
 requires-python = ">=3.14"
 license = { text = "MIT" }
 dependencies = [
-    # First-party client pinned exactly; the path source keeps the monorepo
-    # checkout resolvable until the PyPI release is published.
+    # First-party client pinned exactly. Transitional path source owned by
+    # the Dispatch repo maintainers (@JakePeralta7): remove [tool.uv.sources]
+    # and re-lock once dispatch-client==1.1.0 is published on PyPI (the
+    # tag-gated release); keep this exact pin. Until then build the MCP image
+    # from the Dispatch repo root so clients/python is in the build context.
     "dispatch-client==1.1.0",
     "mcp>=2.3,<3",
     "anyio>=4",
@@ -16,6 +19,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+# Transitional path dependency; owner: Dispatch repo maintainers
+# (@JakePeralta7). Removal trigger: dispatch-client==1.1.0 published on PyPI.
 dispatch-client = { path = "../../clients/python" }
 
 [project.scripts]

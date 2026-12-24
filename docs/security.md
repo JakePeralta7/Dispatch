@@ -4,6 +4,29 @@ This document is the reference for Dispatch's account-security surface. It
 covers what is stored, which state machine a login walks, what an operator can
 configure and what is deliberately out of scope.
 
+## Account security overview
+
+TOTP multi-factor authentication is available to every account at
+`/settings/security`: enroll with any authenticator app (secret +
+`otpauth://` provisioning URI), confirm a code, and keep ten single-use
+recovery codes (hashed at rest, regenerable with the password). The TOTP
+secret is encrypted with `DISPATCH_SETTINGS_KEY`; codes are replay-proof
+via a persisted time-step watermark. Instance admins choose the enforcement
+policy (`off`/`admins`/`all`) and grace period in Settings -> Security;
+after the grace window an unenrolled session is restricted to MFA setup.
+OIDC logins land on the same challenge page. The same page lists and revokes
+your sessions (one, all others, or all), and admins can do the same for any
+user plus a break-glass MFA reset.
+
+A dedicated security audit log (separate from task activity) records auth,
+MFA, password-reset, session, token, settings and admin events with source
+provenance and strictly redacted details. Admins browse and filter it at
+`/security-audit` and export CSV/NDJSON; retention defaults to 365 days.
+API tokens are refused on every MFA/session/admin-audit route, so MCP and the
+token client intentionally expose none of them. See the sections below for
+the full model, policies and deferred items (SCIM, passkeys, per-project
+token scopes).
+
 ## TOTP multi-factor authentication
 
 - **Enrollment** is self-service at `/settings/security` (API:

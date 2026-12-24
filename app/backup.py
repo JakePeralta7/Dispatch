@@ -7,7 +7,7 @@ directory, while the application keeps running. Scheduling, encryption
 and off-host shipping of the finished set are deliberately not done here:
 they belong to whatever external backup tooling the operator runs, and
 this module only defines the producer contract such tooling picks up.
-See README "Backup and restore".
+See docs/backup-restore.md.
 
 Consistency: pg_dump takes a single-transaction snapshot (repeatable
 read), so the dump is internally consistent at one point in time and the
@@ -38,7 +38,7 @@ Dispatch has no application encryption/signing key to pair with the dump
 (sessions, API tokens and the setup token are sha256-at-rest in the
 database; the CSRF secret is per-process and re-minted on boot), so the
 only separate-custody item is the deployment database credential itself
-(DATABASE_URL -- see README).
+(DATABASE_URL -- see docs/configuration.md).
 """
 
 from __future__ import annotations

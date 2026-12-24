@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
  * hand-written models plus a contract test that every consumed property
  * exists in `contracts/openapi-v1.json` (`OpenApiContractTest`). Generation was the
  * bigger risk in M0 (plugin availability, generated-code drift), so the
- * fallback is documented in docs/toolchain.md as the chosen path.
+ * fallback is documented in docs/android/toolchain.md as the chosen path.
  *
  * Unknown properties are ignored on purpose: the server may add fields. The
  * contract test keeps the *consumed* set honest, validates sanitized fixtures

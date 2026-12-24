@@ -13,7 +13,7 @@
 # patterns (postgresql_concurrently=True inside autocommit_block for indexes
 # on pre-existing tables, contract-stage timing for drops) or a line-scoped
 # "# migration-lint: waive MIG00X -- reason" pragma. See the Schema migrations
-# section of README.md.
+# section of docs/development.md.
 
 [[exemptions]]
 file = "0003_search_saved_filters.py"

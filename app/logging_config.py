@@ -18,7 +18,7 @@ credential-shaped values in messages, extras, and exception text never
 reach an emitted line. The one scoped exemption is the first-run bootstrap
 emission itself (setup_token=%s on logger dispatch.auth.setup,
 app/auth/setup.py): the operator retrieves the setup token by grepping the
-logs (README), and the token rotates per boot and is destroyed once setup
+logs (docs/deployment.md), and the token rotates per boot and is destroyed once setup
 completes. The exemption matches that exact logger+template pair only (see
 _is_bootstrap_emission in app/log_redaction.py); every other *_token= shape
 is redacted. Tests pin both directions.

@@ -1,6 +1,6 @@
 // The module list is fixed for M0 so parallel area work never edits this file.
 // Dependency direction (single source of truth, mirrored by check.sh's module
-// graph check and docs/toolchain.md):
+// graph check and docs/android/toolchain.md):
 //   :app -> every feature + :core + :server + :devtools
 //   :feature:* -> :core + :server        (no feature-to-feature edges)
 //   :server -> :core

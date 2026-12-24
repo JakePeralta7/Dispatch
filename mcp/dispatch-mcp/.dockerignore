@@ -1,12 +1,16 @@
 .venv
+.env
+.env.*
 __pycache__
 *.pyc
 .pytest_cache
+.mypy_cache
+.ruff_cache
 tests/
 *.egg-info
 dist/
 build/
 .git
-.github/
+.github
 Dockerfile
 AGENTS.md

@@ -465,7 +465,7 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # an ``/api/v1`` placement would be setup-gated. Schema-excluded like
     # the root probe aliases, so the exported OpenAPI spec is unchanged.
     # Restrict this endpoint at the reverse proxy in real deployments
-    # (see README "Metrics").
+    # (see docs/operations.md#metrics).
     @app.get("/metrics", include_in_schema=False)
     def metrics_endpoint(request: Request) -> Response:
         # Refresh the one domain gauge from live in-memory state (an O(1)
