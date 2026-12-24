@@ -145,8 +145,13 @@ The app is published on loopback only by default:
 `http://127.0.0.1:8080/`. Override the host bind/port with
 `DISPATCH_BIND_HOST` / `DISPATCH_PORT` in `.env` (e.g. `DISPATCH_PORT=9090`).
 Postgres state lives in the `pgdata` volume; uploaded files live in the
-`attachments` volume. Use a URL-safe `DATABASE_PASSWORD` — Compose assembles
-`DATABASE_URL` by interpolation and cannot percent-encode special characters.
+`attachments` volume. The volume is mounted at `/var/lib/postgresql` so
+Postgres 19 keeps its data under `19/docker`. An existing Postgres 18 `pgdata`
+volume (data under `18/docker`) is refused by the Postgres 19 entrypoint and
+is never upgraded in place: back it up and migrate before starting Postgres
+19 (see "Major-version upgrades" under Backup and restore). Use a URL-safe
+`DATABASE_PASSWORD` — Compose assembles `DATABASE_URL` by interpolation and
+cannot percent-encode special characters.
 
 Runtime settings are edited after setup in the instance-admin Settings UI.
 To save write-only secrets there (such as an OIDC client secret), also add a
@@ -958,6 +963,34 @@ anyone holding a set holds material worth attacking offline.
    adjusts it, `0` sweeps everything else) are skipped as possibly
    in-flight uploads.
 
+### Major-version upgrades
+
+A Postgres major version cannot read an older major's data directory in
+place. Postgres 19 stores its data under `/var/lib/postgresql/19/docker`; an
+existing Postgres 18 `pgdata` volume holds `/var/lib/postgresql/18/docker`,
+and the Postgres 19 official entrypoint refuses to start against it. Back up
+the old instance first — the live backup producer above runs on Postgres 18
+with a matching-or-newer `pg_dump` (and `pg_restore` for the later restore) —
+and preserve that backup (and the old volume where possible) until the
+upgraded instance is verified.
+
+Choose one path before starting Postgres 19:
+
+- **Dump and restore (recommended):** take a live backup set (plus
+  `pg_dumpall --globals-only` if custom roles/grants exist), stop the old
+  stack, and remove only the old `pgdata` volume (or use
+  `docker compose down -v` and restore both volumes from the verified backup
+  set, since it also removes `attachments`). Start Postgres 19 and restore
+  with the restore procedure above into a fresh volume.
+- **`pg_upgrade` / relocation:** with a full backup already taken, stop the
+  old stack and run `pg_upgrade` from the Postgres 18 binaries into the new
+  `19/docker` layout, or relocate the old data out of the paths the Postgres
+  19 entrypoint guards before starting it. Keep the old volume until the new
+  instance is verified; never point Postgres 19 at `18/docker`.
+
+Attachments live in the separate `attachments` volume and survive the
+database major upgrade; a full backup set includes them.
+
 ### Scheduling, encryption, shipping
 
 The producer deliberately stops at writing one finished, timestamped set
@@ -1164,8 +1197,16 @@ are not supported today regardless: realtime events travel over an
 in-process bus, so Compose pins exactly one app replica (see
 `AGENTS.md`); the multi-process rows are budget headroom only.
 
-> **Existing volumes:** `POSTGRES_INITDB_ARGS` is applied only when
-> Postgres first initialises an empty data directory. An existing
+> **Existing volumes (major upgrade):** the `pgdata` volume is mounted at
+> `/var/lib/postgresql`. Postgres 19 keeps its data under
+> `/var/lib/postgresql/19/docker`; an existing Postgres 18 volume
+> (`18/docker`) is refused by the Postgres 19 entrypoint and is not upgraded
+> in place. Back up and migrate via "Major-version upgrades" above before
+> starting Postgres 19, preserving the old data until the new instance is
+> verified.
+>
+> **Existing volumes (settings):** `POSTGRES_INITDB_ARGS` is applied only
+> when Postgres first initialises an empty data directory. An existing
 > `pgdata` volume keeps its current `max_connections` (the image default
 > when unset) until an operator runs
 > `ALTER SYSTEM SET max_connections = 200;` and restarts the `db`

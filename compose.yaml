@@ -41,6 +41,9 @@ services:
     volumes:
       # Postgres 19 keeps versioned data under /var/lib/postgresql
       # (/var/lib/postgresql/19/docker), so mount the parent directory.
+      # An existing Postgres 18 volume (18/docker) is refused by the
+      # Postgres 19 entrypoint; back it up and migrate before starting
+      # Postgres 19 (see README "Major-version upgrades").
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
