@@ -124,7 +124,7 @@ COMMANDS: list[tuple[str, ...]] = [
         'elif [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then\n'
         "  android=true\n"
         'elif git diff --name-only "$base" "${{ github.sha }}" '
-        "| grep -Eq '^(android/|web/openapi\\.json)'; then\n"
+        "| grep -Eq '^(android/|contracts/openapi-v1\\.json)'; then\n"
         "  android=true\n"
         "fi\n"
         'echo "android=$android" >> "$GITHUB_OUTPUT"',

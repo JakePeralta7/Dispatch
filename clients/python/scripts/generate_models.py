@@ -1,6 +1,6 @@
 """Generate the Dispatch wire models from the committed OpenAPI snapshot.
 
-Reads ``web/openapi.json`` from the Dispatch repository root and writes
+Reads ``contracts/openapi-v1.json`` from the Dispatch repository root and writes
 ``src/dispatch_client/models/_generated.py`` with the pinned
 ``datamodel-code-generator``. The output is deterministic (no timestamp header,
 explicit isolated ruff formatting), so regenerating and diffing is a meaningful
@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-OPENAPI_PATH = ROOT / "web" / "openapi.json"
+OPENAPI_PATH = ROOT / "contracts" / "openapi-v1.json"
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = PROJECT_DIR / "src" / "dispatch_client" / "models" / "_generated.py"
 

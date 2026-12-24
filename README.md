@@ -561,7 +561,7 @@ badges.
 
 | Section | Keys | Defaults | Apply behavior |
 | --- | --- | --- | --- |
-| General | `log_level` (enum `debug`/`info`/`warning`/`error`/`critical`), `enable_docs` (bool) | `info`, `false` | **restart_required**: persisted immediately, applied after the app process restarts (startup logging/docs wiring). Runtime docs are off by default; the OpenAPI spec is always exported at build time to `web/openapi.json`. |
+| General | `log_level` (enum `debug`/`info`/`warning`/`error`/`critical`), `enable_docs` (bool) | `info`, `false` | **restart_required**: persisted immediately, applied after the app process restarts (startup logging/docs wiring). Runtime docs are off by default; the OpenAPI spec is always exported at build time to `contracts/openapi-v1.json`. |
 | Single sign-on | `oidc_enabled`, `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret` (write-only), `oidc_redirect_uri` | `false`, empty strings | Request-scoped live in the single-replica process: a saved change applies on the next request without restart. Disabled or incomplete configuration fails closed (404/no issuer contact); URLs must be absolute http(s) URLs. |
 | Network and cookies | `trusted_proxies` (list of addresses/CIDRs), `cookie_secure` (bool) | `[]`, `false` | Request-time app checks read the saved snapshot live (proxy trust for client IP/login throttle/cookie/OIDC decisions, Secure-cookie posture). See the listener nuance below. |
 | Attachments | `attachment_max_bytes` (int >= 1) | `26214400` (25 MiB) | Request-scoped live: saved change caps the next upload. |
@@ -674,7 +674,7 @@ and offline support are M1. API tokens are created from the web UI
 (Settings -> API tokens, session-only) and the token-entry screen is
 `FLAG_SECURE`. Cleartext HTTP is allowed only for private/lab hosts, so an
 emulator can reach the compose stack at `http://10.0.2.2:8888` (or `:8080`).
-The Android CI job is path-filtered on `android/**` and `web/openapi.json`
+The Android CI job is path-filtered on `android/**` and `contracts/openapi-v1.json`
 and runs `android/scripts/check.sh` (`assembleDebug`, `lintDebug`,
 `testDebugUnitTest`, including an OpenAPI contract guard). No Firebase
 configuration exists in M0.

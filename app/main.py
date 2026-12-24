@@ -302,7 +302,7 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
             await engine.dispose()
 
     # The schema is exported at build time for the UI's types
-    # (`python -m app export-openapi` -> web/openapi.json); runtime docs
+    # (`python -m app export-openapi` -> contracts/openapi-v1.json); runtime docs
     # are served only when explicitly enabled (DISPATCH_ENABLE_DOCS=true).
     docs_enabled = resolved.enable_docs
     app = FastAPI(

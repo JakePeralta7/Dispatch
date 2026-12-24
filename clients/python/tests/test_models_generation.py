@@ -22,7 +22,7 @@ def _load_script() -> ModuleType:
 def test_script_reads_the_committed_snapshot() -> None:
     module = _load_script()
     assert module.ROOT == PROJECT.parents[1]
-    assert module.OPENAPI_PATH == module.ROOT / "web" / "openapi.json"
+    assert module.OPENAPI_PATH == module.ROOT / "contracts" / "openapi-v1.json"
     assert module.OPENAPI_PATH.is_file()
 
 

@@ -2,7 +2,7 @@
 
 Kotlin + Jetpack Compose + Material 3 client for a self-hosted Dispatch
 server. Lives in the Dispatch monorepo because it consumes the same
-`/api/v1` contract and the committed `web/openapi.json` as the web app,
+`/api/v1` contract and the committed `contracts/openapi-v1.json` as the web app,
 the Python client and the MCP server.
 
 **Status: M0 (first runnable slice), UI redesigned.** Read-only project/task
@@ -213,4 +213,4 @@ defaults: minSdk 33, Android-only, FCM behind an interface in M1.
 ## Documentation
 
 - [`docs/toolchain.md`](docs/toolchain.md) - exact versions and model strategy.
-- Dispatch `AGENTS.md` / `README.md` - how this subproject fits the monorepo.
+- Dispatch `docs/android/` - shared subproject documentation and toolchain notes.

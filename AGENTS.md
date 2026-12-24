@@ -26,7 +26,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   the module list is fixed in `android/settings.gradle.kts` and
   `android/scripts/check.sh` is the one check. It consumes the same
   `/api/v1` contract as the other clients, so a contract change must update
-  its DTOs/fixtures in the same PR (`web/openapi.json` is the shared source).
+  its DTOs/fixtures in the same PR (`contracts/openapi-v1.json` is the shared source).
   It contains no server code and never touches the database.
 - Keep the flat `app/` layout, one responsibility per module, short lowercase
   `snake_case` module names, `CapWords` classes, `Error`-suffixed exceptions.
@@ -176,10 +176,10 @@ task by task — check what exists at HEAD before assuming a feature works.
 - Android (`android/`): `scripts/check.sh` runs `assembleDebug`,
   `lintDebug` and `testDebugUnitTest` with JDK 17+, `ANDROID_HOME`, and
   `platforms;android-37.1` + `build-tools;37.0.0`. The CI `android` job is
-  path-filtered on `android/**` and `web/openapi.json`; `tools/verify.py`
+  path-filtered on `android/**` and `contracts/openapi-v1.json`; `tools/verify.py`
   mirrors it and reports an explicit skip with exit code 2 (incomplete,
   never a pass) when no Android SDK is configured. The JVM tests include the
-  `web/openapi.json` contract guard, so a consumed endpoint or property
+  `contracts/openapi-v1.json` contract guard, so a consumed endpoint or property
   cannot disappear silently.
 
 ## Sibling repos worth copying from (read, then write your own code)

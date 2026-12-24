@@ -117,7 +117,7 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 - Pagination normalization for `Items[...]` envelopes, bare arrays,
   `x-total-count` and body `total_count`, with `limit + 1` probing and a hard
   row cap.
-- Generated Pydantic wire models from Dispatch's committed `web/openapi.json`
+- Generated Pydantic wire models from Dispatch's committed `contracts/openapi-v1.json`
   plus the task-model re-exports used by the registry.
 - Test doubles (`FakeTransport`, `RecordedTransport`, `make_response`) in
   `dispatch_client.testing`.
@@ -134,4 +134,4 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 - `DispatchClient` and `AsyncDispatchClient` facades plus typed `auth`,
   `projects`, `statuses` and `tasks` resources, with sync/async parity tests.
 - `scripts/check_openapi_contract.py` cross-checking registered operations,
-  path parameters and wire models against `web/openapi.json`.
+  path parameters and wire models against `contracts/openapi-v1.json`.

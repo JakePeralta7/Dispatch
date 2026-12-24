@@ -51,16 +51,16 @@ justification when its M1 feature lands.
 
 ## API models and contract guard
 
-The plan allowed either generated Kotlin models from `web/openapi.json` or
+The plan allowed either generated Kotlin models from `contracts/openapi-v1.json` or
 hand-written DTOs with a contract test. **M0 takes the documented fallback:**
 
 - `:server` DTOs are hand-written and cover exactly the fields the app
   consumes (`model/Models.kt`).
 - `OpenApiContractTest` (a normal JVM unit test) reads the committed
-  `web/openapi.json` and `contract/consumed-api.json` and fails if a consumed
+  `contracts/openapi-v1.json` and `contract/consumed-api.json` and fails if a consumed
   path, schema or property disappeared, or if a sanitized fixture uses an
   undeclared property. Fixtures are also decoded into the DTOs.
-- The Android CI job is path-filtered on `web/openapi.json` as well as
+- The Android CI job is path-filtered on `contracts/openapi-v1.json` as well as
   `android/**`, so a server contract change cannot silently skip the guard.
 
 Generation can replace this later without touching the HTTP layer.

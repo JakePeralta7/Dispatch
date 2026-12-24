@@ -18,7 +18,7 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
 - Registry: `uv run python -m dispatch_client.registry --check` prints the
   operation table and validates it.
 - API contract: `uv run python scripts/check_openapi_contract.py` cross-checks
-  the registry against `web/openapi.json` (registered-but-missing is a failure,
+  the registry against `contracts/openapi-v1.json` (registered-but-missing is a failure,
   snapshot-but-unregistered is a warning).
 - Tests: `uv run pytest -q` (no network, no real sleeps).
 - Regenerate wire models: `uv run python scripts/generate_models.py`; commit the
@@ -29,7 +29,7 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
 ## Layout
 
 - `src/dispatch_client/models/` -- generated wire models only (`_generated.py`
-  comes from `web/openapi.json`; never hand-edit it). `tasks.py` re-exports the
+  comes from `contracts/openapi-v1.json`; never hand-edit it). `tasks.py` re-exports the
   task models.
 - `src/dispatch_client/errors.py` -- the error hierarchy and the single
   envelope parser.
@@ -49,9 +49,9 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
   `executor.execute(operation_id, ...)`; each class declares `operation_ids`.
 - `src/dispatch_client/client.py` -- `DispatchClient` / `AsyncDispatchClient`.
 - `src/dispatch_client/testing.py` -- fake transports for consumers' tests.
-- `scripts/generate_models.py` -- reads `../../web/openapi.json`, writes
+- `scripts/generate_models.py` -- reads `../../contracts/openapi-v1.json`, writes
   `models/_generated.py`.
-- `scripts/check_openapi_contract.py` -- registry vs `web/openapi.json`
+- `scripts/check_openapi_contract.py` -- registry vs `contracts/openapi-v1.json`
   coverage, path parameters and model/required-field checks.
 
 Layering (enforced by import-linter): models at the bottom, then errors,

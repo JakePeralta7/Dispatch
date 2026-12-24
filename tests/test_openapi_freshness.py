@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_committed_openapi_json_is_fresh() -> None:
-    """web/openapi.json must be byte-identical to a fresh app export."""
+    """contracts/openapi-v1.json must be byte-identical to a fresh app export."""
     from app.main import app
 
     rendered = json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n"
-    stored = (ROOT / "web" / "openapi.json").read_text(encoding="utf-8")
+    stored = (ROOT / "contracts" / "openapi-v1.json").read_text(encoding="utf-8")
     assert stored == rendered

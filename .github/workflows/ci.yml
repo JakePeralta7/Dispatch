@@ -184,7 +184,7 @@ jobs:
   # mirrored in tools/verify.py with a clients/python cwd element
   # (enforced by tests/test_ci_parity.py, same as the jobs above). The
   # OpenAPI contract check runs here too (it needs only the committed
-  # web/openapi.json), so there is no separate contract job.
+  # contracts/openapi-v1.json), so there is no separate contract job.
   dispatch-client:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -261,7 +261,7 @@ jobs:
             android=false
           elif [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             android=true
-          elif git diff --name-only "$base" "${{ github.sha }}" | grep -Eq '^(android/|web/openapi\.json)'; then
+          elif git diff --name-only "$base" "${{ github.sha }}" | grep -Eq '^(android/|contracts/openapi-v1\.json)'; then
             android=true
           fi
           echo "android=$android" >> "$GITHUB_OUTPUT"

@@ -33,7 +33,7 @@ def main() -> int:
 
 
 def export_openapi(*, check: bool = False) -> int:
-    """Write deterministic ``web/openapi.json`` (sorted keys, indent 2).
+    """Write deterministic ``contracts/openapi-v1.json`` (sorted keys, indent 2).
 
     The web UI's generated TypeScript types (``web/src/api/schema.d.ts``)
     are built from this file by ``pnpm --dir web gen:api``; the verify
@@ -44,7 +44,7 @@ def export_openapi(*, check: bool = False) -> int:
     """
     from app.main import app as fastapi_app
 
-    target = Path(__file__).resolve().parents[1] / "web" / "openapi.json"
+    target = Path(__file__).resolve().parents[1] / "contracts" / "openapi-v1.json"
     rendered = json.dumps(fastapi_app.openapi(), indent=2, sort_keys=True) + "\n"
     if check:
         stored = target.read_text(encoding="utf-8") if target.exists() else ""

@@ -2,7 +2,7 @@
  * API types used by the UI (catalog F4 step 2).
  *
  * Every HTTP request/response shape is an alias of the generated
- * OpenAPI types in './schema' (pnpm run gen:api -> openapi.json +
+ * OpenAPI types in './schema' (pnpm run gen:api -> contracts/openapi-v1.json +
  * schema.d.ts, tool pinned in web/gen-api), so these cannot drift
  * from the server. Names match the previous hand-mirrored types in
  * hooks.ts/upload.ts, so call sites did not change. The check:api

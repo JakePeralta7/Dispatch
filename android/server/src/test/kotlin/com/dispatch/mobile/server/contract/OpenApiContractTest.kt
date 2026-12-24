@@ -23,19 +23,19 @@ import org.junit.Test
 /**
  * Contract guard for the hand-written DTOs (the documented M0 fallback for
  * generated models): every consumed schema property and endpoint must still
- * exist in the committed `web/openapi.json`, and every sanitized fixture is
+ * exist in the committed `contracts/openapi-v1.json`, and every sanitized fixture is
  * validated recursively against its OpenAPI schema (nested objects, arrays,
  * `$ref`, `anyOf`, primitive types) before it is decoded into the DTOs. Runs
  * in the normal JVM unit tests, so a server contract change that misses the
  * Android models fails the Android job (which is path-filtered on
- * web/openapi.json too).
+ * contracts/openapi-v1.json too).
  */
 class OpenApiContractTest {
     private val root: File = sequenceOf(
-        File("../../web/openapi.json"),
-        File("../web/openapi.json"),
-        File("web/openapi.json"),
-    ).firstOrNull { it.isFile } ?: error("web/openapi.json not found from the test working directory")
+        File("../../contracts/openapi-v1.json"),
+        File("../contracts/openapi-v1.json"),
+        File("contracts/openapi-v1.json"),
+    ).firstOrNull { it.isFile } ?: error("contracts/openapi-v1.json not found from the test working directory")
 
     private val spec: JsonObject = DispatchJson.default.parseToJsonElement(root.readText()).jsonObject
 

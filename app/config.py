@@ -382,7 +382,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DISPATCH_LOG_LEVEL", "LOG_LEVEL"),
     )
     # Runtime OpenAPI docs (/docs, /redoc, /openapi.json) are disabled by
-    # default: the spec is exported at build time to web/openapi.json for
+    # default: the spec is exported at build time to contracts/openapi-v1.json for
     # the UI's generated types. Set true only for local/trusted debugging.
     enable_docs: bool = Field(
         default=False,

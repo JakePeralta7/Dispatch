@@ -1,6 +1,6 @@
 """Cross-check the operation registry against the committed OpenAPI snapshot.
 
-Reads ``web/openapi.json`` from the Dispatch repository root (``ROOT`` is
+Reads ``contracts/openapi-v1.json`` from the Dispatch repository root (``ROOT`` is
 ``parents[3]``, the same anchor as ``generate_models.py``) and verifies:
 
 - every registered ``(method, path)`` exists in the snapshot (a **failure**);
@@ -33,7 +33,7 @@ from dispatch_client.registry import Operation, OperationRegistry, path_placehol
 from dispatch_client.resources import typed_operation_ids
 
 ROOT = Path(__file__).resolve().parents[3]
-OPENAPI_PATH = ROOT / "web" / "openapi.json"
+OPENAPI_PATH = ROOT / "contracts" / "openapi-v1.json"
 API_PREFIX = "/api/v1"
 HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "head", "options", "trace"})
 
@@ -67,7 +67,8 @@ def check_contract(registry: OperationRegistry, snapshot: Mapping[str, Any]) -> 
         document = (paths.get(key) or {}).get(method)
         if document is None:
             report.failures.append(
-                f"{operation.id}: {operation.method} {key} is missing from web/openapi.json"
+                f"{operation.id}: {operation.method} {key} is missing from "
+                "contracts/openapi-v1.json"
             )
             continue
         _check_path_parameters(operation, key, document, snapshot, report)
@@ -160,7 +161,7 @@ def _check_model(
     schema = schema_index.get(_normalize(name))
     if schema is None:
         report.failures.append(
-            f"{operation_id}: {role} model {name} has no schema in web/openapi.json"
+            f"{operation_id}: {role} model {name} has no schema in contracts/openapi-v1.json"
         )
         return
     generated_required = {
@@ -192,7 +193,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--openapi",
         type=Path,
         default=OPENAPI_PATH,
-        help="OpenAPI snapshot to check (default: web/openapi.json)",
+        help="OpenAPI snapshot to check (default: contracts/openapi-v1.json)",
     )
     args = parser.parse_args(argv)
     snapshot = json.loads(args.openapi.read_text(encoding="utf-8"))

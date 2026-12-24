@@ -151,7 +151,7 @@ def test_verify_command_without_ci_step_is_reported_missing() -> None:
 def test_android_job_is_path_filtered_and_mirrored() -> None:
     ci_text = CI_PATH.read_text(encoding="utf-8")
     assert "needs.changes.outputs.android == 'true'" in ci_text
-    assert "^(android/|web/openapi\\.json)" in ci_text
+    assert "^(android/|contracts/openapi-v1\\.json)" in ci_text
     assert "bash scripts/check.sh" in ci_text
     verify_text = VERIFY_PATH.read_text(encoding="utf-8")
     assert "bash scripts/check.sh" in verify_text

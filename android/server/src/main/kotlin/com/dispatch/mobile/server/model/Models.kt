@@ -9,13 +9,13 @@ import kotlinx.serialization.json.Json
  *
  * The plan offered OpenAPI generation with a pinned plugin or this fallback:
  * hand-written models plus a contract test that every consumed property
- * exists in `web/openapi.json` (`OpenApiContractTest`). Generation was the
+ * exists in `contracts/openapi-v1.json` (`OpenApiContractTest`). Generation was the
  * bigger risk in M0 (plugin availability, generated-code drift), so the
  * fallback is documented in docs/toolchain.md as the chosen path.
  *
  * Unknown properties are ignored on purpose: the server may add fields. The
  * contract test keeps the *consumed* set honest, validates sanitized fixtures
- * recursively against `web/openapi.json` and decodes them into these DTOs.
+ * recursively against `contracts/openapi-v1.json` and decodes them into these DTOs.
  */
 @Serializable
 data class UserRef(
@@ -124,7 +124,7 @@ data class FieldError(
     val detail: String = "",
 )
 
-/** Canonical problem+json envelope (ErrorResponse in web/openapi.json). */
+/** Canonical problem+json envelope (ErrorResponse in contracts/openapi-v1.json). */
 @Serializable
 data class Problem(
     val type: String? = null,
