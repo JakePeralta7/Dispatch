@@ -876,7 +876,7 @@ anyone holding a set holds material worth attacking offline.
    docker compose down -v
    docker compose up -d db
    docker compose exec -T db pg_restore -U dispatch -d dispatch --no-owner < <stamp>-dispatch.dump
-   docker run --rm -v dispatch_attachments:/dst -v "$PWD/backups:/src" postgres:18-alpine \
+   docker run --rm -v dispatch_attachments:/dst -v "$PWD/backups:/src" postgres:19-alpine \
      tar xzf /src/<stamp>-attachments.tar.gz -C /dst
    docker compose up -d
    ```
@@ -1240,12 +1240,12 @@ python tools/verify.py   # the full CI gate: lockfile, lint, format, types, test
 python -m app            # run the backend directly (reads .env / environment); mounts web/dist if present
 ```
 
-Tests run against real PostgreSQL 18 (there is no SQLite path). For the test
-step, `tools/verify.py` starts a throwaway `postgres:18-alpine` container on a
+Tests run against real PostgreSQL 19 (there is no SQLite path). For the test
+step, `tools/verify.py` starts a throwaway `postgres:19-alpine` container on a
 free loopback port — the same digest `compose.yaml` deploys — and removes it
 afterwards; CI mirrors this with a `services: postgres` container. Both use the
 `dispatch_test` database. To use an existing server instead, set
-`DISPATCH_TEST_DATABASE_URL` to a PostgreSQL 18 database whose name contains
+`DISPATCH_TEST_DATABASE_URL` to a PostgreSQL 19 database whose name contains
 `_test` (for example `postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test`)
 before running `uv run pytest`. The fixtures truncate every table and the
 migration tests drop the `public` schema, so the suite refuses any database

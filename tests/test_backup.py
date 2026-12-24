@@ -56,7 +56,7 @@ _DATABASE_URL = (
 )
 _PAYLOAD = b"PGDMP-stub-dump-bytes"
 _STAMP = "099_test_head"
-_SERVER_VERSION_NUM = 180007
+_SERVER_VERSION_NUM = 190007
 _CLI_SENTINEL = "cli-password-sentinel-value"
 
 
@@ -65,7 +65,7 @@ def _install_stub_pg_dump(
     *,
     fail: bool = False,
     stderr_text: str | None = None,
-    major: int = 18,
+    major: int = 19,
 ) -> dict[str, object]:
     """Stub pg_dump: answers --version, records argv/env, writes payload."""
 
@@ -212,7 +212,7 @@ def test_dispatch_manifest_matches_quoin_backup_producer_for_same_fixture(
     def package_runner(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         if argv[1:] == ["--version"]:
             return subprocess.CompletedProcess(
-                argv, 0, stdout="pg_dump (PostgreSQL) 18.7)\n", stderr=""
+                argv, 0, stdout="pg_dump (PostgreSQL) 19.7)\n", stderr=""
             )
         Path(argv[argv.index("-f") + 1]).write_bytes(_PAYLOAD)
         return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
@@ -461,19 +461,19 @@ def test_stamp_precheck_fails_before_any_output(
 def test_pg_dump_version_mismatch_fails_before_publish(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _install_stub_pg_dump(monkeypatch, major=17)
+    _install_stub_pg_dump(monkeypatch, major=18)
     _stub_facts(monkeypatch)
     out_dir = tmp_path / "out"
-    with pytest.raises(BackupError, match="cannot dump server major 18"):
+    with pytest.raises(BackupError, match="cannot dump server major 19"):
         _run_producer(tmp_path, out_dir=out_dir)
     assert not out_dir.exists()
 
 
 def test_newer_pg_dump_major_is_allowed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_stub_pg_dump(monkeypatch, major=19)
+    _install_stub_pg_dump(monkeypatch, major=20)
     _stub_facts(monkeypatch)
     result = _run_producer(tmp_path)
-    assert result.pg_dump_major == 19
+    assert result.pg_dump_major == 20
     assert result.server_version_num == _SERVER_VERSION_NUM
 
 
@@ -610,7 +610,7 @@ def _pg_dump_major_or_none() -> int | None:
 
 
 _REAL_PG_READY = (
-    bool(os.environ.get("DISPATCH_TEST_DATABASE_URL")) and (_pg_dump_major_or_none() or 0) >= 18
+    bool(os.environ.get("DISPATCH_TEST_DATABASE_URL")) and (_pg_dump_major_or_none() or 0) >= 19
 )
 
 _REAL_PG_SKIP = pytest.mark.skipif(

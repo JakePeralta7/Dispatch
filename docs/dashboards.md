@@ -101,7 +101,7 @@ completion reports, `ix_task_assignee_user_task` for workload, and the
 custom-field projection indexes.
 
 Target p95 for a dashboard data request with six widgets is 250 ms at 10k
-tasks on the reference PostgreSQL 18 deployment. The performance test seeds
+tasks on the reference PostgreSQL 19 deployment. The performance test seeds
 1200 tasks and asserts a deliberately loose 2 s bound so CI catches an
 accidental N+1 or full-table blow-up without being flaky.
 

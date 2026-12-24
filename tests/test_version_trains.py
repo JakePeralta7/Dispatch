@@ -127,6 +127,8 @@ _CI_PNPM = re.compile(
     r"uses:\s*pnpm/action-setup@[0-9a-f]{40}[^\n]*\n\s+with:\s*\n\s+version:\s*(\S+)"
 )
 _POSTGRES_IMAGE = re.compile(r"image:\s*(postgres:\S+)")
+_PINNED_POSTGRES_IMAGE = re.compile(r"postgres:(\d+)-alpine@sha256:[0-9a-f]{64}")
+_DOCKER_PG_CLIENT = re.compile(r"postgresql-client-(\d+)\b")
 _DOCKER_UV = re.compile(r"ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}")
 _PACKAGE_MANAGER = re.compile(r"pnpm@(\S+)")
 
@@ -332,6 +334,32 @@ def test_postgres_image_matches_compose_and_documentation() -> None:
         f"docs/toolchain.md: PostgreSQL image records {documented} "
         f"but ci.yml/compose.yaml use {ci_images[0]}"
     )
+
+
+def test_dockerfile_postgres_client_major_matches_server_image() -> None:
+    ci_images = _postgres_images(CI_PATH)
+    assert len(ci_images) == 1, (
+        f".github/workflows/ci.yml: expected one Postgres image, found {ci_images!r}"
+    )
+    image = _PINNED_POSTGRES_IMAGE.fullmatch(ci_images[0])
+    assert image is not None, (
+        "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_images[0])
+    )
+    server_major = image.group(1)
+    clients = _DOCKER_PG_CLIENT.findall(DOCKERFILE_PATH.read_text(encoding="utf-8"))
+    assert clients, "Dockerfile: no postgresql-client-<major> package installed"
+    assert set(clients) == {server_major}, (
+        f"Dockerfile PostgreSQL client major {clients!r} != server image major {server_major!r}"
+    )
+
+
+def test_compose_mounts_versioned_postgres_parent_directory() -> None:
+    compose = COMPOSE_PATH.read_text(encoding="utf-8")
+    assert re.search(r"^\s*-\s*pgdata:/var/lib/postgresql\s*$", compose, re.MULTILINE), (
+        "compose.yaml: pgdata must mount /var/lib/postgresql so Postgres 19 keeps "
+        "its versioned data directory inside the named volume"
+    )
+    assert "/var/lib/postgresql/data" not in compose
 
 
 def test_pnpm_version_matches_package_json_and_documentation() -> None:

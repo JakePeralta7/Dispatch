@@ -13,7 +13,7 @@ compose value and this document in the same commit.
 | `Python floor` | `>=3.14` | `pyproject.toml` `requires-python` |
 | `Node runtime` | `26` | `.github/workflows/ci.yml`, `Dockerfile` |
 | `pnpm` | `12.21.0` | `.github/workflows/ci.yml`, `web/package.json`, `Dockerfile` |
-| `PostgreSQL image` | `postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | `.github/workflows/ci.yml`, `compose.yaml` |
+| `PostgreSQL image` | `postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8` | `.github/workflows/ci.yml`, `compose.yaml` |
 | `setup-uv action` | `v10.4.2@36300bab3f61b84e19f32b6bd26b7897f3c7e951` | `.github/workflows/ci.yml` |
 | `setup-node action` | `v7.2.0@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | `.github/workflows/ci.yml` |
 | `setup-java action` | `v4.9.1@cf277c60eb25467037889841efdb72551f06f6c3` | `.github/workflows/ci.yml` |

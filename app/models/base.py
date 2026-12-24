@@ -1,6 +1,6 @@
 """Shared ORM building blocks: timestamps, soft delete, enum-string domains.
 
-PostgreSQL 18 is the only database, so JSON columns use ``JSONB`` directly and
+PostgreSQL 19 is the only database, so JSON columns use ``JSONB`` directly and
 enum-like domains are ``String`` columns guarded by named ``CHECK`` constraints
 (this task is the naming authority for the tables Tasks 4-13 build on).
 

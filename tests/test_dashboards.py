@@ -518,7 +518,7 @@ async def test_completion_over_time_and_timezone(authed_client, db_session) -> N
         ]
         # New York is UTC-5: the two 02:00/03:00 UTC completions fall on Jan 1.
         # A minimal PostgreSQL install may ship without the IANA tz database
-        # (pg_timezone_names empty); CI's postgres:18 image has it, so only
+        # (pg_timezone_names empty); CI's postgres:19 image has it, so only
         # assert when the server can resolve the name.
         try:
             known_zones = set(

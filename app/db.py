@@ -1,6 +1,6 @@
 """Async database engine/session plumbing and startup schema initialisation.
 
-PostgreSQL 18 is the only database: Alembic exclusively owns the schema (there
+PostgreSQL 19 is the only database: Alembic exclusively owns the schema (there
 is no ``create_all`` path in the application). Nothing here is an import-time
 singleton -- :func:`create_engine` and :func:`create_session_factory` take an
 explicit URL, the FastAPI lifespan owns the process-wide instances on

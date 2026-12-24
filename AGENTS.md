@@ -12,7 +12,7 @@ task by task — check what exists at HEAD before assuming a feature works.
   `app/__main__.py` -> `create_app()` under uvicorn. `alembic/` lives at the repo
   root (Task 3). The React SPA lives in `web/` (added in Task 2, served by the
   backend in Task 8).
-- `compose.yaml` is the deployment entrypoint: `app` + Postgres 18 `db` only,
+- `compose.yaml` is the deployment entrypoint: `app` + Postgres 19 `db` only,
   named volumes `pgdata` and `attachments`. `.env` is gitignored and holds
   bootstrap deployment secrets/overrides (`DATABASE_PASSWORD` required,
   optional `DISPATCH_SETTINGS_KEY`; see `.env.example`); runtime settings are
@@ -135,10 +135,10 @@ task by task — check what exists at HEAD before assuming a feature works.
   `subprocess` argv lists (no shell), so it runs unchanged on Windows and
   Linux. Frontend entries carry a `web` cwd element in the `COMMANDS` table;
   dispatch-mcp entries carry an `mcp/dispatch-mcp` cwd element.
-- Tests use real PostgreSQL 18 only -- no SQLite, no `create_all` fallback,
+- Tests use real PostgreSQL 19 only -- no SQLite, no `create_all` fallback,
   no skipped database tests. The test step reads
   `DISPATCH_TEST_DATABASE_URL`; `tools/verify.py` provisions a throwaway
-  digest-pinned `postgres:18-alpine` container (removed afterwards, including
+  digest-pinned `postgres:19-alpine` container (removed afterwards, including
   on failure) when it is unset, and CI supplies a `services: postgres`
   container; both name the database `dispatch_test`. Destructive fixtures
   (per-test truncation, migration schema resets) refuse a database whose name

@@ -8,9 +8,9 @@ step that is not mirrored here (and when this list gains one CI does not
 have). Commands run as argv lists via `subprocess.run` with no shell, so
 the script behaves identically on Windows and Linux.
 
-The test step needs PostgreSQL 18 (the only supported database). When
+The test step needs PostgreSQL 19 (the only supported database). When
 `DISPATCH_TEST_DATABASE_URL` is set it is used as-is (CI passes its service
-container). Otherwise this script starts a throwaway `postgres:18-alpine`
+container). Otherwise this script starts a throwaway `postgres:19-alpine`
 container -- digest-pinned to the same image `compose.yaml` deploys -- on a
 Docker-assigned loopback port, waits until it accepts connections, runs the
 tests against it, and always removes the container afterwards. No Docker and
@@ -148,8 +148,8 @@ _POSTGRES_IMAGE = re.compile(
 _NO_DATABASE_MESSAGE = (
     f"Cannot run the test suite: {TEST_DATABASE_URL_ENV} is not set and Docker "
     "is not available.\n\n"
-    "Start Docker (verify.py provisions a throwaway postgres:18-alpine container), "
-    f"or set {TEST_DATABASE_URL_ENV} to an empty PostgreSQL 18 database, for example:\n"
+    "Start Docker (verify.py provisions a throwaway postgres:19-alpine container), "
+    f"or set {TEST_DATABASE_URL_ENV} to an empty PostgreSQL 19 database, for example:\n"
     "  postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch"
 )
 

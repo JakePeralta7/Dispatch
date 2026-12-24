@@ -4,7 +4,7 @@ Mirrors ``app/models`` exactly (same columns, nullability, defaults,
 constraint names via the metadata naming convention, indexes). Unnamed
 constraints rely on the naming convention that Alembic takes from
 ``target_metadata``; explicitly named ones match the models verbatim.
-PostgreSQL 18 is the only database, so JSON columns are ``JSONB`` and the
+PostgreSQL 19 is the only database, so JSON columns are ``JSONB`` and the
 project-key domain is a native regular-expression CHECK.
 
 Revision ID: 0001

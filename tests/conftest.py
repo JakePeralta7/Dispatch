@@ -1,9 +1,9 @@
 """Shared fixtures: settings isolation, the app, and a real Postgres test DB.
 
-PostgreSQL 18 is the only database, in production and in tests. The suite reads
+PostgreSQL 19 is the only database, in production and in tests. The suite reads
 ``DISPATCH_TEST_DATABASE_URL``: ``tools/verify.py`` provisions a throwaway
-``postgres:18-alpine`` container and exports it, CI supplies its service
-container, and a developer may point it at an empty Postgres 18 database.
+``postgres:19-alpine`` container and exports it, CI supplies its service
+container, and a developer may point it at an empty Postgres 19 database.
 
 Because the fixtures truncate every table and the migration tests drop the
 ``public`` schema, the guard (:func:`ensure_destructive_database`) refuses any
@@ -43,8 +43,8 @@ TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"
 
 _MISSING_URL_MESSAGE = (
     f"{TEST_DATABASE_URL_ENV} is not set. The test suite runs against real "
-    "PostgreSQL 18: run `python tools/verify.py` (it provisions a throwaway "
-    f"container), or point {TEST_DATABASE_URL_ENV} at an empty PostgreSQL 18 "
+    "PostgreSQL 19: run `python tools/verify.py` (it provisions a throwaway "
+    f"container), or point {TEST_DATABASE_URL_ENV} at an empty PostgreSQL 19 "
     "database named like `dispatch_test` (the name must contain `_test`), e.g. "
     "postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test."
 )
@@ -241,7 +241,7 @@ def _test_database_url() -> str:
     if not raw.startswith("postgresql+asyncpg://"):
         raise pytest.UsageError(
             f"{TEST_DATABASE_URL_ENV} must be a PostgreSQL URL "
-            f"(got a non-postgres scheme); PostgreSQL 18 is the only supported database."
+            f"(got a non-postgres scheme); PostgreSQL 19 is the only supported database."
         )
     return raw
 
