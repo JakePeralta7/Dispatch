@@ -80,7 +80,11 @@ Run from `web/` (pnpm version pinned by `packageManager`, currently
 ## Layout pointers
 
 - `src/` application source; generated API types in `src/api/schema.d.ts`
-  (do not edit); query keys in `src/api/queryKeys.ts`.
+  (do not edit); query keys in `src/api/queryKeys.ts`. Generated feature
+  metadata in `src/features/automation-metadata.generated.ts` and
+  `src/features/dashboard-widget-metadata.generated.ts` is rendered from the
+  backend registries by `uv run python tools/generate_ui_metadata.py`; never
+  hand-edit it.
 - `e2e/` Playwright tests; `scripts/` host checks/icon generator;
   `gen-api/` pinned `openapi-typescript` workspace package;
   `public/` static assets (manifest, `sw.js`, `offline.html`, generated PNG

@@ -15,9 +15,7 @@ endpoint and the tests all score a rule through the same pure matcher.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
-from dataclasses import field as dataclass_field
-from datetime import date, datetime
+from datetime import date
 from typing import cast
 
 from sqlalchemy import func, or_, select, text
@@ -28,36 +26,35 @@ from app.errors import AppError, conflict, not_found, validation_error
 from app.models import (
     AutomationRule,
     AutomationRun,
-    Board,
-    CustomField,
     Project,
-    ProjectCustomField,
     SchedulerJob,
-    Tag,
     Task,
     TaskAssignee,
     TaskStatus,
     TaskTag,
     User,
-    WebhookSubscription,
     Workspace,
     utcnow,
 )
 from app.schemas.automations import (
     AutomationAction,
     AutomationActionPreview,
+    AutomationActionSpecRead,
     AutomationCatalogRead,
     AutomationCondition,
     AutomationConditionResult,
     AutomationConditions,
+    AutomationConditionSpecRead,
     AutomationDryRunRead,
     AutomationDryRunRequest,
     AutomationDryRunSample,
+    AutomationOperatorSpecRead,
     AutomationRuleCreate,
     AutomationRulePatch,
     AutomationRuleRead,
     AutomationRunRead,
     AutomationTriggerConfig,
+    AutomationTriggerSpecRead,
     automation_rule_read,
     automation_run_read,
 )
@@ -69,14 +66,22 @@ from app.services.authz import (
     require_workspace_role,
     workspace_role_for,
 )
-from app.services.custom_fields import enabled_fields, task_value_rows
-from app.vocabularies import (
-    AUTOMATION_ACTION_TYPES,
-    AUTOMATION_CONDITION_FIELDS,
-    AUTOMATION_OPERATORS,
-    AUTOMATION_RUN_STATUSES,
-    AUTOMATION_TRIGGERS,
+from app.services.automation_conditions import TaskSnapshot
+from app.services.automation_registry import (
+    ACTION_SPECS,
+    CONDITION_SPECS,
+    OPERATOR_SPECS,
+    TRIGGER_SPECS,
 )
+from app.services.automation_validation import (
+    _active_user,
+    _invalid,
+    validate_action_target,
+    validate_conditions,
+    validate_trigger_config,
+)
+from app.services.custom_fields import enabled_fields, task_value_rows
+from app.vocabularies import AUTOMATION_RUN_STATUSES
 
 logger = logging.getLogger("dispatch.automations")
 
@@ -99,65 +104,6 @@ DEFAULT_DUE_WITHIN_DAYS = 1
 
 #: Bounded scan page for time-based triggers (progress comes from dedupe keys).
 SCAN_LIMIT = 500
-
-
-def _invalid(field: str, detail: str, code: str = "invalid_automation") -> AppError:
-    return validation_error(code, "Automation rule is invalid.", field, detail)
-
-
-async def _active_user(db: AsyncSession, user_id: int, field: str) -> User:
-    user = await db.get(User, user_id)
-    if user is None or user.is_disabled:
-        raise _invalid(field, "The referenced user does not exist or is disabled.")
-    return user
-
-
-def _int_set(value: object) -> set[int]:
-    """Best-effort integer set from an int, a list, or their string forms."""
-    if value is None:
-        return set()
-    raw = value if isinstance(value, (list, tuple)) else [value]
-    out: set[int] = set()
-    for item in raw:
-        # Tolerate the "1,2" / "1 2" forms a text input or MCP caller sends:
-        # silently dropping them made list conditions match nothing.
-        parts = str(item).replace(",", " ").split()
-        for part in parts:
-            try:
-                out.add(int(part))
-            except ValueError:
-                continue
-    return out
-
-
-def _str_set(value: object) -> set[str]:
-    if value is None:
-        return set()
-    raw = value if isinstance(value, (list, tuple)) else [value]
-    return {str(item) for item in raw}
-
-
-def _as_date(value: object) -> date | None:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str) and value:
-        try:
-            return date.fromisoformat(value[:10])
-        except ValueError:
-            return None
-    return None
-
-
-def _display(value: object) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, (date, datetime)):
-        return value.isoformat()
-    if isinstance(value, (list, tuple)):
-        return ",".join(str(item) for item in value)
-    return str(value)
 
 
 # --- rule reads and scoping ---------------------------------------------------
@@ -665,248 +611,6 @@ async def delete_workspace_rule(
 # --- validation ---------------------------------------------------------------
 
 
-_ALLOWED_OPS: dict[str, tuple[str, ...]] = {
-    "status": ("eq", "ne", "in", "not_in", "is_empty", "is_not_empty"),
-    "category": ("eq", "ne", "in", "not_in"),
-    "assignee": ("eq", "ne", "in", "not_in", "is_empty", "is_not_empty"),
-    "co_assignee": ("eq", "in", "is_empty", "is_not_empty"),
-    "priority": ("eq", "ne", "in", "not_in"),
-    "tags": ("contains", "not_contains", "is_empty", "is_not_empty"),
-    "custom_field": (
-        "eq",
-        "ne",
-        "in",
-        "contains",
-        "before",
-        "after",
-        "is_empty",
-        "is_not_empty",
-    ),
-    "due_date": ("eq", "before", "after", "within_days", "is_empty", "is_not_empty"),
-    "start_date": ("eq", "before", "after", "within_days", "is_empty", "is_not_empty"),
-    "title": ("eq", "ne", "contains", "not_contains", "is_empty", "is_not_empty"),
-    "description": ("eq", "ne", "contains", "not_contains", "is_empty", "is_not_empty"),
-}
-
-
-def _value_required(op: str) -> bool:
-    return op not in ("is_empty", "is_not_empty")
-
-
-async def _status_in_workspace(db: AsyncSession, workspace_id: int, status_id: int) -> bool:
-    return (
-        await db.scalar(
-            select(TaskStatus.id)
-            .join(Project, Project.id == TaskStatus.project_id)
-            .where(
-                TaskStatus.id == status_id,
-                Project.workspace_id == workspace_id,
-                Project.deleted_at.is_(None),
-            )
-            .limit(1)
-        )
-    ) is not None
-
-
-async def _validate_conditions(
-    db: AsyncSession,
-    *,
-    workspace_id: int,
-    project_id: int | None,
-    conditions: AutomationConditions,
-) -> None:
-    for index, cond in enumerate(conditions.items):
-        field_path = f"conditions.items.{index}"
-        allowed = _ALLOWED_OPS.get(cond.field, ())
-        if cond.op not in allowed:
-            raise _invalid(
-                f"{field_path}.op",
-                f"Operator {cond.op!r} is not valid for field {cond.field!r}.",
-            )
-        if _value_required(cond.op) and cond.value is None:
-            raise _invalid(f"{field_path}.value", "This operator needs a value.")
-        if cond.field == "custom_field":
-            if not cond.key:
-                raise _invalid(f"{field_path}.key", "Name the custom field to test.")
-            exists = select(CustomField.id).where(CustomField.name == cond.key)
-            if project_id is not None:
-                exists = exists.where(
-                    CustomField.id.in_(
-                        select(ProjectCustomField.field_id).where(
-                            ProjectCustomField.project_id == project_id
-                        )
-                    )
-                )
-            else:
-                exists = exists.where(CustomField.workspace_id == workspace_id)
-            if await db.scalar(exists.limit(1)) is None:
-                raise _invalid(f"{field_path}.key", "That custom field is not available here.")
-        if cond.field in ("assignee", "co_assignee"):
-            for user_id in sorted(_int_set(cond.value)):
-                await _active_user(db, user_id, f"{field_path}.value")
-        if cond.field == "status":
-            for status_id in sorted(_int_set(cond.value)):
-                if project_id is not None:
-                    row = await db.get(TaskStatus, status_id)
-                    if row is None or row.project_id != project_id:
-                        raise _invalid(
-                            f"{field_path}.value",
-                            "That status does not belong to this project.",
-                        )
-                elif not await _status_in_workspace(db, workspace_id, status_id):
-                    raise _invalid(
-                        f"{field_path}.value",
-                        "That status does not belong to this workspace.",
-                    )
-        if cond.field == "tags":
-            for tag_id in sorted(_int_set(cond.value)):
-                tag = await db.get(Tag, tag_id)
-                if tag is None or tag.workspace_id != workspace_id:
-                    raise _invalid(
-                        f"{field_path}.value", "That tag does not belong to this workspace."
-                    )
-        if cond.field in ("due_date", "start_date") and _value_required(cond.op):
-            if cond.op == "within_days":
-                try:
-                    days = int(str(cond.value))
-                except TypeError, ValueError:
-                    raise _invalid(f"{field_path}.value", "Use a non-negative day count.") from None
-                if days < 0:
-                    raise _invalid(f"{field_path}.value", "Use a non-negative day count.")
-            elif _as_date(cond.value) is None:
-                raise _invalid(f"{field_path}.value", "Use an ISO date (YYYY-MM-DD).")
-
-
-async def _validate_action_target(
-    db: AsyncSession,
-    *,
-    workspace_id: int,
-    project_id: int | None,
-    action: AutomationAction,
-    field_path: str,
-) -> None:
-    kind = action.type
-    if kind in ("assign", "add_assignee", "add_watcher"):
-        if action.user_id is None:
-            raise _invalid(f"{field_path}.user_id", "Choose a user.")
-        user = await _active_user(db, action.user_id, f"{field_path}.user_id")
-        if project_id is not None:
-            project = await db.get(Project, project_id)
-            if project is None or await effective_project_role(db, user, project) is None:
-                raise _invalid(
-                    f"{field_path}.user_id",
-                    "The user has no access to this project.",
-                )
-        elif not has_role(await workspace_role_for(db, user, workspace_id), "viewer"):
-            # Guests rank below viewer: a workspace-wide automation must not
-            # assign/watch them on projects they were never granted.
-            raise _invalid(f"{field_path}.user_id", "The user has no access to this workspace.")
-    elif kind == "set_status":
-        if action.status_id is None:
-            raise _invalid(f"{field_path}.status_id", "Choose a status.")
-        if project_id is not None:
-            status = await db.get(TaskStatus, action.status_id)
-            if status is None or status.project_id != project_id:
-                raise _invalid(
-                    f"{field_path}.status_id",
-                    "That status does not belong to this project.",
-                )
-        elif not await _status_in_workspace(db, workspace_id, action.status_id):
-            raise _invalid(
-                f"{field_path}.status_id",
-                "That status does not belong to this workspace.",
-            )
-    elif kind == "set_priority":
-        if action.priority is None:
-            raise _invalid(f"{field_path}.priority", "Choose a priority.")
-    elif kind in ("set_due_date", "set_start_date"):
-        if (action.date is None) == (action.date_offset_days is None):
-            raise _invalid(field_path, "Set exactly one of date or date_offset_days.")
-    elif kind in ("add_tags", "remove_tags"):
-        if not action.tag_ids:
-            raise _invalid(f"{field_path}.tag_ids", "Choose at least one tag.")
-        for tag_id in action.tag_ids:
-            tag = await db.get(Tag, tag_id)
-            if tag is None or tag.workspace_id != workspace_id:
-                raise _invalid(
-                    f"{field_path}.tag_ids", "That tag does not belong to this workspace."
-                )
-    elif kind == "add_comment":
-        if not action.comment_body:
-            raise _invalid(f"{field_path}.comment_body", "Write the comment body.")
-    elif kind == "notify":
-        if not action.user_ids:
-            raise _invalid(f"{field_path}.user_ids", "Choose at least one recipient.")
-        for user_id in action.user_ids:
-            await _active_user(db, user_id, f"{field_path}.user_ids")
-    elif kind == "create_task":
-        if not action.title:
-            raise _invalid(f"{field_path}.title", "Write the task title.")
-        if action.status_id is not None:
-            if project_id is not None:
-                status = await db.get(TaskStatus, action.status_id)
-                if status is None or status.project_id != project_id:
-                    raise _invalid(
-                        f"{field_path}.status_id",
-                        "That status does not belong to this project.",
-                    )
-            elif not await _status_in_workspace(db, workspace_id, action.status_id):
-                raise _invalid(
-                    f"{field_path}.status_id",
-                    "That status does not belong to this workspace.",
-                )
-    elif kind == "call_webhook":
-        if action.webhook_id is None:
-            raise _invalid(f"{field_path}.webhook_id", "Choose a webhook.")
-        subscription = await db.get(WebhookSubscription, action.webhook_id)
-        if subscription is None:
-            raise _invalid(f"{field_path}.webhook_id", "That webhook does not exist.")
-        if project_id is not None:
-            if subscription.project_id != project_id:
-                raise _invalid(
-                    f"{field_path}.webhook_id",
-                    "That webhook belongs to another project.",
-                )
-        else:
-            owner = await db.get(Project, subscription.project_id)
-            if owner is None or owner.workspace_id != workspace_id:
-                raise _invalid(
-                    f"{field_path}.webhook_id",
-                    "That webhook belongs to another workspace.",
-                )
-    elif kind == "set_board":
-        if action.board_id is None:
-            raise _invalid(f"{field_path}.board_id", "Choose a board.")
-        board = await db.get(Board, action.board_id)
-        if board is None:
-            raise _invalid(f"{field_path}.board_id", "That board does not exist.")
-        if project_id is not None:
-            if board.project_id != project_id:
-                raise _invalid(f"{field_path}.board_id", "That board belongs to another project.")
-        else:
-            owner = await db.get(Project, board.project_id)
-            if owner is None or owner.workspace_id != workspace_id:
-                raise _invalid(f"{field_path}.board_id", "That board belongs to another workspace.")
-    elif kind == "set_custom_field":
-        if not action.key:
-            raise _invalid(f"{field_path}.key", "Name the custom field.")
-        if action.value is None:
-            raise _invalid(f"{field_path}.value", "Provide the new value.")
-        exists = select(CustomField.id).where(CustomField.name == action.key)
-        if project_id is not None:
-            exists = exists.where(
-                CustomField.id.in_(
-                    select(ProjectCustomField.field_id).where(
-                        ProjectCustomField.project_id == project_id
-                    )
-                )
-            )
-        else:
-            exists = exists.where(CustomField.workspace_id == workspace_id)
-        if await db.scalar(exists.limit(1)) is None:
-            raise _invalid(f"{field_path}.key", "That custom field is not available here.")
-
-
 async def _validate_rule(
     db: AsyncSession,
     *,
@@ -926,33 +630,14 @@ async def _validate_rule(
         project = await db.get(Project, project_id)
         if project is None or project.deleted_at is not None:
             raise not_found("Project")
-    if trigger == "scheduled" and project_id is None:
-        raise _invalid(
-            "trigger",
-            "Scheduled rules must be project-scoped: their actions need a project.",
-        )
-    if trigger == "scheduled" and trigger_config.interval_minutes is None:
-        raise _invalid(
-            "trigger_config.interval_minutes",
-            "The scheduled trigger needs an interval in minutes.",
-        )
-    if trigger not in ("scheduled",) and trigger_config.interval_minutes is not None:
-        raise _invalid(
-            "trigger_config.interval_minutes",
-            "Only the scheduled trigger uses an interval.",
-        )
-    if trigger not in ("task.due_soon",) and trigger_config.due_within_days is not None:
-        raise _invalid(
-            "trigger_config.due_within_days",
-            "Only the due-soon trigger uses a day window.",
-        )
-    await _validate_conditions(
+    validate_trigger_config(trigger, trigger_config, project_id=project_id)
+    await validate_conditions(
         db, workspace_id=workspace_id, project_id=project_id, conditions=conditions
     )
     if not actions:
         raise _invalid("actions", "Add at least one action.")
     for index, action in enumerate(actions):
-        await _validate_action_target(
+        await validate_action_target(
             db,
             workspace_id=workspace_id,
             project_id=project_id,
@@ -972,23 +657,6 @@ async def _validate_rule(
 
 
 # --- condition snapshots and matching -----------------------------------------
-
-
-@dataclass(slots=True)
-class TaskSnapshot:
-    """The fields a condition can read, from a live task or a dry-run sample."""
-
-    title: str = ""
-    description: str = ""
-    status_id: int | None = None
-    status_name: str | None = None
-    category: str | None = None
-    priority: str = "none"
-    assignee_ids: list[int] = dataclass_field(default_factory=list)
-    tag_ids: list[int] = dataclass_field(default_factory=list)
-    custom_fields: dict[str, object] = dataclass_field(default_factory=dict)
-    due_date: date | None = None
-    start_date: date | None = None
 
 
 async def snapshot_from_task(db: AsyncSession, task: Task) -> TaskSnapshot:
@@ -1066,178 +734,13 @@ async def snapshot_from_sample(
     )
 
 
-def _match_id(actual: set[int], op: str, expected: set[int]) -> bool:
-    if op == "is_empty":
-        return not actual
-    if op == "is_not_empty":
-        return bool(actual)
-    if op == "eq":
-        return actual == expected
-    if op == "ne":
-        return actual != expected
-    if op == "in":
-        return bool(actual & expected)
-    if op == "not_in":
-        return not (actual & expected)
-    return False
-
-
-def _match_scalar(actual: str | None, op: str, expected: object) -> bool:
-    values = _str_set(expected)
-    if op == "is_empty":
-        return not actual
-    if op == "is_not_empty":
-        return bool(actual)
-    if op == "eq":
-        return actual is not None and actual in values
-    if op == "ne":
-        return actual is None or actual not in values
-    if op == "in":
-        return actual is not None and actual in values
-    if op == "not_in":
-        return actual is None or actual not in values
-    if op == "contains":
-        return str(expected).casefold() in (actual or "").casefold()
-    if op == "not_contains":
-        return str(expected).casefold() not in (actual or "").casefold()
-    return False
-
-
-def _match_text(actual: str, op: str, expected: object) -> bool:
-    text = (actual or "").casefold()
-    needle = str(expected).casefold() if expected is not None else ""
-    if op == "is_empty":
-        return not text
-    if op == "is_not_empty":
-        return bool(text)
-    if op == "eq":
-        return text == needle
-    if op == "ne":
-        return text != needle
-    if op == "contains":
-        return needle in text
-    if op == "not_contains":
-        return needle not in text
-    return False
-
-
-def _match_date(actual: date | None, op: str, expected: object, today: date) -> bool:
-    if op == "is_empty":
-        return actual is None
-    if op == "is_not_empty":
-        return actual is not None
-    if actual is None:
-        return False
-    if op == "within_days":
-        try:
-            window = int(str(expected))
-        except TypeError, ValueError:
-            return False
-        return 0 <= (actual - today).days <= window
-    target = _as_date(expected)
-    if target is None:
-        return False
-    if op == "eq":
-        return actual == target
-    if op == "before":
-        return actual < target
-    if op == "after":
-        return actual > target
-    return False
-
-
 def _match_condition(
     cond: AutomationCondition, snapshot: TaskSnapshot, today: date
 ) -> tuple[bool, str | None]:
-    field = cond.field
-    op = cond.op
-    value = cond.value
-    if field == "status":
-        actual: object = snapshot.status_id
-        expected: object = value
-        return (
-            _match_id(_int_set(actual), op, _int_set(expected)),
-            _display(actual),
-        )
-    if field == "category":
-        return (
-            _match_scalar(snapshot.category, op, value),
-            _display(snapshot.category),
-        )
-    if field == "assignee":
-        primary = snapshot.assignee_ids[0] if snapshot.assignee_ids else None
-        return (
-            _match_id(_int_set(primary), op, _int_set(value)),
-            _display(primary),
-        )
-    if field == "co_assignee":
-        rest = snapshot.assignee_ids[1:]
-        return (
-            _match_id(set(rest), op, _int_set(value)),
-            _display(rest),
-        )
-    if field == "priority":
-        return (
-            _match_scalar(snapshot.priority, op, value),
-            _display(snapshot.priority),
-        )
-    if field == "tags":
-        actual_tags = set(snapshot.tag_ids)
-        expected_tags = _int_set(value)
-        if op == "is_empty":
-            matched = not actual_tags
-        elif op == "is_not_empty":
-            matched = bool(actual_tags)
-        elif op == "contains":
-            matched = bool(actual_tags & expected_tags)
-        elif op == "not_contains":
-            matched = not (actual_tags & expected_tags)
-        else:
-            matched = False
-        return matched, _display(sorted(actual_tags))
-    if field == "custom_field":
-        actual_value = snapshot.custom_fields.get(cond.key or "")
-        if op in ("is_empty", "is_not_empty"):
-            empty = actual_value in (None, "", [], {})
-            return (empty if op == "is_empty" else not empty), _display(actual_value)
-        if op in ("before", "after"):
-            actual_date = _as_date(actual_value)
-            return (
-                _match_date(actual_date, op, value, today),
-                _display(actual_value),
-            )
-        if isinstance(actual_value, (int, float)) or isinstance(value, (int, float)):
-            try:
-                matched = float(str(actual_value)) == float(str(value))
-                if op == "ne":
-                    matched = not matched
-                if op == "in":
-                    matched = float(str(actual_value)) in {
-                        float(str(item)) for item in _str_set(value)
-                    }
-                return matched, _display(actual_value)
-            except TypeError, ValueError:
-                pass
-        if isinstance(actual_value, list):
-            return (
-                bool(set(map(str, actual_value)) & _str_set(value)),
-                _display(actual_value),
-            )
-        return (
-            _match_scalar(None if actual_value is None else str(actual_value), op, value),
-            _display(actual_value),
-        )
-    if field in ("due_date", "start_date"):
-        actual_date = snapshot.due_date if field == "due_date" else snapshot.start_date
-        return (_match_date(actual_date, op, value, today), _display(actual_date))
-    if field == "title":
-        return (_match_text(snapshot.title, op, value), snapshot.title or None)
-    if field == "description":
-        return (
-            _match_text(snapshot.description, op, value),
-            (snapshot.description or None),
-        )
-    return False, None
+    spec = CONDITION_SPECS.get(cond.field)
+    if spec is None:
+        return False, None
+    return spec.match(cond, snapshot, today)
 
 
 async def evaluate_conditions(
@@ -1430,7 +933,18 @@ async def _preview_actions(
     project_id = task.project_id if task is not None else (project.id if project else None)
     for index, raw in enumerate(rule.actions or []):
         action = AutomationAction.model_validate(raw)
-        if task is None and action.type not in ("create_task", "call_webhook"):
+        spec = ACTION_SPECS.get(action.type)
+        if spec is None:
+            previews.append(
+                AutomationActionPreview(
+                    index=index,
+                    type=action.type,
+                    valid=False,
+                    detail=f"Unsupported action {action.type!r}.",
+                )
+            )
+            continue
+        if task is None and spec.needs_task:
             previews.append(
                 AutomationActionPreview(
                     index=index,
@@ -1440,7 +954,7 @@ async def _preview_actions(
                 )
             )
             continue
-        if action.type == "create_task" and action.subtask and task is None:
+        if spec.subtask_requires_task and action.subtask and task is None:
             previews.append(
                 AutomationActionPreview(
                     index=index,
@@ -1451,7 +965,7 @@ async def _preview_actions(
             )
             continue
         try:
-            await _validate_action_target(
+            await validate_action_target(
                 db,
                 workspace_id=workspace_id,
                 project_id=project_id,
@@ -1510,10 +1024,53 @@ async def dry_run_rule(
 
 
 def automation_catalog() -> AutomationCatalogRead:
+    """Project the first-party registries into the public catalog shape."""
+    triggers = list(TRIGGER_SPECS.values())
+    conditions = list(CONDITION_SPECS.values())
+    operators = list(OPERATOR_SPECS.values())
+    actions = list(ACTION_SPECS.values())
     return AutomationCatalogRead(
-        triggers=list(AUTOMATION_TRIGGERS),
-        condition_fields=list(AUTOMATION_CONDITION_FIELDS),
-        operators=list(AUTOMATION_OPERATORS),
-        action_types=list(AUTOMATION_ACTION_TYPES),
+        triggers=[spec.trigger for spec in triggers],
+        condition_fields=[spec.field for spec in conditions],
+        operators=[spec.op for spec in operators],
+        action_types=[spec.type for spec in actions],
         run_statuses=list(AUTOMATION_RUN_STATUSES),
+        trigger_specs=[
+            AutomationTriggerSpecRead(
+                trigger=spec.trigger,
+                label=spec.label,
+                hint=spec.hint,
+                config_fields=list(spec.config_fields),
+                requires_project=spec.requires_project,
+                time_based=spec.time_based,
+            )
+            for spec in triggers
+        ],
+        condition_specs=[
+            AutomationConditionSpecRead(
+                field=spec.field,
+                label=spec.label,
+                operators=list(spec.operators),
+                requires_key=spec.requires_key,
+            )
+            for spec in conditions
+        ],
+        operator_specs=[
+            AutomationOperatorSpecRead(
+                op=spec.op,
+                label=spec.label,
+                needs_value=spec.needs_value,
+            )
+            for spec in operators
+        ],
+        action_specs=[
+            AutomationActionSpecRead(
+                type=spec.type,
+                label=spec.label,
+                capability=spec.capability,
+                needs_task=spec.needs_task,
+                config_fields=list(spec.config_fields),
+            )
+            for spec in actions
+        ],
     )

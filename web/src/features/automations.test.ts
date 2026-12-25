@@ -1,16 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTION_OPTIONS,
   actionSummary,
+  CONDITION_FIELD_OPTIONS,
   conditionSummary,
   defaultAction,
   draftFromRule,
   emptyDraft,
   normalizeCondition,
+  OPERATOR_OPTIONS,
   parseIdList,
   runStatusTone,
   scorePercent,
+  TRIGGER_OPTIONS,
   validateDraft,
 } from './automations';
+
+describe('automation option metadata', () => {
+  it('derives builder options from the generated backend metadata', () => {
+    expect(TRIGGER_OPTIONS.map((item) => item.value)).toEqual([
+      'task.created',
+      'task.updated',
+      'task.status_changed',
+      'task.due_soon',
+      'task.overdue',
+      'comment.added',
+      'form.submitted',
+      'scheduled',
+    ]);
+    expect(TRIGGER_OPTIONS.find((item) => item.value === 'scheduled')?.hint).toBe(
+      'Fires on an interval even without a task event.',
+    );
+    expect(CONDITION_FIELD_OPTIONS).toHaveLength(11);
+    expect(OPERATOR_OPTIONS).toHaveLength(11);
+    expect(ACTION_OPTIONS.find((item) => item.value === 'create_task')?.needsTask).toBe(false);
+    expect(ACTION_OPTIONS.find((item) => item.value === 'set_priority')?.needsTask).toBe(true);
+  });
+});
 
 describe('automation draft validation', () => {
   it('accepts the empty draft shape', () => {

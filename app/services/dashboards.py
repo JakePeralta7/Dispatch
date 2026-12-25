@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, cast
@@ -98,6 +98,13 @@ from app.services.authz import (
     visible_project_id_select,
     visible_project_ids,
     workspace_role_for,
+)
+from app.services.dashboard_widget_registry import (
+    WIDGET_SPECS,
+    DashboardWidgetSpec,
+    WidgetComputeContext,
+    WidgetReferenceValidationContext,
+    register_widget_spec,
 )
 from app.vocabularies import DASHBOARD_COUNT_GROUPS, DASHBOARD_INTERVALS, DASHBOARD_TIME_GROUPS
 
@@ -218,78 +225,91 @@ def _bool_option(raw: dict[str, object], key: str, default: bool) -> bool:
     return value
 
 
-def validate_widget_config(kind: str, raw: dict[str, object] | None) -> dict[str, object]:
-    """Validate one widget config against its kind's documented keys."""
+def _reject_unknown_config(config: dict[str, object], allowed: set[str]) -> None:
+    unknown = set(config) - allowed
+    if unknown:
+        raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
+
+
+def _validate_count_config(raw: dict[str, object] | None) -> dict[str, object]:
     config = dict(raw or {})
-    if kind == "count":
-        unknown = set(config) - {"group_by", "field_id"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        group = config.get("group_by", "status")
-        if group not in DASHBOARD_COUNT_GROUPS:
-            raise _invalid(
-                "config.group_by", "Use one of " + ", ".join(DASHBOARD_COUNT_GROUPS) + "."
-            )
-        field_id = config.get("field_id")
-        if group == "custom_field":
-            if type(field_id) is not int or field_id < 1:
-                raise _invalid("config.field_id", "Custom-field grouping needs a field_id.")
-            return {"group_by": group, "field_id": field_id}
-        if field_id is not None:
-            raise _invalid("config.field_id", "field_id is only valid with group_by=custom_field.")
-        return {"group_by": group}
-    if kind == "completion":
-        unknown = set(config) - {"interval", "window_days"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        interval = config.get("interval", "day")
-        if interval not in DASHBOARD_INTERVALS:
-            raise _invalid("config.interval", "Use one of " + ", ".join(DASHBOARD_INTERVALS) + ".")
-        window = _int_option(config, "window_days", 30, minimum=1, maximum=365)
-        return {"interval": interval, "window_days": window}
-    if kind == "overdue":
-        unknown = set(config) - {"mode", "horizon_days", "limit"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        mode = config.get("mode", "overdue")
-        if mode not in ("overdue", "upcoming"):
-            raise _invalid("config.mode", "Use overdue or upcoming.")
-        horizon = _int_option(config, "horizon_days", 7, minimum=1, maximum=365)
-        limit = _int_option(config, "limit", 10, minimum=1, maximum=MAX_OVERDUE_LIMIT)
-        return {"mode": mode, "horizon_days": horizon, "limit": limit}
-    if kind == "workload":
-        unknown = set(config) - {"include_estimate"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        return {"include_estimate": _bool_option(config, "include_estimate", True)}
-    if kind == "goal":
-        unknown = set(config) - {"goal_id"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        goal_id = config.get("goal_id")
-        if type(goal_id) is not int or goal_id < 1:
-            raise _invalid("config.goal_id", "A goal widget needs a goal_id.")
-        return {"goal_id": goal_id}
-    if kind == "portfolio":
-        unknown = set(config) - {"portfolio_id"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        portfolio_id = config.get("portfolio_id")
-        if type(portfolio_id) is not int or portfolio_id < 1:
-            raise _invalid("config.portfolio_id", "A portfolio widget needs a portfolio_id.")
-        return {"portfolio_id": portfolio_id}
-    if kind == "time":
-        unknown = set(config) - {"group_by"}
-        if unknown:
-            raise _invalid(f"config.{sorted(unknown)[0]}", "Unknown widget config key.")
-        group = config.get("group_by", "user")
-        if group not in DASHBOARD_TIME_GROUPS:
-            raise _invalid(
-                "config.group_by",
-                "Use one of " + ", ".join(DASHBOARD_TIME_GROUPS) + ".",
-            )
-        return {"group_by": group}
-    raise _invalid("kind", "Unsupported widget kind.")
+    _reject_unknown_config(config, {"group_by", "field_id"})
+    group = config.get("group_by", "status")
+    if group not in DASHBOARD_COUNT_GROUPS:
+        raise _invalid("config.group_by", "Use one of " + ", ".join(DASHBOARD_COUNT_GROUPS) + ".")
+    field_id = config.get("field_id")
+    if group == "custom_field":
+        if type(field_id) is not int or field_id < 1:
+            raise _invalid("config.field_id", "Custom-field grouping needs a field_id.")
+        return {"group_by": group, "field_id": field_id}
+    if field_id is not None:
+        raise _invalid("config.field_id", "field_id is only valid with group_by=custom_field.")
+    return {"group_by": group}
+
+
+def _validate_completion_config(raw: dict[str, object] | None) -> dict[str, object]:
+    config = dict(raw or {})
+    _reject_unknown_config(config, {"interval", "window_days"})
+    interval = config.get("interval", "day")
+    if interval not in DASHBOARD_INTERVALS:
+        raise _invalid("config.interval", "Use one of " + ", ".join(DASHBOARD_INTERVALS) + ".")
+    window = _int_option(config, "window_days", 30, minimum=1, maximum=365)
+    return {"interval": interval, "window_days": window}
+
+
+def _validate_overdue_config(raw: dict[str, object] | None) -> dict[str, object]:
+    config = dict(raw or {})
+    _reject_unknown_config(config, {"mode", "horizon_days", "limit"})
+    mode = config.get("mode", "overdue")
+    if mode not in ("overdue", "upcoming"):
+        raise _invalid("config.mode", "Use overdue or upcoming.")
+    horizon = _int_option(config, "horizon_days", 7, minimum=1, maximum=365)
+    limit = _int_option(config, "limit", 10, minimum=1, maximum=MAX_OVERDUE_LIMIT)
+    return {"mode": mode, "horizon_days": horizon, "limit": limit}
+
+
+def _validate_workload_config(raw: dict[str, object] | None) -> dict[str, object]:
+    config = dict(raw or {})
+    _reject_unknown_config(config, {"include_estimate"})
+    return {"include_estimate": _bool_option(config, "include_estimate", True)}
+
+
+def _validate_goal_config(raw: dict[str, object] | None) -> dict[str, object]:
+    config = dict(raw or {})
+    _reject_unknown_config(config, {"goal_id"})
+    goal_id = config.get("goal_id")
+    if type(goal_id) is not int or goal_id < 1:
+        raise _invalid("config.goal_id", "A goal widget needs a goal_id.")
+    return {"goal_id": goal_id}
+
+
+def _validate_portfolio_config(raw: dict[str, object] | None) -> dict[str, object]:
+    config = dict(raw or {})
+    _reject_unknown_config(config, {"portfolio_id"})
+    portfolio_id = config.get("portfolio_id")
+    if type(portfolio_id) is not int or portfolio_id < 1:
+        raise _invalid("config.portfolio_id", "A portfolio widget needs a portfolio_id.")
+    return {"portfolio_id": portfolio_id}
+
+
+def _validate_time_config(raw: dict[str, object] | None) -> dict[str, object]:
+    config = dict(raw or {})
+    _reject_unknown_config(config, {"group_by"})
+    group = config.get("group_by", "user")
+    if group not in DASHBOARD_TIME_GROUPS:
+        raise _invalid(
+            "config.group_by",
+            "Use one of " + ", ".join(DASHBOARD_TIME_GROUPS) + ".",
+        )
+    return {"group_by": group}
+
+
+def validate_widget_config(kind: str, raw: dict[str, object] | None) -> dict[str, object]:
+    """Validate one widget config against its registered spec."""
+    spec = WIDGET_SPECS.get(kind)
+    if spec is None:
+        raise _invalid("kind", "Unsupported widget kind.")
+    return spec.validate(raw)
 
 
 _DEFAULT_TITLES: dict[str, str] = {
@@ -306,10 +326,46 @@ _DEFAULT_TITLES: dict[str, str] = {
 }
 
 
+def _count_widget_title(config: dict[str, object]) -> str:
+    return _DEFAULT_TITLES[f"count:{config.get('group_by', 'status')}"]
+
+
+def _constant_title(key: str) -> Callable[[dict[str, object]], str]:
+    def handler(_config: dict[str, object]) -> str:
+        return _DEFAULT_TITLES[key]
+
+    return handler
+
+
 def _default_widget_title(kind: str, config: dict[str, object]) -> str:
-    if kind == "count":
-        return _DEFAULT_TITLES[f"count:{config.get('group_by', 'status')}"]
-    return _DEFAULT_TITLES[kind]
+    spec = WIDGET_SPECS.get(kind)
+    if spec is None:
+        raise _invalid("kind", "Unsupported widget kind.")
+    return spec.default_title(config)
+
+
+async def _validate_goal_references(ctx: WidgetReferenceValidationContext) -> None:
+    if not has_role(await workspace_role_for(ctx.db, ctx.user, ctx.workspace_id), "viewer"):
+        raise _invalid("config.goal_id", "That goal does not exist.")
+    goal = await ctx.db.get(Goal, cast(int, ctx.config.get("goal_id", 0)))
+    if goal is None or goal.workspace_id != ctx.workspace_id:
+        raise _invalid("config.goal_id", "That goal does not exist.")
+
+
+async def _validate_portfolio_references(ctx: WidgetReferenceValidationContext) -> None:
+    if not has_role(await workspace_role_for(ctx.db, ctx.user, ctx.workspace_id), "viewer"):
+        raise _invalid("config.portfolio_id", "That portfolio does not exist.")
+    portfolio = await ctx.db.get(Portfolio, cast(int, ctx.config.get("portfolio_id", 0)))
+    if portfolio is None or portfolio.workspace_id != ctx.workspace_id:
+        raise _invalid("config.portfolio_id", "That portfolio does not exist.")
+
+
+async def _validate_count_references(ctx: WidgetReferenceValidationContext) -> None:
+    if ctx.config.get("group_by") != "custom_field":
+        return
+    field = await ctx.db.get(CustomField, cast(int, ctx.config["field_id"]))
+    if field is None or field.workspace_id != ctx.workspace_id:
+        raise _invalid("config.field_id", "That custom field does not exist.")
 
 
 async def _validate_widget_field(
@@ -325,25 +381,17 @@ async def _validate_widget_field(
     dashboard admin who is not a workspace member must not be able to probe
     goal/portfolio ids (existing vs missing) through widget validation.
     """
-    if kind == "goal":
-        if not has_role(await workspace_role_for(db, user, workspace_id), "viewer"):
-            raise _invalid("config.goal_id", "That goal does not exist.")
-        goal = await db.get(Goal, cast(int, config.get("goal_id", 0)))
-        if goal is None or goal.workspace_id != workspace_id:
-            raise _invalid("config.goal_id", "That goal does not exist.")
+    spec = WIDGET_SPECS.get(kind)
+    if spec is None or spec.validate_references is None:
         return
-    if kind == "portfolio":
-        if not has_role(await workspace_role_for(db, user, workspace_id), "viewer"):
-            raise _invalid("config.portfolio_id", "That portfolio does not exist.")
-        portfolio = await db.get(Portfolio, cast(int, config.get("portfolio_id", 0)))
-        if portfolio is None or portfolio.workspace_id != workspace_id:
-            raise _invalid("config.portfolio_id", "That portfolio does not exist.")
-        return
-    if kind != "count" or config.get("group_by") != "custom_field":
-        return
-    field = await db.get(CustomField, cast(int, config["field_id"]))
-    if field is None or field.workspace_id != workspace_id:
-        raise _invalid("config.field_id", "That custom field does not exist.")
+    await spec.validate_references(
+        WidgetReferenceValidationContext(
+            db=db,
+            user=user,
+            workspace_id=workspace_id,
+            config=config,
+        )
+    )
 
 
 # --- dashboard reads ----------------------------------------------------------
@@ -1371,6 +1419,83 @@ async def _time_widget(
 # --- widget dispatch -----------------------------------------------------------
 
 
+async def _compute_count_widget(ctx: WidgetComputeContext) -> None:
+    group = str(ctx.config.get("group_by", "status"))
+    task_scope = _task_scope(ctx.scope, ctx.filters)
+    if group == "status":
+        ctx.result.total, ctx.result.buckets = await _count_by_status(ctx.db, task_scope)
+    elif group == "assignee":
+        ctx.result.total, ctx.result.buckets = await _count_by_assignee(ctx.db, task_scope)
+    elif group == "priority":
+        ctx.result.total, ctx.result.buckets = await _count_by_priority(ctx.db, task_scope)
+    else:
+        field = await ctx.db.get(CustomField, cast(int, ctx.config.get("field_id", 0)))
+        if field is not None and field.workspace_id == ctx.dashboard.workspace_id:
+            ctx.result.total, ctx.result.buckets = await _count_by_field(ctx.db, task_scope, field)
+        else:
+            ctx.result.total = await _task_total(ctx.db, task_scope)
+
+
+async def _compute_completion_widget(ctx: WidgetComputeContext) -> None:
+    ctx.result.total, ctx.result.completion = await _completion_widget(
+        ctx.db,
+        _task_scope(ctx.scope, ctx.filters, for_completion=True),
+        ctx.filters,
+        ctx.config,
+    )
+
+
+async def _compute_overdue_widget(ctx: WidgetComputeContext) -> None:
+    ctx.result.total, ctx.result.overdue = await _overdue_widget(
+        ctx.db, _task_scope(ctx.scope, ctx.filters), ctx.filters, ctx.config
+    )
+
+
+async def _compute_workload_widget(ctx: WidgetComputeContext) -> None:
+    ctx.result.total, ctx.result.workload = await _workload_widget(
+        ctx.db,
+        _task_scope(ctx.scope, ctx.filters),
+        ctx.filters,
+        ctx.config,
+        ctx.dashboard.workspace_id,
+    )
+
+
+async def _compute_goal_widget(ctx: WidgetComputeContext) -> None:
+    # Goal/portfolio widgets honour the dashboard's resolved project scope
+    # and task filters (status/assignee/priority/dates/subtasks): the
+    # rollup is recomputed over the filtered links.
+    goal = await goal_service.goal_widget_data(
+        ctx.db,
+        ctx.user,
+        ctx.dashboard.workspace_id,
+        cast(int, ctx.config.get("goal_id", 0)),
+        project_scope=ctx.scope,
+        task_scope=_task_scope(ctx.scope, ctx.filters),
+    )
+    ctx.result.goal = goal
+    ctx.result.total = goal.progress if goal is not None else None
+
+
+async def _compute_portfolio_widget(ctx: WidgetComputeContext) -> None:
+    portfolio = await goal_service.portfolio_widget_data(
+        ctx.db,
+        ctx.user,
+        ctx.dashboard.workspace_id,
+        cast(int, ctx.config.get("portfolio_id", 0)),
+        project_scope=ctx.scope,
+        task_scope=_task_scope(ctx.scope, ctx.filters),
+    )
+    ctx.result.portfolio = portfolio
+    ctx.result.total = portfolio.completion_percent if portfolio is not None else None
+
+
+async def _compute_time_widget(ctx: WidgetComputeContext) -> None:
+    ctx.result.total, ctx.result.time = await _time_widget(
+        ctx.db, ctx.scope, ctx.filters, ctx.config, ctx.user
+    )
+
+
 async def _widget_data(
     db: AsyncSession,
     user: User,
@@ -1379,64 +1504,28 @@ async def _widget_data(
     scope: Select[int],
     filters: DashboardFilters,
 ) -> WidgetDataRead:
-    """Evaluate one widget; every branch is bounded by the query budget."""
+    """Evaluate one widget through its registered compute handler."""
     kind = str(widget.kind)
     config = dict(widget.config or {})
-    result = WidgetDataRead(widget_id=widget.id, kind=cast(Any, kind), title=widget.title)
-    if kind == "count":
-        group = str(config.get("group_by", "status"))
-        task_scope = _task_scope(scope, filters)
-        if group == "status":
-            result.total, result.buckets = await _count_by_status(db, task_scope)
-        elif group == "assignee":
-            result.total, result.buckets = await _count_by_assignee(db, task_scope)
-        elif group == "priority":
-            result.total, result.buckets = await _count_by_priority(db, task_scope)
-        else:
-            field = await db.get(CustomField, cast(int, config.get("field_id", 0)))
-            if field is not None and field.workspace_id == dashboard.workspace_id:
-                result.total, result.buckets = await _count_by_field(db, task_scope, field)
-            else:
-                result.total = await _task_total(db, task_scope)
-    elif kind == "completion":
-        result.total, result.completion = await _completion_widget(
-            db, _task_scope(scope, filters, for_completion=True), filters, config
+    # model_construct lets registered non-vocabulary kinds (tests/extensions)
+    # reach their handler; the API response model re-validates at the boundary.
+    result = WidgetDataRead.model_construct(
+        widget_id=widget.id, kind=cast(Any, kind), title=widget.title
+    )
+    spec = WIDGET_SPECS.get(kind)
+    if spec is not None:
+        await spec.compute(
+            WidgetComputeContext(
+                db=db,
+                user=user,
+                dashboard=dashboard,
+                widget=widget,
+                config=config,
+                scope=scope,
+                filters=filters,
+                result=result,
+            )
         )
-    elif kind == "overdue":
-        result.total, result.overdue = await _overdue_widget(
-            db, _task_scope(scope, filters), filters, config
-        )
-    elif kind == "workload":
-        result.total, result.workload = await _workload_widget(
-            db, _task_scope(scope, filters), filters, config, dashboard.workspace_id
-        )
-    elif kind == "goal":
-        # Goal/portfolio widgets honour the dashboard's resolved project scope
-        # and task filters (status/assignee/priority/dates/subtasks): the
-        # rollup is recomputed over the filtered links.
-        goal = await goal_service.goal_widget_data(
-            db,
-            user,
-            dashboard.workspace_id,
-            cast(int, config.get("goal_id", 0)),
-            project_scope=scope,
-            task_scope=_task_scope(scope, filters),
-        )
-        result.goal = goal
-        result.total = goal.progress if goal is not None else None
-    elif kind == "portfolio":
-        portfolio = await goal_service.portfolio_widget_data(
-            db,
-            user,
-            dashboard.workspace_id,
-            cast(int, config.get("portfolio_id", 0)),
-            project_scope=scope,
-            task_scope=_task_scope(scope, filters),
-        )
-        result.portfolio = portfolio
-        result.total = portfolio.completion_percent if portfolio is not None else None
-    elif kind == "time":
-        result.total, result.time = await _time_widget(db, scope, filters, config, user)
     return result
 
 
@@ -1562,129 +1651,150 @@ def _csv(rows: Sequence[Sequence[object]]) -> str:
     return buffer.getvalue()
 
 
+def _render_count_csv(widget: WidgetDataRead) -> str:
+    return _csv([("Group", "Count")] + [(bucket.label, bucket.count) for bucket in widget.buckets])
+
+
+def _render_completion_csv(widget: WidgetDataRead) -> str:
+    return _csv(
+        [("Period", "Completed")]
+        + [(point.bucket.isoformat(), point.completed) for point in widget.completion]
+    )
+
+
+def _render_overdue_csv(widget: WidgetDataRead) -> str:
+    if widget.overdue is None:
+        return ""
+    rows: list[Sequence[object]] = [
+        ("Mode", widget.overdue.mode),
+        ("Overdue", widget.overdue.overdue_count),
+        ("Upcoming", widget.overdue.upcoming_count),
+        (),
+        ("Key", "Title", "Project", "Due date", "Status", "Assignees"),
+    ]
+    rows.extend(
+        (
+            task.key,
+            task.title,
+            task.project_name,
+            task.due_date.isoformat(),
+            task.status_name,
+            ", ".join(task.assignee_names),
+        )
+        for task in widget.overdue.tasks
+    )
+    return _csv(rows)
+
+
+def _render_time_csv(widget: WidgetDataRead) -> str:
+    return _csv(
+        [("Group", "Total seconds", "Hours", "Entries")]
+        + [
+            (
+                row.label,
+                row.total_seconds,
+                f"{row.total_seconds / 3600:.2f}",
+                row.entry_count,
+            )
+            for row in widget.time
+        ]
+    )
+
+
+def _render_workload_csv(widget: WidgetDataRead) -> str:
+    return _csv(
+        [
+            (
+                "Assignee",
+                "Open tasks",
+                "Estimate total",
+                "Capacity total",
+                "Over capacity",
+                "Overdue tasks",
+                "Next due date",
+            ),
+        ]
+        + [
+            (
+                row.display_name,
+                row.open_tasks,
+                row.estimate_total,
+                row.capacity_total,
+                _yes_no(row.over_capacity),
+                row.overdue_tasks,
+                row.next_due_date.isoformat() if row.next_due_date else "",
+            )
+            for row in widget.workload
+        ]
+    )
+
+
+def _render_goal_csv(widget: WidgetDataRead) -> str:
+    if widget.goal is None:
+        return ""
+    goal = widget.goal
+    return _csv(
+        [
+            (
+                "Title",
+                "Progress %",
+                "Status",
+                "Owner",
+                "Completed",
+                "Total",
+                "Projects",
+                "Tasks",
+            ),
+            (
+                goal.title,
+                goal.progress,
+                goal.status,
+                goal.owner_display_name or "",
+                goal.progress_completed,
+                goal.progress_total,
+                goal.linked_project_count,
+                goal.linked_task_count,
+            ),
+        ]
+    )
+
+
+def _render_portfolio_csv(widget: WidgetDataRead) -> str:
+    if widget.portfolio is None:
+        return ""
+    portfolio = widget.portfolio
+    return _csv(
+        [
+            (
+                "Name",
+                "Health",
+                "Completion %",
+                "Projects",
+                "Completed",
+                "Total",
+                "Open",
+                "Overdue",
+            ),
+            (
+                portfolio.name,
+                portfolio.health,
+                portfolio.completion_percent,
+                portfolio.project_count,
+                portfolio.completed_tasks,
+                portfolio.task_count,
+                portfolio.open_tasks,
+                portfolio.overdue_tasks,
+            ),
+        ]
+    )
+
+
 def render_widget_csv(widget: WidgetDataRead) -> str:
     """One widget result as CSV (a header plus one row per data point)."""
-    if widget.kind == "count":
-        return _csv(
-            [("Group", "Count")] + [(bucket.label, bucket.count) for bucket in widget.buckets]
-        )
-    if widget.kind == "completion":
-        return _csv(
-            [("Period", "Completed")]
-            + [(point.bucket.isoformat(), point.completed) for point in widget.completion]
-        )
-    if widget.kind == "overdue" and widget.overdue is not None:
-        rows: list[Sequence[object]] = [
-            ("Mode", widget.overdue.mode),
-            ("Overdue", widget.overdue.overdue_count),
-            ("Upcoming", widget.overdue.upcoming_count),
-            (),
-            ("Key", "Title", "Project", "Due date", "Status", "Assignees"),
-        ]
-        rows.extend(
-            (
-                task.key,
-                task.title,
-                task.project_name,
-                task.due_date.isoformat(),
-                task.status_name,
-                ", ".join(task.assignee_names),
-            )
-            for task in widget.overdue.tasks
-        )
-        return _csv(rows)
-    if widget.kind == "time":
-        return _csv(
-            [("Group", "Total seconds", "Hours", "Entries")]
-            + [
-                (
-                    row.label,
-                    row.total_seconds,
-                    f"{row.total_seconds / 3600:.2f}",
-                    row.entry_count,
-                )
-                for row in widget.time
-            ]
-        )
-    if widget.kind == "workload":
-        return _csv(
-            [
-                (
-                    "Assignee",
-                    "Open tasks",
-                    "Estimate total",
-                    "Capacity total",
-                    "Over capacity",
-                    "Overdue tasks",
-                    "Next due date",
-                ),
-            ]
-            + [
-                (
-                    row.display_name,
-                    row.open_tasks,
-                    row.estimate_total,
-                    row.capacity_total,
-                    _yes_no(row.over_capacity),
-                    row.overdue_tasks,
-                    row.next_due_date.isoformat() if row.next_due_date else "",
-                )
-                for row in widget.workload
-            ]
-        )
-    if widget.kind == "goal" and widget.goal is not None:
-        goal = widget.goal
-        return _csv(
-            [
-                (
-                    "Title",
-                    "Progress %",
-                    "Status",
-                    "Owner",
-                    "Completed",
-                    "Total",
-                    "Projects",
-                    "Tasks",
-                ),
-                (
-                    goal.title,
-                    goal.progress,
-                    goal.status,
-                    goal.owner_display_name or "",
-                    goal.progress_completed,
-                    goal.progress_total,
-                    goal.linked_project_count,
-                    goal.linked_task_count,
-                ),
-            ]
-        )
-    if widget.kind == "portfolio" and widget.portfolio is not None:
-        portfolio = widget.portfolio
-        return _csv(
-            [
-                (
-                    "Name",
-                    "Health",
-                    "Completion %",
-                    "Projects",
-                    "Completed",
-                    "Total",
-                    "Open",
-                    "Overdue",
-                ),
-                (
-                    portfolio.name,
-                    portfolio.health,
-                    portfolio.completion_percent,
-                    portfolio.project_count,
-                    portfolio.completed_tasks,
-                    portfolio.task_count,
-                    portfolio.open_tasks,
-                    portfolio.overdue_tasks,
-                ),
-            ]
-        )
-    return ""
+    spec = WIDGET_SPECS.get(str(widget.kind))
+    if spec is None:
+        return ""
+    return spec.render_csv(widget)
 
 
 def _csv_header(text: str) -> str:
@@ -1733,3 +1843,99 @@ async def widget_csv(
     """(filename, csv body) for one widget of a readable dashboard."""
     widget = await widget_data(db, user, dashboard_id, widget_id)
     return f"dispatch-widget-{widget_id}.csv", render_widget_csv(widget)
+
+
+# --- built-in widget specifications -------------------------------------------
+
+
+def _register_builtin_widget_specs() -> None:
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="count",
+            label="Count",
+            config_fields=("group_by", "field_id"),
+            default_config={"group_by": "status"},
+            validate=_validate_count_config,
+            validate_references=_validate_count_references,
+            compute=_compute_count_widget,
+            default_title=_count_widget_title,
+            render_csv=_render_count_csv,
+        )
+    )
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="completion",
+            label="Completion",
+            config_fields=("interval", "window_days"),
+            default_config={"interval": "day", "window_days": 30},
+            validate=_validate_completion_config,
+            compute=_compute_completion_widget,
+            default_title=_constant_title("completion"),
+            render_csv=_render_completion_csv,
+        )
+    )
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="overdue",
+            label="Overdue",
+            config_fields=("mode", "horizon_days", "limit"),
+            default_config={"mode": "overdue", "horizon_days": 7, "limit": 10},
+            validate=_validate_overdue_config,
+            compute=_compute_overdue_widget,
+            default_title=_constant_title("overdue"),
+            render_csv=_render_overdue_csv,
+        )
+    )
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="workload",
+            label="Workload",
+            config_fields=("include_estimate",),
+            default_config={"include_estimate": True},
+            validate=_validate_workload_config,
+            compute=_compute_workload_widget,
+            default_title=_constant_title("workload"),
+            render_csv=_render_workload_csv,
+        )
+    )
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="goal",
+            label="Goal progress",
+            config_fields=("goal_id",),
+            default_config={},
+            validate=_validate_goal_config,
+            validate_references=_validate_goal_references,
+            compute=_compute_goal_widget,
+            default_title=_constant_title("goal"),
+            render_csv=_render_goal_csv,
+        )
+    )
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="portfolio",
+            label="Portfolio health",
+            config_fields=("portfolio_id",),
+            default_config={},
+            validate=_validate_portfolio_config,
+            validate_references=_validate_portfolio_references,
+            compute=_compute_portfolio_widget,
+            default_title=_constant_title("portfolio"),
+            render_csv=_render_portfolio_csv,
+        )
+    )
+    register_widget_spec(
+        DashboardWidgetSpec(
+            kind="time",
+            label="Tracked time",
+            config_fields=("group_by",),
+            default_config={"group_by": "user"},
+            validate=_validate_time_config,
+            compute=_compute_time_widget,
+            default_title=_constant_title("time"),
+            render_csv=_render_time_csv,
+        )
+    )
+
+
+_register_builtin_widget_specs()

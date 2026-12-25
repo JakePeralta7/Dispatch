@@ -24,9 +24,16 @@ Widget kinds and their config keys (validated in
 | `goal` | `goal_id` (same workspace, EAB-102) | `goal` summary and `total` = progress percentage |
 | `portfolio` | `portfolio_id` (same workspace, EAB-102) | `portfolio` summary and `total` = completion percentage |
 
-Adding a kind means extending `DashboardWidgetKind`, its validator branch,
-the result renderer in the web app and this table. The storage is one JSONB
-column and one CHECK value, so no migration is needed.
+Widget kinds are first-party specs in
+`app/services/dashboard_widget_registry.py` (registered from
+`app/services/dashboards.py`): each `DashboardWidgetSpec` carries its label,
+config fields/defaults, config validator, live-row reference validator,
+compute handler, default title and CSV renderer. Validation, widget data and
+CSV export dispatch by registry lookup; duplicate registration is rejected.
+Adding a kind means adding its spec, extending `DashboardWidgetKind` and the
+web result renderer, regenerating the frontend metadata with
+`uv run python tools/generate_ui_metadata.py`, and updating this table. The
+storage is one JSONB column and one CHECK value, so no migration is needed.
 
 ## Filters
 

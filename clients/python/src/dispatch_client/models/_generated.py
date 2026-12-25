@@ -238,12 +238,12 @@ class AutomationActionPreview(BaseModel):
     valid: Annotated[bool, Field(title="Valid")]
 
 
-class AutomationCatalogRead(BaseModel):
-    action_types: Annotated[list[str], Field(title="Action Types")]
-    condition_fields: Annotated[list[str], Field(title="Condition Fields")]
-    operators: Annotated[list[str], Field(title="Operators")]
-    run_statuses: Annotated[list[str], Field(title="Run Statuses")]
-    triggers: Annotated[list[str], Field(title="Triggers")]
+class AutomationActionSpecRead(BaseModel):
+    capability: Annotated[str, Field(title="Capability")]
+    config_fields: Annotated[list[str] | None, Field(title="Config Fields")] = None
+    label: Annotated[str, Field(title="Label")]
+    needs_task: Annotated[bool, Field(title="Needs Task")]
+    type: Annotated[str, Field(title="Type")]
 
 
 class FieldModel(StrEnum):
@@ -292,6 +292,13 @@ class AutomationConditionResult(BaseModel):
     op: Annotated[str, Field(title="Op")]
 
 
+class AutomationConditionSpecRead(BaseModel):
+    field: Annotated[str, Field(title="Field")]
+    label: Annotated[str, Field(title="Label")]
+    operators: Annotated[list[str] | None, Field(title="Operators")] = None
+    requires_key: Annotated[bool, Field(title="Requires Key")]
+
+
 class Match(StrEnum):
     all = "all"
     any = "any"
@@ -326,6 +333,12 @@ class AutomationDryRunSample(BaseModel):
     status_id: Annotated[int | None, Field(title="Status Id")] = None
     tag_ids: Annotated[list[int] | None, Field(max_length=100, title="Tag Ids")] = None
     title: Annotated[str | None, Field(title="Title")] = None
+
+
+class AutomationOperatorSpecRead(BaseModel):
+    label: Annotated[str, Field(title="Label")]
+    needs_value: Annotated[bool, Field(title="Needs Value")]
+    op: Annotated[str, Field(title="Op")]
 
 
 class Description(RootModel[str]):
@@ -428,6 +441,15 @@ class AutomationTriggerConfig(BaseModel):
     )
     due_within_days: Annotated[DueWithinDays | None, Field(title="Due Within Days")] = None
     interval_minutes: Annotated[IntervalMinutes | None, Field(title="Interval Minutes")] = None
+
+
+class AutomationTriggerSpecRead(BaseModel):
+    config_fields: Annotated[list[str] | None, Field(title="Config Fields")] = None
+    hint: Annotated[str, Field(title="Hint")]
+    label: Annotated[str, Field(title="Label")]
+    requires_project: Annotated[bool, Field(title="Requires Project")]
+    time_based: Annotated[bool, Field(title="Time Based")]
+    trigger: Annotated[str, Field(title="Trigger")]
 
 
 class BoardCreate(BaseModel):
@@ -2897,6 +2919,26 @@ class AttachmentRead(BaseModel):
     updated_at: Annotated[AwareDatetime, Field(title="Updated At")]
     uploaded_by: Annotated[int, Field(title="Uploaded By")]
     uploader: UserRef
+
+
+class AutomationCatalogRead(BaseModel):
+    action_specs: Annotated[list[AutomationActionSpecRead] | None, Field(title="Action Specs")] = (
+        None
+    )
+    action_types: Annotated[list[str], Field(title="Action Types")]
+    condition_fields: Annotated[list[str], Field(title="Condition Fields")]
+    condition_specs: Annotated[
+        list[AutomationConditionSpecRead] | None, Field(title="Condition Specs")
+    ] = None
+    operator_specs: Annotated[
+        list[AutomationOperatorSpecRead] | None, Field(title="Operator Specs")
+    ] = None
+    operators: Annotated[list[str], Field(title="Operators")]
+    run_statuses: Annotated[list[str], Field(title="Run Statuses")]
+    trigger_specs: Annotated[
+        list[AutomationTriggerSpecRead] | None, Field(title="Trigger Specs")
+    ] = None
+    triggers: Annotated[list[str], Field(title="Triggers")]
 
 
 class AutomationDryRunRequest(BaseModel):

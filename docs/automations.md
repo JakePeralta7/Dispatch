@@ -66,6 +66,19 @@ owner as a user move: dependency policy (off/warn/block, with an explicit
 apply. Assignees, watchers, tags, boards and webhooks are re-validated against
 the concrete task's project at run time.
 
+Triggers, condition fields, operators and actions are first-party registry
+specs in `app/services/automation_registry.py`: each spec carries its display
+metadata plus its validation, match or apply handler (validation handlers in
+`app/services/automation_validation.py`, matchers in
+`app/services/automation_conditions.py`, action execution in
+`app/services/automation_actions.py`). Registration rejects duplicates;
+validation, the catalog endpoint and execution resolve specs by key instead of
+parallel if/elif chains. `automation_catalog()` includes both the legacy string
+lists and the structured `trigger_specs`/`condition_specs`/`operator_specs`/
+`action_specs` metadata. The frontend options are generated from the same specs
+by `uv run python tools/generate_ui_metadata.py` (the committed
+`web/src/features/automation-metadata.generated.ts` freshness is tested).
+
 ## Permissions and actor
 
 Managing rules requires `admin` on the owning project or workspace

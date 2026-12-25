@@ -219,6 +219,44 @@ class AutomationDryRunRead(BaseModel):
     actions: list[AutomationActionPreview]
 
 
+class AutomationTriggerSpecRead(BaseModel):
+    """Display and capability metadata for one registered trigger."""
+
+    trigger: str
+    label: str
+    hint: str
+    config_fields: list[str] = Field(default_factory=list)
+    requires_project: bool
+    time_based: bool
+
+
+class AutomationConditionSpecRead(BaseModel):
+    """Display and operator metadata for one registered condition field."""
+
+    field: str
+    label: str
+    operators: list[str] = Field(default_factory=list)
+    requires_key: bool
+
+
+class AutomationOperatorSpecRead(BaseModel):
+    """Display metadata for one registered condition operator."""
+
+    op: str
+    label: str
+    needs_value: bool
+
+
+class AutomationActionSpecRead(BaseModel):
+    """Display and requirement metadata for one registered action."""
+
+    type: str
+    label: str
+    capability: str
+    needs_task: bool
+    config_fields: list[str] = Field(default_factory=list)
+
+
 class AutomationCatalogRead(BaseModel):
     """Static vocabulary the builder UI and MCP tool descriptions share."""
 
@@ -227,6 +265,12 @@ class AutomationCatalogRead(BaseModel):
     operators: list[str]
     action_types: list[str]
     run_statuses: list[str]
+    #: Structured specs projected from the same registry as the lists above;
+    #: additive metadata for UI option generation and MCP descriptions.
+    trigger_specs: list[AutomationTriggerSpecRead] = Field(default_factory=list)
+    condition_specs: list[AutomationConditionSpecRead] = Field(default_factory=list)
+    operator_specs: list[AutomationOperatorSpecRead] = Field(default_factory=list)
+    action_specs: list[AutomationActionSpecRead] = Field(default_factory=list)
 
 
 def automation_rule_read(row: AutomationRule) -> AutomationRuleRead:

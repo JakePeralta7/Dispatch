@@ -1227,9 +1227,52 @@
         "title": "AutomationActionPreview",
         "type": "object"
       },
+      "AutomationActionSpecRead": {
+        "description": "Display and requirement metadata for one registered action.",
+        "properties": {
+          "capability": {
+            "title": "Capability",
+            "type": "string"
+          },
+          "config_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Config Fields",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_task": {
+            "title": "Needs Task",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "label",
+          "capability",
+          "needs_task"
+        ],
+        "title": "AutomationActionSpecRead",
+        "type": "object"
+      },
       "AutomationCatalogRead": {
         "description": "Static vocabulary the builder UI and MCP tool descriptions share.",
         "properties": {
+          "action_specs": {
+            "items": {
+              "$ref": "#/components/schemas/AutomationActionSpecRead"
+            },
+            "title": "Action Specs",
+            "type": "array"
+          },
           "action_types": {
             "items": {
               "type": "string"
@@ -1244,6 +1287,20 @@
             "title": "Condition Fields",
             "type": "array"
           },
+          "condition_specs": {
+            "items": {
+              "$ref": "#/components/schemas/AutomationConditionSpecRead"
+            },
+            "title": "Condition Specs",
+            "type": "array"
+          },
+          "operator_specs": {
+            "items": {
+              "$ref": "#/components/schemas/AutomationOperatorSpecRead"
+            },
+            "title": "Operator Specs",
+            "type": "array"
+          },
           "operators": {
             "items": {
               "type": "string"
@@ -1256,6 +1313,13 @@
               "type": "string"
             },
             "title": "Run Statuses",
+            "type": "array"
+          },
+          "trigger_specs": {
+            "items": {
+              "$ref": "#/components/schemas/AutomationTriggerSpecRead"
+            },
+            "title": "Trigger Specs",
             "type": "array"
           },
           "triggers": {
@@ -1404,6 +1468,37 @@
           "matched"
         ],
         "title": "AutomationConditionResult",
+        "type": "object"
+      },
+      "AutomationConditionSpecRead": {
+        "description": "Display and operator metadata for one registered condition field.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "operators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Operators",
+            "type": "array"
+          },
+          "requires_key": {
+            "title": "Requires Key",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "requires_key"
+        ],
+        "title": "AutomationConditionSpecRead",
         "type": "object"
       },
       "AutomationConditions": {
@@ -1601,6 +1696,30 @@
           }
         },
         "title": "AutomationDryRunSample",
+        "type": "object"
+      },
+      "AutomationOperatorSpecRead": {
+        "description": "Display metadata for one registered condition operator.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_value": {
+            "title": "Needs Value",
+            "type": "boolean"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "label",
+          "needs_value"
+        ],
+        "title": "AutomationOperatorSpecRead",
         "type": "object"
       },
       "AutomationRuleCreate": {
@@ -2217,6 +2336,47 @@
           }
         },
         "title": "AutomationTriggerConfig",
+        "type": "object"
+      },
+      "AutomationTriggerSpecRead": {
+        "description": "Display and capability metadata for one registered trigger.",
+        "properties": {
+          "config_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Config Fields",
+            "type": "array"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "requires_project": {
+            "title": "Requires Project",
+            "type": "boolean"
+          },
+          "time_based": {
+            "title": "Time Based",
+            "type": "boolean"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trigger",
+          "label",
+          "hint",
+          "requires_project",
+          "time_based"
+        ],
+        "title": "AutomationTriggerSpecRead",
         "type": "object"
       },
       "BoardColumnRead": {

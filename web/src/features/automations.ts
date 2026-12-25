@@ -3,6 +3,12 @@
  * logic shared by the builder dialog, the rules list and their tests.
  */
 import type { AutomationAction, AutomationCondition, AutomationRuleRead } from '../api/types';
+import {
+  AUTOMATION_ACTION_SPECS,
+  AUTOMATION_CONDITION_SPECS,
+  AUTOMATION_OPERATOR_SPECS,
+  AUTOMATION_TRIGGER_SPECS,
+} from './automation-metadata.generated';
 
 export type AutomationTrigger = AutomationRuleRead['trigger'];
 export type AutomationActionType = AutomationAction['type'];
@@ -24,92 +30,37 @@ export const TRIGGER_OPTIONS: {
   value: AutomationTrigger;
   label: string;
   hint: string;
-}[] = [
-  { value: 'task.created', label: 'Task created', hint: 'A task is created in the project.' },
-  {
-    value: 'task.updated',
-    label: 'Task updated',
-    hint: 'A field, tag, assignee or watcher changes.',
-  },
-  {
-    value: 'task.status_changed',
-    label: 'Status changed',
-    hint: 'A task moves to another status.',
-  },
-  {
-    value: 'task.due_soon',
-    label: 'Due soon',
-    hint: 'The scheduler sees a due date inside the window.',
-  },
-  { value: 'task.overdue', label: 'Overdue', hint: 'The scheduler sees a past due date.' },
-  { value: 'comment.added', label: 'Comment added', hint: 'Someone comments on a task.' },
-  {
-    value: 'form.submitted',
-    label: 'Form submitted (reserved)',
-    hint: 'Accepted now; fires when the forms feature emits the event.',
-  },
-  {
-    value: 'scheduled',
-    label: 'Scheduled',
-    hint: 'Fires on an interval even without a task event.',
-  },
-];
+}[] = AUTOMATION_TRIGGER_SPECS.map((item) => ({
+  value: item.trigger,
+  label: item.label,
+  hint: item.hint,
+}));
 
 export const CONDITION_FIELD_OPTIONS: {
   value: AutomationCondition['field'];
   label: string;
-}[] = [
-  { value: 'status', label: 'Status' },
-  { value: 'category', label: 'Status category' },
-  { value: 'assignee', label: 'Assignee' },
-  { value: 'co_assignee', label: 'Co-assignee' },
-  { value: 'priority', label: 'Priority' },
-  { value: 'tags', label: 'Tags' },
-  { value: 'custom_field', label: 'Custom field' },
-  { value: 'due_date', label: 'Due date' },
-  { value: 'start_date', label: 'Start date' },
-  { value: 'title', label: 'Title' },
-  { value: 'description', label: 'Description' },
-];
+}[] = AUTOMATION_CONDITION_SPECS.map((item) => ({
+  value: item.field,
+  label: item.label,
+}));
 
 export const OPERATOR_OPTIONS: {
   value: AutomationCondition['op'];
   label: string;
-}[] = [
-  { value: 'eq', label: 'is' },
-  { value: 'ne', label: 'is not' },
-  { value: 'in', label: 'is any of' },
-  { value: 'not_in', label: 'is none of' },
-  { value: 'contains', label: 'contains' },
-  { value: 'not_contains', label: 'does not contain' },
-  { value: 'is_empty', label: 'is empty' },
-  { value: 'is_not_empty', label: 'is not empty' },
-  { value: 'before', label: 'is before' },
-  { value: 'after', label: 'is after' },
-  { value: 'within_days', label: 'is within days' },
-];
+}[] = AUTOMATION_OPERATOR_SPECS.map((item) => ({
+  value: item.op,
+  label: item.label,
+}));
 
 export const ACTION_OPTIONS: {
   value: AutomationActionType;
   label: string;
   needsTask: boolean;
-}[] = [
-  { value: 'assign', label: 'Assign (replace assignees)', needsTask: true },
-  { value: 'add_assignee', label: 'Add assignee', needsTask: true },
-  { value: 'set_status', label: 'Set status', needsTask: true },
-  { value: 'set_priority', label: 'Set priority', needsTask: true },
-  { value: 'set_due_date', label: 'Set due date', needsTask: true },
-  { value: 'set_start_date', label: 'Set start date', needsTask: true },
-  { value: 'add_tags', label: 'Add tags', needsTask: true },
-  { value: 'remove_tags', label: 'Remove tags', needsTask: true },
-  { value: 'add_watcher', label: 'Add watcher', needsTask: true },
-  { value: 'add_comment', label: 'Add comment', needsTask: true },
-  { value: 'notify', label: 'Notify users', needsTask: true },
-  { value: 'create_task', label: 'Create task', needsTask: false },
-  { value: 'call_webhook', label: 'Call webhook', needsTask: false },
-  { value: 'set_board', label: 'Move to board', needsTask: true },
-  { value: 'set_custom_field', label: 'Set custom field', needsTask: true },
-];
+}[] = AUTOMATION_ACTION_SPECS.map((item) => ({
+  value: item.type,
+  label: item.label,
+  needsTask: item.needs_task,
+}));
 
 export const PRIORITY_OPTIONS = ['none', 'low', 'medium', 'high', 'urgent'] as const;
 

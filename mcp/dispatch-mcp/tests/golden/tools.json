@@ -17064,7 +17064,172 @@
       "type": "object"
     },
     "output_schema": {
+      "$defs": {
+        "AutomationActionSpecRead": {
+          "properties": {
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "config_fields": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Config Fields"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "needs_task": {
+              "title": "Needs Task",
+              "type": "boolean"
+            },
+            "type": {
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "capability",
+            "label",
+            "needs_task",
+            "type"
+          ],
+          "title": "AutomationActionSpecRead",
+          "type": "object"
+        },
+        "AutomationConditionSpecRead": {
+          "properties": {
+            "field": {
+              "title": "Field",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "operators": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operators"
+            },
+            "requires_key": {
+              "title": "Requires Key",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "field",
+            "label",
+            "requires_key"
+          ],
+          "title": "AutomationConditionSpecRead",
+          "type": "object"
+        },
+        "AutomationOperatorSpecRead": {
+          "properties": {
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "needs_value": {
+              "title": "Needs Value",
+              "type": "boolean"
+            },
+            "op": {
+              "title": "Op",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "needs_value",
+            "op"
+          ],
+          "title": "AutomationOperatorSpecRead",
+          "type": "object"
+        },
+        "AutomationTriggerSpecRead": {
+          "properties": {
+            "config_fields": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Config Fields"
+            },
+            "hint": {
+              "title": "Hint",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "requires_project": {
+              "title": "Requires Project",
+              "type": "boolean"
+            },
+            "time_based": {
+              "title": "Time Based",
+              "type": "boolean"
+            },
+            "trigger": {
+              "title": "Trigger",
+              "type": "string"
+            }
+          },
+          "required": [
+            "hint",
+            "label",
+            "requires_project",
+            "time_based",
+            "trigger"
+          ],
+          "title": "AutomationTriggerSpecRead",
+          "type": "object"
+        }
+      },
       "properties": {
+        "action_specs": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AutomationActionSpecRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Action Specs"
+        },
         "action_types": {
           "items": {
             "type": "string"
@@ -17079,6 +17244,34 @@
           "title": "Condition Fields",
           "type": "array"
         },
+        "condition_specs": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AutomationConditionSpecRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Condition Specs"
+        },
+        "operator_specs": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AutomationOperatorSpecRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Operator Specs"
+        },
         "operators": {
           "items": {
             "type": "string"
@@ -17092,6 +17285,20 @@
           },
           "title": "Run Statuses",
           "type": "array"
+        },
+        "trigger_specs": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AutomationTriggerSpecRead"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trigger Specs"
         },
         "triggers": {
           "items": {

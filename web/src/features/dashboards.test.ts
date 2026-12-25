@@ -5,11 +5,26 @@ import {
   downloadCsv,
   EMPTY_DASHBOARD_FILTERS,
   filterChips,
+  WIDGET_KIND_LABELS,
+  WIDGET_KINDS,
   widgetConfigSummary,
 } from './dashboards';
 
 describe('dashboard helpers', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('derives widget options from the generated backend metadata', () => {
+    expect([...WIDGET_KINDS]).toEqual([
+      'count',
+      'completion',
+      'overdue',
+      'workload',
+      'goal',
+      'portfolio',
+      'time',
+    ]);
+    expect(WIDGET_KIND_LABELS.portfolio).toBe('Portfolio health');
+  });
 
   it('builds the documented default config per widget kind', () => {
     expect(defaultWidgetConfig('count')).toEqual({ group_by: 'status' });

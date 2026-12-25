@@ -9,16 +9,9 @@
 
 import { API_BASE_URL, apiErrorFromBody } from '../api/client';
 import type { DashboardFilters, DashboardSharing, DashboardWidgetKind } from '../api/types';
+import { DASHBOARD_WIDGET_SPECS } from './dashboard-widget-metadata.generated';
 
-export const WIDGET_KINDS = [
-  'count',
-  'completion',
-  'overdue',
-  'workload',
-  'goal',
-  'portfolio',
-  'time',
-] as const;
+export const WIDGET_KINDS = DASHBOARD_WIDGET_SPECS.map((item) => item.kind);
 
 export const TIME_GROUPS = ['user', 'project'] as const;
 export type TimeGroup = (typeof TIME_GROUPS)[number];
@@ -32,15 +25,9 @@ export type DashboardInterval = (typeof INTERVALS)[number];
 export const OVERDUE_MODES = ['overdue', 'upcoming'] as const;
 export type OverdueMode = (typeof OVERDUE_MODES)[number];
 
-export const WIDGET_KIND_LABELS: Record<DashboardWidgetKind, string> = {
-  count: 'Count',
-  completion: 'Completion',
-  overdue: 'Overdue',
-  workload: 'Workload',
-  goal: 'Goal progress',
-  portfolio: 'Portfolio health',
-  time: 'Tracked time',
-};
+export const WIDGET_KIND_LABELS = Object.fromEntries(
+  DASHBOARD_WIDGET_SPECS.map((item) => [item.kind, item.label]),
+) as Record<DashboardWidgetKind, string>;
 
 export const TIME_GROUP_LABELS: Record<TimeGroup, string> = {
   user: 'User',
@@ -86,13 +73,9 @@ export function isInterval(value: string): value is DashboardInterval {
 
 /** A kind's initial config; the server validates and fills defaults too. */
 export function defaultWidgetConfig(kind: DashboardWidgetKind): Record<string, unknown> {
-  if (kind === 'count') return { group_by: 'status' };
-  if (kind === 'completion') return { interval: 'day', window_days: 30 };
-  if (kind === 'overdue') return { mode: 'overdue', horizon_days: 7, limit: 10 };
-  if (kind === 'workload') return { include_estimate: true };
-  if (kind === 'time') return { group_by: 'user' };
+  const spec = DASHBOARD_WIDGET_SPECS.find((item) => item.kind === kind);
   // Goal/portfolio widgets pick a target in the dialog; the server requires its id.
-  return {};
+  return spec === undefined ? {} : { ...spec.default_config };
 }
 
 /** One-line description of a stored widget config for list rows. */

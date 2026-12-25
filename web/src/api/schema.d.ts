@@ -4912,18 +4912,42 @@ export interface components {
             valid: boolean;
         };
         /**
+         * AutomationActionSpecRead
+         * @description Display and requirement metadata for one registered action.
+         */
+        AutomationActionSpecRead: {
+            /** Capability */
+            capability: string;
+            /** Config Fields */
+            config_fields?: string[];
+            /** Label */
+            label: string;
+            /** Needs Task */
+            needs_task: boolean;
+            /** Type */
+            type: string;
+        };
+        /**
          * AutomationCatalogRead
          * @description Static vocabulary the builder UI and MCP tool descriptions share.
          */
         AutomationCatalogRead: {
+            /** Action Specs */
+            action_specs?: components["schemas"]["AutomationActionSpecRead"][];
             /** Action Types */
             action_types: string[];
             /** Condition Fields */
             condition_fields: string[];
+            /** Condition Specs */
+            condition_specs?: components["schemas"]["AutomationConditionSpecRead"][];
+            /** Operator Specs */
+            operator_specs?: components["schemas"]["AutomationOperatorSpecRead"][];
             /** Operators */
             operators: string[];
             /** Run Statuses */
             run_statuses: string[];
+            /** Trigger Specs */
+            trigger_specs?: components["schemas"]["AutomationTriggerSpecRead"][];
             /** Triggers */
             triggers: string[];
         };
@@ -4959,6 +4983,20 @@ export interface components {
             matched: boolean;
             /** Op */
             op: string;
+        };
+        /**
+         * AutomationConditionSpecRead
+         * @description Display and operator metadata for one registered condition field.
+         */
+        AutomationConditionSpecRead: {
+            /** Field */
+            field: string;
+            /** Label */
+            label: string;
+            /** Operators */
+            operators?: string[];
+            /** Requires Key */
+            requires_key: boolean;
         };
         /**
          * AutomationConditions
@@ -5021,6 +5059,18 @@ export interface components {
             tag_ids?: number[];
             /** Title */
             title?: string | null;
+        };
+        /**
+         * AutomationOperatorSpecRead
+         * @description Display metadata for one registered condition operator.
+         */
+        AutomationOperatorSpecRead: {
+            /** Label */
+            label: string;
+            /** Needs Value */
+            needs_value: boolean;
+            /** Op */
+            op: string;
         };
         /** AutomationRuleCreate */
         AutomationRuleCreate: {
@@ -5192,6 +5242,24 @@ export interface components {
             due_within_days?: number | null;
             /** Interval Minutes */
             interval_minutes?: number | null;
+        };
+        /**
+         * AutomationTriggerSpecRead
+         * @description Display and capability metadata for one registered trigger.
+         */
+        AutomationTriggerSpecRead: {
+            /** Config Fields */
+            config_fields?: string[];
+            /** Hint */
+            hint: string;
+            /** Label */
+            label: string;
+            /** Requires Project */
+            requires_project: boolean;
+            /** Time Based */
+            time_based: boolean;
+            /** Trigger */
+            trigger: string;
         };
         /** BoardColumnRead */
         BoardColumnRead: {
