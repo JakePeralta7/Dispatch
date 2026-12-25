@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from app.errors import AppError
+from app.schemas.automations import (
+    AutomationCondition,
+    AutomationConditions,
+    AutomationTriggerConfig,
+)
 from app.services.automation_actions import ActionContext, _ActionSkipped, execute_action
 from app.services.automation_registry import (
     ACTION_SPECS,
@@ -15,10 +21,29 @@ from app.services.automation_registry import (
     OPERATOR_SPECS,
     TRIGGER_SPECS,
     AutomationActionSpec,
+    AutomationConditionSpec,
+    AutomationOperatorSpec,
+    AutomationTriggerSpec,
+    freeze_automation_registries,
     register_action_spec,
+    register_condition_spec,
+    register_operator_spec,
+    register_trigger_spec,
     temporary_action_spec,
+    temporary_condition_spec,
+    temporary_operator_spec,
+    temporary_trigger_spec,
+    thaw_automation_registries,
+    unregister_action_spec,
+    unregister_condition_spec,
+    unregister_operator_spec,
+    unregister_trigger_spec,
 )
-from app.services.automation_validation import validate_action_target
+from app.services.automation_validation import (
+    validate_action_target,
+    validate_conditions,
+    validate_trigger_config,
+)
 from app.services.automations import automation_catalog
 from app.vocabularies import (
     AUTOMATION_ACTION_TYPES,
@@ -149,6 +174,143 @@ async def test_duplicate_and_unknown_action_specs() -> None:
     )
     with pytest.raises(_ActionSkipped, match="Unsupported action"):
         await execute_action(ctx, unknown, 0)
+
+
+def test_automation_specs_are_immutable() -> None:
+    specs = [
+        next(iter(TRIGGER_SPECS.values())),
+        next(iter(CONDITION_SPECS.values())),
+        next(iter(OPERATOR_SPECS.values())),
+        next(iter(ACTION_SPECS.values())),
+    ]
+    for spec in specs:
+        with pytest.raises(FrozenInstanceError):
+            cast(Any, spec).label = "changed"
+
+
+def test_duplicate_trigger_condition_operator_specs() -> None:
+    trigger = AutomationTriggerSpec(
+        trigger="test.duplicate_trigger", label="Duplicate", hint="Duplicate trigger"
+    )
+    with temporary_trigger_spec(trigger):
+        with pytest.raises(ValueError, match="duplicate automation trigger spec"):
+            register_trigger_spec(trigger)
+    assert "test.duplicate_trigger" not in TRIGGER_SPECS
+
+    operator = AutomationOperatorSpec(op="test.duplicate_op", label="Duplicate")
+    with temporary_operator_spec(operator):
+        with pytest.raises(ValueError, match="duplicate automation operator spec"):
+            register_operator_spec(operator)
+    assert "test.duplicate_op" not in OPERATOR_SPECS
+
+    def match(cond: Any, snapshot: Any, today: Any) -> tuple[bool, str | None]:
+        return True, None
+
+    condition = AutomationConditionSpec(
+        field="test.duplicate_condition",
+        label="Duplicate",
+        operators=("eq",),
+        match=match,
+    )
+    with temporary_condition_spec(condition):
+        with pytest.raises(ValueError, match="duplicate automation condition spec"):
+            register_condition_spec(condition)
+    assert "test.duplicate_condition" not in CONDITION_SPECS
+
+
+async def test_unknown_trigger_condition_operator_validation_errors() -> None:
+    with pytest.raises(AppError) as trigger_error:
+        validate_trigger_config("test.missing_trigger", AutomationTriggerConfig(), project_id=None)
+    assert trigger_error.value.code == "invalid_automation"
+    assert trigger_error.value.fields == {"trigger": ["Unsupported trigger."]}
+
+    unknown_field = AutomationCondition.model_construct(
+        field="test.missing_field", op="eq", value=1
+    )
+    with pytest.raises(AppError) as field_error:
+        await validate_conditions(
+            cast(Any, None),
+            workspace_id=1,
+            project_id=None,
+            conditions=AutomationConditions.model_construct(match="all", items=[unknown_field]),
+        )
+    assert field_error.value.code == "invalid_automation"
+    assert field_error.value.fields is not None
+    assert "conditions.items.0.op" in field_error.value.fields
+
+    unknown_operator = AutomationCondition.model_construct(
+        field="priority", op="test.missing_op", value="high"
+    )
+    with pytest.raises(AppError) as operator_error:
+        await validate_conditions(
+            cast(Any, None),
+            workspace_id=1,
+            project_id=None,
+            conditions=AutomationConditions.model_construct(match="all", items=[unknown_operator]),
+        )
+    assert operator_error.value.code == "invalid_automation"
+    assert operator_error.value.fields is not None
+    assert "conditions.items.0.op" in operator_error.value.fields
+
+
+def test_registry_freeze_and_thaw_semantics() -> None:
+    async def accept(ctx: Any) -> None:
+        return None
+
+    async def apply(ctx: Any, action: Any, index: int) -> str:
+        return "ok"
+
+    def match(cond: Any, snapshot: Any, today: Any) -> tuple[bool, str | None]:
+        return True, None
+
+    trigger = AutomationTriggerSpec(
+        trigger="test.frozen_trigger", label="Frozen", hint="Frozen trigger"
+    )
+    condition = AutomationConditionSpec(
+        field="test.frozen_condition",
+        label="Frozen",
+        operators=("eq",),
+        match=match,
+    )
+    operator = AutomationOperatorSpec(op="test.frozen_op", label="Frozen")
+    action = AutomationActionSpec(
+        type="test.frozen_action",
+        label="Frozen",
+        capability="project",
+        config_fields=(),
+        validate=accept,
+        apply=apply,
+    )
+    with pytest.raises(RuntimeError, match="frozen"):
+        register_trigger_spec(trigger)
+    with pytest.raises(RuntimeError, match="frozen"):
+        register_condition_spec(condition)
+    with pytest.raises(RuntimeError, match="frozen"):
+        register_operator_spec(operator)
+    with pytest.raises(RuntimeError, match="frozen"):
+        register_action_spec(action)
+
+    thaw_automation_registries()
+    try:
+        register_trigger_spec(trigger)
+        register_condition_spec(condition)
+        register_operator_spec(operator)
+        register_action_spec(action)
+        assert TRIGGER_SPECS["test.frozen_trigger"] is trigger
+        assert CONDITION_SPECS["test.frozen_condition"] is condition
+        assert OPERATOR_SPECS["test.frozen_op"] is operator
+        assert ACTION_SPECS["test.frozen_action"] is action
+    finally:
+        unregister_trigger_spec(trigger.trigger)
+        unregister_condition_spec(condition.field)
+        unregister_operator_spec(operator.op)
+        unregister_action_spec(action.type)
+        freeze_automation_registries()
+
+    assert "test.frozen_trigger" not in TRIGGER_SPECS
+    assert "test.frozen_condition" not in CONDITION_SPECS
+    assert "test.frozen_op" not in OPERATOR_SPECS
+    assert "test.frozen_action" not in ACTION_SPECS
 
 
 def test_generated_automation_ui_metadata_is_fresh() -> None:

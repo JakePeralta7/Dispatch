@@ -104,9 +104,15 @@ from app.services.dashboard_widget_registry import (
     DashboardWidgetSpec,
     WidgetComputeContext,
     WidgetReferenceValidationContext,
+    freeze_widget_registry,
     register_widget_spec,
 )
-from app.vocabularies import DASHBOARD_COUNT_GROUPS, DASHBOARD_INTERVALS, DASHBOARD_TIME_GROUPS
+from app.vocabularies import (
+    DASHBOARD_COUNT_GROUPS,
+    DASHBOARD_INTERVALS,
+    DASHBOARD_TIME_GROUPS,
+    DASHBOARD_WIDGET_KINDS,
+)
 
 #: Priority severity, most urgent first (buckets keep this order).
 _PRIORITY_ORDER: tuple[str, ...] = ("urgent", "high", "medium", "low", "none")
@@ -1506,26 +1512,30 @@ async def _widget_data(
 ) -> WidgetDataRead:
     """Evaluate one widget through its registered compute handler."""
     kind = str(widget.kind)
-    config = dict(widget.config or {})
-    # model_construct lets registered non-vocabulary kinds (tests/extensions)
-    # reach their handler; the API response model re-validates at the boundary.
-    result = WidgetDataRead.model_construct(
-        widget_id=widget.id, kind=cast(Any, kind), title=widget.title
-    )
     spec = WIDGET_SPECS.get(kind)
-    if spec is not None:
-        await spec.compute(
-            WidgetComputeContext(
-                db=db,
-                user=user,
-                dashboard=dashboard,
-                widget=widget,
-                config=config,
-                scope=scope,
-                filters=filters,
-                result=result,
-            )
+    if spec is None:
+        raise _invalid("kind", "Unsupported widget kind.")
+    config = dict(widget.config or {})
+    if kind in DASHBOARD_WIDGET_KINDS:
+        result = WidgetDataRead(widget_id=widget.id, kind=cast(Any, kind), title=widget.title)
+    else:
+        # A registered extension kind may sit outside the static API vocabulary
+        # (test-only registration); WidgetDataRead's literal would reject it.
+        result = WidgetDataRead.model_construct(
+            widget_id=widget.id, kind=cast(Any, kind), title=widget.title
         )
+    await spec.compute(
+        WidgetComputeContext(
+            db=db,
+            user=user,
+            dashboard=dashboard,
+            widget=widget,
+            config=config,
+            scope=scope,
+            filters=filters,
+            result=result,
+        )
+    )
     return result
 
 
@@ -1939,3 +1949,4 @@ def _register_builtin_widget_specs() -> None:
 
 
 _register_builtin_widget_specs()
+freeze_widget_registry()

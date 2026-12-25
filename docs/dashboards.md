@@ -29,7 +29,8 @@ Widget kinds are first-party specs in
 `app/services/dashboards.py`): each `DashboardWidgetSpec` carries its label,
 config fields/defaults, config validator, live-row reference validator,
 compute handler, default title and CSV renderer. Validation, widget data and
-CSV export dispatch by registry lookup; duplicate registration is rejected.
+CSV export dispatch by registry lookup; duplicate registration is rejected and
+the registry freezes after built-in registration (test helpers thaw temporarily).
 Adding a kind means adding its spec, extending `DashboardWidgetKind` and the
 web result renderer, regenerating the frontend metadata with
 `uv run python tools/generate_ui_metadata.py`, and updating this table. The

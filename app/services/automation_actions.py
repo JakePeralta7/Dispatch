@@ -9,7 +9,6 @@ adding an action requires no core switch edits.
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import date, timedelta
@@ -78,10 +77,6 @@ class ActionContext:
     project: Project | None
     actor: User | None
     activities: list[ActivityEventRow] = dataclass_field(default_factory=list)
-
-
-#: Backwards-compatible private alias used by the engine module.
-_ActionContext = ActionContext
 
 
 def _require_task(ctx: ActionContext) -> Task:
@@ -295,6 +290,7 @@ async def apply_add_tags(ctx: ActionContext, action: AutomationAction, index: in
     db = ctx.db
     task = _require_task(ctx)
     tag_ids = action.tag_ids or []
+    tag_changes: list[int] = []
     for tag_id in tag_ids:
         tag = await db.get(Tag, tag_id)
         if tag is None or tag.workspace_id != task.workspace_id:
@@ -302,11 +298,6 @@ async def apply_add_tags(ctx: ActionContext, action: AutomationAction, index: in
                 f"actions.{index}.tag_ids",
                 "That tag does not belong to this workspace.",
             )
-        await db.execute(
-            pg_insert(TaskTag).values(task_id=task.id, tag_id=tag_id).on_conflict_do_nothing()
-        )
-    tag_changes: list[int] = []
-    for tag_id in tag_ids:
         result = await db.execute(
             pg_insert(TaskTag).values(task_id=task.id, tag_id=tag_id).on_conflict_do_nothing()
         )
@@ -324,6 +315,7 @@ async def apply_remove_tags(ctx: ActionContext, action: AutomationAction, index:
     db = ctx.db
     task = _require_task(ctx)
     tag_ids = action.tag_ids or []
+    tag_changes: list[int] = []
     for tag_id in tag_ids:
         tag = await db.get(Tag, tag_id)
         if tag is None or tag.workspace_id != task.workspace_id:
@@ -331,11 +323,6 @@ async def apply_remove_tags(ctx: ActionContext, action: AutomationAction, index:
                 f"actions.{index}.tag_ids",
                 "That tag does not belong to this workspace.",
             )
-        await db.execute(
-            delete(TaskTag).where(TaskTag.task_id == task.id, TaskTag.tag_id == tag_id)
-        )
-    tag_changes: list[int] = []
-    for tag_id in tag_ids:
         result = await db.execute(
             delete(TaskTag).where(TaskTag.task_id == task.id, TaskTag.tag_id == tag_id)
         )
@@ -571,9 +558,6 @@ async def apply_set_custom_field(ctx: ActionContext, action: AutomationAction, i
     return f"custom field {entry.field.name}"
 
 
-ActionApplyHandler = Callable[[ActionContext, AutomationAction, int], Awaitable[str]]
-
-
 async def execute_action(ctx: ActionContext, action: AutomationAction, index: int) -> str:
     """Resolve the registered action handler and run it."""
     from app.services.automation_registry import ACTION_SPECS
@@ -587,6 +571,3 @@ async def execute_action(ctx: ActionContext, action: AutomationAction, index: in
     if spec.needs_task and ctx.task is None:
         raise _ActionSkipped("Needs a task context.")
     return await spec.apply(ctx, action, index)
-
-
-_execute_action = execute_action

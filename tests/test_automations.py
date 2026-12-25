@@ -56,6 +56,13 @@ from app.services.automations import (
     run_rule_now,
     update_project_rule,
 )
+from app.vocabularies import (
+    AUTOMATION_ACTION_TYPES,
+    AUTOMATION_CONDITION_FIELDS,
+    AUTOMATION_OPERATORS,
+    AUTOMATION_RUN_STATUSES,
+    AUTOMATION_TRIGGERS,
+)
 from tests.api_helpers import (
     add_project_member,
     add_workspace_member,
@@ -167,6 +174,52 @@ def test_triggers_for_event_mapping() -> None:
     )
     assert triggers_for_event(changed) == ("task.updated", "task.status_changed")
     assert triggers_for_event(ActivityEvent(activity_id=5, verb="automation.rule_fired")) == ()
+
+
+async def test_automation_catalog_endpoint_returns_vocabulary_and_specs(
+    team: Team, authed_client
+) -> None:
+    async with authed_client(team.admin) as client:
+        response = await client.get("/api/v1/automation-catalog")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["triggers"] == list(AUTOMATION_TRIGGERS)
+    assert body["condition_fields"] == list(AUTOMATION_CONDITION_FIELDS)
+    assert body["operators"] == list(AUTOMATION_OPERATORS)
+    assert body["action_types"] == list(AUTOMATION_ACTION_TYPES)
+    assert body["run_statuses"] == list(AUTOMATION_RUN_STATUSES)
+    assert body["trigger_specs"][0] == {
+        "trigger": "task.created",
+        "label": "Task created",
+        "hint": "A task is created in the project.",
+        "config_fields": [],
+        "requires_project": False,
+        "time_based": False,
+    }
+    assert body["trigger_specs"][-1]["trigger"] == "scheduled"
+    assert body["trigger_specs"][-1]["requires_project"] is True
+    assert body["trigger_specs"][-1]["config_fields"] == ["interval_minutes"]
+    assert body["condition_specs"][0] == {
+        "field": "status",
+        "label": "Status",
+        "operators": ["eq", "ne", "in", "not_in", "is_empty", "is_not_empty"],
+        "requires_key": False,
+    }
+    assert body["operator_specs"][0] == {"op": "eq", "label": "is", "needs_value": True}
+    assert body["operator_specs"][6] == {
+        "op": "is_empty",
+        "label": "is empty",
+        "needs_value": False,
+    }
+    assert body["action_specs"][0] == {
+        "type": "assign",
+        "label": "Assign (replace assignees)",
+        "capability": "task",
+        "needs_task": True,
+        "config_fields": ["user_id"],
+    }
+    assert body["action_specs"][11]["type"] == "create_task"
+    assert body["action_specs"][11]["needs_task"] is False
 
 
 async def test_condition_matching_all_any_and_custom_field() -> None:
@@ -1297,3 +1350,84 @@ async def test_automation_activity_reaches_the_webhook_outbox(
         assert delivery is not None
         # Outbox-fed, not the direct call_webhook action (the rule has none).
         assert delivery.activity_id is not None
+
+
+async def test_tag_actions_record_only_actual_changes(
+    team: Team,
+    db_session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    extra = Tag(workspace_id=team.workspace.id, name="automation-extra")
+    spare = Tag(workspace_id=team.workspace.id, name="automation-spare")
+    db_session.add_all([extra, spare])
+    await db_session.commit()
+    task = await _seed_task(db_session, team.project, creator=team.admin)
+    db_session.add(TaskTag(task_id=task.id, tag_id=team.tag.id))
+    await db_session.commit()
+    await db_session.refresh(task)
+    version_before_add = task.version
+
+    add_rule = await _seed_rule(
+        db_session,
+        team,
+        actions=[{"type": "add_tags", "tag_ids": [team.tag.id, extra.id]}],
+    )
+    add_run_id, add_job_id = await _queue_run(db_session, add_rule.id, task.id)
+    await _execute(session_factory, add_job_id)
+    add_view = await _run_view(session_factory, add_run_id)
+    assert add_view["status"] == "succeeded"
+    add_actions = add_view["actions"]
+    assert isinstance(add_actions, list)
+    assert add_actions[0]["detail"] == "added 1 tag(s)"
+    async with session_factory() as db:
+        tag_ids = set(
+            (await db.scalars(select(TaskTag.tag_id).where(TaskTag.task_id == task.id))).all()
+        )
+        assert tag_ids == {team.tag.id, extra.id}
+        refreshed = await db.get(Task, task.id)
+        assert refreshed is not None
+        assert refreshed.version == version_before_add + 1
+        added_activities = list(
+            (
+                await db.scalars(
+                    select(ActivityEventRow).where(
+                        ActivityEventRow.task_id == task.id,
+                        ActivityEventRow.verb == "task.tag_added",
+                    )
+                )
+            ).all()
+        )
+        assert [(row.changes or {}).get("tag_id") for row in added_activities] == [extra.id]
+        version_before_remove = refreshed.version
+
+    remove_rule = await _seed_rule(
+        db_session,
+        team,
+        actions=[{"type": "remove_tags", "tag_ids": [team.tag.id, spare.id]}],
+    )
+    remove_run_id, remove_job_id = await _queue_run(db_session, remove_rule.id, task.id)
+    await _execute(session_factory, remove_job_id)
+    remove_view = await _run_view(session_factory, remove_run_id)
+    assert remove_view["status"] == "succeeded"
+    remove_actions = remove_view["actions"]
+    assert isinstance(remove_actions, list)
+    assert remove_actions[0]["detail"] == "removed 1 tag(s)"
+    async with session_factory() as db:
+        tag_ids = set(
+            (await db.scalars(select(TaskTag.tag_id).where(TaskTag.task_id == task.id))).all()
+        )
+        assert tag_ids == {extra.id}
+        refreshed = await db.get(Task, task.id)
+        assert refreshed is not None
+        assert refreshed.version == version_before_remove + 1
+        removed_activities = list(
+            (
+                await db.scalars(
+                    select(ActivityEventRow).where(
+                        ActivityEventRow.task_id == task.id,
+                        ActivityEventRow.verb == "task.tag_removed",
+                    )
+                )
+            ).all()
+        )
+        assert [(row.changes or {}).get("tag_id") for row in removed_activities] == [team.tag.id]

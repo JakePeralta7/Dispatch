@@ -109,9 +109,41 @@ TRIGGER_SPECS: dict[str, AutomationTriggerSpec] = {}
 CONDITION_SPECS: dict[str, AutomationConditionSpec] = {}
 OPERATOR_SPECS: dict[str, AutomationOperatorSpec] = {}
 ACTION_SPECS: dict[str, AutomationActionSpec] = {}
+_FROZEN = False
+
+
+def _set_frozen(value: bool) -> None:
+    global _FROZEN
+    _FROZEN = value
+
+
+def _ensure_mutable() -> None:
+    if _FROZEN:
+        raise RuntimeError("automation registry is frozen; thaw it for test registration")
+
+
+def freeze_automation_registries() -> None:
+    """Freeze all automation registries after startup/built-in registration."""
+    _set_frozen(True)
+
+
+def thaw_automation_registries() -> None:
+    """Thaw all automation registries for explicit test registration."""
+    _set_frozen(False)
+
+
+@contextmanager
+def _temporary_thaw() -> Iterator[None]:
+    was_frozen = _FROZEN
+    _set_frozen(False)
+    try:
+        yield
+    finally:
+        _set_frozen(was_frozen)
 
 
 def register_trigger_spec(spec: AutomationTriggerSpec) -> AutomationTriggerSpec:
+    _ensure_mutable()
     if spec.trigger in TRIGGER_SPECS:
         raise ValueError(f"duplicate automation trigger spec: {spec.trigger!r}")
     TRIGGER_SPECS[spec.trigger] = spec
@@ -119,6 +151,7 @@ def register_trigger_spec(spec: AutomationTriggerSpec) -> AutomationTriggerSpec:
 
 
 def register_condition_spec(spec: AutomationConditionSpec) -> AutomationConditionSpec:
+    _ensure_mutable()
     if spec.field in CONDITION_SPECS:
         raise ValueError(f"duplicate automation condition spec: {spec.field!r}")
     CONDITION_SPECS[spec.field] = spec
@@ -126,6 +159,7 @@ def register_condition_spec(spec: AutomationConditionSpec) -> AutomationConditio
 
 
 def register_operator_spec(spec: AutomationOperatorSpec) -> AutomationOperatorSpec:
+    _ensure_mutable()
     if spec.op in OPERATOR_SPECS:
         raise ValueError(f"duplicate automation operator spec: {spec.op!r}")
     OPERATOR_SPECS[spec.op] = spec
@@ -133,6 +167,7 @@ def register_operator_spec(spec: AutomationOperatorSpec) -> AutomationOperatorSp
 
 
 def register_action_spec(spec: AutomationActionSpec) -> AutomationActionSpec:
+    _ensure_mutable()
     if spec.type in ACTION_SPECS:
         raise ValueError(f"duplicate automation action spec: {spec.type!r}")
     ACTION_SPECS[spec.type] = spec
@@ -140,56 +175,64 @@ def register_action_spec(spec: AutomationActionSpec) -> AutomationActionSpec:
 
 
 def unregister_action_spec(action_type: str) -> None:
+    _ensure_mutable()
     ACTION_SPECS.pop(action_type, None)
 
 
 def unregister_condition_spec(field: str) -> None:
+    _ensure_mutable()
     CONDITION_SPECS.pop(field, None)
 
 
 def unregister_trigger_spec(trigger: str) -> None:
+    _ensure_mutable()
     TRIGGER_SPECS.pop(trigger, None)
 
 
 def unregister_operator_spec(op: str) -> None:
+    _ensure_mutable()
     OPERATOR_SPECS.pop(op, None)
 
 
 @contextmanager
 def temporary_action_spec(spec: AutomationActionSpec) -> Iterator[AutomationActionSpec]:
     """Register a test/extension action and remove it on exit."""
-    register_action_spec(spec)
-    try:
-        yield spec
-    finally:
-        unregister_action_spec(spec.type)
+    with _temporary_thaw():
+        register_action_spec(spec)
+        try:
+            yield spec
+        finally:
+            unregister_action_spec(spec.type)
 
 
 @contextmanager
 def temporary_condition_spec(spec: AutomationConditionSpec) -> Iterator[AutomationConditionSpec]:
-    register_condition_spec(spec)
-    try:
-        yield spec
-    finally:
-        unregister_condition_spec(spec.field)
+    with _temporary_thaw():
+        register_condition_spec(spec)
+        try:
+            yield spec
+        finally:
+            unregister_condition_spec(spec.field)
 
 
 @contextmanager
 def temporary_trigger_spec(spec: AutomationTriggerSpec) -> Iterator[AutomationTriggerSpec]:
-    register_trigger_spec(spec)
-    try:
-        yield spec
-    finally:
-        unregister_trigger_spec(spec.trigger)
+    with _temporary_thaw():
+        register_trigger_spec(spec)
+        try:
+            yield spec
+        finally:
+            unregister_trigger_spec(spec.trigger)
 
 
 @contextmanager
 def temporary_operator_spec(spec: AutomationOperatorSpec) -> Iterator[AutomationOperatorSpec]:
-    register_operator_spec(spec)
-    try:
-        yield spec
-    finally:
-        unregister_operator_spec(spec.op)
+    with _temporary_thaw():
+        register_operator_spec(spec)
+        try:
+            yield spec
+        finally:
+            unregister_operator_spec(spec.op)
 
 
 # --- built-in specifications ---------------------------------------------------
@@ -492,3 +535,4 @@ def _register_builtins() -> None:
 
 
 _register_builtins()
+freeze_automation_registries()

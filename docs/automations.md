@@ -71,7 +71,8 @@ specs in `app/services/automation_registry.py`: each spec carries its display
 metadata plus its validation, match or apply handler (validation handlers in
 `app/services/automation_validation.py`, matchers in
 `app/services/automation_conditions.py`, action execution in
-`app/services/automation_actions.py`). Registration rejects duplicates;
+`app/services/automation_actions.py`). Registration rejects duplicates and the
+registries freeze after built-in registration (test helpers thaw temporarily);
 validation, the catalog endpoint and execution resolve specs by key instead of
 parallel if/elif chains. `automation_catalog()` includes both the legacy string
 lists and the structured `trigger_specs`/`condition_specs`/`operator_specs`/
