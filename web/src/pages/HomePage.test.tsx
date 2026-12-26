@@ -219,6 +219,7 @@ describe('HomePage new project creation', () => {
     expect(await screen.findByText('No projects yet')).toBeInTheDocument();
 
     const acme = await screen.findByRole('region', { name: 'Acme' });
+    expect(within(acme).queryByText('No projects')).not.toBeInTheDocument();
     expect(within(acme).queryByText('No projects in this workspace yet.')).not.toBeInTheDocument();
     expect(within(acme).queryByText('0 projects')).not.toBeInTheDocument();
     expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute(
@@ -344,8 +345,12 @@ describe('HomePage new project creation', () => {
     renderHome();
 
     const acme = await screen.findByRole('region', { name: 'Acme' });
-    expect(within(acme).getByText('Operations workspace')).toBeInTheDocument();
-    expect(within(acme).getByText('No projects in this workspace yet.')).toBeInTheDocument();
+    const acmeDescription = within(acme).getByText('Operations workspace');
+    expect(acmeDescription).toHaveClass('line-clamp-1');
+    expect(acmeDescription).toHaveAttribute('title', 'Operations workspace');
+    expect(within(acme).getByText('No projects')).toBeInTheDocument();
+    expect(within(acme).queryByText('No projects in this workspace yet.')).not.toBeInTheDocument();
+    expect(acme.querySelector('ul')).toBeNull();
     expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute(
       'href',
       '/workspaces/1/settings',
@@ -357,6 +362,7 @@ describe('HomePage new project creation', () => {
     expect(within(acme).queryByRole('link', { name: /Beta Project/ })).not.toBeInTheDocument();
 
     const beta = screen.getByRole('region', { name: 'Beta' });
+    expect(within(beta).getByText('1 project')).toBeInTheDocument();
     expect(within(beta).getByRole('link', { name: /Beta Project/ })).toHaveAttribute(
       'href',
       '/projects/20',
@@ -420,15 +426,103 @@ describe('HomePage new project creation', () => {
     expect(within(row).getByText('Incident Response')).toBeInTheDocument();
     expect(within(row).getByText('IR')).toBeInTheDocument();
     expect(within(row).getByText('Archived')).toBeInTheDocument();
-    expect(
-      within(row).getByText('Coordinates on-call incidents and postmortems.'),
-    ).toBeInTheDocument();
+    const description = within(row).getByText('Coordinates on-call incidents and postmortems.');
+    expect(description).toHaveClass('line-clamp-2');
+    expect(description).toHaveAttribute('title', 'Coordinates on-call incidents and postmortems.');
     expect(within(row).getByText('Admin')).toBeInTheDocument();
+    expect(screen.queryByText('Owner')).not.toBeInTheDocument();
     const updated = row.querySelector('time');
     expect(updated).not.toBeNull();
     expect(updated).toHaveAttribute('dateTime', updatedAt);
     expect(updated).toHaveAttribute('title', formatDateTime(updatedAt));
     expect(updated).toHaveTextContent('Updated Mar 5, 2020');
+  });
+
+  it('shows workspace roles only when they differ from the default owner role', async () => {
+    stubHome({
+      workspaces: [
+        makeWorkspace({ id: 1, name: 'Acme', role: 'owner' }),
+        makeWorkspace({ id: 2, name: 'Beta', slug: 'beta', role: 'admin' }),
+      ],
+      projects: [
+        makeProjectListItem({ id: 11, workspace_id: 1, name: 'Alpha Project', role: 'owner' }),
+        makeProjectListItem({
+          id: 20,
+          workspace_id: 2,
+          name: 'Beta Project',
+          key_prefix: 'BET',
+          role: 'admin',
+        }),
+      ],
+    });
+    renderHome();
+
+    const acme = await screen.findByRole('region', { name: 'Acme' });
+    expect(within(acme).queryByText('Owner')).not.toBeInTheDocument();
+    const beta = screen.getByRole('region', { name: 'Beta' });
+    expect(within(beta).getByText('Admin')).toBeInTheDocument();
+  });
+
+  it('shows project roles only when they differ from the owning workspace role', async () => {
+    stubHome({
+      workspaces: [
+        makeWorkspace({ id: 1, name: 'Acme', role: 'owner' }),
+        makeWorkspace({ id: 2, name: 'Beta', slug: 'beta', role: 'member' }),
+      ],
+      projects: [
+        makeProjectListItem({
+          id: 11,
+          workspace_id: 1,
+          name: 'Same Role',
+          role: 'owner',
+        }),
+        makeProjectListItem({
+          id: 12,
+          workspace_id: 1,
+          name: 'Different Role',
+          key_prefix: 'DIF',
+          role: 'member',
+        }),
+        makeProjectListItem({
+          id: 20,
+          workspace_id: 2,
+          name: 'Same Member',
+          key_prefix: 'SAM',
+          role: 'member',
+        }),
+        makeProjectListItem({
+          id: 90,
+          workspace_id: 99,
+          name: 'Orphan Owner',
+          key_prefix: 'ORO',
+          role: 'owner',
+        }),
+        makeProjectListItem({
+          id: 91,
+          workspace_id: 99,
+          name: 'Orphan Viewer',
+          key_prefix: 'ORV',
+          role: 'viewer',
+        }),
+      ],
+    });
+    renderHome();
+
+    const acme = await screen.findByRole('region', { name: 'Acme' });
+    const sameRole = within(acme).getByRole('link', { name: /Same Role/ });
+    expect(within(sameRole).queryByText('Owner')).not.toBeInTheDocument();
+    const differentRole = within(acme).getByRole('link', { name: /Different Role/ });
+    expect(within(differentRole).getByText('Member')).toBeInTheDocument();
+
+    const beta = screen.getByRole('region', { name: 'Beta' });
+    const sameMember = within(beta).getByRole('link', { name: /Same Member/ });
+    expect(within(sameMember).queryByText('Member')).not.toBeInTheDocument();
+
+    const fallback = screen.getByRole('region', { name: 'Workspace #99' });
+    const orphanOwner = within(fallback).getByRole('link', { name: /Orphan Owner/ });
+    expect(within(orphanOwner).queryByText('Owner')).not.toBeInTheDocument();
+    const orphanViewer = within(fallback).getByRole('link', { name: /Orphan Viewer/ });
+    expect(within(orphanViewer).getByText('Viewer')).toBeInTheDocument();
   });
 
   it('surfaces a project load failure with a retry', async () => {

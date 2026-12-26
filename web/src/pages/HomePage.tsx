@@ -63,15 +63,42 @@ function groupProjectsByWorkspace(
   return groups;
 }
 
-function ProjectRow({ project }: { project: ProjectRead }) {
+/**
+ * Project roles usually mirror the owning workspace role (e.g. owner in an
+ * owner workspace), so project rows only surface a role badge when it differs
+ * from the workspace role. The missing-workspace fallback has no workspace role
+ * to compare against: treat the implicit owning role as "owner" so only
+ * non-owner project roles are shown there.
+ */
+function shouldShowProjectRole(
+  projectRole: ProjectRead['role'],
+  workspaceRole: WorkspaceRead['role'] | null,
+): boolean {
+  if (workspaceRole === null) return projectRole !== 'owner';
+  return projectRole !== workspaceRole;
+}
+
+/** Owner is the common workspace role and stays implicit in section headers. */
+function shouldShowWorkspaceRole(role: WorkspaceRead['role']): boolean {
+  return role !== 'owner';
+}
+
+function ProjectRow({
+  project,
+  workspaceRole,
+}: {
+  project: ProjectRead;
+  workspaceRole: WorkspaceRead['role'] | null;
+}) {
   const description = project.description?.trim();
+  const showRole = shouldShowProjectRole(project.role, workspaceRole);
   return (
     <li>
       <Link
         to={`/projects/${project.id}`}
-        className="focus-ring-inset group flex items-start gap-3 px-4 py-3 transition-colors duration-hover hover:bg-bg-muted/60 focus-visible:bg-bg-muted/60 sm:px-5"
+        className="focus-ring-inset group flex items-start gap-3 px-4 py-2.5 transition-colors duration-hover hover:bg-bg-muted/60 focus-visible:bg-bg-muted/60 sm:px-5"
       >
-        <span className="min-w-0 flex-1 space-y-1">
+        <span className="min-w-0 flex-1 space-y-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 break-words text-body font-medium text-fg group-hover:text-accent-700">
               {project.name}
@@ -82,15 +109,22 @@ function ProjectRow({ project }: { project: ProjectRead }) {
             {project.is_archived ? <Badge variant="warning">Archived</Badge> : null}
           </span>
           {description ? (
-            <span className="block max-w-prose break-words text-small text-fg-muted">
+            <span
+              title={description}
+              className="line-clamp-2 max-w-prose break-words text-small text-fg-muted [overflow-wrap:anywhere]"
+            >
               {description}
             </span>
           ) : null}
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted">
-            <span title="Your role in this project">{roleLabel(project.role)}</span>
-            <span aria-hidden="true" className="text-fg-subtle">
-              ·
-            </span>
+            {showRole ? (
+              <>
+                <span title="Your role in this project">{roleLabel(project.role)}</span>
+                <span aria-hidden="true" className="text-fg-subtle">
+                  ·
+                </span>
+              </>
+            ) : null}
             <time dateTime={project.updated_at} title={formatDateTime(project.updated_at)}>
               Updated {formatRelativeTime(project.updated_at)}
             </time>
@@ -117,7 +151,12 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
   const { workspace, workspaceId, projects } = group;
   const headingId = `${group.key}-heading`;
   const projectCountLabel = `${projects.length} ${projects.length === 1 ? 'project' : 'projects'}`;
-  const showBody = projectsState !== 'empty';
+  const hasProjectRows = projectsState === 'ready' && projects.length > 0;
+  const showBody = projectsState === 'error' || hasProjectRows;
+  // Global empty state already explains there are no projects; ready-state
+  // empty workspaces stay header-only with a compact inline note instead.
+  const projectSummary =
+    projectsState !== 'ready' ? null : projects.length === 0 ? 'No projects' : projectCountLabel;
 
   if (workspace === null) {
     return (
@@ -125,9 +164,9 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
         aria-labelledby={headingId}
         className="overflow-hidden rounded-card border border-dashed border-border bg-bg-surface"
       >
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border/60 bg-bg-muted/30 px-4 py-3 sm:px-5">
-          <div className="min-w-0 flex-1 space-y-1">
-            <h2 id={headingId} className="break-words text-section-title text-fg">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-border/60 bg-bg-muted/30 px-4 py-2 sm:px-5">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h2 id={headingId} className="break-words text-body font-semibold text-fg">
               Workspace #{workspaceId}
             </h2>
             <p className="text-small text-fg-muted">
@@ -137,7 +176,7 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
         </div>
         <ul className="divide-y divide-border/60">
           {projects.map((project) => (
-            <ProjectRow key={project.id} project={project} />
+            <ProjectRow key={project.id} project={project} workspaceRole={null} />
           ))}
         </ul>
       </section>
@@ -152,20 +191,20 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
       className="overflow-hidden rounded-card border border-border bg-bg-surface shadow-xs dark:shadow-sm"
     >
       <div
-        className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-3 bg-bg-muted/40 px-4 py-3 sm:px-5 ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 bg-bg-muted/40 px-4 py-2 sm:px-5 ${
           showBody ? 'border-b border-border/60' : ''
         }`}
       >
-        <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-500/10 text-small font-semibold text-accent-700"
+            className="flex size-6 shrink-0 items-center justify-center rounded-control bg-accent-500/10 text-caption font-semibold text-accent-700"
           >
             {initial}
           </span>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 id={headingId} className="min-w-0 break-words text-section-title">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <h2 id={headingId} className="min-w-0 break-words text-body font-semibold">
                 <Link
                   to={`/workspaces/${workspace.id}/settings`}
                   title="Workspace settings"
@@ -174,13 +213,20 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
                   {workspace.name}
                 </Link>
               </h2>
-              {workspace.role ? <Badge variant="info">{roleLabel(workspace.role)}</Badge> : null}
-              {projectsState === 'ready' ? (
-                <span className="text-caption text-fg-muted">{projectCountLabel}</span>
+              {shouldShowWorkspaceRole(workspace.role) ? (
+                <Badge variant="info">{roleLabel(workspace.role)}</Badge>
+              ) : null}
+              {projectSummary ? (
+                <span className="text-caption text-fg-muted">{projectSummary}</span>
               ) : null}
             </div>
             {workspace.description?.trim() ? (
-              <p className="break-words text-small text-fg-muted">{workspace.description}</p>
+              <p
+                title={workspace.description}
+                className="line-clamp-1 max-w-prose break-words text-caption text-fg-muted [overflow-wrap:anywhere]"
+              >
+                {workspace.description}
+              </p>
             ) : null}
           </div>
         </div>
@@ -189,25 +235,21 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
             to={`/workspaces/${workspace.id}/templates`}
             aria-label={`Templates for ${workspace.name}`}
             title={`Templates for ${workspace.name}`}
-            className="focus-ring inline-flex items-center rounded-control px-2.5 py-1.5 text-small font-medium text-accent-700 transition-colors duration-hover hover:bg-accent-500/10 pointer-coarse:touch-target"
+            className="focus-ring inline-flex items-center rounded-control px-2 py-1 text-small font-medium text-accent-700 transition-colors duration-hover hover:bg-accent-500/10 pointer-coarse:touch-target"
           >
             Templates
           </Link>
         </div>
       </div>
       {projectsState === 'error' ? (
-        <p className="px-4 py-4 text-small text-fg-muted sm:px-5">Projects could not be loaded.</p>
-      ) : projectsState === 'empty' ? null : projects.length > 0 ? (
+        <p className="px-4 py-3 text-small text-fg-muted sm:px-5">Projects could not be loaded.</p>
+      ) : hasProjectRows ? (
         <ul className="divide-y divide-border/60">
           {projects.map((project) => (
-            <ProjectRow key={project.id} project={project} />
+            <ProjectRow key={project.id} project={project} workspaceRole={workspace.role} />
           ))}
         </ul>
-      ) : (
-        <p className="px-4 py-4 text-small text-fg-muted sm:px-5">
-          No projects in this workspace yet.
-        </p>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -279,7 +321,7 @@ export function HomePage() {
           </p>
         ) : null}
         {!loading && groups.length > 0 ? (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {groups.map((group) => (
               <WorkspaceSection key={group.key} group={group} projectsState={projectsState} />
             ))}
