@@ -924,7 +924,7 @@ describe('SettingsPage', () => {
 
     await screen.findByLabelText('Log level');
     fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'debug' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Search tasks' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Search/ }));
     const input = await screen.findByRole('textbox', { name: 'Search tasks' });
     fireEvent.change(input, { target: { value: 'fix' } });
     await screen.findByText('Fix the thing');

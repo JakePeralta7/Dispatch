@@ -67,9 +67,9 @@ describe('SearchPage and palette shortcut', () => {
   it('opens the palette with Ctrl+K from the shell', async () => {
     renderAt('/');
     expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     expect(await screen.findByRole('textbox', { name: 'Search tasks' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     // Toggle closes again: the palette textbox leaves the document.
     await vi.waitFor(() => {
       expect(screen.queryByRole('textbox', { name: 'Search tasks' })).not.toBeInTheDocument();

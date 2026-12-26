@@ -1,16 +1,29 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactRouterUiProvider } from '@ui/adapters/react-router';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createQueryClient, type User } from './api/hooks';
-import { NAV_GROUPS_STORAGE_KEY } from './components/navGroups';
-import { authRoutes, errorBody, installFetchStub, makeUser, setCsrfCookie } from './test/fetchStub';
+import { DISPATCH_NAV_GROUPS_STORAGE_KEY } from './components/AppShell';
+import {
+  authRoutes,
+  errorBody,
+  installFetchStub,
+  makeUser,
+  type StubHandler,
+  setCsrfCookie,
+} from './test/fetchStub';
 
 interface RenderOptions {
   user?: Partial<User>;
   unread?: number;
+  routes?: Record<string, StubHandler>;
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 }
 
 function renderAt(path: string, signedIn: boolean, options: RenderOptions = {}) {
@@ -22,6 +35,7 @@ function renderAt(path: string, signedIn: boolean, options: RenderOptions = {}) 
   if (options.unread !== undefined) {
     routes['/inbox/unread-count'] = () => ({ body: { unread: options.unread } });
   }
+  Object.assign(routes, options.routes ?? {});
   installFetchStub(routes);
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -30,6 +44,7 @@ function renderAt(path: string, signedIn: boolean, options: RenderOptions = {}) 
           <App />
         </QueryClientProvider>
       </ReactRouterUiProvider>
+      <LocationProbe />
     </MemoryRouter>,
   );
 }
@@ -127,10 +142,17 @@ describe('App shell', () => {
     expect(planning).toHaveAttribute('aria-expanded', 'true');
     expect(within(nav).getByRole('link', { name: 'Goals' })).toBeInTheDocument();
     expect(panel).not.toHaveAttribute('hidden');
+    expect(JSON.parse(localStorage.getItem(DISPATCH_NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual([
+      'planning',
+      'work',
+    ]);
 
     fireEvent.click(planning);
     expect(planning).toHaveAttribute('aria-expanded', 'false');
     expect(within(nav).queryByRole('link', { name: 'Goals' })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(DISPATCH_NAV_GROUPS_STORAGE_KEY) ?? '[]')).toEqual([
+      'work',
+    ]);
   });
 
   it('adds the administration section for instance admins', async () => {
@@ -159,7 +181,7 @@ describe('App shell', () => {
   });
 
   it('never shows Administration to non-admins and drops stale saved state', async () => {
-    localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
+    localStorage.setItem(DISPATCH_NAV_GROUPS_STORAGE_KEY, JSON.stringify(['administration']));
     renderAt('/', true, { user: { is_instance_admin: false } });
 
     expect(await screen.findByRole('button', { name: 'Work section' })).toHaveAttribute(
@@ -170,9 +192,9 @@ describe('App shell', () => {
       screen.queryByRole('button', { name: 'Administration section' }),
     ).not.toBeInTheDocument();
     await vi.waitFor(() => {
-      expect(JSON.parse(localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? '[]')).not.toContain(
-        'administration',
-      );
+      expect(
+        JSON.parse(localStorage.getItem(DISPATCH_NAV_GROUPS_STORAGE_KEY) ?? '[]'),
+      ).not.toContain('administration');
     });
   });
 
@@ -238,6 +260,123 @@ describe('App shell', () => {
       'title',
       'My Tasks',
     );
+  });
+
+  it('renders the theme toggle and shared palette trigger in the unified header', async () => {
+    renderAt('/', true);
+    await screen.findByRole('heading', { name: 'My Projects' });
+
+    const header = screen.getByRole('main').querySelector('header');
+    expect(header).not.toBeNull();
+    if (!header) return;
+
+    const theme = within(header).getByRole('button', { name: /Switch to (dark|light) theme/ });
+    const trigger = within(header).getByRole('button', { name: /^Search/ });
+    expect(theme.parentElement).toBe(trigger.parentElement);
+
+    const initialLabel = theme.getAttribute('aria-label');
+    const initiallyLight = initialLabel === 'Switch to dark theme';
+    fireEvent.click(theme);
+    expect(
+      within(header).getByRole('button', {
+        name: initiallyLight ? 'Switch to light theme' : 'Switch to dark theme',
+      }),
+    ).toBeInTheDocument();
+    expect(document.documentElement.classList.contains('dark')).toBe(initiallyLight);
+
+    fireEvent.click(theme);
+    expect(within(header).getByRole('button', { name: initialLabel ?? '' })).toBeInTheDocument();
+    expect(document.documentElement.classList.contains('dark')).toBe(!initiallyLight);
+  });
+
+  it('opens the server-backed SearchPalette from Ctrl+K and the shared header trigger', async () => {
+    const searchUrls: string[] = [];
+    renderAt('/', true, {
+      routes: {
+        '/search': (_init, url) => {
+          searchUrls.push(url);
+          return {
+            body: {
+              items: [
+                {
+                  task_id: 9,
+                  project_id: 3,
+                  key: 'DSP-9',
+                  title: 'Fix the login bug',
+                  project_name: 'Dispatch',
+                  project_key: 'DSP',
+                  matched_in: 'title',
+                },
+              ],
+            },
+          };
+        },
+      },
+    });
+    await screen.findByRole('heading', { name: 'My Projects' });
+
+    // Ctrl+K outside form fields opens the custom palette owned by AppLayout.
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    const input = await screen.findByRole('textbox', { name: 'Search tasks' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // The shared header trigger opens the same Dispatch palette.
+    fireEvent.click(screen.getByRole('button', { name: /^Search/ }));
+    const reopened = await screen.findByRole('textbox', { name: 'Search tasks' });
+    fireEvent.change(reopened, { target: { value: 'login' } });
+
+    const result = await screen.findByRole('link', { name: /Fix the login bug/ });
+    expect(result).toHaveAttribute('href', '/projects/3?task=9');
+    expect(searchUrls.some((url) => url.includes('/search?q=login'))).toBe(true);
+  });
+
+  it('shows the MFA requirement warning with the grace expiry and setup link', async () => {
+    renderAt('/', true, {
+      routes: {
+        '/auth/mfa': () => ({
+          body: {
+            enabled: false,
+            required: true,
+            setup_required: false,
+            pending_challenge: false,
+            grace_expires_at: '2026-01-15T12:00:00Z',
+            recovery_codes_remaining: 0,
+          },
+        }),
+      },
+    });
+
+    const warning = await screen.findByText(/Multi-factor authentication is required/);
+    expect(warning).toHaveTextContent('Set it up');
+    expect(warning.textContent).toMatch(/before .+\./);
+    expect(screen.getByRole('link', { name: 'Set it up' })).toHaveAttribute(
+      'href',
+      '/settings/security',
+    );
+  });
+
+  it('redirects a session past the MFA grace window to the security page', async () => {
+    renderAt('/', true, {
+      routes: {
+        '/auth/mfa': () => ({
+          body: {
+            enabled: false,
+            required: false,
+            setup_required: true,
+            pending_challenge: false,
+            grace_expires_at: null,
+            recovery_codes_remaining: 0,
+          },
+        }),
+        '/auth/sessions': () => ({ body: { items: [] } }),
+      },
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/settings/security?setup=1'),
+    );
+    expect(await screen.findByRole('heading', { name: 'Security' })).toBeInTheDocument();
   });
 
   it('renders My Tasks inside the shell', async () => {

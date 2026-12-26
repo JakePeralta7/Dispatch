@@ -1,4 +1,12 @@
-import { Alert, Button, ConfirmDialog, ErrorBoundary, type NavItem, useTheme } from '@ui';
+import {
+  Alert,
+  AppLayout,
+  Button,
+  ConfirmDialog,
+  type NavGroup,
+  type NavItem,
+  useTheme,
+} from '@ui';
 import { ThemedToaster } from '@ui/adapters/themed-sonner';
 import {
   BadgeCheck,
@@ -23,24 +31,24 @@ import {
   Timer,
   Users,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useInboxUnreadCount, useLogout, useMe, useMfaStatus } from '../api/hooks';
 import { hasUnsavedSettingsDraft } from '../features/settings/leaveGuardState';
 import { formatDateTime } from '../features/shared/dates';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
-import { type NavGroup, useNavGroupExpansion } from './navGroups';
 import { OfflineStatus } from './offline/OfflineStatus';
 import { SearchPalette } from './SearchPalette';
-import { SidebarNav } from './SidebarNav';
+
+export const DISPATCH_NAV_GROUPS_STORAGE_KEY = 'dispatch:nav-groups:v1';
+const SIDEBAR_STORAGE_KEY = 'dispatch:sidebar-collapsed';
 
 // Sidebar sections, in the order people reach for them: daily work first,
 // then planning views, personal account settings, and instance administration.
-// Each section is a collapsible subtab group. The shared Nav only renders a
-// static label for NavItem.group, so the local SidebarNav composes the shared
-// NavItem/useNavState primitives and owns the disclosure markup; the item
-// lists below stay plain NavItems so labels, icons and paths are unchanged.
+// The shared AppLayout/Nav owns the header, drawer, collapse state and
+// collapsible group disclosure; the item lists below stay plain NavItems so
+// labels, icons and paths are unchanged.
 const workItems: NavItem[] = [
   { path: '/', label: 'My Projects', icon: LayoutDashboard },
   { path: '/my-tasks', label: 'My Tasks', icon: ListChecks },
@@ -105,33 +113,7 @@ export function AppShell() {
   const mfa = useMfaStatus(me.data != null);
   const unread = useInboxUnreadCount(me.data != null);
   const logout = useLogout();
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
-  const mainRef = useRef<HTMLElement>(null);
-  const previousPathRef = useRef(location.pathname);
-
-  // Cmd/Ctrl-K toggles the task search palette from anywhere in the shell.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setPaletteOpen((current) => !current);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  // Keep the page scroll position from leaking between routes.
-  useEffect(() => {
-    if (previousPathRef.current === location.pathname) return;
-    previousPathRef.current = location.pathname;
-    const main = mainRef.current;
-    if (!main) return;
-    if (typeof main.scrollTo === 'function') main.scrollTo({ top: 0, left: 0 });
-    main.scrollTop = 0;
-    main.scrollLeft = 0;
-  }, [location.pathname]);
 
   const user = me.data ?? null;
   // Cold offline reopen: the guard trusts the stored profile, so the queue
@@ -152,11 +134,6 @@ export function AppShell() {
       ? [{ id: 'administration', label: 'Administration', items: adminItems }]
       : []),
   ];
-  const { expanded, toggleGroup } = useNavGroupExpansion(groups, location.pathname, {
-    // useMe() is async and owns the Administration group: do not prune or
-    // persist stored group state until the role is known.
-    ready: !me.isPending,
-  });
 
   // Signing out throws away any settings draft, and the logout itself clears
   // the query cache (unmounting the settings page), so confirm here before the
@@ -186,88 +163,56 @@ export function AppShell() {
 
   return (
     <OfflineQueueProvider userId={queueIdentity.userId} readOnly={queueIdentity.readOnly}>
-      <div className="flex h-dvh bg-bg-app">
-        <a href="#main-content" className="skip-link">
-          Skip to content
-        </a>
-        <div
-          key={location.pathname}
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className="sr-only"
-        >
-          Navigated to {location.pathname}
-        </div>
-        <SidebarNav
-          groups={groups}
-          expanded={expanded}
-          onToggleGroup={toggleGroup}
-          pathname={location.pathname}
-          brand={
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
-            >
-              <RadioTower size={18} />
-            </span>
-          }
-          title="Dispatch"
-          user={user?.display_name ?? null}
-          onLogout={handleLogout}
-          storageKey="dispatch:sidebar-collapsed"
-        />
-        <main
-          ref={mainRef}
-          id="main-content"
-          className="scrollbar-thin flex min-w-0 flex-1 flex-col overflow-y-auto pt-12 sm:pt-0"
-        >
-          <div className="flex items-center justify-end gap-1 px-4 pt-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="touch-target"
-              aria-label="Search tasks"
-              title="Search tasks (Ctrl+K)"
-              onClick={() => setPaletteOpen(true)}
-            >
-              <Search size={16} aria-hidden="true" /> Search…
-            </Button>
-            <ThemeToggle />
+      <AppLayout
+        groups={groups}
+        // useMe() is async and owns the Administration group: the shared Nav
+        // must not prune or persist stored group state until the role is known.
+        groupExpansionReady={!me.isPending}
+        groupStorageKey={DISPATCH_NAV_GROUPS_STORAGE_KEY}
+        storageKey={SIDEBAR_STORAGE_KEY}
+        brand={
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-500 text-accent-fg"
+          >
+            <RadioTower size={18} />
+          </span>
+        }
+        title="Dispatch"
+        user={user?.display_name ?? null}
+        onLogout={handleLogout}
+        header={<ThemeToggle />}
+        showCommandPaletteTrigger
+        renderPalette={({ open, onClose }) => <SearchPalette open={open} onClose={onClose} />}
+        toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
+      >
+        {mfa.data?.required && !mfa.data.enabled && !mfa.data.setup_required ? (
+          <div className="px-4 pt-3">
+            <Alert variant="warning" role="status">
+              Multi-factor authentication is required for your account.{' '}
+              <Link className="underline" to="/settings/security">
+                Set it up
+              </Link>
+              {mfa.data.grace_expires_at
+                ? ` before ${formatDateTime(mfa.data.grace_expires_at)}.`
+                : '.'}
+            </Alert>
           </div>
-          <ErrorBoundary>
-            {mfa.data?.required && !mfa.data.enabled && !mfa.data.setup_required ? (
-              <div className="px-4 pt-3">
-                <Alert variant="warning" role="status">
-                  Multi-factor authentication is required for your account.{' '}
-                  <Link className="underline" to="/settings/security">
-                    Set it up
-                  </Link>
-                  {mfa.data.grace_expires_at
-                    ? ` before ${formatDateTime(mfa.data.grace_expires_at)}.`
-                    : '.'}
-                </Alert>
-              </div>
-            ) : null}
-            <OfflineStatus />
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-        <ThemedToaster position="bottom-right" richColors closeButton duration={4000} />
-        <SearchPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-        {logoutConfirmOpen ? (
-          <ConfirmDialog
-            open
-            title="Sign out with unsaved changes?"
-            description="Your unsaved settings edits, including a pending secret replacement or clear, will be lost."
-            confirmLabel="Discard and sign out"
-            variant="danger"
-            onConfirm={performLogout}
-            onCancel={() => setLogoutConfirmOpen(false)}
-          />
         ) : null}
-      </div>
+        <OfflineStatus />
+        <Outlet />
+      </AppLayout>
+      {logoutConfirmOpen ? (
+        <ConfirmDialog
+          open
+          title="Sign out with unsaved changes?"
+          description="Your unsaved settings edits, including a pending secret replacement or clear, will be lost."
+          confirmLabel="Discard and sign out"
+          variant="danger"
+          onConfirm={performLogout}
+          onCancel={() => setLogoutConfirmOpen(false)}
+        />
+      ) : null}
     </OfflineQueueProvider>
   );
 }

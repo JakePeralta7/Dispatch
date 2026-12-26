@@ -9,7 +9,8 @@ import { requestLeave } from '../features/settings/leaveGuardState';
  * CommandPalette is navigation-only, so this variant queries the real
  * cross-project search endpoint and deep-links to
  * `/projects/{id}?task={taskId}`, which ProjectPage opens as detail.
- * Opened from the AppShell search button or Cmd/Ctrl-K.
+ * AppLayout owns the header trigger and Cmd/Ctrl-K shortcut, rendering this
+ * palette through its `renderPalette` slot.
  */
 export function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('');
