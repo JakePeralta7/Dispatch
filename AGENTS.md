@@ -119,7 +119,7 @@ uv run pytest -q
   to `src/`.
 - **`web/icons` submodule** is the accepted shared-icons source; shared UI
   primitives/tokens stay in the exact-pinned published
-  `@jakeperalta7/ui-components` package (`2.2.0`), never copied into `web/`.
+  `@jakeperalta7/ui-components` package (`2.4.0`), never copied into `web/`.
 - **`requirements.lock` open follow-up:** ADR 0029 leaves the fleet policy
   (keep generated requirement exports ignored vs commit with regeneration
   checks) open. Dispatch currently generates `requirements.lock` only in the

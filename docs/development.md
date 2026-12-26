@@ -63,7 +63,7 @@ pass).
   check:api`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`,
   `pnpm check:pwa`, `pnpm check:bundle`, `pnpm check:icons`,
   `pnpm check:tokens`, `pnpm check:contrast`. `@ui` compiles the installed
-  `@jakeperalta7/ui-components@2.2.0` source (public npm registry, no install
+  `@jakeperalta7/ui-components@2.4.0` source (public npm registry, no install
   auth); the `sharedIcons` Vite plugin emits only `*.svg` files from the
   `web/icons` submodule into `dist/`. `web/tsconfig.json` and
   `web/biome.json` extend the ui-components `tooling/` bases; host deviations

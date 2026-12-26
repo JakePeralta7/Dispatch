@@ -481,7 +481,7 @@ export function SettingsPage() {
                           summary={summary || undefined}
                           headingLevel={3}
                           open={open}
-                          // Host-side touch target: the shared 2.2.0 toggle has no
+                          // Host-side touch target: the shared 2.4.0 toggle has no
                           // minimum height, so the disclosure would be a ~20px line.
                           className="[&_button[aria-expanded]]:touch-target"
                           onOpenChange={(next) =>
