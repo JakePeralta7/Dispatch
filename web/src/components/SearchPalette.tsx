@@ -10,7 +10,9 @@ import { requestLeave } from '../features/settings/leaveGuardState';
  * cross-project search endpoint and deep-links to
  * `/projects/{id}?task={taskId}`, which ProjectPage opens as detail.
  * AppLayout owns the header trigger and Cmd/Ctrl-K shortcut, rendering this
- * palette through its `renderPalette` slot.
+ * palette through its `renderPalette` slot. The shared shortcut ignores
+ * form-field targets, so Escape or the dialog close button dismisses the
+ * palette while its autofocused search input has focus.
  */
 export function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('');

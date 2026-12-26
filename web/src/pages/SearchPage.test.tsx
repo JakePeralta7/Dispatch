@@ -64,13 +64,22 @@ describe('SearchPage and palette shortcut', () => {
     expect(link).toHaveAttribute('href', '/projects/3?task=9');
   });
 
-  it('opens the palette with Ctrl+K from the shell', async () => {
+  it('opens the palette with Ctrl+K from the shell and closes it with Escape from the input', async () => {
     renderAt('/');
     expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    expect(await screen.findByRole('textbox', { name: 'Search tasks' })).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    // Toggle closes again: the palette textbox leaves the document.
+    const input = await screen.findByRole('textbox', { name: 'Search tasks' });
+    expect(input).toBeInTheDocument();
+
+    // Accepted shared AppLayout behavior: Ctrl+K inside a form field is
+    // ignored, so it does not toggle the palette closed from its search input.
+    input.focus();
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true });
+    expect(screen.getByRole('textbox', { name: 'Search tasks' })).toBeInTheDocument();
+
+    // Escape still dismisses the palette from the focused input.
+    fireEvent.keyDown(input, { key: 'Escape' });
     await vi.waitFor(() => {
       expect(screen.queryByRole('textbox', { name: 'Search tasks' })).not.toBeInTheDocument();
     });
