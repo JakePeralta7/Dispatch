@@ -48,7 +48,7 @@ Run from `web/` (pnpm version pinned by `packageManager`, currently
 ## Tooling and shared UI integration
 
 - `@jakeperalta7/ui-components` is an exact-pinned published package
-  (`2.4.0`; no local copy). `tsconfig.json` extends the package's
+  (`2.5.2`; no local copy). `tsconfig.json` extends the package's
   `tooling/tsconfig.base.json` and `biome.json` extends
   `@jakeperalta7/ui-components/tooling/biome.base.json`. Host-specific
   compiler options stay in `web/tsconfig.json` (including the `@ui` alias and
