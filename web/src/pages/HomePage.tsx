@@ -1,15 +1,213 @@
 import { Badge, Button, EmptyState, ErrorState, PageLayout, Skeleton } from '@ui';
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import type { ProjectRead, WorkspaceRead } from '../api/hooks';
 import { useMyProjects, useWorkspaces } from '../api/hooks';
 import { NewProjectDialog } from '../components/NewProjectDialog';
 import { roleLabel } from '../features/admin/roles';
+import { formatDateTime, formatRelativeTime } from '../features/shared/dates';
+
+interface WorkspaceGroup {
+  key: string;
+  workspaceId: number;
+  /** Null when the project's workspace is absent from the loaded workspace list. */
+  workspace: WorkspaceRead | null;
+  projects: ProjectRead[];
+}
 
 /**
- * Home: minimal My Projects picker plus the workspace entry points. The
- * project pages are otherwise unreachable, so each visible project links
- * straight to its board; each workspace links to its admin page. No widget
- * dashboard (YAGNI).
+ * Group projects under their workspace (project.workspace_id) while keeping
+ * the workspace API order and each workspace's project API order. Workspaces
+ * with no projects stay in the result so their settings/templates remain
+ * reachable; projects whose workspace is missing get a fallback group so they
+ * never disappear.
+ */
+function groupProjectsByWorkspace(
+  workspaces: readonly WorkspaceRead[],
+  projects: readonly ProjectRead[],
+): WorkspaceGroup[] {
+  const projectsByWorkspace = new Map<number, ProjectRead[]>();
+  for (const project of projects) {
+    const list = projectsByWorkspace.get(project.workspace_id);
+    if (list) list.push(project);
+    else projectsByWorkspace.set(project.workspace_id, [project]);
+  }
+
+  const knownWorkspaceIds = new Set(workspaces.map((workspace) => workspace.id));
+  const groups: WorkspaceGroup[] = workspaces.map((workspace) => ({
+    key: `workspace-${workspace.id}`,
+    workspaceId: workspace.id,
+    workspace,
+    projects: projectsByWorkspace.get(workspace.id) ?? [],
+  }));
+
+  const missingWorkspaceOrder: number[] = [];
+  for (const project of projects) {
+    if (
+      !knownWorkspaceIds.has(project.workspace_id) &&
+      !missingWorkspaceOrder.includes(project.workspace_id)
+    ) {
+      missingWorkspaceOrder.push(project.workspace_id);
+    }
+  }
+  for (const workspaceId of missingWorkspaceOrder) {
+    groups.push({
+      key: `missing-workspace-${workspaceId}`,
+      workspaceId,
+      workspace: null,
+      projects: projectsByWorkspace.get(workspaceId) ?? [],
+    });
+  }
+
+  return groups;
+}
+
+function ProjectRow({ project }: { project: ProjectRead }) {
+  const description = project.description?.trim();
+  return (
+    <li>
+      <Link
+        to={`/projects/${project.id}`}
+        className="focus-ring-inset group flex items-start gap-3 px-4 py-3 transition-colors duration-hover hover:bg-bg-muted/60 focus-visible:bg-bg-muted/60 sm:px-5"
+      >
+        <span className="min-w-0 flex-1 space-y-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 break-words text-body font-medium text-fg group-hover:text-accent-700">
+              {project.name}
+            </span>
+            <span className="rounded-sm bg-bg-muted px-1.5 py-0.5 font-mono text-caption text-fg-muted">
+              {project.key_prefix}
+            </span>
+            {project.is_archived ? <Badge variant="warning">Archived</Badge> : null}
+          </span>
+          {description ? (
+            <span className="block max-w-prose break-words text-small text-fg-muted">
+              {description}
+            </span>
+          ) : null}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted">
+            <span title="Your role in this project">{roleLabel(project.role)}</span>
+            <span aria-hidden="true" className="text-fg-subtle">
+              ·
+            </span>
+            <time dateTime={project.updated_at} title={formatDateTime(project.updated_at)}>
+              Updated {formatRelativeTime(project.updated_at)}
+            </time>
+          </span>
+        </span>
+        <ChevronRight
+          size={18}
+          aria-hidden="true"
+          className="mt-0.5 shrink-0 text-fg-subtle transition-transform duration-hover group-hover:translate-x-0.5 group-hover:text-accent-700"
+        />
+      </Link>
+    </li>
+  );
+}
+
+interface WorkspaceSectionProps {
+  group: WorkspaceGroup;
+  projectsReady: boolean;
+}
+
+function WorkspaceSection({ group, projectsReady }: WorkspaceSectionProps) {
+  const { workspace, workspaceId, projects } = group;
+  const headingId = `${group.key}-heading`;
+  const projectCountLabel = `${projects.length} ${projects.length === 1 ? 'project' : 'projects'}`;
+
+  if (workspace === null) {
+    return (
+      <section
+        aria-labelledby={headingId}
+        className="overflow-hidden rounded-card border border-dashed border-border bg-bg-surface"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border/60 bg-bg-muted/30 px-4 py-3 sm:px-5">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 id={headingId} className="break-words text-section-title text-fg">
+              Workspace #{workspaceId}
+            </h2>
+            <p className="text-small text-fg-muted">
+              Workspace details are unavailable, but these projects are still accessible.
+            </p>
+          </div>
+        </div>
+        <ul className="divide-y divide-border/60">
+          {projects.map((project) => (
+            <ProjectRow key={project.id} project={project} />
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const initial = workspace.name.trim().slice(0, 1).toUpperCase() || '?';
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="overflow-hidden rounded-card border border-border bg-bg-surface shadow-xs dark:shadow-sm"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-border/60 bg-bg-muted/40 px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-500/10 text-small font-semibold text-accent-700"
+          >
+            {initial}
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 id={headingId} className="min-w-0 break-words text-section-title">
+                <Link
+                  to={`/workspaces/${workspace.id}/settings`}
+                  title="Workspace settings"
+                  className="focus-ring rounded-sm text-fg hover:text-accent-700 hover:underline hover:underline-offset-2"
+                >
+                  {workspace.name}
+                </Link>
+              </h2>
+              {workspace.role ? <Badge variant="info">{roleLabel(workspace.role)}</Badge> : null}
+              {projectsReady ? (
+                <span className="text-caption text-fg-muted">{projectCountLabel}</span>
+              ) : null}
+            </div>
+            {workspace.description?.trim() ? (
+              <p className="break-words text-small text-fg-muted">{workspace.description}</p>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
+          <Link
+            to={`/workspaces/${workspace.id}/templates`}
+            aria-label={`Templates for ${workspace.name}`}
+            title={`Templates for ${workspace.name}`}
+            className="focus-ring inline-flex items-center rounded-control px-2.5 py-1.5 text-small font-medium text-accent-700 transition-colors duration-hover hover:bg-accent-500/10 pointer-coarse:touch-target"
+          >
+            Templates
+          </Link>
+        </div>
+      </div>
+      {projects.length > 0 ? (
+        <ul className="divide-y divide-border/60">
+          {projects.map((project) => (
+            <ProjectRow key={project.id} project={project} />
+          ))}
+        </ul>
+      ) : projectsReady ? (
+        <p className="px-4 py-4 text-small text-fg-muted sm:px-5">
+          No projects in this workspace yet.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Home: the workspace-grouped "My Projects" picker. Each workspace section
+ * owns its identity, actions (settings via the workspace name, templates)
+ * and its project rows so the relationship between workspaces and projects is
+ * the primary structure. No widget dashboard (YAGNI).
  */
 export function HomePage() {
   const projects = useMyProjects();
@@ -18,6 +216,9 @@ export function HomePage() {
   const projectItems = projects.data?.items ?? [];
   const workspaceItems = workspaces.data?.items ?? [];
   const hasProjects = projectItems.length > 0;
+  const loading = projects.isLoading || workspaces.isLoading;
+  const projectsReady = projects.isSuccess;
+  const groups = groupProjectsByWorkspace(workspaceItems, projectItems);
 
   const newProjectButton = (
     <Button type="button" className="touch-target" onClick={() => setNewProjectOpen(true)}>
@@ -32,8 +233,8 @@ export function HomePage() {
       actions={hasProjects ? newProjectButton : undefined}
     >
       <div className="space-y-6">
-        {projects.isLoading ? (
-          <Skeleton lines={3} />
+        {loading ? (
+          <Skeleton lines={4} />
         ) : projects.isError ? (
           <ErrorState
             error={projects.error}
@@ -46,22 +247,7 @@ export function HomePage() {
             description="Create your first project, or projects you are a member of will appear here."
             action={newProjectButton}
           />
-        ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border bg-bg-surface">
-            {projectItems.map((project) => (
-              <li key={project.id}>
-                <Link
-                  to={`/projects/${project.id}`}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-bg-muted focus-ring"
-                >
-                  <span className="font-medium text-fg">{project.name}</span>
-                  <Badge variant="neutral">{project.key_prefix}</Badge>
-                  {project.is_archived ? <Badge variant="warning">Archived</Badge> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        ) : null}
         {workspaces.isError ? (
           <p className="flex flex-wrap items-center gap-2 text-small text-fg-muted" role="status">
             Unable to load workspaces.
@@ -69,37 +255,19 @@ export function HomePage() {
               type="button"
               variant="secondary"
               size="sm"
+              className="touch-target"
               onClick={() => void workspaces.refetch()}
             >
               Retry
             </Button>
           </p>
         ) : null}
-        {workspaceItems.length > 0 ? (
-          <section aria-labelledby="workspaces-heading" className="space-y-2">
-            <h2 id="workspaces-heading" className="text-label font-medium text-fg-muted">
-              Workspaces
-            </h2>
-            <ul className="flex flex-wrap gap-2">
-              {workspaceItems.map((workspace) => (
-                <li key={workspace.id} className="flex flex-wrap items-center gap-2">
-                  <Link
-                    to={`/workspaces/${workspace.id}/settings`}
-                    className="focus-ring inline-flex items-center gap-2 rounded-control border border-border bg-bg-surface px-3 py-2 text-small text-fg hover:bg-bg-muted"
-                  >
-                    {workspace.name}
-                    <Badge variant="neutral">{roleLabel(workspace.role)}</Badge>
-                  </Link>
-                  <Link
-                    to={`/workspaces/${workspace.id}/templates`}
-                    className="focus-ring inline-flex items-center rounded-control border border-border bg-bg-surface px-3 py-2 text-small text-fg-muted hover:bg-bg-muted hover:text-fg"
-                  >
-                    Templates
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {!loading && groups.length > 0 ? (
+          <div className="space-y-5">
+            {groups.map((group) => (
+              <WorkspaceSection key={group.key} group={group} projectsReady={projectsReady} />
+            ))}
+          </div>
         ) : null}
       </div>
       {newProjectOpen ? (
