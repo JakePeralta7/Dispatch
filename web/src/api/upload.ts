@@ -16,6 +16,7 @@ import {
   apiErrorFromBody,
   CSRF_HEADER,
   CSRF_INVALID_CODE,
+  ensureCsrfCookie,
   readCsrfToken,
 } from './client';
 import type { AttachmentRead } from './types';
@@ -108,6 +109,7 @@ function uploadOnce(args: UploadAttachmentArgs): Promise<AttachmentRead> {
 
 /** Default uploader: XHR with progress; injectable seam for tests. */
 export async function xhrUploadAttachment(args: UploadAttachmentArgs): Promise<AttachmentRead> {
+  await ensureCsrfCookie();
   try {
     return await uploadOnce(args);
   } catch (error) {

@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPost } from '../client';
 import { apiTokensQueryKey } from '../queryKeys';
 import type { ApiTokenCreatedRead, ApiTokenCreatePayload, ApiTokenRead, Items } from '../types';
-import { primeCsrf } from './common';
 
 /** The caller's API tokens (GET /auth/tokens; metadata only). */
 export function useApiTokens() {
@@ -18,7 +17,6 @@ export function useCreateApiToken() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ApiTokenCreatePayload) => {
-      await primeCsrf();
       return apiPost<ApiTokenCreatedRead>('/auth/tokens', payload);
     },
     onSuccess: () => {
@@ -32,7 +30,6 @@ export function useRevokeApiToken() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (tokenId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/auth/tokens/${tokenId}`);
     },
     onSuccess: () => {

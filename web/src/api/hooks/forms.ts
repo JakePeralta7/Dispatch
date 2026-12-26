@@ -23,7 +23,6 @@ import type {
   PublicFormRead,
   PublicFormSubmitRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 function invalidateForms(queryClient: ReturnType<typeof useQueryClient>, projectId: number): void {
   void queryClient.invalidateQueries({ queryKey: formsPrefixQueryKey(projectId) });
@@ -58,7 +57,6 @@ export function useCreateForm(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: FormCreatePayload) => {
-      await primeCsrf();
       return apiPost<FormCreated>(`/projects/${projectId}/forms`, payload);
     },
     onSuccess: () => invalidateForms(queryClient, projectId),
@@ -75,7 +73,6 @@ export function useUpdateForm(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ formId, payload }: UpdateFormVariables) => {
-      await primeCsrf();
       return apiPatch<FormRead>(`/projects/${projectId}/forms/${formId}`, payload);
     },
     onSuccess: () => invalidateForms(queryClient, projectId),
@@ -86,7 +83,6 @@ export function useDeleteForm(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (formId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/forms/${formId}`);
     },
     onSuccess: () => invalidateForms(queryClient, projectId),
@@ -98,7 +94,6 @@ export function useRegenerateFormToken(projectId: number, formId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       return apiPost<FormTokenRead>(`/projects/${projectId}/forms/${formId}/token`);
     },
     onSuccess: () => invalidateForms(queryClient, projectId),
@@ -110,7 +105,6 @@ export function useRevokeFormToken(projectId: number, formId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/forms/${formId}/token`);
     },
     onSuccess: () => invalidateForms(queryClient, projectId),
@@ -140,7 +134,6 @@ export function useSubmitForm(projectId: number, formId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ values, attachments }: SubmitFormVariables) => {
-      await primeCsrf();
       return apiPost<FormSubmissionRead>(
         `/projects/${projectId}/forms/${formId}/submissions`,
         attachments && attachments.length > 0 ? { values, attachments } : { values },

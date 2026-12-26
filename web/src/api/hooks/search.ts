@@ -14,7 +14,6 @@ import type {
   Items,
   SearchItems,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Cross-project task search (GET /search); empty queries stay disabled. */
 export function useSearch(q: string, enabled = true) {
@@ -84,7 +83,6 @@ export function useMarkInboxRead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (activityIds: number[]) => {
-      await primeCsrf();
       const payload: InboxMarkReadPayload = { activity_ids: activityIds };
       return apiPost<InboxMarkResult>('/inbox/read', payload);
     },
@@ -100,7 +98,6 @@ export function useMarkAllInboxRead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (filters: InboxFilters = {}) => {
-      await primeCsrf();
       const query = inboxFilterParams(filters).toString();
       return apiPost<InboxMarkResult>(`/inbox/read-all${query ? `?${query}` : ''}`);
     },

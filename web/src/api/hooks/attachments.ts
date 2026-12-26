@@ -9,7 +9,6 @@ import { apiDelete, apiGet } from '../client';
 import { taskActivityQueryKey, taskAttachmentsQueryKey, taskCommentsQueryKey } from '../queryKeys';
 import type { AttachmentRead, Items } from '../types';
 import { type AttachmentUploader, xhrUploadAttachment } from '../upload';
-import { primeCsrf } from './common';
 import { invalidateProjectTaskQueries, invalidateTaskDetails } from './invalidation';
 
 export interface UploadAttachmentVariables {
@@ -51,7 +50,6 @@ export function useUploadAttachment(
   const upload = uploader ?? xhrUploadAttachment;
   return useMutation({
     mutationFn: async ({ file, commentId, onProgress }: UploadAttachmentVariables) => {
-      await primeCsrf();
       return upload({ taskId, file, commentId, onProgress });
     },
     onSuccess: () => invalidateAttachmentQueries(queryClient, taskId, projectId),
@@ -63,7 +61,6 @@ export function useDeleteAttachment(taskId: number, projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (attachmentId: number) => {
-      await primeCsrf();
       await apiDelete<void>('/attachments/' + attachmentId);
     },
     onSuccess: () => invalidateAttachmentQueries(queryClient, taskId, projectId),

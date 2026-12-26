@@ -19,7 +19,6 @@ import type {
   DashboardWidgetRead,
   Items,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Dashboards of one workspace the caller can read (GET .../dashboards). */
 export function useDashboards(workspaceId: number | null) {
@@ -76,7 +75,6 @@ export function useCreateDashboard(workspaceId: number) {
   const invalidate = useInvalidateDashboard();
   return useMutation({
     mutationFn: async (payload: DashboardCreatePayload) => {
-      await primeCsrf();
       return apiPost<DashboardDetailRead>(`/workspaces/${workspaceId}/dashboards`, payload);
     },
     onSuccess: invalidate,
@@ -88,7 +86,6 @@ export function useUpdateDashboard(dashboardId: number) {
   const invalidate = useInvalidateDashboard(dashboardId);
   return useMutation({
     mutationFn: async (payload: DashboardPatchPayload) => {
-      await primeCsrf();
       return apiPatch<DashboardDetailRead>(`/dashboards/${dashboardId}`, payload);
     },
     onSuccess: invalidate,
@@ -100,7 +97,6 @@ export function useDeleteDashboard() {
   const invalidate = useInvalidateDashboard();
   return useMutation({
     mutationFn: async (dashboardId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/dashboards/${dashboardId}`);
     },
     onSuccess: invalidate,
@@ -112,7 +108,6 @@ export function useSetDefaultDashboard() {
   const invalidate = useInvalidateDashboard();
   return useMutation({
     mutationFn: async (dashboardId: number) => {
-      await primeCsrf();
       return apiPut<DashboardRead>(`/dashboards/${dashboardId}/default`);
     },
     onSuccess: invalidate,
@@ -124,7 +119,6 @@ export function useClearDefaultDashboard() {
   const invalidate = useInvalidateDashboard();
   return useMutation({
     mutationFn: async (dashboardId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/dashboards/${dashboardId}/default`);
     },
     onSuccess: invalidate,
@@ -136,7 +130,6 @@ export function useCreateDashboardWidget(dashboardId: number) {
   const invalidate = useInvalidateDashboard(dashboardId);
   return useMutation({
     mutationFn: async (payload: DashboardWidgetCreatePayload) => {
-      await primeCsrf();
       return apiPost<DashboardWidgetRead>(`/dashboards/${dashboardId}/widgets`, payload);
     },
     onSuccess: invalidate,
@@ -154,7 +147,6 @@ export function useUpdateDashboardWidget(dashboardId: number) {
       widgetId: number;
       payload: DashboardWidgetPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<DashboardWidgetRead>(
         `/dashboards/${dashboardId}/widgets/${widgetId}`,
         payload,
@@ -169,7 +161,6 @@ export function useDeleteDashboardWidget(dashboardId: number) {
   const invalidate = useInvalidateDashboard(dashboardId);
   return useMutation({
     mutationFn: async (widgetId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/dashboards/${dashboardId}/widgets/${widgetId}`);
     },
     onSuccess: invalidate,

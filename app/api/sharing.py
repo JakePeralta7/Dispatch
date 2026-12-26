@@ -16,8 +16,8 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from app.api.deps import Caller, DbSession
 from app.auth.net import client_ip
-from app.config import Settings
 from app.errors import AppError
+from app.request_state import settings_from_request
 from app.schemas.common import Items
 from app.schemas.sharing import (
     PublicShareRead,
@@ -43,11 +43,6 @@ _UNIFORM_404: dict[int | str, dict[str, object]] = {
         )
     }
 }
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 def _throttle(request: Request) -> share_service.ShareAccessThrottle | None:
@@ -144,7 +139,7 @@ async def read_public_share(
 ) -> PublicShareRead:
     """Sanitized read-only payload for a public link; anything invalid is 404."""
     response.headers.update(_PUBLIC_CACHE_HEADERS)
-    settings = _settings(request)
+    settings = settings_from_request(request)
     return await share_service.get_public_share(
         db,
         token,
@@ -173,7 +168,7 @@ async def unlock_public_share(
 ) -> ShareUnlockRead:
     """Check a link password (rate limited, audited) and mint an unlock token."""
     response.headers.update(_PUBLIC_CACHE_HEADERS)
-    settings = _settings(request)
+    settings = settings_from_request(request)
     return await share_service.unlock_share_link(
         db,
         token,

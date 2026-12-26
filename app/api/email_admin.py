@@ -12,9 +12,9 @@ from fastapi import APIRouter, Query, Request
 from sqlalchemy import delete, func, select
 
 from app.api.deps import DbSession, InstanceAdminCaller
-from app.config import Settings
 from app.errors import AppError, conflict, not_found, validation_error
 from app.models import EmailOutbox, SchedulerJob, utcnow
+from app.request_state import settings_from_request
 from app.schemas.common import Items
 from app.schemas.email import (
     EmailOutboxRead,
@@ -28,11 +28,6 @@ from app.vocabularies import EMAIL_OUTBOX_STATUSES
 router = APIRouter(tags=["admin"])
 
 _MAX_LIMIT = 200
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 def outbox_read(row: EmailOutbox) -> EmailOutboxRead:
@@ -60,7 +55,7 @@ async def email_status(
     request: Request, db: DbSession, current: InstanceAdminCaller
 ) -> EmailStatusRead:
     """Transport readiness plus outbox counts by state."""
-    settings = _settings(request)
+    settings = settings_from_request(request)
     rows = (
         await db.execute(select(EmailOutbox.status, func.count()).group_by(EmailOutbox.status))
     ).all()
@@ -94,7 +89,7 @@ async def send_test(
             "Provide a recipient address.",
         )
     try:
-        await send_test_email(_settings(request), target)
+        await send_test_email(settings_from_request(request), target)
     except EmailSendError as exc:
         # EmailSendError is already sanitized (no credentials, no ciphertext).
         raise AppError("email_send_failed", str(exc), 502) from None

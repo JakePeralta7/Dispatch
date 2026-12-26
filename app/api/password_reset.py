@@ -25,10 +25,10 @@ from app.auth.deps import load_user_locked
 from app.auth.net import client_ip
 from app.auth.passwords import hash_password, validate_password_policy
 from app.auth.sessions import revoke_user_sessions
-from app.auth.throttle import LoginThrottle
 from app.config import Settings
 from app.errors import AppError, conflict, validation_error
 from app.models import User
+from app.request_state import login_throttle_from_request, settings_from_request
 from app.schemas.password_reset import (
     ActionStatus,
     InvitationAccept,
@@ -53,19 +53,6 @@ router = APIRouter(tags=["auth"])
 logger = logging.getLogger("dispatch.auth.email")
 
 
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
-
-
-def _throttle(request: Request) -> LoginThrottle:
-    throttle: LoginThrottle | None = getattr(request.app.state, "login_throttle", None)
-    if throttle is None:
-        throttle = LoginThrottle()
-        request.app.state.login_throttle = throttle
-    return throttle
-
-
 def _invalid_token() -> AppError:
     return AppError(
         "invalid_email_token",
@@ -85,8 +72,8 @@ async def request_password_reset(
     payload: PasswordResetRequest, db: DbSession, request: Request
 ) -> ActionStatus:
     """Queue a reset email for an existing account; always the same answer."""
-    settings = _settings(request)
-    throttle = _throttle(request)
+    settings = settings_from_request(request)
+    throttle = login_throttle_from_request(request)
     key = f"password-reset:{client_ip(request, settings)}"
     if throttle.is_locked(key):
         return ActionStatus(status="accepted")
@@ -195,7 +182,7 @@ async def send_invitation(
     user_id: int, db: DbSession, request: Request, current: InstanceAdminCaller
 ) -> InvitationSendResult:
     """Queue an invitation email for a passwordless user (admin only)."""
-    settings = _settings(request)
+    settings = settings_from_request(request)
     if not settings.email_configured:
         raise AppError(
             "email_not_configured",

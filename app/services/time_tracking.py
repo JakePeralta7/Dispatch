@@ -16,8 +16,6 @@ Privacy and authorization model (documented in docs/time-tracking.md):
 
 from __future__ import annotations
 
-import csv
-import io
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -26,6 +24,7 @@ from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.csv_export import render_csv_rows
 from app.errors import AppError, conflict, forbidden, not_found, validation_error
 from app.models import (
     NotificationPreference,
@@ -1227,22 +1226,6 @@ async def reject_timesheet(
 # --- CSV export -----------------------------------------------------------------
 
 
-def _csv_cell(value: str) -> str:
-    """Neutralise spreadsheet formula injection in one CSV cell."""
-    stripped = value.lstrip(" \t\r\n")
-    if stripped and stripped[0] in "=+-@|%":
-        return "'" + value
-    return value
-
-
-def _csv(rows: Sequence[Sequence[object]]) -> str:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\n")
-    for row in rows:
-        writer.writerow([_csv_cell("" if value is None else str(value)) for value in row])
-    return buffer.getvalue()
-
-
 async def timesheet_csv(
     db: AsyncSession,
     user: User,
@@ -1283,7 +1266,7 @@ async def timesheet_csv(
     rows.append(())
     rows.append(("total_seconds", sheet.total_seconds))
     filename = f"timesheet-{workspace_id}-{target_user_id}-{week_start.isoformat()}.csv"
-    return filename, _csv(rows)
+    return filename, render_csv_rows(rows)
 
 
 async def project_time_csv(
@@ -1350,4 +1333,4 @@ async def project_time_csv(
             )
         )
     filename = f"project-{project.key_prefix.lower()}-time.csv"
-    return filename, _csv(rows)
+    return filename, render_csv_rows(rows)

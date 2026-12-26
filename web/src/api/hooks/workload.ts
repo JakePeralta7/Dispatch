@@ -21,7 +21,6 @@ import type {
   WorkloadSettingPatchPayload,
   WorkloadSettingRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Full workload report for a workspace (GET /workspaces/{id}/workload). */
 export function useWorkspaceWorkload(workspaceId: number | null, query = '') {
@@ -85,7 +84,6 @@ export function useUpdateWorkloadSettings(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: WorkloadSettingPatchPayload) => {
-      await primeCsrf();
       return apiPatch<WorkloadSettingRead>(`/workspaces/${workspaceId}/workload/settings`, payload);
     },
     onSuccess: () => invalidateWorkload(queryClient, workspaceId),
@@ -103,7 +101,6 @@ export function useSetWorkloadCapacity(workspaceId: number) {
       userId: number;
       payload: WorkloadCapacityPutPayload;
     }) => {
-      await primeCsrf();
       return apiPut<WorkloadCapacityRead>(
         `/workspaces/${workspaceId}/workload/capacities/${userId}`,
         payload,
@@ -118,7 +115,6 @@ export function useClearWorkloadCapacity(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ userId, version }: { userId: number; version?: number | null }) => {
-      await primeCsrf();
       const suffix = version == null ? '' : `?version=${version}`;
       await apiDelete<void>(`/workspaces/${workspaceId}/workload/capacities/${userId}${suffix}`);
     },
@@ -141,7 +137,6 @@ export function useReassignWorkloadTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, userId, version }: ReassignWorkloadTaskVariables) => {
-      await primeCsrf();
       return apiPatch<TaskRead>(`/tasks/${taskId}`, {
         assignees: [userId],
         version,

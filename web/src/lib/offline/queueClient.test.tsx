@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installFetchStub, setCsrfCookie } from '../../test/fetchStub';
 import {
   OfflineQueueProvider,
   offlineQueueForUser,
+  sendQueuedOperation,
   useOfflineQueueInstance,
   useOfflineQueueReadOnly,
 } from './queueClient';
@@ -53,6 +55,44 @@ describe('per-user queues', () => {
     expect(replayed).toEqual([]);
     expect(window.localStorage.getItem(queueStorageKey(101))).toContain('create-task');
     expect(JSON.parse(window.localStorage.getItem(queueStorageKey(102)) ?? '[]')).toEqual([]);
+  });
+
+  describe('replay transport', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      setCsrfCookie(null);
+    });
+
+    it('primes CSRF and replays through the API client', async () => {
+      setCsrfCookie(null);
+      const calls: string[] = [];
+      let replayedHeaders: Headers | undefined;
+      installFetchStub({
+        '/auth/csrf': () => {
+          calls.push('csrf');
+          setCsrfCookie('replayed-csrf');
+          return { body: { csrf_token: 'replayed-csrf' } };
+        },
+        '/projects/7/tasks': (init) => {
+          calls.push(init.method ?? 'GET');
+          replayedHeaders = new Headers(init.headers);
+          return { body: { id: 1 } };
+        },
+      });
+
+      await sendQueuedOperation({
+        ...CREATE,
+        id: 'op-1',
+        status: 'pending',
+        createdAt: 0,
+        updatedAt: 0,
+        attempts: 0,
+      });
+
+      expect(calls).toEqual(['csrf', 'POST']);
+      expect(replayedHeaders?.get('X-CSRF-Token')).toBe('replayed-csrf');
+      expect(replayedHeaders?.get('Idempotency-Key')).toBe('key-1');
+    });
   });
 
   it('namespaces by the provided user (never anonymous) and exposes read-only mode', async () => {

@@ -30,7 +30,6 @@ import type {
   StrategyMapRead,
   TaskRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 export interface GoalFilters {
   kind?: GoalKind | '';
@@ -108,7 +107,6 @@ export function useCreateGoal(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: GoalCreatePayload) => {
-      await primeCsrf();
       return apiPost<GoalRead>(`/workspaces/${workspaceId}/goals`, payload);
     },
     onSuccess: () => {
@@ -123,7 +121,6 @@ export function useUpdateGoal(goalId: number) {
   const invalidate = useInvalidateGoals(goalId);
   return useMutation({
     mutationFn: async (payload: GoalPatchPayload) => {
-      await primeCsrf();
       return apiPatch<GoalRead>(`/goals/${goalId}`, payload);
     },
     onSuccess: invalidate,
@@ -135,7 +132,6 @@ export function useDeleteGoal() {
   const invalidate = useInvalidateGoals();
   return useMutation({
     mutationFn: async (goalId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/goals/${goalId}`);
     },
     onSuccess: () => {
@@ -149,7 +145,6 @@ export function useLinkGoalProject(goalId: number) {
   const invalidate = useInvalidateGoals(goalId);
   return useMutation({
     mutationFn: async (projectId: number) => {
-      await primeCsrf();
       return apiPut<GoalRead>(`/goals/${goalId}/projects/${projectId}`);
     },
     onSuccess: invalidate,
@@ -160,7 +155,6 @@ export function useUnlinkGoalProject(goalId: number) {
   const invalidate = useInvalidateGoals(goalId);
   return useMutation({
     mutationFn: async (projectId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/goals/${goalId}/projects/${projectId}`);
     },
     onSuccess: invalidate,
@@ -171,7 +165,6 @@ export function useLinkGoalTask(goalId: number) {
   const invalidate = useInvalidateGoals(goalId);
   return useMutation({
     mutationFn: async (taskId: number) => {
-      await primeCsrf();
       return apiPut<GoalRead>(`/goals/${goalId}/tasks/${taskId}`);
     },
     onSuccess: invalidate,
@@ -182,7 +175,6 @@ export function useUnlinkGoalTask(goalId: number) {
   const invalidate = useInvalidateGoals(goalId);
   return useMutation({
     mutationFn: async (taskId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/goals/${goalId}/tasks/${taskId}`);
     },
     onSuccess: invalidate,
@@ -224,7 +216,6 @@ export function useCreatePortfolio(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: PortfolioCreatePayload) => {
-      await primeCsrf();
       return apiPost<PortfolioDetailRead>(`/workspaces/${workspaceId}/portfolios`, payload);
     },
     onSuccess: () => {
@@ -239,7 +230,6 @@ export function useUpdatePortfolio(portfolioId: number) {
   const invalidate = useInvalidatePortfolios(portfolioId);
   return useMutation({
     mutationFn: async (payload: PortfolioPatchPayload) => {
-      await primeCsrf();
       return apiPatch<PortfolioDetailRead>(`/portfolios/${portfolioId}`, payload);
     },
     onSuccess: invalidate,
@@ -251,7 +241,6 @@ export function useDeletePortfolio() {
   const invalidate = useInvalidatePortfolios();
   return useMutation({
     mutationFn: async (portfolioId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/portfolios/${portfolioId}`);
     },
     onSuccess: () => {
@@ -265,7 +254,6 @@ export function useLinkPortfolioProject(portfolioId: number) {
   const invalidate = useInvalidatePortfolios(portfolioId);
   return useMutation({
     mutationFn: async (projectId: number) => {
-      await primeCsrf();
       return apiPut<PortfolioDetailRead>(`/portfolios/${portfolioId}/projects/${projectId}`);
     },
     onSuccess: invalidate,
@@ -276,7 +264,6 @@ export function useUnlinkPortfolioProject(portfolioId: number) {
   const invalidate = useInvalidatePortfolios(portfolioId);
   return useMutation({
     mutationFn: async (projectId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/portfolios/${portfolioId}/projects/${projectId}`);
     },
     onSuccess: invalidate,

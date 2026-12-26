@@ -5,7 +5,6 @@ import { commentOperation, isQueuedWrite, runOrQueue } from '../../lib/offline/w
 import { apiDelete, apiGet, apiPatch, apiPost } from '../client';
 import { taskActivityQueryKey, taskCommentsQueryKey, taskDetailQueryKey } from '../queryKeys';
 import type { CommentReactionRead, CommentRead, Items, TaskDetailRead } from '../types';
-import { primeCsrf } from './common';
 
 /**
  * Comment thread for one task, oldest first (server order). `resolved`
@@ -42,7 +41,6 @@ export function useCreateComment(taskId: number) {
     mutationFn: async ({ bodyJson, parentCommentId }: CreateCommentVariables) =>
       runOrQueue<CommentRead>({
         request: async () => {
-          await primeCsrf();
           return apiPost<CommentRead>(`/tasks/${taskId}/comments`, {
             body_json: bodyJson,
             ...(parentCommentId == null ? {} : { parent_comment_id: parentCommentId }),
@@ -77,7 +75,6 @@ export function useUpdateComment(taskId: number) {
       commentId: number;
       bodyJson: Record<string, unknown> | null;
     }) => {
-      await primeCsrf();
       return apiPatch<CommentRead>('/comments/' + commentId, { body_json: bodyJson });
     },
     onSuccess: () => {
@@ -92,7 +89,6 @@ export function useDeleteComment(taskId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (commentId: number) => {
-      await primeCsrf();
       await apiDelete<void>('/comments/' + commentId);
     },
     onSuccess: () => {
@@ -124,7 +120,6 @@ export interface CommentReactionVariables {
 /** Add the caller's emoji reaction (idempotent server-side). */
 export function useAddCommentReaction(taskId: number) {
   return useCommentMutation(taskId, async ({ commentId, emoji }: CommentReactionVariables) => {
-    await primeCsrf();
     return apiPost<CommentReactionRead>('/comments/' + commentId + '/reactions', { emoji });
   });
 }
@@ -132,7 +127,6 @@ export function useAddCommentReaction(taskId: number) {
 /** Remove the caller's emoji reaction (absent is still a success). */
 export function useRemoveCommentReaction(taskId: number) {
   return useCommentMutation(taskId, async ({ commentId, emoji }: CommentReactionVariables) => {
-    await primeCsrf();
     await apiDelete<void>('/comments/' + commentId + '/reactions/' + encodeURIComponent(emoji));
   });
 }
@@ -142,7 +136,6 @@ export function useSetCommentResolved(taskId: number) {
   return useCommentMutation(
     taskId,
     async ({ commentId, resolved }: { commentId: number; resolved: boolean }) => {
-      await primeCsrf();
       return apiPost<CommentRead>(
         '/comments/' + commentId + (resolved ? '/resolve' : '/unresolve'),
       );

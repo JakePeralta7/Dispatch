@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPost, apiPut } from '../client';
 import { savedFiltersQueryKey } from '../queryKeys';
 import type { Items, SavedFilterCreatePayload, SavedFilterRead } from '../types';
-import { primeCsrf } from './common';
 
 /** Views the caller can read (own plus project-shared) (GET /saved-filters). */
 export function useSavedFilters() {
@@ -18,7 +17,6 @@ export function useCreateSavedFilter() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SavedFilterCreatePayload) => {
-      await primeCsrf();
       return apiPost<SavedFilterRead>('/saved-filters', payload);
     },
     onSuccess: () => {
@@ -32,7 +30,6 @@ export function useSetDefaultSavedView() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (filterId: number) => {
-      await primeCsrf();
       return apiPut<SavedFilterRead>(`/saved-filters/${filterId}/default`);
     },
     onSuccess: () => {
@@ -46,7 +43,6 @@ export function useClearDefaultSavedView() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (filterId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/saved-filters/${filterId}/default`);
     },
     onSuccess: () => {
@@ -60,7 +56,6 @@ export function useDeleteSavedFilter() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (filterId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/saved-filters/${filterId}`);
     },
     onSuccess: () => {

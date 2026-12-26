@@ -23,8 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
 from app.api.deps import Caller, DbSession
-from app.api.errors import conflict, forbidden, not_found, validation_error
-from app.errors import AppError
+from app.errors import AppError, conflict, forbidden, not_found, validation_error
 from app.models import Attachment, Comment, Project, Task, User, utcnow
 from app.schemas.attachments import AttachmentRead, attachment_read
 from app.schemas.common import Items

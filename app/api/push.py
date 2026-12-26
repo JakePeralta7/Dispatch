@@ -14,8 +14,8 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Request, Response
 
 from app.api.deps import Caller, DbSession
-from app.config import Settings
 from app.models import PushSubscription
+from app.request_state import settings_from_request
 from app.schemas.common import Items
 from app.schemas.notifications import (
     PushConfigRead,
@@ -25,11 +25,6 @@ from app.schemas.notifications import (
 from app.services import web_push
 
 router = APIRouter(tags=["push"])
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 def _read(row: PushSubscription) -> PushSubscriptionRead:
@@ -47,7 +42,7 @@ def _read(row: PushSubscription) -> PushSubscriptionRead:
 @router.get("/push/config", response_model=PushConfigRead)
 async def read_push_config(request: Request, current: Caller) -> PushConfigRead:
     """Whether web push is enabled and the public VAPID key to subscribe with."""
-    settings = _settings(request)
+    settings = settings_from_request(request)
     if not web_push.web_push_ready(settings):
         return PushConfigRead(enabled=False, public_key=None)
     return PushConfigRead(enabled=True, public_key=settings.web_push_vapid_public_key)
@@ -68,7 +63,7 @@ async def create_push_subscription(
     current: Caller,
 ) -> PushSubscriptionRead:
     """Register this browser's push endpoint (idempotent per endpoint)."""
-    settings = _settings(request)
+    settings = settings_from_request(request)
     row = await web_push.register_subscription(
         db,
         current.user,

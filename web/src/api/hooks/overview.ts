@@ -20,7 +20,6 @@ import type {
   StatusUpdatePatchPayload,
   StatusUpdateRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Project overview content, resources and health chip (GET .../overview). */
 export function useProjectOverview(projectId: number | null) {
@@ -37,7 +36,6 @@ export function useUpdateProjectOverview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ProjectOverviewPatchPayload) => {
-      await primeCsrf();
       return apiPatch<ProjectOverviewRead>(`/projects/${projectId}/overview`, payload);
     },
     onSuccess: () => {
@@ -51,7 +49,6 @@ export function useAddProjectResource(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ProjectResourceCreatePayload) => {
-      await primeCsrf();
       return apiPost<ProjectResourceRead>(`/projects/${projectId}/overview/resources`, payload);
     },
     onSuccess: () => {
@@ -71,7 +68,6 @@ export function useUpdateProjectResource(projectId: number) {
       resourceId: number;
       payload: ProjectResourcePatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<ProjectResourceRead>(
         `/projects/${projectId}/overview/resources/${resourceId}`,
         payload,
@@ -88,7 +84,6 @@ export function useDeleteProjectResource(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (resourceId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/overview/resources/${resourceId}`);
     },
     onSuccess: () => {
@@ -102,7 +97,6 @@ export function useReorderProjectResources(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ProjectResourceOrderPayload) => {
-      await primeCsrf();
       return apiPut<Items<ProjectResourceRead>>(
         `/projects/${projectId}/overview/resources/order`,
         payload,
@@ -129,7 +123,6 @@ export function useCreateProjectStatusUpdate(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: StatusUpdateCreatePayload) => {
-      await primeCsrf();
       return apiPost<StatusUpdateRead>(`/projects/${projectId}/status-updates`, payload);
     },
     onSuccess: () => {
@@ -150,7 +143,6 @@ export function useUpdateProjectStatusUpdate(projectId: number) {
       updateId: number;
       payload: StatusUpdatePatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<StatusUpdateRead>(
         `/projects/${projectId}/status-updates/${updateId}`,
         payload,
@@ -168,7 +160,6 @@ export function useDeleteProjectStatusUpdate(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (updateId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/status-updates/${updateId}`);
     },
     onSuccess: () => {
@@ -194,7 +185,6 @@ export function useCreateStatusUpdateComment(projectId: number, updateId: number
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CommentCreatePayload) => {
-      await primeCsrf();
       return apiPost<CommentRead>(
         `/projects/${projectId}/status-updates/${updateId}/comments`,
         payload,
@@ -220,7 +210,6 @@ export function useUpdateStatusUpdateComment(projectId: number, updateId: number
       commentId: number;
       payload: CommentCreatePayload;
     }) => {
-      await primeCsrf();
       return apiPatch<CommentRead>(
         `/projects/${projectId}/status-updates/${updateId}/comments/${commentId}`,
         payload,
@@ -239,7 +228,6 @@ export function useDeleteStatusUpdateComment(projectId: number, updateId: number
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (commentId: number) => {
-      await primeCsrf();
       await apiDelete<void>(
         `/projects/${projectId}/status-updates/${updateId}/comments/${commentId}`,
       );

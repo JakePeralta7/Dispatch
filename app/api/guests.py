@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Request, Response
 
 from app.api.deps import Caller, DbSession
-from app.config import Settings
+from app.request_state import settings_from_request
 from app.schemas.common import Items
 from app.schemas.workspaces import (
     GuestAccess,
@@ -22,11 +22,6 @@ from app.schemas.workspaces import (
 from app.services import guests as guest_service
 
 router = APIRouter(tags=["guests"])
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 @router.get("/workspaces/{workspace_id}/guests", response_model=Items[GuestRead])
@@ -57,7 +52,7 @@ async def invite_guest(
     no password yet; the membership itself is the workspace-member row.
     """
     return await guest_service.invite_guest(
-        db, current.user, workspace_id, payload, settings=_settings(request)
+        db, current.user, workspace_id, payload, settings=settings_from_request(request)
     )
 
 

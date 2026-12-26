@@ -16,7 +16,6 @@ import type {
   WebhookSubscriptionPatchPayload,
   WebhookSubscriptionRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** A project's webhook subscriptions (GET /projects/{id}/webhooks). */
 export function useWebhooks(projectId: number | null, enabled = true) {
@@ -33,7 +32,6 @@ export function useCreateWebhook(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: WebhookSubscriptionCreatePayload) => {
-      await primeCsrf();
       return apiPost<WebhookSubscriptionCreated>(`/projects/${projectId}/webhooks`, payload);
     },
     onSuccess: () => {
@@ -53,7 +51,6 @@ export function useUpdateWebhook(projectId: number) {
       webhookId: number;
       payload: WebhookSubscriptionPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<WebhookSubscriptionRead>(
         `/projects/${projectId}/webhooks/${webhookId}`,
         payload,
@@ -70,7 +67,6 @@ export function useRotateWebhookSecret(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (webhookId: number) => {
-      await primeCsrf();
       return apiPost<WebhookSubscriptionCreated>(
         `/projects/${projectId}/webhooks/${webhookId}/rotate-secret`,
       );
@@ -86,7 +82,6 @@ export function useTestWebhook(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (webhookId: number) => {
-      await primeCsrf();
       return apiPost<WebhookDeliveryRead>(`/projects/${projectId}/webhooks/${webhookId}/test`);
     },
     onSuccess: (_delivery, webhookId) => {
@@ -102,7 +97,6 @@ export function useDeleteWebhook(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (webhookId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/webhooks/${webhookId}`);
     },
     onSuccess: () => {
@@ -158,7 +152,6 @@ export function useReplayWebhookDelivery(projectId: number, webhookId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (deliveryId: number) => {
-      await primeCsrf();
       return apiPost<WebhookDeliveryRead>(
         `/projects/${projectId}/webhooks/${webhookId}/deliveries/${deliveryId}/replay`,
       );

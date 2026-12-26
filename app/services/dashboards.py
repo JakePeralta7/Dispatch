@@ -19,8 +19,6 @@ resolution plus at most four statements per widget. Tests count them.
 
 from __future__ import annotations
 
-import csv
-import io
 from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -42,6 +40,7 @@ from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.csv_export import render_csv_rows
 from app.errors import conflict, forbidden, not_found, validation_error
 from app.models import (
     CustomField,
@@ -1637,36 +1636,18 @@ async def project_dashboard(db: AsyncSession, user: User, project_id: int) -> Da
 # --- CSV export ----------------------------------------------------------------
 
 
-def _csv_cell(value: str) -> str:
-    """Neutralise spreadsheet formula injection in one CSV cell.
-
-    Same OWASP rule as the project export: a cell whose first non-space
-    character starts a formula gets a literal-text quote prefix.
-    """
-    stripped = value.lstrip(" \t\r\n")
-    if stripped and stripped[0] in "=+-@|%":
-        return "'" + value
-    return value
-
-
 def _yes_no(value: bool) -> str:
     return "yes" if value else "no"
 
 
-def _csv(rows: Sequence[Sequence[object]]) -> str:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\n")
-    for row in rows:
-        writer.writerow([_csv_cell("" if value is None else str(value)) for value in row])
-    return buffer.getvalue()
-
-
 def _render_count_csv(widget: WidgetDataRead) -> str:
-    return _csv([("Group", "Count")] + [(bucket.label, bucket.count) for bucket in widget.buckets])
+    return render_csv_rows(
+        [("Group", "Count")] + [(bucket.label, bucket.count) for bucket in widget.buckets]
+    )
 
 
 def _render_completion_csv(widget: WidgetDataRead) -> str:
-    return _csv(
+    return render_csv_rows(
         [("Period", "Completed")]
         + [(point.bucket.isoformat(), point.completed) for point in widget.completion]
     )
@@ -1693,11 +1674,11 @@ def _render_overdue_csv(widget: WidgetDataRead) -> str:
         )
         for task in widget.overdue.tasks
     )
-    return _csv(rows)
+    return render_csv_rows(rows)
 
 
 def _render_time_csv(widget: WidgetDataRead) -> str:
-    return _csv(
+    return render_csv_rows(
         [("Group", "Total seconds", "Hours", "Entries")]
         + [
             (
@@ -1712,7 +1693,7 @@ def _render_time_csv(widget: WidgetDataRead) -> str:
 
 
 def _render_workload_csv(widget: WidgetDataRead) -> str:
-    return _csv(
+    return render_csv_rows(
         [
             (
                 "Assignee",
@@ -1743,7 +1724,7 @@ def _render_goal_csv(widget: WidgetDataRead) -> str:
     if widget.goal is None:
         return ""
     goal = widget.goal
-    return _csv(
+    return render_csv_rows(
         [
             (
                 "Title",
@@ -1773,7 +1754,7 @@ def _render_portfolio_csv(widget: WidgetDataRead) -> str:
     if widget.portfolio is None:
         return ""
     portfolio = widget.portfolio
-    return _csv(
+    return render_csv_rows(
         [
             (
                 "Name",
@@ -1816,7 +1797,7 @@ def _csv_header(text: str) -> str:
     section marker and render it as a quoted CSV cell.
     """
     flat = " ".join(str(text).split())
-    return _csv([("# " + flat,)]).rstrip("\n")
+    return render_csv_rows([("# " + flat,)]).rstrip("\n")
 
 
 def render_dashboard_csv(name: str, widgets: Sequence[WidgetDataRead]) -> str:

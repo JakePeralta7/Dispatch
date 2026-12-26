@@ -11,7 +11,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { apiRequest, CSRF_COOKIE } from '../../api/client';
+import { apiRequest } from '../../api/client';
 import { clearApiCacheStatus } from './cacheStatus';
 import { OfflineQueue, type QueueSnapshot, type QueueTransport, type ReplaySummary } from './queue';
 import { purgeOfflineCaches, readCacheOwner, writeCacheOwner } from './session';
@@ -98,23 +98,10 @@ export function useOfflineQueueReadOnly(): boolean {
 }
 
 /**
- * A replayed write is a mutation, so it needs the double-submit CSRF cookie
- * just like a live one. Usually it is already present (any earlier mutation
- * or the WebSocket ticket mint set it); otherwise mint it once, forgivingly -
- * the API client still retries once on a csrf_invalid 403.
+ * Replay transport: the same API client as live writes, so CSRF priming and
+ * the canonical error envelope behave identically.
  */
-async function ensureCsrfCookie(): Promise<void> {
-  if (typeof document === 'undefined' || document.cookie.includes(`${CSRF_COOKIE}=`)) return;
-  try {
-    await apiRequest('/auth/csrf');
-  } catch {
-    // The write's own CSRF retry is the recovery path.
-  }
-}
-
-/** Replay transport: the same API client (CSRF, error envelope) as live writes. */
 export const sendQueuedOperation: QueueTransport = async (operation: QueuedOperation) => {
-  await ensureCsrfCookie();
   await apiRequest(operation.path, {
     method: operation.method,
     ...(operation.body === undefined ? {} : { body: JSON.stringify(operation.body) }),

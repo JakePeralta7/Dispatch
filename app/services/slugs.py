@@ -2,7 +2,7 @@
 
 This module owns the slug rules that used to live in `app.api.slugs`: the
 ASCII lowercase derivation, the taken checks and the numeric-suffix allocation
-for collisions. The API module only re-exports these names.
+for collisions. Services and tests import these helpers directly.
 """
 
 from __future__ import annotations

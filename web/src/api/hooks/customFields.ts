@@ -16,7 +16,6 @@ import type {
   ProjectCustomFieldPatchPayload,
   ProjectCustomFieldRead,
 } from '../types';
-import { primeCsrf } from './common';
 import { invalidateProjectTaskQueries, invalidateTaskDetails } from './invalidation';
 
 /**
@@ -78,7 +77,6 @@ export function useCreateWorkspaceCustomField(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CustomFieldCreatePayload) => {
-      await primeCsrf();
       return apiPost<CustomFieldRead>(`/workspaces/${workspaceId}/custom-fields`, payload);
     },
     onSuccess: () => invalidateCustomFieldDefinitions(queryClient),
@@ -95,7 +93,6 @@ export function useUpdateWorkspaceCustomField(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ fieldId, payload }: UpdateWorkspaceCustomFieldVariables) => {
-      await primeCsrf();
       return apiPatch<CustomFieldRead>(
         `/workspaces/${workspaceId}/custom-fields/${fieldId}`,
         payload,
@@ -110,7 +107,6 @@ export function useDeleteWorkspaceCustomField(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (fieldId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/workspaces/${workspaceId}/custom-fields/${fieldId}`);
     },
     onSuccess: () => invalidateCustomFieldDefinitions(queryClient),
@@ -122,7 +118,6 @@ export function useEnableProjectCustomField(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ProjectCustomFieldCreatePayload) => {
-      await primeCsrf();
       return apiPost<ProjectCustomFieldRead>(`/projects/${projectId}/custom-fields`, payload);
     },
     onSuccess: () => invalidateProjectFields(queryClient, projectId),
@@ -139,7 +134,6 @@ export function useUpdateProjectCustomField(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ fieldId, payload }: UpdateProjectCustomFieldVariables) => {
-      await primeCsrf();
       return apiPatch<ProjectCustomFieldRead>(
         `/projects/${projectId}/custom-fields/${fieldId}`,
         payload,
@@ -154,7 +148,6 @@ export function useDisableProjectCustomField(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (fieldId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/custom-fields/${fieldId}`);
     },
     onSuccess: () => invalidateProjectFields(queryClient, projectId),

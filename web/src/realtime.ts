@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { apiGet, apiPost, CSRF_COOKIE } from './api/client';
+import { apiPost } from './api/client';
 import {
   boardColumnsQueryKey,
   fetchProjectActivity,
@@ -349,15 +349,11 @@ export function buildWebSocketUrl(
   return `${scheme}//${loc.host}/api/v1/ws?ticket=${encodeURIComponent(ticket)}`;
 }
 
-/** Mint a fresh single-use ticket (memory only; primed CSRF first). */
+/**
+ * Mint a fresh single-use ticket (memory only). The API client primes the
+ * CSRF cookie for this POST when absent.
+ */
 export async function mintWebSocketTicket(): Promise<TicketRead> {
-  if (!document.cookie.includes(`${CSRF_COOKIE}=`)) {
-    try {
-      await apiGet('/auth/csrf');
-    } catch {
-      // Forgiving by design: the mint's own CSRF retry recovers, as in hooks.
-    }
-  }
   return apiPost<TicketRead>('/ws/tickets');
 }
 

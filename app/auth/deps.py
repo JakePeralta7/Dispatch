@@ -22,10 +22,10 @@ from app.auth.tokens import (
     bearer_plaintext,
     is_token_forbidden_path,
 )
-from app.config import Settings
 from app.db import get_session
 from app.errors import AppError, forbidden
 from app.models import Session, User, utcnow
+from app.request_state import settings_from_request
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,11 +78,6 @@ async def load_user_locked(
 
 def _unauthorized() -> AppError:
     return AppError("unauthorized", "Authentication required.", 401)
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 #: Paths a half-authenticated session may still call. Management itself is
@@ -152,7 +147,7 @@ async def get_current_user(
         token_state = await live_mfa_state(
             db,
             token_user,
-            _settings(request),
+            settings_from_request(request),
             utcnow(),
             session_verified=True,
             fallback_started_at=token_row.created_at,
@@ -186,7 +181,7 @@ async def get_current_user(
     live_state = await live_mfa_state(
         db,
         user,
-        _settings(request),
+        settings_from_request(request),
         utcnow(),
         session_verified=session.mfa_verified_at is not None,
         fallback_started_at=session.created_at,

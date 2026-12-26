@@ -13,10 +13,12 @@
  *   of it Dispatch keeps its `detail > title` message precedence and
  *   `http_error` fallback code, and `fields` is derived from `errors`.
  * - Double-submit CSRF: mutating requests echo the `dispatch_csrf` cookie as
- *   the `X-CSRF-Token` header. On a `403` whose error code is `csrf_invalid`
- *   the server mints a fresh CSRF cookie on that response; the retry hook
- *   re-reads the cookie and retries the request exactly once. A second
- *   `csrf_invalid` (or any other failure) surfaces as an `ApiError`.
+ *   the `X-CSRF-Token` header. If the cookie is absent the client first
+ *   primes it with `GET /auth/csrf` (forgivingly; see `ensureCsrfCookie`).
+ *   On a `403` whose error code is `csrf_invalid` the server mints a fresh
+ *   CSRF cookie on that response; the retry hook re-reads the cookie and
+ *   retries the request exactly once. A second `csrf_invalid` (or any other
+ *   failure) surfaces as an `ApiError`.
  */
 
 import {
@@ -131,20 +133,34 @@ function buildHeaders(
   return headers;
 }
 
+let csrfPrime: Promise<void> | null = null;
+
 /**
- * Performs one API request through the shared `fetchJson` and resolves with
- * the parsed JSON body (`undefined` for empty bodies such as 204 responses).
- *
- * @param endpoint - API path relative to `/api/v1` (leading slash optional)
- * @param options - fetch options plus an optional request timeout in ms
+ * Ensure the dispatch_csrf cookie exists before a mutating request. The GET
+ * mints a fresh cookie; failures are swallowed because the mutation's own
+ * csrf_invalid retry recovers and surfaces a genuine failure as an ApiError.
+ * Concurrent callers share one in-flight prime. The prime goes through
+ * `sendRequest` (not `apiRequest`), so it cannot recurse.
  */
-export async function apiRequest<T = unknown>(
+export async function ensureCsrfCookie(): Promise<void> {
+  if (typeof document === 'undefined' || readCookie(CSRF_COOKIE) !== null) return;
+  if (csrfPrime === null) {
+    csrfPrime = sendRequest<unknown>('/auth/csrf', { method: 'GET' }, false)
+      .then(() => undefined)
+      .catch(() => undefined)
+      .finally(() => {
+        csrfPrime = null;
+      });
+  }
+  await csrfPrime;
+}
+
+async function sendRequest<T>(
   endpoint: string,
-  options: FetchOptions = {},
+  options: FetchOptions,
+  isMutating: boolean,
 ): Promise<T> {
   const { timeout = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options;
-  const method = (fetchOptions.method ?? 'GET').toUpperCase();
-  const isMutating = MUTATING_METHODS.has(method);
   const url = resolveUrl(endpoint);
   const init: RequestInit = {
     ...fetchOptions,
@@ -186,6 +202,26 @@ export async function apiRequest<T = unknown>(
     }
     throw error;
   }
+}
+
+/**
+ * Performs one API request through the shared `fetchJson` and resolves with
+ * the parsed JSON body (`undefined` for empty bodies such as 204 responses).
+ * Mutating requests first ensure the CSRF cookie is present.
+ *
+ * @param endpoint - API path relative to `/api/v1` (leading slash optional)
+ * @param options - fetch options plus an optional request timeout in ms
+ */
+export async function apiRequest<T = unknown>(
+  endpoint: string,
+  options: FetchOptions = {},
+): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  const isMutating = MUTATING_METHODS.has(method);
+  if (isMutating) {
+    await ensureCsrfCookie();
+  }
+  return sendRequest<T>(endpoint, options, isMutating);
 }
 
 /** Convenience GET request helper. */

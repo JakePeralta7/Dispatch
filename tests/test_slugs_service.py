@@ -1,8 +1,7 @@
-"""Slug service: derivation/collision behaviour and the API shim ratchet."""
+"""Slug service: derivation/collision behaviour."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import cast
 
 import pytest
@@ -99,19 +98,3 @@ async def test_unique_workspace_slug_queries_the_workspace_table() -> None:
 async def test_taken_checks_reflect_the_scalar_row(scalar: object, expected: bool) -> None:
     assert await workspace_slug_taken(_FakeSession(scalar=scalar).as_session(), "slug") is expected
     assert await project_slug_taken(_FakeSession(scalar=scalar).as_session(), 7, "slug") is expected
-
-
-def test_api_module_is_a_reexport_shim() -> None:
-    source = (Path(__file__).parents[1] / "app" / "api" / "slugs.py").read_text(encoding="utf-8")
-    for token in [
-        "sqlalchemy",
-        "from app.models",
-        "select(",
-        "re.compile",
-        "_NON_SLUG",
-        "_free_slug",
-        "db.scalar",
-        "db.scalars",
-    ]:
-        assert token not in source, token
-    assert "from app.services.slugs import" in source

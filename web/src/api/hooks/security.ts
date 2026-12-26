@@ -22,7 +22,6 @@ import type {
   SecurityEventPage,
   Session,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Current MFA state of this session (200 for pending/setup-required too). */
 export function useMfaStatus(enabled = true) {
@@ -38,7 +37,6 @@ export function useMfaStatus(enabled = true) {
 export function useEnrollMfa() {
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       return apiPost<MfaEnrollment>('/auth/mfa/enroll');
     },
   });
@@ -49,7 +47,6 @@ export function useVerifyMfaEnrollment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: MfaCodeConfirm) => {
-      await primeCsrf();
       return apiPost<MfaEnrollmentResult>('/auth/mfa/enroll/verify', payload);
     },
     onSuccess: () => {
@@ -65,7 +62,6 @@ export function useMfaChallenge() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: MfaCodeConfirm) => {
-      await primeCsrf();
       return apiPost<MfaChallengeResult>('/auth/mfa/challenge', payload);
     },
     onSuccess: (result) => {
@@ -80,7 +76,6 @@ export function useDisableMfa() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: MfaDisableRequest) => {
-      await primeCsrf();
       await apiPost<void>('/auth/mfa/disable', payload);
     },
     onSuccess: () => {
@@ -95,7 +90,6 @@ export function useRegenerateRecoveryCodes() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: MfaPasswordConfirm) => {
-      await primeCsrf();
       return apiPost<RecoveryCodes>('/auth/mfa/recovery-codes', payload);
     },
     onSuccess: () => {
@@ -117,7 +111,6 @@ export function useRevokeSession() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ sessionId }: { sessionId: number; isCurrent: boolean }) => {
-      await primeCsrf();
       await apiDelete<void>(`/auth/sessions/${sessionId}`);
     },
     onSuccess: (_data, variables) => {
@@ -139,7 +132,6 @@ export function useRevokeOtherSessions() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       await apiPost<void>('/auth/sessions/revoke-others');
     },
     onSuccess: () => {
@@ -153,7 +145,6 @@ export function useRevokeAllSessions() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       await apiPost<void>('/auth/sessions/revoke-all');
     },
     onSuccess: () => {
@@ -180,7 +171,6 @@ export function useAdminRevokeUserSession(userId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (sessionId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/admin/users/${userId}/sessions/${sessionId}`);
     },
     onSuccess: () => {
@@ -195,7 +185,6 @@ export function useAdminRevokeAllUserSessions(userId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       await apiPost<void>(`/admin/users/${userId}/sessions/revoke-all`);
     },
     onSuccess: () => {

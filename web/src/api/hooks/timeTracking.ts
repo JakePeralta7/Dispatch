@@ -30,7 +30,6 @@ import type {
   TimesheetReviewPayload,
   TimesheetSummaryRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 function useInvalidateTime() {
   const queryClient = useQueryClient();
@@ -85,7 +84,6 @@ export function useCreateTimeEntry(taskId: number) {
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (payload: TimeEntryCreatePayload) => {
-      await primeCsrf();
       return apiPost<TimeEntryRead>('/tasks/' + String(taskId) + '/time-entries', payload);
     },
     onSuccess: invalidate,
@@ -97,7 +95,6 @@ export function useStartTimer(taskId: number) {
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (payload: TimerStartPayload) => {
-      await primeCsrf();
       return apiPost<TimeEntryRead>('/tasks/' + String(taskId) + '/timer/start', payload);
     },
     onSuccess: invalidate,
@@ -109,7 +106,6 @@ export function useStopTimer() {
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (payload: TimerStopPayload = {}) => {
-      await primeCsrf();
       return apiPost<TimeEntryRead>('/timer/stop', payload);
     },
     onSuccess: invalidate,
@@ -127,7 +123,6 @@ export function useStopTimeEntry() {
       entryId: number;
       payload?: TimerStopPayload;
     }) => {
-      await primeCsrf();
       return apiPost<TimeEntryRead>('/time-entries/' + String(entryId) + '/stop', payload);
     },
     onSuccess: invalidate,
@@ -145,7 +140,6 @@ export function useUpdateTimeEntry() {
       entryId: number;
       payload: TimeEntryPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<TimeEntryRead>('/time-entries/' + String(entryId), payload);
     },
     onSuccess: invalidate,
@@ -157,7 +151,6 @@ export function useDeleteTimeEntry() {
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async ({ entryId, version }: { entryId: number; version?: number }) => {
-      await primeCsrf();
       const suffix = version === undefined ? '' : '?version=' + String(version);
       await apiDelete<void>('/time-entries/' + String(entryId) + suffix);
     },
@@ -230,7 +223,6 @@ export function useSubmitTimesheet(workspaceId: number, userId: number, weekStar
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (version?: number) => {
-      await primeCsrf();
       const body = version === undefined ? {} : { version };
       return apiPost<TimesheetRead>(
         '/workspaces/' +
@@ -252,7 +244,6 @@ export function useWithdrawTimesheet(workspaceId: number, userId: number, weekSt
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (version: number) => {
-      await primeCsrf();
       return apiPost<TimesheetRead>(
         '/workspaces/' +
           String(workspaceId) +
@@ -273,7 +264,6 @@ export function useApproveTimesheet(workspaceId: number, userId: number, weekSta
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (payload: TimesheetReviewPayload) => {
-      await primeCsrf();
       return apiPost<TimesheetRead>(
         '/workspaces/' +
           String(workspaceId) +
@@ -294,7 +284,6 @@ export function useRejectTimesheet(workspaceId: number, userId: number, weekStar
   const invalidate = useInvalidateTime();
   return useMutation({
     mutationFn: async (payload: TimesheetReviewPayload) => {
-      await primeCsrf();
       return apiPost<TimesheetRead>(
         '/workspaces/' +
           String(workspaceId) +

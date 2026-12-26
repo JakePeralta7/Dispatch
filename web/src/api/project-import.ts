@@ -11,7 +11,6 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from './client';
-import { primeCsrf } from './hooks/common';
 import { myProjectsQueryKey, workspacesQueryKey } from './queryKeys';
 import type { components } from './schema';
 
@@ -98,7 +97,6 @@ export function useImportProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (args: ProjectImportArgs) => {
-      await primeCsrf();
       return importProject(args);
     },
     onSuccess: (result, args) => {

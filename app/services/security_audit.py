@@ -22,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.net import client_ip
 from app.auth.protocols import RequestLike
-from app.config import Settings
 from app.models import SecurityEvent
+from app.request_state import settings_from_request
 
 OUTCOMES = ("success", "failure", "denied", "info")
 
@@ -144,18 +144,13 @@ def redact_detail(detail: dict[str, object] | None) -> dict[str, object]:
     return redacted
 
 
-def _settings(request: RequestLike) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
-
-
 def _request_meta(
     request: RequestLike | None,
 ) -> tuple[str | None, str | None, str | None]:
     if request is None:
         return None, None, None
     try:
-        ip = client_ip(request, _settings(request))
+        ip = client_ip(request, settings_from_request(request))
     except Exception:  # noqa: BLE001 - provenance must never break the action
         ip = None
     user_agent = (request.headers.get("user-agent") or "")[:255] or None

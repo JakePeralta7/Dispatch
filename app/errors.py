@@ -237,7 +237,6 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 # --- shared error constructors -------------------------------------------------
 # These live below the HTTP layer so app.auth and app.services can build
 # the canonical errors without importing app.api.
-# (Moved from app.api.errors, which now re-exports them.)
 
 
 def not_found(entity: str) -> AppError:

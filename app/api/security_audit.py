@@ -9,8 +9,6 @@ rows (no secrets, tokens or codes are ever stored).
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from datetime import UTC, datetime
 from typing import Literal
@@ -19,8 +17,9 @@ from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import Select, select
 
 from app.api.deps import DbSession, InstanceAdminCaller
-from app.config import Settings
+from app.csv_export import csv_response, render_csv_rows
 from app.models import SecurityEvent
+from app.request_state import settings_from_request
 from app.schemas.security import SecurityEventPage, SecurityEventRead
 
 router = APIRouter(tags=["security-audit"])
@@ -38,11 +37,6 @@ _EXPORT_COLUMNS = (
     "request_id",
     "detail",
 )
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -127,14 +121,6 @@ async def list_security_events(
     )
 
 
-def _csv_cell(value: object) -> str:
-    """Neutralize spreadsheet formulas in exported free text."""
-    text = "" if value is None else str(value)
-    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
-        return "'" + text
-    return text
-
-
 @router.get("/admin/security-events/export")
 async def export_security_events(
     request: Request,
@@ -149,7 +135,7 @@ async def export_security_events(
     until: datetime | None = None,
 ) -> Response:
     """Bounded CSV/NDJSON export of the filtered audit log (admin only)."""
-    cap = _settings(request).security_export_max_rows
+    cap = settings_from_request(request).security_export_max_rows
     stmt = _filtered(
         event_type=event_type,
         outcome=outcome,
@@ -190,25 +176,20 @@ async def export_security_events(
                 "Content-Disposition": f'attachment; filename="security-events-{stamp}.ndjson"'
             },
         )
-    buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer)
-    writer.writerow(_EXPORT_COLUMNS)
+    csv_rows: list[list[object]] = [list(_EXPORT_COLUMNS)]
     for row in rows:
-        writer.writerow(
+        csv_rows.append(
             [
                 row.id,
                 row.created_at.isoformat(),
-                _csv_cell(row.event_type),
-                _csv_cell(row.outcome),
+                row.event_type,
+                row.outcome,
                 "" if row.user_id is None else row.user_id,
                 "" if row.actor_id is None else row.actor_id,
-                _csv_cell(row.ip_address),
-                _csv_cell(row.request_id),
-                _csv_cell(json.dumps(row.detail or {}, sort_keys=True, separators=(",", ":"))),
+                row.ip_address,
+                row.request_id,
+                json.dumps(row.detail or {}, sort_keys=True, separators=(",", ":")),
             ]
         )
-    return Response(
-        content=buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="security-events-{stamp}.csv"'},
-    )
+    body = render_csv_rows(csv_rows, lineterminator="\r\n")
+    return csv_response(body, f"security-events-{stamp}.csv", Response)

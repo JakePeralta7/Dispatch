@@ -10,7 +10,6 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.slugs import slugify, unique_project_slug, unique_workspace_slug
 from app.models import (
     Board,
     Project,
@@ -24,6 +23,7 @@ from app.models import (
     utcnow,
 )
 from app.ordering import initial_key, key_between
+from app.services.slugs import slugify, unique_project_slug, unique_workspace_slug
 
 
 def error_identity(body: dict) -> dict:

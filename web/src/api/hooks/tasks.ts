@@ -48,7 +48,6 @@ import type {
   TaskPatchPayload,
   TaskRead,
 } from '../types';
-import { primeCsrf } from './common';
 import { invalidateProjectTaskQueries, invalidateTaskDetails } from './invalidation';
 
 /**
@@ -132,7 +131,6 @@ export function useCreateTask(projectId: number) {
     mutationFn: async (payload: TaskCreatePayload) =>
       runOrQueue<TaskRead>({
         request: async () => {
-          await primeCsrf();
           return apiPost<TaskRead>(`/projects/${projectId}/tasks`, payload);
         },
         queue: () => createTaskOperation(projectId, payload, newIdempotencyKey()),
@@ -163,7 +161,6 @@ export function useMoveTask(projectId: number, boardId: number | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, payload }: MoveTaskVariables) => {
-      await primeCsrf();
       return apiPost<TaskRead>(`/tasks/${taskId}/move`, payload);
     },
     onMutate: async ({ taskId, payload }: MoveTaskVariables) => {
@@ -225,7 +222,6 @@ export function useSetTaskRecurrence(projectId: number) {
       taskId: number;
       payload: RecurrenceUpsertPayload;
     }) => {
-      await primeCsrf();
       return apiPut<RecurrenceRead>('/tasks/' + taskId + '/recurrence', payload);
     },
     onSuccess: (_rule, variables) => {
@@ -241,7 +237,6 @@ export function useDeleteTaskRecurrence(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, version }: { taskId: number; version: number }) => {
-      await primeCsrf();
       await apiDelete<void>('/tasks/' + taskId + '/recurrence?version=' + version);
     },
     onSuccess: (_result, variables) => {
@@ -301,7 +296,6 @@ export function usePatchTask(projectId: number) {
     mutationFn: async ({ taskId, payload }: PatchTaskVariables) =>
       runOrQueue<TaskRead>({
         request: async () => {
-          await primeCsrf();
           return apiPatch<TaskRead>(`/tasks/${taskId}`, payload);
         },
         queue: () => updateTaskOperation(taskId, projectId, payload),
@@ -330,7 +324,6 @@ export function useSetTaskWatcher(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, userId, watching }: SetWatcherVariables) => {
-      await primeCsrf();
       const path = '/tasks/' + taskId + '/watchers/' + userId;
       if (watching) {
         await apiPut<void>(path);
@@ -350,7 +343,6 @@ export function useCreateTag(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: TagCreatePayload) => {
-      await primeCsrf();
       return apiPost<TagRead>('/workspaces/' + workspaceId + '/tags', payload);
     },
     onSuccess: () => {
@@ -364,7 +356,6 @@ export function useAttachTaskTag(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
-      await primeCsrf();
       await apiPut<void>('/tasks/' + taskId + '/tags/' + tagId);
     },
     onSuccess: () => {
@@ -379,7 +370,6 @@ export function useDetachTaskTag(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, tagId }: { taskId: number; tagId: number }) => {
-      await primeCsrf();
       await apiDelete<void>('/tasks/' + taskId + '/tags/' + tagId);
     },
     onSuccess: () => {
@@ -394,7 +384,6 @@ export function useDeleteTask(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (taskId: number) => {
-      await primeCsrf();
       await apiDelete<void>('/tasks/' + taskId);
     },
     onSuccess: () => {
@@ -409,7 +398,6 @@ export function useRestoreTask(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (taskId: number) => {
-      await primeCsrf();
       return apiPost<TaskRead>('/tasks/' + taskId + '/restore');
     },
     onSuccess: () => {
@@ -424,7 +412,6 @@ export function useDuplicateTask(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (taskId: number) => {
-      await primeCsrf();
       return apiPost<TaskRead>('/tasks/' + taskId + '/duplicate');
     },
     onSuccess: () => {
@@ -443,7 +430,6 @@ export function useBulkTasks(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: BulkTaskOperationPayload) => {
-      await primeCsrf();
       return apiPost<BulkTaskResult>('/projects/' + projectId + '/tasks/bulk', payload);
     },
     onSuccess: () => {
@@ -458,7 +444,6 @@ export function useCreateTaskRelation(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, payload }: { taskId: number; payload: RelationCreatePayload }) => {
-      await primeCsrf();
       return apiPost<RelationRead>('/tasks/' + taskId + '/relations', payload);
     },
     onSuccess: () => {
@@ -473,7 +458,6 @@ export function useDeleteTaskRelation(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, relationId }: { taskId: number; relationId: number }) => {
-      await primeCsrf();
       await apiDelete<void>('/tasks/' + taskId + '/relations/' + relationId);
     },
     onSuccess: () => {
@@ -537,7 +521,6 @@ export function useRequestTaskApproval(projectId: number) {
       taskId: number;
       payload: ApprovalRequestPayload;
     }) => {
-      await primeCsrf();
       return apiPost<TaskApprovalRead>('/tasks/' + taskId + '/approval/request', payload);
     },
     // Refresh after a conflict too: the panel's next action needs the
@@ -557,7 +540,6 @@ export function useDecideTaskApproval(projectId: number) {
       taskId: number;
       payload: ApprovalDecisionPayload;
     }) => {
-      await primeCsrf();
       return apiPost<TaskApprovalRead>('/tasks/' + taskId + '/approval/decide', payload);
     },
     // Refresh after a conflict too: the panel's next action needs the
@@ -571,7 +553,6 @@ export function useCancelTaskApproval(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ taskId, payload }: { taskId: number; payload: ApprovalCancelPayload }) => {
-      await primeCsrf();
       return apiPost<TaskApprovalRead>('/tasks/' + taskId + '/approval/cancel', payload);
     },
     // Refresh after a conflict too: the panel's next action needs the

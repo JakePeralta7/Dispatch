@@ -26,8 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
 from app.api.deps import Caller, DbSession
-from app.api.errors import forbidden, not_found, validation_error
 from app.editor_text import derive_text_or_422
+from app.errors import forbidden, not_found, validation_error
 from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
     Comment,

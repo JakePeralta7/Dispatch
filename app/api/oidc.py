@@ -26,9 +26,9 @@ from app.auth import oidc
 from app.auth.csrf import csrf_secret, fresh_csrf_token_for_session, set_csrf_cookie
 from app.auth.net import client_ip, cookie_secure_for
 from app.auth.sessions import create_session, set_session_cookie
-from app.config import Settings
 from app.errors import AppError
 from app.models import utcnow
+from app.request_state import settings_from_request
 from app.schemas.auth import OidcConfigRead
 from app.services import mfa as mfa_service
 from app.services import security_audit
@@ -37,11 +37,6 @@ from app.services import users as users_service
 logger = logging.getLogger("dispatch.auth.oidc")
 
 router = APIRouter(tags=["oidc-auth"])
-
-
-def _settings(request: Request) -> Settings:
-    settings: Settings | None = getattr(request.app.state, "settings", None)
-    return settings if settings is not None else Settings()
 
 
 def _not_configured() -> AppError:
@@ -105,7 +100,7 @@ async def _audit_failure(
     """
     if require_state_cookie and not request.cookies.get(oidc.OIDC_STATE_COOKIE):
         return
-    source = client_ip(request, _settings(request))
+    source = client_ip(request, settings_from_request(request))
     if not _audit_sampler(request).allow(source):
         return
     try:
@@ -162,13 +157,13 @@ def _validated_next(raw: str | None) -> str:
 @router.get("/auth/oidc/config", response_model=OidcConfigRead)
 async def oidc_config(request: Request) -> OidcConfigRead:
     """Public probe: whether SSO is enabled (feeds the login-page button)."""
-    return OidcConfigRead(enabled=_settings(request).oidc_configured)
+    return OidcConfigRead(enabled=settings_from_request(request).oidc_configured)
 
 
 @router.get("/auth/oidc/login")
 async def oidc_login(request: Request, db: DbSession, next: str | None = None) -> Response:
     """Start the authorization-code flow: discovery, PKCE, state cookie."""
-    settings = _settings(request)
+    settings = settings_from_request(request)
     if not settings.oidc_configured:
         raise _not_configured()
     try:
@@ -218,7 +213,7 @@ async def oidc_callback(
     error: str | None = None,
 ) -> Response:
     """Validate the provider response and establish the normal session."""
-    settings = _settings(request)
+    settings = settings_from_request(request)
     if not settings.oidc_configured:
         raise _not_configured()
     if error:

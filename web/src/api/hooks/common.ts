@@ -1,17 +1,16 @@
 /**
- * Shared plumbing for every hook module: the QueryClient defaults and the
- * CSRF priming step mutations run before their request.
+ * Shared plumbing for every hook module: the QueryClient defaults.
  *
  * The client policy is the fleet default from ui-components: staleTime 30s,
  * no refetch on window focus, the shared retry predicate (4xx never,
  * transient failures at most twice) and no mutation retries. Dispatch adds
  * no global override; the one sanctioned escape (gcTime on the CSRF query)
- * stays at its call site in auth.ts.
+ * stays at its call site in auth.ts. CSRF priming lives in the API client
+ * (../client), which mutating requests call before sending.
  */
 
 import { createQueryClient as createSharedQueryClient } from '@jakeperalta7/ui-components/lib/query-client';
 import type { QueryClient } from '@tanstack/react-query';
-import { apiGet, CSRF_COOKIE } from '../client';
 
 /**
  * The shared fleet QueryClient plus Dispatch's one override: `networkMode:
@@ -33,23 +32,4 @@ export function createQueryClient(): QueryClient {
     mutations: { ...defaults.mutations, networkMode: 'always' },
   });
   return client;
-}
-
-function hasCsrfCookie(): boolean {
-  // Presence check only; the GET in primeCsrf mints the cookie.
-  return document.cookie.includes(`${CSRF_COOKIE}=`);
-}
-
-/**
- * Ensure the dispatch_csrf cookie exists before a mutation. The GET sets a
- * fresh cookie; failures are swallowed because the client retries once on
- * csrf_invalid and surfaces a genuine failure as an ApiError.
- */
-export async function primeCsrf(): Promise<void> {
-  if (hasCsrfCookie()) return;
-  try {
-    await apiGet('/auth/csrf');
-  } catch {
-    // Forgiving by design: the mutation's own csrf_invalid retry recovers.
-  }
 }

@@ -21,7 +21,6 @@ import type {
   ShareLinkRead,
   ShareUnlockRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 export type {
   GuestAccess,
@@ -67,7 +66,6 @@ export function useCreateShareLink(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ShareLinkCreatePayload) => {
-      await primeCsrf();
       return apiPost<ShareLinkCreated>(`/projects/${projectId}/share-links`, payload);
     },
     onSuccess: () => invalidateShareLinks(queryClient, projectId),
@@ -79,7 +77,6 @@ export function useRevokeShareLink(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (shareLinkId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/projects/${projectId}/share-links/${shareLinkId}`);
     },
     onSuccess: () => invalidateShareLinks(queryClient, projectId),
@@ -101,7 +98,6 @@ export function useInviteGuest(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: GuestCreatePayload) => {
-      await primeCsrf();
       return apiPost<GuestRead>(`/workspaces/${workspaceId}/guests`, payload);
     },
     onSuccess: () => invalidateGuests(queryClient, workspaceId),
@@ -113,7 +109,6 @@ export function useUpdateGuest(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ userId, payload }: { userId: number; payload: GuestPatchPayload }) => {
-      await primeCsrf();
       return apiPatch<GuestRead>(`/workspaces/${workspaceId}/guests/${userId}`, payload);
     },
     onSuccess: () => invalidateGuests(queryClient, workspaceId),
@@ -133,7 +128,6 @@ export function useGrantGuestProject(workspaceId: number) {
       projectId: number;
       access: GuestAccess;
     }) => {
-      await primeCsrf();
       return apiPut<GuestRead>(
         `/workspaces/${workspaceId}/guests/${userId}/projects/${projectId}?access=${encodeURIComponent(access)}`,
       );
@@ -147,7 +141,6 @@ export function useRevokeGuestProject(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ userId, projectId }: { userId: number; projectId: number }) => {
-      await primeCsrf();
       await apiDelete<void>(`/workspaces/${workspaceId}/guests/${userId}/projects/${projectId}`);
     },
     onSuccess: () => invalidateGuests(queryClient, workspaceId),
@@ -159,7 +152,6 @@ export function useRevokeGuest(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (userId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/workspaces/${workspaceId}/guests/${userId}`);
     },
     onSuccess: () => invalidateGuests(queryClient, workspaceId),

@@ -8,8 +8,6 @@ lives here, so the transport layer stays free of domain logic.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import date, datetime
@@ -19,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
+from app.csv_export import CSV_BOM, render_csv_rows
 from app.models import (
     ActivityEvent,
     Attachment,
@@ -486,21 +485,6 @@ async def _build_export(
     )
 
 
-# Leading characters spreadsheet apps treat as formula entry (OWASP CSV
-# injection guidance). A cell whose first non-whitespace character is one
-# of these gets a single-quote prefix, which spreadsheets display as a
-# literal-text marker instead of evaluating the cell.
-_FORMULA_PREFIXES = frozenset("=+-@|%")
-
-
-def _csv_cell(value: str) -> str:
-    """neutralise spreadsheet formula injection in one CSV cell."""
-    stripped = value.lstrip(" \t\r\n")
-    if stripped and stripped[0] in _FORMULA_PREFIXES:
-        return "'" + value
-    return value
-
-
 def render_csv(rows: Sequence[ExportTaskRead], assignees: Mapping[int, tuple[str, str]]) -> str:
     """Render flat task rows.
 
@@ -509,45 +493,41 @@ def render_csv(rows: Sequence[ExportTaskRead], assignees: Mapping[int, tuple[str
     into the appended ``assignee_username`` so a re-import can identify the
     user even when the two differ.
     """
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=_CSV_FIELDS)
-    writer.writeheader()
+    csv_rows: list[Sequence[object]] = [list(_CSV_FIELDS)]
     by_id = {row.id: row for row in rows}
     for row in rows:
         parent = by_id.get(row.parent_task_id) if row.parent_task_id is not None else None
         display, username = (
             assignees.get(row.assignee_id, ("", "")) if row.assignee_id else ("", "")
         )
-        writer.writerow(
-            {
-                field: _csv_cell(value)
-                for field, value in {
-                    "key": row.key,
-                    "title": row.title,
-                    "status": row.status.name,
-                    "priority": row.priority,
-                    "assignee": display,
-                    "due": row.due_date.isoformat() if isinstance(row.due_date, date) else "",
-                    "created": _iso(row.created_at),
-                    "updated": _iso(row.updated_at),
-                    "parent_key": parent.key if parent is not None else "",
-                    "assignee_username": username,
-                    "approval_state": row.approval.state if row.approval is not None else "",
-                    "approval_approvers": (
-                        ";".join(
-                            sorted(
-                                assignees[entry.user_id][1]
-                                for entry in row.approval.approvers
-                                if entry.user_id in assignees
-                            )
+        csv_rows.append(
+            [
+                row.key,
+                row.title,
+                row.status.name,
+                row.priority,
+                display,
+                row.due_date.isoformat() if isinstance(row.due_date, date) else "",
+                _iso(row.created_at),
+                _iso(row.updated_at),
+                parent.key if parent is not None else "",
+                username,
+                row.approval.state if row.approval is not None else "",
+                (
+                    ";".join(
+                        sorted(
+                            assignees[entry.user_id][1]
+                            for entry in row.approval.approvers
+                            if entry.user_id in assignees
                         )
-                        if row.approval is not None
-                        else ""
-                    ),
-                }.items()
-            }
+                    )
+                    if row.approval is not None
+                    else ""
+                ),
+            ]
         )
-    return "\ufeff" + buffer.getvalue()
+    # Preserve the existing export dialect (CRLF) and the leading BOM.
+    return CSV_BOM + render_csv_rows(csv_rows, lineterminator="\r\n")
 
 
 def _iso(value: datetime) -> str:

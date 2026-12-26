@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Caller, DbSession
+from app.csv_export import csv_response
 from app.schemas.common import Items
 from app.schemas.dashboards import (
     DashboardCreate,
@@ -25,14 +26,6 @@ from app.schemas.dashboards import (
 from app.services import dashboards as dashboard_service
 
 router = APIRouter(tags=["dashboards"])
-
-
-def _csv_response(body: str, filename: str) -> Response:
-    return Response(
-        content="\ufeff" + body,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
 
 def _require_csv(format: str) -> None:
@@ -66,7 +59,7 @@ async def export_project_dashboard(
     """Export the project's built-in report as sectioned CSV."""
     _require_csv(format)
     filename, body = await dashboard_service.project_dashboard_csv(db, current.user, project_id)
-    return _csv_response(body, filename)
+    return csv_response(body, filename, Response)
 
 
 # --- saved dashboards ----------------------------------------------------------
@@ -143,7 +136,7 @@ async def export_dashboard(
     """Export every widget result as one sectioned CSV."""
     _require_csv(format)
     filename, body = await dashboard_service.dashboard_csv(db, current.user, dashboard_id)
-    return _csv_response(body, filename)
+    return csv_response(body, filename, Response)
 
 
 # --- widgets -------------------------------------------------------------------
@@ -210,4 +203,4 @@ async def export_widget(
     """Export one widget result as CSV."""
     _require_csv(format)
     filename, body = await dashboard_service.widget_csv(db, current.user, dashboard_id, widget_id)
-    return _csv_response(body, filename)
+    return csv_response(body, filename, Response)

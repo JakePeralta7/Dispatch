@@ -27,7 +27,6 @@ import type {
   PushSubscriptionRead,
   UnsubscribeResult,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Effective routing settings (GET /notification-preferences). */
 export function useNotificationPreferences(enabled = true) {
@@ -44,7 +43,6 @@ export function useUpdateNotificationPreferences() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: NotificationPreferenceUpdatePayload) => {
-      await primeCsrf();
       return apiPut<NotificationPreferenceRead>('/notification-preferences', payload);
     },
     onSuccess: (updated) => {
@@ -69,7 +67,6 @@ export function useCreateNotificationMute() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: NotificationMuteCreatePayload) => {
-      await primeCsrf();
       return apiPost<NotificationMuteRead>('/notification-mutes', payload);
     },
     onSuccess: () => {
@@ -85,7 +82,6 @@ export function useDeleteNotificationMute() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (muteId: number) => {
-      await primeCsrf();
       return apiDelete<void>(`/notification-mutes/${muteId}`);
     },
     onSuccess: () => {
@@ -120,7 +116,6 @@ export function useSubscribePush() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: PushSubscriptionCreatePayload) => {
-      await primeCsrf();
       return apiPost<PushSubscriptionRead>('/push/subscriptions', payload);
     },
     onSuccess: () => {
@@ -137,7 +132,6 @@ export function useRemovePushSubscription() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (target: { endpoint: string } | { id: number }) => {
-      await primeCsrf();
       if ('endpoint' in target) {
         return apiDelete<void>('/push/subscriptions', {
           headers: { 'X-Push-Endpoint': target.endpoint },
@@ -165,7 +159,6 @@ export function useInboxUnreadCount(enabled = true) {
 export function useUnsubscribe() {
   return useMutation({
     mutationFn: async (token: string) => {
-      await primeCsrf();
       return apiPost<UnsubscribeResult>('/notifications/unsubscribe', { token });
     },
   });
@@ -175,7 +168,6 @@ export function useUnsubscribe() {
 export function useRequestPasswordReset() {
   return useMutation({
     mutationFn: async (usernameOrEmail: string) => {
-      await primeCsrf();
       return apiPost<ActionStatus>('/auth/password-reset/request', {
         username_or_email: usernameOrEmail,
       });
@@ -187,7 +179,6 @@ export function useRequestPasswordReset() {
 export function useConfirmPasswordReset() {
   return useMutation({
     mutationFn: async ({ token, newPassword }: { token: string; newPassword: string }) => {
-      await primeCsrf();
       return apiPost<ActionStatus>('/auth/password-reset/confirm', {
         token,
         new_password: newPassword,
@@ -200,7 +191,6 @@ export function useConfirmPasswordReset() {
 export function useAcceptInvitation() {
   return useMutation({
     mutationFn: async ({ token, password }: { token: string; password: string }) => {
-      await primeCsrf();
       return apiPost<ActionStatus>('/auth/invitation/accept', { token, password });
     },
   });
@@ -238,7 +228,6 @@ export function useEmailOutbox(
 export function useSendTestEmail() {
   return useMutation({
     mutationFn: async (toAddress?: string) => {
-      await primeCsrf();
       return apiPost<EmailTestResult>('/admin/email/test', {
         ...(toAddress ? { to_address: toAddress } : {}),
       });
@@ -251,7 +240,6 @@ export function useRetryEmailOutbox() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (outboxId: number) => {
-      await primeCsrf();
       return apiPost<EmailOutboxRead>(`/admin/email/outbox/${outboxId}/retry`);
     },
     onSuccess: () => {

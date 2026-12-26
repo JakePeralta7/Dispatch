@@ -30,17 +30,13 @@ from app.auth.sessions import (
 from app.config import Settings
 from app.errors import not_found
 from app.models import Session, User, utcnow
+from app.request_state import settings_from_request
 from app.schemas.common import Items
 from app.schemas.security import SessionRead
 from app.services import mfa as mfa_service
 from app.services import security_audit
 
 router = APIRouter(tags=["sessions"])
-
-
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
 
 
 async def _live_restricted(db: AsyncSession, user: User, settings: Settings, now: datetime) -> bool:
@@ -76,7 +72,7 @@ async def list_own_sessions(current: Caller, db: DbSession, request: Request) ->
     """The caller's live sessions, newest first (current one flagged)."""
     current_id = current.session.id if current.session is not None else None
     rows = await live_sessions(db, current.user.id)
-    restricted = await _live_restricted(db, current.user, _settings(request), utcnow())
+    restricted = await _live_restricted(db, current.user, settings_from_request(request), utcnow())
     return Items(
         items=[_read(row, current_id=current_id, live_restricted=restricted) for row in rows]
     )
@@ -158,7 +154,7 @@ async def admin_list_sessions(
     target = await _admin_target(db, user_id)
     current_id = current.session.id if current.session is not None else None
     rows = await live_sessions(db, user_id)
-    restricted = await _live_restricted(db, target, _settings(request), utcnow())
+    restricted = await _live_restricted(db, target, settings_from_request(request), utcnow())
     return Items(
         items=[_read(row, current_id=current_id, live_restricted=restricted) for row in rows]
     )

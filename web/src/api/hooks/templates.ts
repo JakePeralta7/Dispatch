@@ -23,7 +23,6 @@ import type {
   TaskTemplatePatchPayload,
   TaskTemplateRead,
 } from '../types';
-import { primeCsrf } from './common';
 import { invalidateProjectTaskQueries, invalidateTaskDetails } from './invalidation';
 
 /** One workspace's project-template library (viewer+). */
@@ -91,7 +90,6 @@ export function useCreateProjectTemplate(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ProjectTemplateCreatePayload) => {
-      await primeCsrf();
       return apiPost<ProjectTemplateRead>(`/workspaces/${workspaceId}/project-templates`, payload);
     },
     onSuccess: () => invalidateLibraries(queryClient),
@@ -108,7 +106,6 @@ export function useUpdateProjectTemplate(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ templateId, payload }: UpdateProjectTemplateVariables) => {
-      await primeCsrf();
       return apiPatch<ProjectTemplateRead>(
         `/workspaces/${workspaceId}/project-templates/${templateId}`,
         payload,
@@ -123,7 +120,6 @@ export function useDeleteProjectTemplate(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (templateId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/workspaces/${workspaceId}/project-templates/${templateId}`);
     },
     onSuccess: () => invalidateLibraries(queryClient),
@@ -145,7 +141,6 @@ export function useInstantiateProjectTemplate(workspaceId: number) {
       payload,
       idempotencyKey,
     }: InstantiateProjectTemplateVariables) => {
-      await primeCsrf();
       return apiPost<ProjectTemplateInstantiateRead>(
         `/workspaces/${workspaceId}/project-templates/${templateId}/instantiate`,
         payload,
@@ -165,7 +160,6 @@ export function useCreateTaskTemplate(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: TaskTemplateCreatePayload) => {
-      await primeCsrf();
       return apiPost<TaskTemplateRead>(`/workspaces/${workspaceId}/task-templates`, payload);
     },
     onSuccess: () => invalidateLibraries(queryClient),
@@ -182,7 +176,6 @@ export function useUpdateTaskTemplate(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ templateId, payload }: UpdateTaskTemplateVariables) => {
-      await primeCsrf();
       return apiPatch<TaskTemplateRead>(
         `/workspaces/${workspaceId}/task-templates/${templateId}`,
         payload,
@@ -197,7 +190,6 @@ export function useDeleteTaskTemplate(workspaceId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (templateId: number) => {
-      await primeCsrf();
       await apiDelete<void>(`/workspaces/${workspaceId}/task-templates/${templateId}`);
     },
     onSuccess: () => invalidateLibraries(queryClient),
@@ -219,7 +211,6 @@ export function useInstantiateTaskTemplate(projectId: number) {
       payload,
       idempotencyKey,
     }: InstantiateTaskTemplateVariables) => {
-      await primeCsrf();
       return apiPost<TaskTemplateInstantiateRead>(
         `/projects/${projectId}/task-templates/${templateId}/instantiate`,
         payload,

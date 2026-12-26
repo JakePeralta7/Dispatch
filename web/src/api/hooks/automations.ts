@@ -17,7 +17,6 @@ import type {
   AutomationRunRead,
   Items,
 } from '../types';
-import { primeCsrf } from './common';
 
 export type {
   AutomationAction,
@@ -62,7 +61,6 @@ export function useCreateAutomationRule(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: AutomationRuleCreatePayload) => {
-      await primeCsrf();
       return apiPost<AutomationRuleRead>(projectRulesPath(projectId), payload);
     },
     onSuccess: () => {
@@ -81,7 +79,6 @@ export function useUpdateAutomationRule(projectId: number) {
       ruleId: number;
       payload: AutomationRulePatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<AutomationRuleRead>(rulePath(projectId, ruleId), payload);
     },
     onSuccess: () => {
@@ -94,7 +91,6 @@ export function useDeleteAutomationRule(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ ruleId, version }: { ruleId: number; version: number }) => {
-      await primeCsrf();
       await apiDelete<void>(rulePath(projectId, ruleId) + '?version=' + version);
     },
     onSuccess: () => {
@@ -107,7 +103,6 @@ export function useDuplicateAutomationRule(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (ruleId: number) => {
-      await primeCsrf();
       return apiPost<AutomationRuleRead>(rulePath(projectId, ruleId) + '/duplicate');
     },
     onSuccess: () => {
@@ -149,7 +144,6 @@ export function useAutomationRuns(
 export function useDryRunAutomationRule(ruleId: number) {
   return useMutation({
     mutationFn: async (payload: AutomationDryRunRequest) => {
-      await primeCsrf();
       return apiPost<AutomationDryRunRead>('/automation-rules/' + ruleId + '/dry-run', payload);
     },
   });
@@ -160,7 +154,6 @@ export function useRunAutomationRule(ruleId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (taskId: number | null) => {
-      await primeCsrf();
       const suffix = taskId === null ? '' : '?task_id=' + taskId;
       return apiPost<AutomationRunRead>('/automation-rules/' + ruleId + '/run' + suffix);
     },
@@ -175,7 +168,6 @@ export function useRetryAutomationRun(ruleId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (runId: number) => {
-      await primeCsrf();
       return apiPost<AutomationRunRead>(
         '/automation-rules/' + ruleId + '/runs/' + runId + '/retry',
       );

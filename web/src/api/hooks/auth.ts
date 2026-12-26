@@ -19,7 +19,6 @@ import type {
   SetupStatus,
   User,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Liveness probe (GET /api/v1/healthz); has no database dependency. */
 export function useHealthQuery() {
@@ -72,7 +71,6 @@ export function useBootstrap() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: BootstrapPayload) => {
-      await primeCsrf();
       return apiPost<User>('/setup/bootstrap', payload);
     },
     onSuccess: (user) => {
@@ -93,7 +91,6 @@ export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
-      await primeCsrf();
       return apiPost<LoginResult>('/auth/login', payload);
     },
     onSuccess: (result) => {
@@ -114,7 +111,6 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await primeCsrf();
       await apiPost<void>('/auth/logout');
     },
     onSuccess: () => {

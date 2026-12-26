@@ -22,10 +22,9 @@ from app.auth.mfa_policy import live_setup_required
 from app.auth.net import client_ip
 from app.auth.passwords import verify_password
 from app.auth.sessions import mark_mfa_verified, revoke_user_sessions, set_session_cookie
-from app.auth.throttle import LoginThrottle
-from app.config import Settings
 from app.errors import AppError, conflict
 from app.models import Session, utcnow
+from app.request_state import login_throttle_from_request, settings_from_request
 from app.schemas.security import (
     MfaChallengeResult,
     MfaCodeConfirm,
@@ -43,21 +42,8 @@ from app.services import security_audit
 router = APIRouter(tags=["mfa"])
 
 
-def _settings(request: Request) -> Settings:
-    current: Settings | None = getattr(request.app.state, "settings", None)
-    return current if current is not None else Settings()
-
-
-def _throttle(request: Request) -> LoginThrottle:
-    throttle: LoginThrottle | None = getattr(request.app.state, "login_throttle", None)
-    if throttle is None:
-        throttle = LoginThrottle()
-        request.app.state.login_throttle = throttle
-    return throttle
-
-
 def _source(request: Request) -> str:
-    return client_ip(request, _settings(request))
+    return client_ip(request, settings_from_request(request))
 
 
 def _require_session(current: CurrentUser) -> Session:
@@ -86,7 +72,7 @@ def _invalid_credentials() -> AppError:
 async def mfa_status(current: Caller, db: DbSession, request: Request) -> MfaStatusRead:
     """Sanitized MFA state of the caller's session (never the secret)."""
     session = _require_session(current)
-    settings = _settings(request)
+    settings = settings_from_request(request)
     # The session flag is only a hint from login time; the live policy can
     # have lapsed since, so status reports the same answer authorization uses.
     live_setup = await live_setup_required(
@@ -113,7 +99,9 @@ async def mfa_status(current: Caller, db: DbSession, request: Request) -> MfaSta
 async def enroll_mfa(current: Caller, db: DbSession, request: Request) -> MfaEnrollmentRead:
     """Start TOTP enrollment: one-shot secret + otpauth provisioning URI."""
     _reject_pending_challenge(_require_session(current))
-    secret, uri = await mfa_service.start_enrollment(db, current.user, _settings(request))
+    secret, uri = await mfa_service.start_enrollment(
+        db, current.user, settings_from_request(request)
+    )
     await security_audit.record_security_event(
         db,
         security_audit.MFA_ENROLL,
@@ -137,7 +125,7 @@ async def verify_enrollment(
     """Confirm the first code, enable MFA and return recovery codes once."""
     session = _require_session(current)
     codes = await mfa_service.verify_enrollment(
-        db, current.user, payload.code, _settings(request), utcnow()
+        db, current.user, payload.code, settings_from_request(request), utcnow()
     )
     raw_token = await mark_mfa_verified(db, session)
     await revoke_user_sessions(db, current.user.id, except_session_id=session.id)
@@ -167,7 +155,7 @@ async def mfa_challenge(
     session = _require_session(current)
     if session.mfa_verified_at is not None:
         raise conflict("mfa_not_pending", "This session is already verified.")
-    throttle = _throttle(request)
+    throttle = login_throttle_from_request(request)
     key = f"mfa-challenge:{current.user.id}:{_source(request)}"
     user_id = current.user.id
     if throttle.is_locked(key):
@@ -177,7 +165,7 @@ async def mfa_challenge(
         raise AppError("too_many_attempts", "Too many attempts. Try again in a minute.", 429)
     try:
         method = await mfa_service.verify_challenge(
-            db, current.user, payload.code, _settings(request), utcnow()
+            db, current.user, payload.code, settings_from_request(request), utcnow()
         )
     except AppError as error:
         throttle.record_failure(key)
@@ -218,7 +206,7 @@ async def disable_mfa(
 ) -> Response:
     """Turn MFA off after re-auth: password + code, or code for SSO-only."""
     session = _require_session(current)
-    settings = _settings(request)
+    settings = settings_from_request(request)
     if await live_setup_required(
         db, current.user, settings, utcnow(), fallback_started_at=session.created_at
     ):
@@ -227,7 +215,7 @@ async def disable_mfa(
     user = await load_user_locked(db, user_id=current.user.id)
     if user is None:
         raise _invalid_credentials()
-    throttle = _throttle(request)
+    throttle = login_throttle_from_request(request)
     key = f"mfa-disable:{user.id}:{_source(request)}"
     if throttle.is_locked(key):
         raise AppError("too_many_attempts", "Too many attempts. Try again in a minute.", 429)
@@ -281,7 +269,7 @@ async def regenerate_recovery_codes(
 ) -> RecoveryCodesRead:
     """Replace every recovery code (password, or code for SSO-only accounts)."""
     session = _require_session(current)
-    settings = _settings(request)
+    settings = settings_from_request(request)
     if await live_setup_required(
         db, current.user, settings, utcnow(), fallback_started_at=session.created_at
     ):
@@ -290,7 +278,7 @@ async def regenerate_recovery_codes(
     user = await load_user_locked(db, user_id=current.user.id)
     if user is None:
         raise _invalid_credentials()
-    throttle = _throttle(request)
+    throttle = login_throttle_from_request(request)
     key = f"mfa-recovery:{user.id}:{_source(request)}"
     if throttle.is_locked(key):
         raise AppError("too_many_attempts", "Too many attempts. Try again in a minute.", 429)
@@ -315,7 +303,9 @@ async def regenerate_recovery_codes(
                 400,
             )
         try:
-            await mfa_service.verify_challenge(db, user, payload.code, _settings(request), utcnow())
+            await mfa_service.verify_challenge(
+                db, user, payload.code, settings_from_request(request), utcnow()
+            )
         except AppError as error:
             throttle.record_failure(key)
             regenerate_user_id = user.id
@@ -331,7 +321,7 @@ async def regenerate_recovery_codes(
             )
             raise
     throttle.record_success(key)
-    codes = await mfa_service.regenerate_recovery_codes(db, user, _settings(request))
+    codes = await mfa_service.regenerate_recovery_codes(db, user, settings_from_request(request))
     await security_audit.record_security_event(
         db,
         security_audit.MFA_RECOVERY_REGENERATE,

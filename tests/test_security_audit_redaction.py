@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.api.security_audit import _csv_cell
+from app.csv_export import csv_cell as _csv_cell
 from app.services.security_audit import redact_detail
 
 
@@ -60,5 +60,9 @@ def test_csv_export_neutralizes_spreadsheet_formulas() -> None:
     assert _csv_cell("+1") == "'+1"
     assert _csv_cell("-1") == "'-1"
     assert _csv_cell("@SUM") == "'@SUM"
+    assert _csv_cell("|cmd") == "'|cmd"
+    assert _csv_cell("%SUM") == "'%SUM"
+    assert _csv_cell("  =1+2") == "'  =1+2"
+    assert _csv_cell("\t@SUM") == "'\t@SUM"
     assert _csv_cell("plain") == "plain"
     assert _csv_cell(None) == ""

@@ -77,6 +77,16 @@ describe('board type ownership', () => {
   });
 });
 
+describe('api type barrel', () => {
+  it('hooks.ts re-exports the generated type aliases from ./types without a hand list', () => {
+    const hooks = readFileSync(hooksPath, 'utf8');
+
+    expect(hooks).toMatch(/export type \* from '\.\/types';/);
+    expect(importSpecifiers(hooksPath)).toContain('./types');
+    expect(hooks).not.toMatch(/^export type \{\s*$/m);
+  });
+});
+
 describe('api query-key module boundary', () => {
   it('queryKeys.ts is the leaf owner and hooks.ts only re-exports it', () => {
     expect(importSpecifiers(queryKeysPath)).toEqual([]);

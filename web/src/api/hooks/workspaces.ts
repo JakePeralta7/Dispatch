@@ -37,7 +37,6 @@ import type {
   WorkspacePatchPayload,
   WorkspaceRead,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** Every project the caller can see, across workspaces (GET /projects). */
 export function useMyProjects(enabled = true) {
@@ -63,7 +62,6 @@ export function useCreateWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: WorkspaceCreatePayload) => {
-      await primeCsrf();
       return apiPost<WorkspaceRead>('/workspaces', payload);
     },
     onSuccess: () => {
@@ -84,7 +82,6 @@ export function useCreateProject() {
       workspaceId: number;
       payload: ProjectCreatePayload;
     }) => {
-      await primeCsrf();
       return apiPost<ProjectRead>('/workspaces/' + workspaceId + '/projects', payload);
     },
     onSuccess: () => {
@@ -156,7 +153,6 @@ export function useUpdateWorkspace() {
       workspaceId: number;
       payload: WorkspacePatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<WorkspaceRead>(`/workspaces/${workspaceId}`, payload);
     },
     onSuccess: (updated) => {
@@ -187,7 +183,6 @@ export function useAddWorkspaceMember() {
       workspaceId: number;
       payload: WorkspaceMemberCreatePayload;
     }) => {
-      await primeCsrf();
       return apiPost<WorkspaceMemberRead>(`/workspaces/${workspaceId}/members`, payload);
     },
     onSuccess: (_member, { workspaceId }) => {
@@ -209,7 +204,6 @@ export function useUpdateWorkspaceMember() {
       userId: number;
       payload: WorkspaceMemberPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<WorkspaceMemberRead>(`/workspaces/${workspaceId}/members/${userId}`, payload);
     },
     onSuccess: (_member, { workspaceId }) => {
@@ -223,7 +217,6 @@ export function useRemoveWorkspaceMember() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ workspaceId, userId }: { workspaceId: number; userId: number }) => {
-      await primeCsrf();
       return apiDelete<void>(`/workspaces/${workspaceId}/members/${userId}`);
     },
     onSuccess: (_result, { workspaceId }) => {
@@ -245,7 +238,6 @@ export function useUpdateProject() {
       projectId: number;
       payload: ProjectPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<ProjectRead>(`/projects/${projectId}`, payload);
     },
     onSuccess: (updated) => {
@@ -260,7 +252,6 @@ export function useArchiveProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId }: { projectId: number }) => {
-      await primeCsrf();
       return apiPost<ProjectRead>(`/projects/${projectId}/archive`);
     },
     onSuccess: (updated) => {
@@ -275,7 +266,6 @@ export function useDeleteProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId }: { projectId: number }) => {
-      await primeCsrf();
       return apiDelete<void>(`/projects/${projectId}`);
     },
     onSuccess: (_result, { projectId }) => {
@@ -302,7 +292,6 @@ export function useAddProjectMember() {
       projectId: number;
       payload: ProjectMemberCreatePayload;
     }) => {
-      await primeCsrf();
       return apiPost<ProjectMemberRead>(`/projects/${projectId}/members`, payload);
     },
     onSuccess: (_member, { projectId }) => {
@@ -324,7 +313,6 @@ export function useUpdateProjectMember() {
       userId: number;
       payload: ProjectMemberPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<ProjectMemberRead>(`/projects/${projectId}/members/${userId}`, payload);
     },
     onSuccess: (_member, { projectId }) => {
@@ -338,7 +326,6 @@ export function useRemoveProjectMember() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, userId }: { projectId: number; userId: number }) => {
-      await primeCsrf();
       return apiDelete<void>(`/projects/${projectId}/members/${userId}`);
     },
     onSuccess: (_result, { projectId }) => {
@@ -388,7 +375,6 @@ export function useCreateStatus() {
       projectId: number;
       payload: StatusCreatePayload;
     }) => {
-      await primeCsrf();
       return apiPost<StatusRead>(`/projects/${projectId}/statuses`, payload);
     },
     onSuccess: (_status, { projectId }) => invalidateStatusViews(queryClient, projectId),
@@ -408,7 +394,6 @@ export function useUpdateStatus() {
       statusId: number;
       payload: StatusPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<StatusRead>(`/projects/${projectId}/statuses/${statusId}`, payload);
     },
     onSuccess: (_status, { projectId }) => invalidateStatusViews(queryClient, projectId),
@@ -420,7 +405,6 @@ export function useDeleteStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, statusId }: { projectId: number; statusId: number }) => {
-      await primeCsrf();
       return apiDelete<void>(`/projects/${projectId}/statuses/${statusId}`);
     },
     onSuccess: (_result, { projectId }) => invalidateStatusViews(queryClient, projectId),
@@ -446,7 +430,6 @@ export function useCreateBoard() {
       projectId: number;
       payload: BoardCreatePayload;
     }) => {
-      await primeCsrf();
       return apiPost<BoardRead>(`/projects/${projectId}/boards`, payload);
     },
     onSuccess: (_board, { projectId }) => invalidateBoardViews(queryClient, projectId),
@@ -466,7 +449,6 @@ export function useUpdateBoard() {
       boardId: number;
       payload: BoardPatchPayload;
     }) => {
-      await primeCsrf();
       return apiPatch<BoardRead>(`/projects/${projectId}/boards/${boardId}`, payload);
     },
     onSuccess: (_board, { projectId }) => invalidateBoardViews(queryClient, projectId),
@@ -478,7 +460,6 @@ export function useDeleteBoard() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, boardId }: { projectId: number; boardId: number }) => {
-      await primeCsrf();
       return apiDelete<void>(`/projects/${projectId}/boards/${boardId}`);
     },
     onSuccess: (_result, { projectId }) => invalidateBoardViews(queryClient, projectId),

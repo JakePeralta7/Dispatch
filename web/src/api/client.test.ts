@@ -183,6 +183,48 @@ describe('apiRequest', () => {
     expect(new Headers(writeInit.headers).get('X-CSRF-Token')).toBe('token-123');
   });
 
+  it('primes the CSRF cookie before a mutating request when it is absent', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/auth/csrf') {
+        setCsrfCookie('primed-token');
+        return jsonResponse({ csrf_token: 'primed-token' });
+      }
+      return jsonResponse({ ok: true });
+    });
+
+    await expect(apiPost('/write', { value: 1 })).resolves.toEqual({ ok: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/auth/csrf');
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('GET');
+    const writeInit = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(new Headers(writeInit.headers).get('X-CSRF-Token')).toBe('primed-token');
+  });
+
+  it('does not prime again when the CSRF cookie is already present', async () => {
+    setCsrfCookie('token-123');
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await apiPost('/write', { value: 1 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/write');
+  });
+
+  it('still sends the mutation when the priming GET fails', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/auth/csrf') {
+        return jsonResponse(errorBody('server_error', 'boom'), 500, 'Server Error');
+      }
+      return jsonResponse({ ok: true });
+    });
+
+    await expect(apiPost('/write', { value: 1 })).resolves.toEqual({ ok: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/write');
+  });
+
   it('retries exactly once on a csrf_invalid 403, carrying the refreshed cookie', async () => {
     setCsrfCookie('stale-token');
     fetchMock

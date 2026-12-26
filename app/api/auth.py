@@ -26,29 +26,15 @@ from app.auth.sessions import (
     revoke_user_sessions,
     set_session_cookie,
 )
-from app.auth.throttle import LoginThrottle
-from app.config import Settings
 from app.errors import AppError
 from app.models import utcnow
+from app.request_state import login_throttle_from_request, settings_from_request
 from app.schemas.auth import ChangePasswordCreate, CsrfRead, LoginCreate, LoginRead
 from app.schemas.users import UserRead, user_read
 from app.services import mfa as mfa_service
 from app.services import security_audit
 
 router = APIRouter(tags=["auth"])
-
-
-def _settings(request: Request) -> Settings:
-    settings: Settings | None = getattr(request.app.state, "settings", None)
-    return settings if settings is not None else Settings()
-
-
-def _throttle(request: Request) -> LoginThrottle:
-    throttle: LoginThrottle | None = getattr(request.app.state, "login_throttle", None)
-    if throttle is None:
-        throttle = LoginThrottle()
-        request.app.state.login_throttle = throttle
-    return throttle
 
 
 def _invalid_credentials() -> AppError:
@@ -72,8 +58,8 @@ async def login(
     Unknown users verify against a dummy hash so timing does not enumerate
     accounts; source-IP throttling locks out after repeated failures.
     """
-    throttle = _throttle(request)
-    source = client_ip(request, _settings(request))
+    throttle = login_throttle_from_request(request)
+    source = client_ip(request, settings_from_request(request))
     # Locked sources are refused before any Argon2 work: verifying while
     # locked would let an attacker keep paying the expensive hash as a
     # denial-of-service lever. Trade-off, accepted deliberately: the
@@ -125,7 +111,7 @@ async def login(
 
     throttle.record_success(source)
     now = utcnow()
-    decision = await mfa_service.login_decision(db, user, _settings(request), now)
+    decision = await mfa_service.login_decision(db, user, settings_from_request(request), now)
     user.last_login_at = now
     _session_row, raw_token = await create_session(
         db,

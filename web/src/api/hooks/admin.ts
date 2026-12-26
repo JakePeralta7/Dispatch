@@ -20,7 +20,6 @@ import type {
   SettingsUpdatePayload,
   User,
 } from '../types';
-import { primeCsrf } from './common';
 
 /** All instance users (GET /admin/users, instance admins only). */
 export function useAdminUsers(enabled = true) {
@@ -36,7 +35,6 @@ export function useCreateAdminUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: AdminUserCreatePayload) => {
-      await primeCsrf();
       return apiPost<User>('/admin/users', payload);
     },
     onSuccess: () => {
@@ -50,7 +48,6 @@ export function usePatchAdminUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, payload }: { id: number; payload: AdminUserPatchPayload }) => {
-      await primeCsrf();
       return apiPatch<User>(`/admin/users/${id}`, payload);
     },
     onSuccess: () => {
@@ -65,7 +62,6 @@ export function useResetAdminUserPassword() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, password }: { id: number; password: string }) => {
-      await primeCsrf();
       return apiPost<User>(`/admin/users/${id}/reset-password`, { password });
     },
     onSuccess: () => {
@@ -89,7 +85,6 @@ export function useUpdateSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SettingsUpdatePayload) => {
-      await primeCsrf();
       return apiPut<SettingsUpdateOut>('/settings', payload);
     },
     onSuccess: (updated) => {
@@ -132,7 +127,6 @@ export function useRetrySchedulerJob() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (jobId: number) => {
-      await primeCsrf();
       return apiPost<SchedulerJobRead>('/admin/scheduler/jobs/' + jobId + '/retry');
     },
     onSuccess: () => {
@@ -147,7 +141,6 @@ export function useResetAdminUserMfa() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await primeCsrf();
       await apiPost<void>(`/admin/users/${id}/mfa/reset`);
     },
     onSuccess: () => {
@@ -161,7 +154,6 @@ export function useSendAdminUserInvitation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await primeCsrf();
       return apiPost<InvitationSendResult>(`/admin/users/${id}/invitation`);
     },
     onSuccess: () => {

@@ -12,7 +12,8 @@ from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import Caller, DbSession, InstanceAdminCaller
-from app.api.errors import validation_error
+from app.csv_export import csv_response
+from app.errors import validation_error
 from app.services.authz import require_workspace_role
 from app.services.export import (
     assignee_identities,
@@ -44,13 +45,7 @@ async def export_project(
     if format == "csv":
         identities = await assignee_identities(db, export.tasks)
         body = render_csv(export.tasks, identities)
-        return Response(
-            content=body,
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": f'attachment; filename="dispatch-{project.slug}-export.csv"'
-            },
-        )
+        return csv_response(body, f"dispatch-{project.slug}-export.csv", Response)
     return Response(
         content=export.model_dump_json(),
         media_type="application/json",

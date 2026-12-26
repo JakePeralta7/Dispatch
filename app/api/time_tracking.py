@@ -12,6 +12,7 @@ from datetime import date
 from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Caller, DbSession
+from app.csv_export import csv_response
 from app.schemas.common import Items
 from app.schemas.time_tracking import (
     RunningTimerRead,
@@ -30,14 +31,6 @@ from app.services import time_tracking as time_service
 from app.vocabularies import TimesheetStatus
 
 router = APIRouter(tags=["time"])
-
-
-def _csv_response(body: str, filename: str) -> Response:
-    return Response(
-        content="\ufeff" + body,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
 
 def _require_csv(format: str) -> None:
@@ -184,7 +177,7 @@ async def export_project_time_entries(
         date_to=to_date,
         user_id=user_id,
     )
-    return _csv_response(body, filename)
+    return csv_response(body, filename, Response)
 
 
 @router.get("/workspaces/{workspace_id}/timesheets", response_model=Items[TimesheetSummaryRead])
@@ -314,4 +307,4 @@ async def export_timesheet(
     filename, body = await time_service.timesheet_csv(
         db, current.user, workspace_id, user_id, week_start
     )
-    return _csv_response(body, filename)
+    return csv_response(body, filename, Response)
