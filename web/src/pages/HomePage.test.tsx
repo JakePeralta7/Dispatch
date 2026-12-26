@@ -335,8 +335,9 @@ describe('HomePage new project creation', () => {
   it('still shows a workspace that has no projects', async () => {
     stubHome({
       workspaces: [
-        makeWorkspace({ id: 1, name: 'Acme', description: 'Operations workspace' }),
+        makeWorkspace({ id: 1, name: 'Acme', description: '  Operations workspace  ' }),
         makeWorkspace({ id: 2, name: 'Beta', slug: 'beta', role: 'member' }),
+        makeWorkspace({ id: 3, name: 'Gamma', slug: 'gamma', description: '   ' }),
       ],
       projects: [
         makeProjectListItem({ id: 20, workspace_id: 2, name: 'Beta Project', key_prefix: 'BET' }),
@@ -346,8 +347,9 @@ describe('HomePage new project creation', () => {
 
     const acme = await screen.findByRole('region', { name: 'Acme' });
     const acmeDescription = within(acme).getByText('Operations workspace');
-    expect(acmeDescription).toHaveClass('line-clamp-1');
+    expect(acmeDescription).toHaveClass('line-clamp-1', 'wrap-anywhere');
     expect(acmeDescription).toHaveAttribute('title', 'Operations workspace');
+    expect(acmeDescription.textContent).toBe('Operations workspace');
     expect(within(acme).getByText('No projects')).toBeInTheDocument();
     expect(within(acme).queryByText('No projects in this workspace yet.')).not.toBeInTheDocument();
     expect(acme.querySelector('ul')).toBeNull();
@@ -367,6 +369,10 @@ describe('HomePage new project creation', () => {
       'href',
       '/projects/20',
     );
+
+    const gamma = screen.getByRole('region', { name: 'Gamma' });
+    expect(within(gamma).getByText('No projects')).toBeInTheDocument();
+    expect(gamma.querySelector('p')).toBeNull();
   });
 
   it('renders a fallback section for projects whose workspace is missing', async () => {
@@ -413,7 +419,7 @@ describe('HomePage new project creation', () => {
           name: 'Incident Response',
           key_prefix: 'IR',
           description: 'Coordinates on-call incidents and postmortems.',
-          role: 'admin',
+          role: 'member',
           is_archived: true,
           updated_at: updatedAt,
         }),
@@ -427,10 +433,11 @@ describe('HomePage new project creation', () => {
     expect(within(row).getByText('IR')).toBeInTheDocument();
     expect(within(row).getByText('Archived')).toBeInTheDocument();
     const description = within(row).getByText('Coordinates on-call incidents and postmortems.');
-    expect(description).toHaveClass('line-clamp-2');
+    expect(description).toHaveClass('line-clamp-2', 'wrap-anywhere');
     expect(description).toHaveAttribute('title', 'Coordinates on-call incidents and postmortems.');
-    expect(within(row).getByText('Admin')).toBeInTheDocument();
+    expect(within(row).getByText('Member')).toBeInTheDocument();
     expect(screen.queryByText('Owner')).not.toBeInTheDocument();
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument();
     const updated = row.querySelector('time');
     expect(updated).not.toBeNull();
     expect(updated).toHaveAttribute('dateTime', updatedAt);
@@ -445,7 +452,14 @@ describe('HomePage new project creation', () => {
         makeWorkspace({ id: 2, name: 'Beta', slug: 'beta', role: 'admin' }),
       ],
       projects: [
-        makeProjectListItem({ id: 11, workspace_id: 1, name: 'Alpha Project', role: 'owner' }),
+        makeProjectListItem({ id: 11, workspace_id: 1, name: 'Alpha Project', role: 'admin' }),
+        makeProjectListItem({
+          id: 12,
+          workspace_id: 1,
+          name: 'Alpha Owner Project',
+          key_prefix: 'AOP',
+          role: 'owner',
+        }),
         makeProjectListItem({
           id: 20,
           workspace_id: 2,
@@ -459,11 +473,12 @@ describe('HomePage new project creation', () => {
 
     const acme = await screen.findByRole('region', { name: 'Acme' });
     expect(within(acme).queryByText('Owner')).not.toBeInTheDocument();
+    expect(within(acme).queryByText('Admin')).not.toBeInTheDocument();
     const beta = screen.getByRole('region', { name: 'Beta' });
-    expect(within(beta).getByText('Admin')).toBeInTheDocument();
+    expect(within(beta).getAllByText('Admin')).toHaveLength(1);
   });
 
-  it('shows project roles only when they differ from the owning workspace role', async () => {
+  it('shows project roles only when they differ from the owning workspace effective role', async () => {
     stubHome({
       workspaces: [
         makeWorkspace({ id: 1, name: 'Acme', role: 'owner' }),
@@ -473,56 +488,114 @@ describe('HomePage new project creation', () => {
         makeProjectListItem({
           id: 11,
           workspace_id: 1,
-          name: 'Same Role',
-          role: 'owner',
+          name: 'Owner Admin Project',
+          key_prefix: 'OAP',
+          role: 'admin',
         }),
         makeProjectListItem({
           id: 12,
           workspace_id: 1,
-          name: 'Different Role',
-          key_prefix: 'DIF',
+          name: 'Owner Owner Project',
+          key_prefix: 'OOP',
+          role: 'owner',
+        }),
+        makeProjectListItem({
+          id: 13,
+          workspace_id: 1,
+          name: 'Owner Member Project',
+          key_prefix: 'OMP',
           role: 'member',
         }),
         makeProjectListItem({
           id: 20,
           workspace_id: 2,
-          name: 'Same Member',
-          key_prefix: 'SAM',
+          name: 'Member Same Project',
+          key_prefix: 'MSP',
           role: 'member',
+        }),
+        makeProjectListItem({
+          id: 21,
+          workspace_id: 2,
+          name: 'Member Admin Project',
+          key_prefix: 'MAP',
+          role: 'admin',
         }),
         makeProjectListItem({
           id: 90,
           workspace_id: 99,
-          name: 'Orphan Owner',
-          key_prefix: 'ORO',
-          role: 'owner',
+          name: 'Orphan Admin Project',
+          key_prefix: 'OAP2',
+          role: 'admin',
         }),
         makeProjectListItem({
           id: 91,
           workspace_id: 99,
-          name: 'Orphan Viewer',
-          key_prefix: 'ORV',
-          role: 'viewer',
+          name: 'Orphan Owner Project',
+          key_prefix: 'OOP2',
+          role: 'owner',
+        }),
+        makeProjectListItem({
+          id: 92,
+          workspace_id: 99,
+          name: 'Orphan Member Project',
+          key_prefix: 'OMP2',
+          role: 'member',
         }),
       ],
     });
     renderHome();
 
     const acme = await screen.findByRole('region', { name: 'Acme' });
-    const sameRole = within(acme).getByRole('link', { name: /Same Role/ });
-    expect(within(sameRole).queryByText('Owner')).not.toBeInTheDocument();
-    const differentRole = within(acme).getByRole('link', { name: /Different Role/ });
-    expect(within(differentRole).getByText('Member')).toBeInTheDocument();
+    const ownerAdmin = within(acme).getByRole('link', { name: /Owner Admin Project/ });
+    expect(within(ownerAdmin).queryByText('Admin')).not.toBeInTheDocument();
+    const ownerOwner = within(acme).getByRole('link', { name: /Owner Owner Project/ });
+    expect(within(ownerOwner).queryByText('Owner')).not.toBeInTheDocument();
+    const ownerMember = within(acme).getByRole('link', { name: /Owner Member Project/ });
+    expect(within(ownerMember).getByText('Member')).toBeInTheDocument();
 
     const beta = screen.getByRole('region', { name: 'Beta' });
-    const sameMember = within(beta).getByRole('link', { name: /Same Member/ });
-    expect(within(sameMember).queryByText('Member')).not.toBeInTheDocument();
+    const memberSame = within(beta).getByRole('link', { name: /Member Same Project/ });
+    expect(within(memberSame).queryByText('Member')).not.toBeInTheDocument();
+    const memberAdmin = within(beta).getByRole('link', { name: /Member Admin Project/ });
+    expect(within(memberAdmin).getByText('Admin')).toBeInTheDocument();
 
     const fallback = screen.getByRole('region', { name: 'Workspace #99' });
-    const orphanOwner = within(fallback).getByRole('link', { name: /Orphan Owner/ });
+    const orphanAdmin = within(fallback).getByRole('link', { name: /Orphan Admin Project/ });
+    expect(within(orphanAdmin).queryByText('Admin')).not.toBeInTheDocument();
+    const orphanOwner = within(fallback).getByRole('link', { name: /Orphan Owner Project/ });
     expect(within(orphanOwner).queryByText('Owner')).not.toBeInTheDocument();
-    const orphanViewer = within(fallback).getByRole('link', { name: /Orphan Viewer/ });
-    expect(within(orphanViewer).getByText('Viewer')).toBeInTheDocument();
+    const orphanMember = within(fallback).getByRole('link', { name: /Orphan Member Project/ });
+    expect(within(orphanMember).getByText('Member')).toBeInTheDocument();
+  });
+
+  it('shows the Guest workspace role and hides project roles within the guest cap', async () => {
+    stubHome({
+      workspaces: [makeWorkspace({ id: 1, name: 'Guest Space', role: 'guest' })],
+      projects: [
+        makeProjectListItem({
+          id: 11,
+          workspace_id: 1,
+          name: 'Commenter Project',
+          key_prefix: 'COM',
+          role: 'commenter',
+        }),
+        makeProjectListItem({
+          id: 12,
+          workspace_id: 1,
+          name: 'Viewer Project',
+          key_prefix: 'VIE',
+          role: 'viewer',
+        }),
+      ],
+    });
+    renderHome();
+
+    const region = await screen.findByRole('region', { name: 'Guest Space' });
+    expect(within(region).getByText('Guest')).toBeInTheDocument();
+    const commenterRow = within(region).getByRole('link', { name: /Commenter Project/ });
+    expect(within(commenterRow).queryByText('Commenter')).not.toBeInTheDocument();
+    const viewerRow = within(region).getByRole('link', { name: /Viewer Project/ });
+    expect(within(viewerRow).getByText('Viewer')).toBeInTheDocument();
   });
 
   it('surfaces a project load failure with a retry', async () => {
@@ -534,6 +607,8 @@ describe('HomePage new project creation', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     const acme = await screen.findByRole('region', { name: 'Acme' });
     expect(within(acme).getByText('Projects could not be loaded.')).toBeInTheDocument();
+    expect(within(acme).queryByText('No projects')).not.toBeInTheDocument();
+    expect(within(acme).queryByText('0 projects')).not.toBeInTheDocument();
     expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute(
       'href',
       '/workspaces/1/settings',

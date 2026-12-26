@@ -64,18 +64,35 @@ function groupProjectsByWorkspace(
 }
 
 /**
- * Project roles usually mirror the owning workspace role (e.g. owner in an
- * owner workspace), so project rows only surface a role badge when it differs
- * from the workspace role. The missing-workspace fallback has no workspace role
- * to compare against: treat the implicit owning role as "owner" so only
- * non-owner project roles are shown there.
+ * Effective project roles come from backend `project_role_from`:
+ * - instance admins get workspace `owner` + project `owner`
+ * - workspace `owner`/`admin` resolve to project `admin`
+ * - guests are capped at project `commenter`
+ * - other workspace roles keep the project membership role
+ *
+ * Hide project roles implied by the workspace membership so rows only surface
+ * meaningful differences: owner workspaces hide `owner` (instance-admin shape)
+ * and `admin` (workspace-admin bypass), admin workspaces hide `admin`, guest
+ * workspaces hide `guest`/`commenter` (guest cap), and other workspace roles
+ * hide only their matching project role. The missing-workspace fallback has
+ * no workspace role, so treat `owner`/`admin` as implied defaults and show
+ * member/viewer/commenter/guest.
  */
 function shouldShowProjectRole(
   projectRole: ProjectRead['role'],
   workspaceRole: WorkspaceRead['role'] | null,
 ): boolean {
-  if (workspaceRole === null) return projectRole !== 'owner';
-  return projectRole !== workspaceRole;
+  if (workspaceRole === null) return projectRole !== 'owner' && projectRole !== 'admin';
+  switch (workspaceRole) {
+    case 'owner':
+      return projectRole !== 'owner' && projectRole !== 'admin';
+    case 'admin':
+      return projectRole !== 'admin';
+    case 'guest':
+      return projectRole !== 'guest' && projectRole !== 'commenter';
+    default:
+      return projectRole !== workspaceRole;
+  }
 }
 
 /** Owner is the common workspace role and stays implicit in section headers. */
@@ -111,7 +128,7 @@ function ProjectRow({
           {description ? (
             <span
               title={description}
-              className="line-clamp-2 max-w-prose break-words text-small text-fg-muted [overflow-wrap:anywhere]"
+              className="line-clamp-2 max-w-prose wrap-anywhere text-small text-fg-muted"
             >
               {description}
             </span>
@@ -184,6 +201,7 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
   }
 
   const initial = workspace.name.trim().slice(0, 1).toUpperCase() || '?';
+  const workspaceDescription = workspace.description?.trim();
 
   return (
     <section
@@ -220,12 +238,12 @@ function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
                 <span className="text-caption text-fg-muted">{projectSummary}</span>
               ) : null}
             </div>
-            {workspace.description?.trim() ? (
+            {workspaceDescription ? (
               <p
-                title={workspace.description}
-                className="line-clamp-1 max-w-prose break-words text-caption text-fg-muted [overflow-wrap:anywhere]"
+                title={workspaceDescription}
+                className="line-clamp-1 max-w-prose wrap-anywhere text-caption text-fg-muted"
               >
-                {workspace.description}
+                {workspaceDescription}
               </p>
             ) : null}
           </div>
