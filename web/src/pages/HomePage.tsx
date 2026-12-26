@@ -106,15 +106,18 @@ function ProjectRow({ project }: { project: ProjectRead }) {
   );
 }
 
+type ProjectsState = 'ready' | 'empty' | 'error';
+
 interface WorkspaceSectionProps {
   group: WorkspaceGroup;
-  projectsReady: boolean;
+  projectsState: ProjectsState;
 }
 
-function WorkspaceSection({ group, projectsReady }: WorkspaceSectionProps) {
+function WorkspaceSection({ group, projectsState }: WorkspaceSectionProps) {
   const { workspace, workspaceId, projects } = group;
   const headingId = `${group.key}-heading`;
   const projectCountLabel = `${projects.length} ${projects.length === 1 ? 'project' : 'projects'}`;
+  const showBody = projectsState !== 'empty';
 
   if (workspace === null) {
     return (
@@ -148,7 +151,11 @@ function WorkspaceSection({ group, projectsReady }: WorkspaceSectionProps) {
       aria-labelledby={headingId}
       className="overflow-hidden rounded-card border border-border bg-bg-surface shadow-xs dark:shadow-sm"
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-border/60 bg-bg-muted/40 px-4 py-3 sm:px-5">
+      <div
+        className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-3 bg-bg-muted/40 px-4 py-3 sm:px-5 ${
+          showBody ? 'border-b border-border/60' : ''
+        }`}
+      >
         <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
           <span
             aria-hidden="true"
@@ -162,13 +169,13 @@ function WorkspaceSection({ group, projectsReady }: WorkspaceSectionProps) {
                 <Link
                   to={`/workspaces/${workspace.id}/settings`}
                   title="Workspace settings"
-                  className="focus-ring rounded-sm text-fg hover:text-accent-700 hover:underline hover:underline-offset-2"
+                  className="focus-ring -mx-1 inline-flex items-center rounded-sm px-1 py-0.5 text-fg underline decoration-border-strong decoration-1 underline-offset-4 transition-colors duration-hover hover:text-accent-700 hover:decoration-accent-500 pointer-coarse:touch-target"
                 >
                   {workspace.name}
                 </Link>
               </h2>
               {workspace.role ? <Badge variant="info">{roleLabel(workspace.role)}</Badge> : null}
-              {projectsReady ? (
+              {projectsState === 'ready' ? (
                 <span className="text-caption text-fg-muted">{projectCountLabel}</span>
               ) : null}
             </div>
@@ -188,17 +195,19 @@ function WorkspaceSection({ group, projectsReady }: WorkspaceSectionProps) {
           </Link>
         </div>
       </div>
-      {projects.length > 0 ? (
+      {projectsState === 'error' ? (
+        <p className="px-4 py-4 text-small text-fg-muted sm:px-5">Projects could not be loaded.</p>
+      ) : projectsState === 'empty' ? null : projects.length > 0 ? (
         <ul className="divide-y divide-border/60">
           {projects.map((project) => (
             <ProjectRow key={project.id} project={project} />
           ))}
         </ul>
-      ) : projectsReady ? (
+      ) : (
         <p className="px-4 py-4 text-small text-fg-muted sm:px-5">
           No projects in this workspace yet.
         </p>
-      ) : null}
+      )}
     </section>
   );
 }
@@ -213,11 +222,18 @@ export function HomePage() {
   const projects = useMyProjects();
   const workspaces = useWorkspaces();
   const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const projectItems = projects.data?.items ?? [];
+  const cachedProjectItems = projects.data?.items ?? [];
   const workspaceItems = workspaces.data?.items ?? [];
-  const hasProjects = projectItems.length > 0;
+  const projectsFailed = projects.isError;
+  // Never render cached project rows/counts alongside the project ErrorState.
+  const projectItems = projectsFailed ? [] : cachedProjectItems;
+  const hasProjects = cachedProjectItems.length > 0;
   const loading = projects.isLoading || workspaces.isLoading;
-  const projectsReady = projects.isSuccess;
+  const projectsState: ProjectsState = projectsFailed
+    ? 'error'
+    : projects.isSuccess && cachedProjectItems.length === 0
+      ? 'empty'
+      : 'ready';
   const groups = groupProjectsByWorkspace(workspaceItems, projectItems);
 
   const newProjectButton = (
@@ -265,7 +281,7 @@ export function HomePage() {
         {!loading && groups.length > 0 ? (
           <div className="space-y-5">
             {groups.map((group) => (
-              <WorkspaceSection key={group.key} group={group} projectsReady={projectsReady} />
+              <WorkspaceSection key={group.key} group={group} projectsState={projectsState} />
             ))}
           </div>
         ) : null}

@@ -4,7 +4,7 @@ import { ReactRouterUiProvider } from '@ui/adapters/react-router';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import { createQueryClient } from '../api/hooks';
+import { createQueryClient, myProjectsQueryKey } from '../api/hooks';
 import { formatDateTime } from '../features/shared/dates';
 import { errorBody, installFetchStub, makeUser, parseBody, setCsrfCookie } from '../test/fetchStub';
 
@@ -168,11 +168,11 @@ function stubHome(options: StubOptions) {
   return captured;
 }
 
-function renderHome() {
+function renderHome(client = createQueryClient()) {
   return render(
     <MemoryRouter initialEntries={['/']}>
       <ReactRouterUiProvider>
-        <QueryClientProvider client={createQueryClient()}>
+        <QueryClientProvider client={client}>
           <App />
         </QueryClientProvider>
       </ReactRouterUiProvider>
@@ -217,6 +217,18 @@ describe('HomePage new project creation', () => {
     const captured = stubHome({ projects: [], workspaces: [makeWorkspace()] });
     renderHome();
     expect(await screen.findByText('No projects yet')).toBeInTheDocument();
+
+    const acme = await screen.findByRole('region', { name: 'Acme' });
+    expect(within(acme).queryByText('No projects in this workspace yet.')).not.toBeInTheDocument();
+    expect(within(acme).queryByText('0 projects')).not.toBeInTheDocument();
+    expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute(
+      'href',
+      '/workspaces/1/settings',
+    );
+    expect(within(acme).getByRole('link', { name: 'Templates for Acme' })).toHaveAttribute(
+      'href',
+      '/workspaces/1/templates',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'New project' }));
     fireEvent.change(await screen.findByLabelText('Workspace'), {
@@ -426,6 +438,42 @@ describe('HomePage new project creation', () => {
       await screen.findByText('Unable to load projects', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    const acme = await screen.findByRole('region', { name: 'Acme' });
+    expect(within(acme).getByText('Projects could not be loaded.')).toBeInTheDocument();
+    expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute(
+      'href',
+      '/workspaces/1/settings',
+    );
+    expect(within(acme).getByRole('link', { name: 'Templates for Acme' })).toHaveAttribute(
+      'href',
+      '/workspaces/1/templates',
+    );
+  });
+
+  it('hides stale cached projects when a projects refetch fails', async () => {
+    const client = createQueryClient();
+    client.setQueryData(myProjectsQueryKey, { items: [makeProjectListItem()] });
+    stubHome({ projects: [], workspaces: [makeWorkspace()], projectsStatus: 500 });
+    renderHome(client);
+    expect(await screen.findByRole('link', { name: /Alpha Project/ })).toBeInTheDocument();
+
+    void client.invalidateQueries({ queryKey: myProjectsQueryKey });
+    expect(
+      await screen.findByText('Unable to load projects', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Alpha Project/ })).not.toBeInTheDocument();
+
+    const acme = await screen.findByRole('region', { name: 'Acme' });
+    expect(within(acme).getByText('Projects could not be loaded.')).toBeInTheDocument();
+    expect(within(acme).queryByText('1 project')).not.toBeInTheDocument();
+    expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute(
+      'href',
+      '/workspaces/1/settings',
+    );
+    expect(within(acme).getByRole('link', { name: 'Templates for Acme' })).toHaveAttribute(
+      'href',
+      '/workspaces/1/templates',
+    );
   });
 
   it('surfaces a workspace load failure with a retry while keeping projects visible', async () => {
