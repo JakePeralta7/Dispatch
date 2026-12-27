@@ -410,6 +410,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Shared package pins advanced to `quoin-metrics==0.2.0` and
+  `quoin-backup==0.2.0`: the HTTP RED middleware now passes Dispatch's bounded
+  full-template resolver through the shared `route_resolver` hook (no host
+  subclass or `_record_safely` override), and backup run stamps/UTC
+  normalization come from `quoin_backup.unique_run_stamp`/`normalize_utc`
+  with unchanged manifest-last collision-suffixed set names.
 - Android UI/UX redesign (EAB-132): `:core` now carries a Dispatch design
   system (semantic colour roles for status/priority/due/connection on top of a
   complete light/dark/high-contrast M3 scheme with transparent surface tint,

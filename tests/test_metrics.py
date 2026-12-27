@@ -17,6 +17,7 @@ from typing import Any, cast
 import httpx
 import pytest
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
+from quoin_metrics import MetricsMiddleware as SharedMetricsMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
@@ -64,6 +65,10 @@ def _gauge_value(text: str) -> float:
     match = _GAUGE_LINE.search(text)
     assert match is not None, "dispatch_realtime_connections series missing"
     return float(match.group(1))
+
+
+def _middleware(app: ASGIApp, templates: tuple[str, ...] = ()) -> SharedMetricsMiddleware:
+    return metrics.MetricsMiddleware(app, templates=templates)
 
 
 _HISTOGRAM_COUNT_LINE = re.compile(
@@ -161,6 +166,83 @@ def test_route_template_resolution_handles_guard_blocked_shape(app) -> None:
     assert route_template(scope, templates) == metrics.UNMATCHED_ROUTE
 
 
+def test_custom_route_resolver_matches_dispatch_route_template() -> None:
+    from quoin_metrics import route_template as shared_route_template
+
+    templates = (
+        "/api/v1/tasks/{task_id}",
+        "/api/v1/tasks/{task_id}/comments",
+        "/api/v1/files/{file_path:path}",
+        "/a/{x}",
+        "/a/b",
+        "/tie/{y}",
+        "/tie/{x}",
+        "/healthz",
+    )
+    resolver = metrics.make_route_resolver(templates)
+    cases: list[tuple[dict[str, Any], str]] = [
+        ({"path": "/api/v1/tasks/42"}, "/api/v1/tasks/{task_id}"),
+        ({"path": "/api/v1/tasks/42/comments"}, "/api/v1/tasks/{task_id}/comments"),
+        ({"path": "/api/v1/tasks/42/"}, "/api/v1/tasks/{task_id}"),
+        ({"path": "/api/v1/files/a"}, "/api/v1/files/{file_path:path}"),
+        ({"path": "/api/v1/files/a/b/c.txt"}, "/api/v1/files/{file_path:path}"),
+        ({"path": "/a/b"}, "/a/b"),
+        ({"path": "/tie/z"}, "/tie/{x}"),
+        ({"path": "/healthz"}, "/healthz"),
+        ({"path": "/api/v1/files"}, metrics.UNMATCHED_ROUTE),
+        (
+            {
+                "path": "/api/v1/tasks/42",
+                "route": SimpleNamespace(path="/tasks/{task_id}"),
+            },
+            "/api/v1/tasks/{task_id}",
+        ),
+        (
+            {"path": "/api/v1/tasks/42", "route": SimpleNamespace(path="/healthz")},
+            "/healthz",
+        ),
+        (
+            {"path": "/runtime/docs", "route": SimpleNamespace(path="/runtime/docs")},
+            "/runtime/docs",
+        ),
+    ]
+    for scope, expected in cases:
+        assert resolver(scope) == expected, scope
+        assert route_template(scope, templates) == expected, scope
+
+    # For a scope whose route path is already a full template, the custom
+    # resolver agrees with the package default resolver.
+    scope = {
+        "path": "/api/v1/tasks/42",
+        "route": SimpleNamespace(path="/api/v1/tasks/{task_id}"),
+    }
+    assert resolver(scope) == shared_route_template(scope)
+
+
+async def test_route_resolver_failure_is_fail_open() -> None:
+    sent: list[Message] = []
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    def boom(scope: Scope) -> str:
+        raise RuntimeError("resolver exploded")
+
+    middleware = SharedMetricsMiddleware(inner, metrics.HTTP_METRICS, route_resolver=boom)
+    await middleware({"type": "http", "method": "GET", "path": "/anything"}, receive, send)
+    assert [message["type"] for message in sent] == [
+        "http.response.start",
+        "http.response.body",
+    ]
+
+
 class _FakeWebSocket:
     async def send_json(self, data: object) -> None:
         pass
@@ -218,14 +300,15 @@ async def test_recording_failure_does_not_break_requests(
     def boom(*args: object, **kwargs: object) -> None:
         raise RuntimeError("boom")
 
-    # Fault injection at the record seam: the middleware must still serve.
-    original_record = metrics.record_http_request
-    monkeypatch.setattr(metrics, "record_http_request", boom)
+    # Fault injection at the shared middleware recording seam: the shared
+    # middleware's fail-open guard must still serve the request.
+    original_record = metrics.HTTP_METRICS.record
+    monkeypatch.setattr(metrics.HTTP_METRICS, "record", boom)
     assert (await client.get("/healthz")).status_code == 200
 
-    # Fault injection at the collector seam: record_http_request itself is
+    # Fault injection at the collector seam: the shared record itself is
     # fail-open, so a broken counter cannot break the request either.
-    monkeypatch.setattr(metrics, "record_http_request", original_record)
+    monkeypatch.setattr(metrics.HTTP_METRICS, "record", original_record)
     monkeypatch.setattr(metrics.HTTP_REQUESTS_TOTAL, "labels", boom)
     assert (await client.get("/healthz")).status_code == 200
 
@@ -254,7 +337,7 @@ async def test_websocket_scopes_pass_through_unrecorded() -> None:
         pass
 
     app: ASGIApp = inner
-    middleware = metrics.MetricsMiddleware(app)
+    middleware = _middleware(app)
     await middleware({"type": "websocket", "path": "/api/v1/ws"}, receive, send)
     assert seen == ["websocket"]
 
@@ -275,7 +358,7 @@ async def test_unknown_methods_collapse_to_single_other_series() -> None:
         pass
 
     app: ASGIApp = inner
-    middleware = metrics.MetricsMiddleware(app, templates=("/healthz",))
+    middleware = _middleware(app, templates=("/healthz",))
 
     def rendered() -> str:
         return generate_latest(metrics.REGISTRY).decode()
@@ -322,10 +405,10 @@ def test_metric_label_names_remain_bounded() -> None:
 
 def test_quoin_metrics_pin_and_lock() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert "quoin-metrics==0.1.1" in project["project"]["dependencies"]
+    assert "quoin-metrics==0.2.0" in project["project"]["dependencies"]
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     locked = {entry["name"]: entry["version"] for entry in lock["package"]}
-    assert locked["quoin-metrics"] == "0.1.1"
+    assert locked["quoin-metrics"] == "0.2.0"
 
 
 def test_shared_http_metrics_pair_preserves_dispatch_series() -> None:
@@ -388,7 +471,7 @@ async def test_middleware_uses_dispatch_full_template_for_included_router_scope(
     async def send(message: Message) -> None:
         pass
 
-    middleware = metrics.MetricsMiddleware(inner, templates=("/api/v1/tasks/{task_id}",))
+    middleware = _middleware(inner, templates=("/api/v1/tasks/{task_id}",))
     before = _counter_value(
         generate_latest(metrics.REGISTRY).decode(),
         method="GET",
@@ -412,7 +495,7 @@ async def test_middleware_records_500_and_reraises() -> None:
     async def send(message: Message) -> None:
         pass
 
-    middleware = metrics.MetricsMiddleware(inner, templates=("/explode",))
+    middleware = _middleware(inner, templates=("/explode",))
     before = _counter_value(
         generate_latest(metrics.REGISTRY).decode(),
         method="GET",
@@ -444,7 +527,7 @@ async def test_duration_recorded_at_response_start_before_body() -> None:
     async def send(message: Message) -> None:
         pass
 
-    middleware = metrics.MetricsMiddleware(inner, templates=("/stream",))
+    middleware = _middleware(inner, templates=("/stream",))
     before = _histogram_count_value(
         generate_latest(metrics.REGISTRY).decode(), method="GET", route="/stream"
     )

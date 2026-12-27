@@ -53,7 +53,7 @@ import sys
 import tarfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from quoin_backup import (
@@ -67,9 +67,11 @@ from quoin_backup import (
     build_parser,
     check_pg_dump_major,
     manifest_json,
+    normalize_utc,
     pg_dump_argv,
     pg_dump_env,
     redact_secret,
+    unique_run_stamp,
 )
 from quoin_backup import resolve_output_dir as _resolve_output_dir
 from quoin_backup import resolve_pg_dump as _resolve_pg_dump
@@ -366,10 +368,7 @@ def create_backup(
     url_text = database_url if database_url is not None else resolved.database_url
     attachments_root = attachments_dir if attachments_dir is not None else resolved.attachment_dir
 
-    created = now if now is not None else datetime.now(UTC)
-    if created.tzinfo is None:
-        created = created.replace(tzinfo=UTC)
-    created = created.astimezone(UTC)
+    created = normalize_utc(now)
 
     binary = resolve_pg_dump(pg_dump_bin)
     try:
@@ -398,18 +397,14 @@ def create_backup(
     staging = BackupStaging(output_dir)
     output_dir = staging.output_dir
 
-    stamp = created.strftime("%Y%m%dT%H%M%S-%fZ")
     # A re-run inside the same microsecond (or a forced now) must never
-    # clobber an earlier set.
-    run_stamp = stamp
-    suffix = 0
-    while (
-        (output_dir / f"{run_stamp}-manifest.json").exists()
-        or (output_dir / f"{run_stamp}-dispatch.dump").exists()
-        or (output_dir / f"{run_stamp}-attachments.tar.gz").exists()
-    ):
-        suffix += 1
-        run_stamp = f"{stamp}-{suffix}"
+    # clobber an earlier set: the shared stamp checks the manifest plus every
+    # host extra artifact name.
+    run_stamp = unique_run_stamp(
+        output_dir,
+        created,
+        ("dispatch.dump", "attachments.tar.gz"),
+    )
 
     dump_path = output_dir / f"{run_stamp}-dispatch.dump"
     attachments_path = output_dir / f"{run_stamp}-attachments.tar.gz"

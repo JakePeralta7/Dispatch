@@ -9,7 +9,8 @@ numeric response code, both drawn from small finite sets.
 The registry bootstrap, the RED counter/histogram pair, the fail-open
 middleware loop and the text render come from ``quoin-metrics`` (ADR 0021).
 Dispatch keeps the registry instance, the domain gauge, its full route-template
-resolver, the ``/metrics`` endpoint and its auth policy.
+resolver (passed to the shared middleware as its ``route_resolver`` hook), the
+``/metrics`` endpoint and its auth policy.
 
 The process/platform/GC collectors are attached explicitly to the custom
 ``REGISTRY`` served at ``/metrics`` rather than the prometheus_client default
@@ -20,7 +21,7 @@ in-process), so the default in-process collectors are correct: multiprocess
 mode (``PROMETHEUS_MULTIPROC_DIR``) is intentionally not configured or
 supported, and each scrape reads the serving process's own statistics.
 
-Instrumentation is fail-open: recording failures are swallowed (debug log)
+Instrumentation is fail-open: recording and resolver failures are swallowed
 so metrics can never break request handling. The one exception is the
 ``/metrics`` scrape itself: if rendering the registry fails, that scrape may
 500, while normal requests still serve.
@@ -29,19 +30,19 @@ so metrics can never break request handling. The one exception is the
 from __future__ import annotations
 
 import logging
-import time
 from collections.abc import Sequence
 from datetime import datetime
 
 from prometheus_client import CollectorRegistry, Gauge
 from quoin_metrics import KNOWN_METHODS as KNOWN_METHODS
+from quoin_metrics import METRICS_PATH as METRICS_PATH
+from quoin_metrics import OTHER_METHOD as OTHER_METHOD
 from quoin_metrics import (
-    METRICS_PATH,
     UNMATCHED_ROUTE,
     HttpMetrics,
+    RouteResolver,
     render,
 )
-from quoin_metrics import OTHER_METHOD as OTHER_METHOD
 from quoin_metrics import MetricsMiddleware as SharedMetricsMiddleware
 from quoin_metrics import register_runtime_collectors as _register_runtime_collectors
 from starlette.types import ASGIApp, Scope
@@ -192,59 +193,55 @@ def resolve_route_template(
     return UNMATCHED_ROUTE
 
 
-def route_template(scope: Scope, templates: Sequence[str] = ()) -> str:
-    """Route template for an ASGI ``scope`` against the known *templates*."""
+def _scope_route_template(
+    scope: Scope, templates: Sequence[str], template_set: frozenset[str]
+) -> str:
     route = scope.get("route")
     route_path = getattr(route, "path", None)
     return resolve_route_template(
         str(scope.get("path") or ""),
         route_path if isinstance(route_path, str) and route_path else None,
         templates,
-        frozenset(templates),
+        template_set,
     )
 
 
-class MetricsMiddleware(SharedMetricsMiddleware):
-    """Raw ASGI RED recorder with Dispatch's full route-template labels.
+def route_template(scope: Scope, templates: Sequence[str] = ()) -> str:
+    """Route template for an ASGI ``scope`` against the known *templates*."""
+    return _scope_route_template(scope, templates, frozenset(templates))
 
-    The shared middleware owns skip-prefix handling, time-to-first-byte
-    timing, exception-to-500 recording and fail-open semantics. Dispatch
-    supplies only its template resolver: included-router
-    ``scope["route"].path`` values are relative, so the known full template
-    set wins by segment match. Non-HTTP scopes pass through unrecorded --
-    live sockets are represented by the ``dispatch_realtime_connections``
-    gauge instead of HTTP RED.
+
+def make_route_resolver(templates: Sequence[str] = ()) -> RouteResolver:
+    """Build the ``route_resolver`` hook for the shared metrics middleware.
+
+    Included-router ``scope["route"].path`` values are relative, so the known
+    full template set wins by segment match; any remaining router-reported
+    path (e.g. runtime docs) is still a template, never a raw path. The
+    returned resolver is called lazily inside the shared middleware's
+    fail-open guard, so it must be bounded and side-effect free.
     """
+    template_tuple = tuple(templates)
+    template_set = frozenset(template_tuple)
 
-    def __init__(self, app: ASGIApp, *, templates: Sequence[str] = ()) -> None:
-        super().__init__(app, HTTP_METRICS, skip_prefixes=(METRICS_PATH,))
-        self.templates: tuple[str, ...] = tuple(templates)
-        self._template_set: frozenset[str] = frozenset(self.templates)
+    def resolve(scope: Scope) -> str:
+        return _scope_route_template(scope, template_tuple, template_set)
 
-    def template_for(self, scope: Scope) -> str:
-        """Full route template for *scope* (see :func:`route_template`)."""
-        route = scope.get("route")
-        route_path = getattr(route, "path", None)
-        return resolve_route_template(
-            str(scope.get("path") or ""),
-            route_path if isinstance(route_path, str) and route_path else None,
-            self.templates,
-            self._template_set,
-        )
+    return resolve
 
-    def _record_safely(self, scope: Scope, status: int, started: float) -> None:
-        """Record with the host resolver, swallowing metrics failures.
 
-        quoin-metrics 0.1.1 exposes no public resolver hook; this single
-        overridden seam keeps Dispatch's route labels while the shared
-        ``__call__`` keeps the timing/skip/exception contract.
-        """
-        try:
-            record_http_request(
-                str(scope.get("method") or ""),
-                self.template_for(scope),
-                status,
-                time.perf_counter() - started,
-            )
-        except Exception:  # noqa: BLE001 - metrics degrade, requests still serve
-            logger.debug("http metrics recording failed", exc_info=True)
+def MetricsMiddleware(app: ASGIApp, *, templates: Sequence[str] = ()) -> SharedMetricsMiddleware:
+    """Raw ASGI RED middleware wired with Dispatch's full route templates.
+
+    Thin host factory over ``quoin_metrics.MetricsMiddleware``: the shared
+    middleware owns skip-prefix handling, time-to-first-byte timing,
+    exception-to-500 recording and fail-open semantics, and Dispatch supplies
+    only its bounded template resolver through the ``route_resolver`` hook.
+    Non-HTTP scopes pass through unrecorded -- live sockets are represented by
+    the ``dispatch_realtime_connections`` gauge instead of HTTP RED.
+    """
+    return SharedMetricsMiddleware(
+        app,
+        HTTP_METRICS,
+        skip_prefixes=(METRICS_PATH,),
+        route_resolver=make_route_resolver(templates),
+    )

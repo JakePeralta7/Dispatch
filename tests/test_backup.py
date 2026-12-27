@@ -19,8 +19,9 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tomllib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -58,6 +59,7 @@ _PAYLOAD = b"PGDMP-stub-dump-bytes"
 _STAMP = "099_test_head"
 _SERVER_VERSION_NUM = 190007
 _CLI_SENTINEL = "cli-password-sentinel-value"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _install_stub_pg_dump(
@@ -161,6 +163,14 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def test_quoin_backup_pin_and_lock() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "quoin-backup==0.2.0" in project["project"]["dependencies"]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = {entry["name"]: entry["version"] for entry in lock["package"]}
+    assert locked["quoin-backup"] == "0.2.0"
+
+
 def test_quoin_backup_adopted_helpers_are_the_package_symbols() -> None:
     import quoin_backup
 
@@ -168,6 +178,8 @@ def test_quoin_backup_adopted_helpers_are_the_package_symbols() -> None:
     assert backup_mod.BackupStaging is quoin_backup.BackupStaging
     assert backup_mod.DatabaseFacts is quoin_backup.DatabaseFacts
     assert backup_mod.redact_secret is quoin_backup.redact_secret
+    assert backup_mod.normalize_utc is quoin_backup.normalize_utc
+    assert backup_mod.unique_run_stamp is quoin_backup.unique_run_stamp
 
 
 def test_manifest_envelope_and_dump_hash_match_quoin_backup_contract(
@@ -445,6 +457,55 @@ def test_rerun_same_timestamp_never_clobbers(
     assert len(list(out_dir.glob("*-manifest.json"))) == 2
     assert len(list(out_dir.glob("*.dump"))) == 2
     assert len(list(out_dir.glob("*.tar.gz"))) == 2
+
+
+def test_extra_artifact_collision_uses_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_stub_pg_dump(monkeypatch)
+    _stub_facts(monkeypatch)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    stamp = "20261215T010203-456789Z"
+    # An earlier run left one extra artifact at this stamp; the shared stamp
+    # helper must treat the attachment name as colliding too, not only the
+    # dump/manifest names.
+    existing = out_dir / f"{stamp}-attachments.tar.gz"
+    existing.write_bytes(b"earlier-artifact")
+
+    result = _run_producer(tmp_path, out_dir=out_dir)
+
+    assert result.manifest_path.name == f"{stamp}-1-manifest.json"
+    assert result.dump_file_name == f"{stamp}-1-dispatch.dump"
+    assert result.attachments_file_name == f"{stamp}-1-attachments.tar.gz"
+    assert existing.read_bytes() == b"earlier-artifact"
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 12, 15, 1, 2, 3, 456789),
+        datetime(2026, 12, 15, 3, 2, 3, 456789, tzinfo=timezone(timedelta(hours=2))),
+        datetime(2026, 12, 14, 20, 2, 3, 456789, tzinfo=timezone(timedelta(hours=-5))),
+    ],
+)
+def test_now_is_normalized_to_utc(
+    now: datetime, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_stub_pg_dump(monkeypatch)
+    _stub_facts(monkeypatch)
+    result = create_backup(
+        tmp_path / "out",
+        pg_dump_bin="pg_dump",
+        attachments_dir=tmp_path / "attachments-missing",
+        now=now,
+        database_url=_DATABASE_URL,
+    )
+    assert result.created_at == _NOW
+    assert result.created_at.tzinfo == UTC
+    assert result.manifest_path.name == "20261215T010203-456789Z-manifest.json"
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["created_at"] == "2026-12-15T01:02:03.456789Z"
 
 
 def test_stamp_precheck_fails_before_any_output(
