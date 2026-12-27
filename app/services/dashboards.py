@@ -106,6 +106,7 @@ from app.services.dashboard_widget_registry import (
     freeze_widget_registry,
     register_widget_spec,
 )
+from app.services.users import display_names_by_id
 from app.vocabularies import (
     DASHBOARD_COUNT_GROUPS,
     DASHBOARD_INTERVALS,
@@ -402,11 +403,6 @@ async def _validate_widget_field(
 # --- dashboard reads ----------------------------------------------------------
 
 
-async def _owner_name(db: AsyncSession, user_id: int) -> str | None:
-    name = await db.scalar(select(User.display_name).where(User.id == user_id))
-    return None if name is None else str(name)
-
-
 async def _widget_counts(db: AsyncSession, dashboard_ids: Sequence[int]) -> dict[int, int]:
     if not dashboard_ids:
         return {}
@@ -463,7 +459,7 @@ async def _detail(db: AsyncSession, user: User, row: Dashboard) -> DashboardDeta
     return dashboard_detail_read(
         row,
         await _widgets(db, row.id),
-        owner_display_name=await _owner_name(db, row.user_id),
+        owner_display_name=(await display_names_by_id(db, [row.user_id])).get(row.user_id),
         is_default=await _is_default(db, user.id, row),
         can_write=await _can_write(db, user, row),
     )
@@ -536,11 +532,7 @@ async def list_dashboards(db: AsyncSession, user: User, workspace_id: int) -> It
     )
     counts = await _widget_counts(db, [row.id for row in rows])
     defaults = await _default_dashboard_ids(db, user.id)
-    names: dict[int, str] = {}
-    owner_ids = {row.user_id for row in rows}
-    if owner_ids:
-        pairs = await db.execute(select(User.id, User.display_name).where(User.id.in_(owner_ids)))
-        names = {int(user_id): str(name) for user_id, name in pairs.all()}
+    names = await display_names_by_id(db, (row.user_id for row in rows))
     return Items(
         items=[
             dashboard_read(
@@ -701,7 +693,7 @@ async def set_default_dashboard(db: AsyncSession, user: User, dashboard_id: int)
     await db.commit()
     return dashboard_read(
         row,
-        owner_display_name=await _owner_name(db, row.user_id),
+        owner_display_name=(await display_names_by_id(db, [row.user_id])).get(row.user_id),
         is_default=True,
         can_write=await _can_write(db, user, row),
         widget_count=(await _widget_counts(db, [row.id])).get(row.id, 0),

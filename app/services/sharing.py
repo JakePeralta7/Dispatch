@@ -76,6 +76,7 @@ from app.schemas.sharing import (
 from app.services import security_audit
 from app.services.authz import get_project, require_project_role
 from app.services.pagination import paginate
+from app.services.users import display_names_by_id
 
 #: Bytes of entropy behind one capability token.
 TOKEN_BYTES = 32
@@ -652,10 +653,7 @@ async def _task_keys(
             status_categories[status_id] = category
     assignee_ids = {task.assignee_id for task in tasks if task.assignee_id is not None}
     if assignee_ids:
-        assignee_rows = await db.execute(
-            select(User.id, User.display_name).where(User.id.in_(assignee_ids))
-        )
-        assignees = {user_id: name for user_id, name in assignee_rows.all()}
+        assignees = await display_names_by_id(db, assignee_ids)
     return status_names, status_categories, assignees
 
 

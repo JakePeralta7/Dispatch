@@ -1,9 +1,10 @@
-"""Unit tests for the shared user-provisioning service (BE-05 slice 18).
+"""Unit tests for the shared user provisioning and lookup service (BE-05 slice 18).
 
-DB-free: an async fake session stands in for AsyncSession so the OIDC
-provisioning rules (subject identity, username suffixing, email rules,
-flags, savepoint/race resolution) and the generic build_user policy
-path are pinned without Postgres or HTTP fixtures.
+Provisioning is DB-free: an async fake session stands in for AsyncSession so
+the OIDC provisioning rules (subject identity, username suffixing, email
+rules, flags, savepoint/race resolution) and the generic build_user policy
+path are pinned without Postgres or HTTP fixtures. The shared id lookups
+(`users_by_id`, `display_names_by_id`) are pinned against the real test DB.
 
 The ratchet tests pin the layer boundary: app/auth/oidc.py no longer
 constructs users or runs uniqueness queries, and app/services/users.py
@@ -23,6 +24,7 @@ from app.auth.passwords import verify_password
 from app.errors import AppError
 from app.models import User
 from app.services import users as users_service
+from tests.api_helpers import create_user as seed_user
 
 ROOT = Path(__file__).resolve().parents[1]
 VALID_PASSWORD = "Correct-Horse-Battery-99!"
@@ -292,3 +294,23 @@ def test_account_surfaces_share_the_one_creation_path() -> None:
     ):
         text = (ROOT / relative).read_text(encoding="utf-8")
         assert "user_service.create_user(" in text, relative
+
+
+# --- shared user lookups ------------------------------------------------------
+
+
+async def test_users_by_id_returns_requested_users_and_skips_missing(db_session) -> None:
+    ada = await seed_user(db_session, "lookup-users-ada", display_name="Ada")
+    grace = await seed_user(db_session, "lookup-users-grace", display_name="Grace")
+    found = await users_service.users_by_id(db_session, [ada.id, grace.id, 999_999_999, None])
+    assert set(found) == {ada.id, grace.id}
+    assert found[ada.id].username == "lookup-users-ada"
+    assert found[grace.id].username == "lookup-users-grace"
+    assert await users_service.users_by_id(db_session, [None]) == {}
+
+
+async def test_display_names_by_id_maps_names_and_skips_missing(db_session) -> None:
+    ada = await seed_user(db_session, "lookup-names-ada", display_name="Ada Names")
+    names = await users_service.display_names_by_id(db_session, [ada.id, 999_999_999, None])
+    assert names == {ada.id: "Ada Names"}
+    assert await users_service.display_names_by_id(db_session, []) == {}

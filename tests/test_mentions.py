@@ -6,7 +6,7 @@ sentence-punctuation normalization the server resolves against usernames.
 
 from __future__ import annotations
 
-from app.api.comments import mention_usernames
+from app.services.comments import mention_usernames
 
 
 def test_sentence_punctuation_is_not_part_of_the_name() -> None:

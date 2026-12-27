@@ -19,29 +19,25 @@ exactly the committed change. Activity changes never carry editor content.
 
 from __future__ import annotations
 
-import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity
 from app.editor_text import derive_text_or_422
 from app.errors import conflict, forbidden, not_found, validation_error
-from app.models import ActivityEvent as ActivityEventRow
 from app.models import (
     Comment,
-    CommentMention,
     Project,
     ProjectMember,
     ProjectOverview,
     ProjectResource,
     ProjectStatusUpdate,
     User,
-    WorkspaceMember,
     utcnow,
 )
 from app.ordering import key_between
@@ -62,9 +58,11 @@ from app.schemas.overview import (
     status_update_read,
 )
 from app.services.authz import has_role, require_project_role
+from app.services.comments import record_mention_activity, sync_mentions
 from app.services.notifications import notify_users
 from app.services.pagination import paginate
 from app.services.tasks import publish_activity_row
+from app.services.users import users_by_id
 
 #: Most resources one project may keep on its overview.
 MAX_RESOURCES_PER_PROJECT = 100
@@ -72,21 +70,7 @@ MAX_RESOURCES_PER_PROJECT = 100
 #: Longest accepted resource URL (the column bound).
 MAX_RESOURCE_URL_LENGTH = 2048
 
-#: @username tokens, same conservative charset as task comments.
-_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_.-])@([A-Za-z0-9][A-Za-z0-9_.-]{0,149})")
-_MENTION_TRAILING = "._-"
-
 _ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
-
-
-def mention_usernames(text: str) -> set[str]:
-    """Usernames referenced by @tokens (lowercased, trailing punctuation stripped)."""
-    names: set[str] = set()
-    for match in _MENTION_RE.finditer(text or ""):
-        name = match.group(1).rstrip(_MENTION_TRAILING)
-        if name:
-            names.add(name.lower())
-    return names
 
 
 def validate_resource_url(raw: str) -> str:
@@ -159,14 +143,6 @@ async def _latest_status_update(db: AsyncSession, project_id: int) -> ProjectSta
     )
 
 
-async def _users_by_id(db: AsyncSession, ids: Iterable[int]) -> dict[int, User]:
-    wanted = {user_id for user_id in ids if user_id is not None}
-    if not wanted:
-        return {}
-    users = (await db.scalars(select(User).where(User.id.in_(wanted)))).all()
-    return {user.id: user for user in users}
-
-
 def _resources_read(
     rows: Sequence[ProjectResource], creators: dict[int, User]
 ) -> list[ProjectResourceRead]:
@@ -185,11 +161,11 @@ async def get_overview(db: AsyncSession, user: User, project_id: int) -> Project
     resources = await _resource_rows(db, project.id)
     latest = await _latest_status_update(db, project.id)
     updated_by = (
-        await _users_by_id(db, {row.updated_by_id})
+        await users_by_id(db, {row.updated_by_id})
         if row is not None and row.updated_by_id is not None
         else {}
     )
-    creators = await _users_by_id(
+    creators = await users_by_id(
         db, {resource.created_by_id for resource in resources if resource.created_by_id}
     )
     return overview_read(
@@ -349,7 +325,7 @@ async def update_resource(
         await db.commit()
     creator = None
     if row.created_by_id is not None:
-        creator = (await _users_by_id(db, {row.created_by_id})).get(row.created_by_id)
+        creator = (await users_by_id(db, {row.created_by_id})).get(row.created_by_id)
     return resource_read(row, creator)
 
 
@@ -402,7 +378,7 @@ async def reorder_resources(
     )
     await db.commit()
     await publish_activity_row(db, activity)
-    creators = await _users_by_id(
+    creators = await users_by_id(
         db, {row.created_by_id for row in rows if row.created_by_id is not None}
     )
     ordered = [by_id[resource_id] for resource_id in requested]
@@ -458,7 +434,7 @@ async def list_status_updates(
             )
         ).all()
     )
-    authors = await _users_by_id(db, {row.author_id for row in rows})
+    authors = await users_by_id(db, {row.author_id for row in rows})
     counts = await _comment_counts(db, [row.id for row in rows])
     return Items(
         items=[
@@ -683,68 +659,8 @@ async def list_status_update_comments(
             )
         ).all()
     )
-    authors = await _users_by_id(db, {comment.author_id for comment in comments})
+    authors = await users_by_id(db, {comment.author_id for comment in comments})
     return Items(items=[comment_read(comment, authors[comment.author_id]) for comment in comments])
-
-
-async def _mentionable_users(
-    db: AsyncSession, project: Project, usernames: set[str], actor_id: int
-) -> list[User]:
-    """Users named in the text who can already see the project (never the actor)."""
-    if not usernames:
-        return []
-    candidates = (
-        await db.scalars(
-            select(User).where(
-                func.lower(User.username).in_(usernames),
-                User.is_disabled.is_(False),
-                User.id != actor_id,
-            )
-        )
-    ).all()
-    if not candidates:
-        return []
-    project_member_ids = set(
-        (
-            await db.scalars(
-                select(ProjectMember.user_id).where(ProjectMember.project_id == project.id)
-            )
-        ).all()
-    )
-    workspace_admin_ids = set(
-        (
-            await db.scalars(
-                select(WorkspaceMember.user_id).where(
-                    WorkspaceMember.workspace_id == project.workspace_id,
-                    WorkspaceMember.role.in_(("owner", "admin")),
-                )
-            )
-        ).all()
-    )
-    return [
-        candidate
-        for candidate in candidates
-        if candidate.id in project_member_ids
-        or candidate.id in workspace_admin_ids
-        or candidate.is_instance_admin
-    ]
-
-
-async def _sync_mentions(
-    db: AsyncSession, comment: Comment, project: Project, actor: User, text: str
-) -> list[User]:
-    existing_ids = set(
-        (
-            await db.scalars(
-                select(CommentMention.user_id).where(CommentMention.comment_id == comment.id)
-            )
-        ).all()
-    )
-    await db.execute(delete(CommentMention).where(CommentMention.comment_id == comment.id))
-    users = await _mentionable_users(db, project, mention_usernames(text), actor.id)
-    for mentioned in users:
-        db.add(CommentMention(comment_id=comment.id, user_id=mentioned.id))
-    return [mentioned for mentioned in users if mentioned.id not in existing_ids]
 
 
 def _mention_payload(
@@ -822,7 +738,7 @@ async def add_status_update_comment(
     )
     db.add(comment)
     await db.flush()
-    newly_mentioned = await _sync_mentions(db, comment, project, user, body_text)
+    newly_mentioned = await sync_mentions(db, comment, project, user, body_text)
     activity = await record_activity(
         db,
         workspace_id=project.workspace_id,
@@ -832,21 +748,17 @@ async def add_status_update_comment(
         verb="comment.added",
         changes={"comment_id": comment.id, "status_update_id": update.id},
     )
-    mention_row: ActivityEventRow | None = None
-    if newly_mentioned:
-        mention_row = await record_activity(
-            db,
-            workspace_id=project.workspace_id,
-            project_id=project.id,
-            task_id=None,
-            actor_id=user.id,
-            verb="comment.mentioned",
-            changes={
-                "comment_id": comment.id,
-                "status_update_id": update.id,
-                "mentioned_user_ids": [mentioned.id for mentioned in newly_mentioned],
-            },
-        )
+    mention_row = await record_mention_activity(
+        db,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        task_id=None,
+        status_update_id=update.id,
+        comment_id=comment.id,
+        actor_id=user.id,
+        users=newly_mentioned,
+    )
+    if mention_row is not None:
         await _notify_status_update_mentions(
             db,
             project=project,
@@ -921,7 +833,7 @@ async def update_status_update_comment(
         comment.body_json = payload.body_json
         comment.body_text = body_text
         comment.edited_at = utcnow()
-        newly_mentioned = await _sync_mentions(db, comment, project, user, body_text)
+        newly_mentioned = await sync_mentions(db, comment, project, user, body_text)
         activity = await record_activity(
             db,
             workspace_id=project.workspace_id,
@@ -931,22 +843,18 @@ async def update_status_update_comment(
             verb="comment.edited",
             changes={"comment_id": comment.id, "status_update_id": update.id},
         )
-        mention_row: ActivityEventRow | None = None
-        if newly_mentioned:
+        mention_row = await record_mention_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            task_id=None,
+            status_update_id=update.id,
+            comment_id=comment.id,
+            actor_id=user.id,
+            users=newly_mentioned,
+        )
+        if mention_row is not None:
             # A mention added by editing notifies exactly like a new one.
-            mention_row = await record_activity(
-                db,
-                workspace_id=project.workspace_id,
-                project_id=project.id,
-                task_id=None,
-                actor_id=user.id,
-                verb="comment.mentioned",
-                changes={
-                    "comment_id": comment.id,
-                    "status_update_id": update.id,
-                    "mentioned_user_ids": [mentioned.id for mentioned in newly_mentioned],
-                },
-            )
             await _notify_status_update_mentions(
                 db,
                 project=project,

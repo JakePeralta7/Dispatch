@@ -40,6 +40,7 @@ from app.services.authz import (
     visible_project_id_select,
 )
 from app.services.task_queries import normalize_sort
+from app.services.users import display_names_by_id
 from app.vocabularies import (
     APPROVAL_STATES,
     DUE_FILTERS,
@@ -343,19 +344,16 @@ async def _reconcile_defaults(
         )
 
 
-async def _owner_name(db: AsyncSession, user_id: int) -> str | None:
-    name = await db.scalar(select(User.display_name).where(User.id == user_id))
-    return None if name is None else str(name)
-
-
 async def _read(
     db: AsyncSession, user: User, row: SavedFilter, *, owner_name: str | None = None
 ) -> SavedFilterRead:
     return saved_filter_read(
         row,
-        owner_display_name=owner_name
-        if owner_name is not None
-        else await _owner_name(db, row.user_id),
+        owner_display_name=(
+            owner_name
+            if owner_name is not None
+            else (await display_names_by_id(db, [row.user_id])).get(row.user_id)
+        ),
         is_default=await _is_default(db, user.id, row),
     )
 
@@ -377,11 +375,7 @@ async def list_saved_filters(
     if project_id is not None:
         stmt = stmt.where(SavedFilter.project_id == project_id)
     rows = list((await db.scalars(stmt.order_by(SavedFilter.name, SavedFilter.id))).all())
-    owner_ids = {row.user_id for row in rows}
-    names: dict[int, str] = {}
-    if owner_ids:
-        pairs = await db.execute(select(User.id, User.display_name).where(User.id.in_(owner_ids)))
-        names = {int(user_id): str(name) for user_id, name in pairs.all()}
+    names = await display_names_by_id(db, (row.user_id for row in rows))
     defaults = await _default_view_ids(db, user.id)
     return Items(
         items=[

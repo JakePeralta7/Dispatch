@@ -42,7 +42,7 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 MODULE_LINE_BUDGETS: dict[str, int] = {
     "__init__.py": 113,
     "activity.py": 96,
-    "assignees.py": 462,
+    "assignees.py": 461,
     "bulk.py": 695,
     "core.py": 155,
     "dependencies.py": 316,
@@ -53,7 +53,7 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     # EAB-103 adds the approval summary + detail wiring to the read model;
     # EAB-101 adds the batched task_time_totals call plus the additive
     # time_tracked_seconds argument to task_reads (3 lines actual).
-    "reads.py": 483,
+    "reads.py": 477,
     "taxonomy.py": 290,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.

@@ -29,6 +29,7 @@ from app.schemas.attachments import AttachmentRead, attachment_read
 from app.schemas.common import Items
 from app.services.authz import has_role
 from app.services.tasks import publish_activity_row, resolve_task
+from app.services.users import users_by_id
 from app.storage import (
     FileTooLargeError,
     StorageBackend,
@@ -60,14 +61,6 @@ def _backend(request: Request) -> StorageBackend:
         )
         request.app.state.storage = backend
     return backend
-
-
-async def _uploaders(db: AsyncSession, attachments: list[Attachment]) -> dict[int, User]:
-    ids = {attachment.uploaded_by for attachment in attachments}
-    if not ids:
-        return {}
-    users = (await db.scalars(select(User).where(User.id.in_(ids)))).all()
-    return {user.id: user for user in users}
 
 
 async def _resolve_attachment(
@@ -204,7 +197,7 @@ async def list_attachments(task_id: int, db: DbSession, current: Caller) -> Item
             )
         ).all()
     )
-    uploaders = await _uploaders(db, attachments)
+    uploaders = await users_by_id(db, (attachment.uploaded_by for attachment in attachments))
     return Items(
         items=[
             attachment_read(attachment, uploaders[attachment.uploaded_by])

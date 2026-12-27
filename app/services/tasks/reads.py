@@ -54,6 +54,7 @@ from app.services.tasks.core import (
 )
 from app.services.tasks.dependencies import DependencySummary, _dependency_maps
 from app.services.time_totals import task_time_totals
+from app.services.users import users_by_id
 
 
 async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus]:
@@ -65,13 +66,6 @@ async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus
         )
     ).all()
     return {status.id: status for status in statuses}
-
-
-async def _user_map(db: AsyncSession, user_ids: set[int]) -> dict[int, User]:
-    if not user_ids:
-        return {}
-    users = (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
-    return {user.id: user for user in users}
 
 
 async def _tasks_by_id(db: AsyncSession, task_ids: set[int]) -> dict[int, Task]:
@@ -154,7 +148,7 @@ async def _build_reads(
     if not tasks:
         return []
     statuses = await _status_map(db, project.id)
-    assignees = await _user_map(
+    assignees = await users_by_id(
         db, {task.assignee_id for task in tasks if task.assignee_id is not None}
     )
     assignee_sets = await _assignee_reads_by_task(db, [task.id for task in tasks])

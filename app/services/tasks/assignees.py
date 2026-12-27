@@ -38,6 +38,7 @@ from app.services.tasks.core import (
     _require_role,
     resolve_task,
 )
+from app.services.users import users_by_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,9 +116,7 @@ async def _eligible_users(
     ids = set(user_ids)
     if not ids:
         return
-    users = {
-        user.id: user for user in (await db.scalars(select(User).where(User.id.in_(ids)))).all()
-    }
+    users = await users_by_id(db, ids)
     workspace_roles = dict(
         (
             await db.execute(

@@ -54,6 +54,7 @@ from app.services.notifications import notify_users, task_key, task_url_path
 from app.services.task_queries import parse_user_filter
 from app.services.tasks.activity import _record, publish_activity_row
 from app.services.tasks.core import _check_version, _lock_task, _recheck_live, resolve_task
+from app.services.users import users_by_id
 from app.vocabularies import ApprovalDecision, ApprovalPolicy, ApprovalState
 
 __all__ = [
@@ -120,8 +121,7 @@ async def _validate_approvers(
 ) -> list[User]:
     """Resolve the approver set, requiring active members of the project."""
     unique = list(dict.fromkeys(approver_ids))
-    users = (await db.scalars(select(User).where(User.id.in_(unique)))).all()
-    by_id = {target.id: target for target in users}
+    by_id = await users_by_id(db, unique)
     resolved: list[User] = []
     for user_id in unique:
         target = by_id.get(user_id)

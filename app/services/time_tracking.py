@@ -59,6 +59,7 @@ from app.services.authz import (
     require_workspace_role,
     visible_project_id_select,
 )
+from app.services.users import display_names_by_id
 from app.vocabularies import TIMESHEET_STATUSES
 
 #: A list/export range may not exceed one year (inclusive 366 days).
@@ -283,10 +284,7 @@ async def _entry_reads(
         int(task_id): (f"{prefix}-{number}", str(title))
         for task_id, title, prefix, number in task_rows
     }
-    user_rows = (
-        await db.execute(select(User.id, User.display_name).where(User.id.in_(user_ids)))
-    ).all()
-    names = {int(user_id): str(name) for user_id, name in user_rows}
+    names = await display_names_by_id(db, user_ids)
     reads: list[TimeEntryRead] = []
     for entry in entries:
         key, title = tasks.get(entry.task_id, (None, None))
@@ -848,18 +846,14 @@ async def _timesheet_read(
     role: str,
     row: Timesheet | None = None,
 ) -> TimesheetRead:
-    user_row = await db.execute(select(User.display_name).where(User.id == target_user_id))
-    display_name = user_row.scalar_one_or_none()
+    names = await display_names_by_id(
+        db, [target_user_id, row.reviewed_by_id if row is not None else None]
+    )
     entries = await _week_entries(
         db, user_id=target_user_id, workspace_id=workspace_id, week_start=week_start
     )
     entry_reads = await _entry_reads(db, entries, caller=caller)
     total_seconds = sum(int(entry.duration_seconds or 0) for entry in entries)
-    reviewer_name: str | None = None
-    if row is not None and row.reviewed_by_id is not None:
-        reviewer_name = await db.scalar(
-            select(User.display_name).where(User.id == row.reviewed_by_id)
-        )
     status = "draft" if row is None else str(row.status)
     is_admin = has_role(role, "admin")
     is_owner = target_user_id == caller.id
@@ -869,14 +863,18 @@ async def _timesheet_read(
     return TimesheetRead(
         workspace_id=workspace_id,
         user_id=target_user_id,
-        user_display_name=None if display_name is None else str(display_name),
+        user_display_name=names.get(target_user_id),
         week_start=week_start,
         week_end=week_start + timedelta(days=6),
         status=status,  # type: ignore[arg-type]
         version=0 if row is None else int(row.version),
         submitted_at=None if row is None else row.submitted_at,
         reviewed_by_id=None if row is None else row.reviewed_by_id,
-        reviewed_by_display_name=None if reviewer_name is None else str(reviewer_name),
+        reviewed_by_display_name=(
+            names.get(row.reviewed_by_id)
+            if row is not None and row.reviewed_by_id is not None
+            else None
+        ),
         reviewed_at=None if row is None else row.reviewed_at,
         review_note=None if row is None else row.review_note,
         total_seconds=total_seconds,
@@ -968,14 +966,7 @@ async def list_timesheets(
     row_ids = [row.id for row in rows]
     user_ids = {row.user_id for row in rows}
     reviewer_ids = {row.reviewed_by_id for row in rows if row.reviewed_by_id is not None}
-    names = {
-        int(uid): str(name)
-        for uid, name in (
-            await db.execute(
-                select(User.id, User.display_name).where(User.id.in_(user_ids | reviewer_ids))
-            )
-        ).all()
-    }
+    names = await display_names_by_id(db, user_ids | reviewer_ids)
     totals = (
         await db.execute(
             select(

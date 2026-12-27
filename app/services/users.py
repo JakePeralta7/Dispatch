@@ -1,10 +1,11 @@
-"""Account provisioning shared by the API, setup, CLI and OIDC callers.
+"""Account provisioning and shared user lookups.
 
-This module owns the username/email uniqueness checks and the construction
-of a new User row. Callers keep their own transactional and error policy
-(setup's advisory lock and session creation, OIDC's savepoint/race
-resolution, the routers' HTTP mappings), so the same rules run on every
-surface without duplicating the queries.
+This module owns the username/email uniqueness checks, the construction of a
+new User row and the batched id lookups (users and display names) every
+service uses. Callers keep their own transactional and error policy (setup's
+advisory lock and session creation, OIDC's savepoint/race resolution, the
+routers' HTTP mappings), so the same rules run on every surface without
+duplicating the queries.
 
 It sits in the service layer, below app.api and above app.auth, and imports
 no HTTP framework types.
@@ -12,7 +13,7 @@ no HTTP framework types.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -39,6 +40,24 @@ class EmailTakenError(Exception):
 def _claim_text(claims: Mapping[str, Any], key: str) -> str:
     value = claims.get(key)
     return value.strip() if isinstance(value, str) else ""
+
+
+async def users_by_id(db: AsyncSession, user_ids: Iterable[int | None]) -> dict[int, User]:
+    """Users keyed by id for one batch of ids (None and missing ids are skipped)."""
+    wanted = {int(user_id) for user_id in user_ids if user_id is not None}
+    if not wanted:
+        return {}
+    users = (await db.scalars(select(User).where(User.id.in_(wanted)))).all()
+    return {user.id: user for user in users}
+
+
+async def display_names_by_id(db: AsyncSession, user_ids: Iterable[int | None]) -> dict[int, str]:
+    """Display names keyed by user id for one batch of ids (missing ids are skipped)."""
+    wanted = {int(user_id) for user_id in user_ids if user_id is not None}
+    if not wanted:
+        return {}
+    rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
+    return {int(user_id): str(display_name) for user_id, display_name in rows.all()}
 
 
 async def username_taken(db: AsyncSession, username: str) -> bool:

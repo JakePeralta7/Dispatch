@@ -65,6 +65,7 @@ from app.services.authz import (
     visible_project_ids,
     workspace_role_for,
 )
+from app.services.users import display_names_by_id
 from app.vocabularies import PortfolioHealth, ProjectHealth
 
 #: Uniform 404 for a missing/hidden/deleted task (same as task reads).
@@ -149,14 +150,6 @@ class PortfolioStats:
 
 
 # --- shared lookups ------------------------------------------------------------
-
-
-async def _display_names(db: AsyncSession, user_ids: Sequence[int]) -> dict[int, str]:
-    ids = sorted(set(user_ids))
-    if not ids:
-        return {}
-    rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
-    return {int(user_id): str(name) for user_id, name in rows.all()}
 
 
 async def _validate_owner(db: AsyncSession, workspace_id: int, owner_id: int) -> int:
@@ -401,7 +394,7 @@ async def _goal_reads(
     if not goals:
         return []
     goal_ids = [goal.id for goal in goals]
-    names = await _display_names(db, [goal.owner_id for goal in goals])
+    names = await display_names_by_id(db, (goal.owner_id for goal in goals))
     project_groups = await _project_links(
         db,
         user,
@@ -778,7 +771,7 @@ async def _portfolio_reads(
     if not portfolios:
         return []
     ids = [portfolio.id for portfolio in portfolios]
-    names = await _display_names(db, [portfolio.owner_id for portfolio in portfolios])
+    names = await display_names_by_id(db, (portfolio.owner_id for portfolio in portfolios))
     project_groups = await _project_links(
         db,
         user,
