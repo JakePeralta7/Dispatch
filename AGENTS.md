@@ -13,7 +13,7 @@ independently and communicates only over public contracts (OpenAPI, package
 API, MCP schema, DTOs) — never import another subproject's internals or share
 a database/table/volume/session cookie.
 
-## Repository layout (canonical artifact map)
+## Repository layout
 
 | Path | Purpose |
 | --- | --- |
