@@ -31,4 +31,15 @@ ruff tracks the floor (`py314`) rather than the runtime.
 None. The `dispatch-client` setup-uv pin was aligned with the canonical
 baseline, so the ledger is empty.
 
-Per-app exceptions live here until `AGENTS.md` is free again.
+Per-app exceptions live here; `AGENTS.md` links to this ledger instead of
+duplicating it.
+
+## Dependency automation
+
+Dependency updates are configured in `.github/dependabot.yml`: uv for the
+three lockfiles (`/`, `/clients/python`, `/mcp/dispatch-mcp`);
+`dispatch-mcp-python` and `dispatch-client-python` subproject groups; npm for
+`/web`; Docker for `/` and `/mcp/dispatch-mcp`; docker-compose;
+github-actions; gitsubmodule; and gradle for `/android`. There is no Renovate
+config; the canonical Renovate groups in the hub doc apply only if this repo
+migrates.

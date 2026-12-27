@@ -42,6 +42,8 @@ concise package-local `README.md`/`AGENTS.md`/`CHANGELOG.md` linking back here.
 
 ## Configuration, security and deployment
 
+- [`architecture.md`](architecture.md) - federated repo boundaries, runtime and
+  deployment shape, and sibling references.
 - [`configuration.md`](configuration.md) - bootstrap environment variables
   vs UI-owned runtime settings, secrets and the settings key, legacy env
   import, trusted proxies and single-replica live refresh.

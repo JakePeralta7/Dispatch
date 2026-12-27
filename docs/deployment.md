@@ -33,9 +33,11 @@ python -c "import secrets; print('DISPATCH_SETTINGS_KEY=' + secrets.token_urlsaf
 
 ## First run: the setup token
 
-On first boot Dispatch has no admin account. The app mints a fresh setup
-token on **every boot while setup is incomplete**, stores only its hash, and
-prints exactly one line per boot containing it:
+There is deliberately **no environment-supplied setup token, anywhere**: the
+per-boot token below is the only first-access path, and recovery is the
+CLI-only route below. On first boot Dispatch has no admin account. The app
+mints a fresh setup token on **every boot while setup is incomplete**, stores
+only its hash, and prints exactly one line per boot containing it:
 
 ```sh
 docker compose logs app | grep setup_token
