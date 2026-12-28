@@ -333,8 +333,10 @@ Publishing is CI-owned: a push to `main` that touches `mcp/dispatch-mcp/**`
 (or `clients/python/**`) runs `.github/workflows/release.yml`, which gates on
 the full CI workflow and then pushes `ghcr.io/jakeperalta7/dispatch-mcp` tags
 `latest`, `<version>` and `sha-<commit>`. The `<version>` tag is immutable:
-the workflow refuses to overwrite it, so every publishable change must bump
-the version first. There are no git release tags.
+the workflow never overwrites it; when it already exists the image publish is
+skipped (graceful no-op) and registry inspect errors still fail closed, so
+every publishable change must bump the version first. There are no git release
+tags.
 
 To release: bump `version` in `pyproject.toml`, `_version.py`, the
 server-metadata assertion in `tests/test_runtime.py`, and the two version

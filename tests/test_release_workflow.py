@@ -7,8 +7,10 @@ tag behind. The same literal is pinned in the immutable-tag gate.
 
 The only run: step in release.yml is that gate (fail-closed
 "docker buildx imagetools inspect" with mktemp stderr capture, after
-login and before build-push); every step uses: is SHA-pinned to the
-template set, per occurrence.
+login and before build-push): an existing immutable tag is a graceful
+publish skip (publish=false), an absent tag publishes normally
+(publish=true), and unrecognised inspect errors still abort. Every step
+uses: is SHA-pinned to the template set, per occurrence.
 
 The publish job is gated on CI: the ci job calls
 .github/workflows/ci.yml via workflow_call (Ampy3 shape) and the
@@ -221,10 +223,21 @@ def test_immutable_gate_between_login_and_build() -> None:
     gate = _gate_text(text)
     # The gate inspects the same literal version tag build-push publishes.
     assert f'image="{IMAGE}:{_pyproject_version()}"' in gate
+    assert "id: tag_gate" in gate
+    assert 'echo "publish=false" >> "$GITHUB_OUTPUT"' in gate
+    assert 'echo "publish=true" >> "$GITHUB_OUTPUT"' in gate
     assert "::error::" in gate
     assert "exit 1" in gate
     # The floating :latest (and sha-) tags are retained by design.
     assert f"{IMAGE}:latest" in text
+
+
+def test_build_push_is_gated_on_tag_gate_output() -> None:
+    text = _release_text()
+    blocks = _build_push_blocks(text)
+    assert blocks, "parsed no build-push steps from release.yml"
+    for block in blocks:
+        assert "if: steps.tag_gate.outputs.publish == 'true'" in block
 
 
 def test_immutable_gate_fails_closed() -> None:
@@ -233,21 +246,24 @@ def test_immutable_gate_fails_closed() -> None:
     assert "mktemp" in gate
     assert '2>"$err_file"' in gate
     assert ">/dev/null 2>&1" not in gate
-    # Success => tag exists: that branch still errors before the elif.
+    # Success => tag exists: graceful skip (publish=false), no error/exit 1,
+    # and the branch cannot fall through into the not-found branch.
     inspect_at = gate.index("docker buildx imagetools inspect")
     elif_at = gate.index("elif grep")
     else_at = gate.index("else")
     already_at = gate.index("already exists")
     assert inspect_at < already_at < elif_at
-    # Success-branch isolation: exit 1 occurs between the already-exists
-    # text and the elif grep, so the exists branch cannot fall through.
-    success_branch = gate[already_at:elif_at]
-    assert "exit 1" in success_branch
-    assert already_at < gate.index("exit 1", already_at) < elif_at
+    success_branch = gate[inspect_at:elif_at]
+    assert 'echo "publish=false" >> "$GITHUB_OUTPUT"' in success_branch
+    assert "skipping image publish" in success_branch
+    assert "exit 1" not in success_branch
+    assert "::error::" not in success_branch
     # Only recognised not-found evidence proceeds (buildx "not found",
-    # registry MANIFEST_UNKNOWN, HTTP 404).
+    # registry MANIFEST_UNKNOWN, HTTP 404) and sets publish=true.
     assert re.search(r"grep -Eiq 'not found\|manifest unknown\|404'", gate)
     assert elif_at < else_at
+    elif_branch = gate[elif_at:else_at]
+    assert 'echo "publish=true" >> "$GITHUB_OUTPUT"' in elif_branch
     # Fail-closed else branch: print captured stderr and abort.
     else_branch = gate[else_at:]
     assert "could not verify tag absence" in else_branch
