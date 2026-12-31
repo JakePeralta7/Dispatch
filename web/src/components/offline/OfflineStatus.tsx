@@ -13,7 +13,6 @@ import { useApiCacheFreshness } from '../../lib/offline/cacheStatus';
 import {
   useOfflineQueue,
   useOfflineQueueReadOnly,
-  useOfflineSync,
   useOnlineStatus,
 } from '../../lib/offline/queueClient';
 
@@ -24,8 +23,6 @@ const SyncQueuePanel = lazy(() =>
 );
 
 export function OfflineStatus() {
-  // Mounted once in the shell: owns replay-on-reconnect for this user's queue.
-  useOfflineSync();
   const online = useOnlineStatus();
   const readOnly = useOfflineQueueReadOnly();
   const queue = useOfflineQueue();

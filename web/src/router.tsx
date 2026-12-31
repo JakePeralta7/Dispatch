@@ -4,12 +4,18 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { RequireAuth, RequireSetup } from './components/guards';
 import { NotificationNavigator } from './components/NotificationNavigator';
-import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
-import { SetupPage } from './pages/SetupPage';
 
 // Heavy in-shell pages load on navigation so the entry chunk keeps only the
-// shell, the guards and the pre-auth first paint (setup/login/landing).
+// shell, the guards and the pre-auth first paint (login). The landing page
+// and first-run setup are lazy too: they pull hooks/dialogs not needed for
+// the common authenticated shell paint.
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((module) => ({ default: module.HomePage })),
+);
+const SetupPage = lazy(() =>
+  import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })),
+);
 const ProjectPage = lazy(() =>
   import('./pages/ProjectPage').then((module) => ({ default: module.ProjectPage })),
 );
@@ -157,7 +163,7 @@ export function AppRoutes() {
       <NotificationNavigator />
       <Routes>
         <Route element={<RouteBoundary />}>
-          <Route path="/setup" element={<SetupPage />} />
+          <Route path="/setup" element={withSuspense(<SetupPage />)} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/unsubscribe" element={withSuspense(<UnsubscribePage />)} />
           <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
@@ -170,7 +176,7 @@ export function AppRoutes() {
           <Route element={<RequireSetup />}>
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
-                <Route index element={<HomePage />} />
+                <Route index element={withSuspense(<HomePage />)} />
                 <Route path="projects/:projectId" element={withSuspense(<ProjectPage />)} />
                 <Route
                   path="projects/:projectId/settings"

@@ -31,15 +31,22 @@ import {
   Timer,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useInboxUnreadCount, useLogout, useMe, useMfaStatus } from '../api/hooks';
 import { hasUnsavedSettingsDraft } from '../features/settings/leaveGuardState';
 import { formatDateTime } from '../features/shared/dates';
 import { readOfflineProfile, resolveOfflineQueueIdentity } from '../lib/offline/offlineProfile';
 import { OfflineQueueProvider } from '../lib/offline/queueClient';
-import { OfflineStatus } from './offline/OfflineStatus';
-import { SearchPalette } from './SearchPalette';
+import { OfflineSyncOwner } from './offline/OfflineSyncOwner';
+
+const OfflineStatus = lazy(() =>
+  import('./offline/OfflineStatus').then((m) => ({ default: m.OfflineStatus })),
+);
+
+const SearchPalette = lazy(() =>
+  import('./SearchPalette').then((m) => ({ default: m.SearchPalette })),
+);
 
 export const DISPATCH_NAV_GROUPS_STORAGE_KEY = 'dispatch:nav-groups:v1';
 const SIDEBAR_STORAGE_KEY = 'dispatch:sidebar-collapsed';
@@ -163,6 +170,7 @@ export function AppShell() {
 
   return (
     <OfflineQueueProvider userId={queueIdentity.userId} readOnly={queueIdentity.readOnly}>
+      <OfflineSyncOwner />
       <AppLayout
         groups={groups}
         // useMe() is async and owns the Administration group: the shared Nav
@@ -183,7 +191,11 @@ export function AppShell() {
         onLogout={handleLogout}
         header={<ThemeToggle />}
         showCommandPaletteTrigger
-        renderPalette={({ open, onClose }) => <SearchPalette open={open} onClose={onClose} />}
+        renderPalette={({ open, onClose }) => (
+          <Suspense fallback={null}>
+            <SearchPalette open={open} onClose={onClose} />
+          </Suspense>
+        )}
         toaster={<ThemedToaster position="bottom-right" richColors closeButton duration={4000} />}
       >
         {mfa.data?.required && !mfa.data.enabled && !mfa.data.setup_required ? (
@@ -199,7 +211,9 @@ export function AppShell() {
             </Alert>
           </div>
         ) : null}
-        <OfflineStatus />
+        <Suspense fallback={null}>
+          <OfflineStatus />
+        </Suspense>
         <Outlet />
       </AppLayout>
       {logoutConfirmOpen ? (

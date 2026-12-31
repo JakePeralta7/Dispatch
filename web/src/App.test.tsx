@@ -70,7 +70,7 @@ describe('App shell', () => {
     renderAt('/', true);
 
     expect((await screen.findAllByText('Dispatch')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My Projects' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'My Tasks' })).toHaveAttribute('href', '/my-tasks');
     expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('href', '/inbox');
     expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
