@@ -7,9 +7,9 @@ are appended with :meth:`dispatch_client.OperationRegistry.extend` (never by
 forking the package). :class:`Operations` names the ids so helpers do not spell
 strings inline.
 
-The route table is derived from the client registry: the default table plus
-the MCP-only declarations below, so there is exactly one source of method,
-path and resource metadata.
+The route table is derived from one data table: the default client operation
+ids plus the MCP-only route definitions, so there is exactly one source of
+method, path and resource metadata.
 """
 
 from __future__ import annotations
@@ -36,121 +36,485 @@ __all__ = [
 ]
 
 
-class Operations:
+@dataclass(frozen=True, slots=True)
+class _OpDef:
+    """One operation definition (single source for IDs and MCP-owned routes)."""
+
+    name: str
+    operation_id: str
+    method: str = ""
+    path: str = ""
+    resource: str = ""
+
+    @property
+    def extension(self) -> bool:
+        """True when this is an MCP-only route (not in dispatch-client default table)."""
+        return bool(self.method)
+
+
+# Single source of truth for operation IDs and MCP-owned route definitions.
+# Entries with method/path/resource are MCP-only extension routes registered
+# via OperationRegistry.extend(). Entries without them are dispatch-client
+# default-table operations (route metadata owned by dispatch-client).
+_OP_DEFS: tuple[_OpDef, ...] = (
+    # dispatch-client default table
+    _OpDef("AUTH_ME", "auth.me"),
+    _OpDef("COMMENTS_CREATE", "comments.create"),
+    _OpDef("COMMENTS_LIST", "comments.list"),
+    _OpDef("PROJECTS_GET", "projects.get"),
+    _OpDef("STATUSES_LIST", "statuses.list"),
+    _OpDef("TASKS_ASSIGNEES_ADD", "tasks.assignees.add"),
+    _OpDef("TASKS_ASSIGNEES_REMOVE", "tasks.assignees.remove"),
+    _OpDef("TASKS_ASSIGNEES_SET_PRIMARY", "tasks.assignees.set_primary"),
+    _OpDef("TASKS_CREATE", "tasks.create"),
+    _OpDef("TASKS_DELETE", "tasks.delete"),
+    _OpDef("TASKS_GET", "tasks.get"),
+    _OpDef("TASKS_LIST", "tasks.list"),
+    _OpDef("TASKS_MOVE", "tasks.move"),
+    _OpDef("TASKS_UPDATE", "tasks.update"),
+    _OpDef("INBOX_UNREAD_COUNT", "inbox.unread_count"),
+    _OpDef("NOTIFICATION_MUTES_CREATE", "notifications.create_mute"),
+    _OpDef("NOTIFICATION_MUTES_DELETE", "notifications.delete_mute"),
+    _OpDef("NOTIFICATION_MUTES_LIST", "notifications.list_mutes"),
+    _OpDef("NOTIFICATION_PREFERENCES_GET", "notifications.get_preferences"),
+    _OpDef("NOTIFICATION_PREFERENCES_UPDATE", "notifications.update_preferences"),
+    _OpDef("PROJECT_TEMPLATES_CREATE", "project_templates.create"),
+    _OpDef("PROJECT_TEMPLATES_DELETE", "project_templates.delete"),
+    _OpDef("PROJECT_TEMPLATES_GET", "project_templates.get"),
+    _OpDef("PROJECT_TEMPLATES_INSTANTIATE", "project_templates.instantiate"),
+    _OpDef("PROJECT_TEMPLATES_LIST", "project_templates.list"),
+    _OpDef("PROJECT_TEMPLATES_UPDATE", "project_templates.update"),
+    _OpDef("TASKS_RECURRENCE_DELETE", "tasks.delete_recurrence"),
+    _OpDef("TASKS_RECURRENCE_GET", "tasks.get_recurrence"),
+    _OpDef("TASKS_RECURRENCE_SET", "tasks.set_recurrence"),
+    _OpDef("TASK_TEMPLATES_CREATE", "task_templates.create"),
+    _OpDef("TASK_TEMPLATES_DELETE", "task_templates.delete"),
+    _OpDef("TASK_TEMPLATES_GET", "task_templates.get"),
+    _OpDef("TASK_TEMPLATES_INSTANTIATE", "task_templates.instantiate"),
+    _OpDef("TASK_TEMPLATES_LIST", "task_templates.list"),
+    _OpDef("TASK_TEMPLATES_UPDATE", "task_templates.update"),
+    # MCP-only routes (registered by OperationRegistry.extend)
+    _OpDef("WORKSPACES_LIST", "mcp.workspaces.list", "GET", "/workspaces", "workspaces"),
+    _OpDef("WORKSPACES_CREATE", "mcp.workspaces.create", "POST", "/workspaces", "workspaces"),
+    _OpDef(
+        "WORKSPACES_GET", "mcp.workspaces.get", "GET", "/workspaces/{workspace_id}", "workspaces"
+    ),
+    _OpDef(
+        "WORKSPACES_UPDATE",
+        "mcp.workspaces.update",
+        "PATCH",
+        "/workspaces/{workspace_id}",
+        "workspaces",
+    ),
+    _OpDef(
+        "WORKSPACES_DELETE",
+        "mcp.workspaces.delete",
+        "DELETE",
+        "/workspaces/{workspace_id}",
+        "workspaces",
+    ),
+    _OpDef(
+        "WORKSPACES_MEMBERS_LIST",
+        "mcp.workspaces.members.list",
+        "GET",
+        "/workspaces/{workspace_id}/members",
+        "workspaces",
+    ),
+    _OpDef(
+        "WORKSPACES_MEMBERS_ADD",
+        "mcp.workspaces.members.add",
+        "POST",
+        "/workspaces/{workspace_id}/members",
+        "workspaces",
+    ),
+    _OpDef(
+        "WORKSPACES_MEMBERS_UPDATE",
+        "mcp.workspaces.members.update",
+        "PATCH",
+        "/workspaces/{workspace_id}/members/{user_id}",
+        "workspaces",
+    ),
+    _OpDef(
+        "WORKSPACES_MEMBERS_REMOVE",
+        "mcp.workspaces.members.remove",
+        "DELETE",
+        "/workspaces/{workspace_id}/members/{user_id}",
+        "workspaces",
+    ),
+    _OpDef(
+        "WORKSPACES_CUSTOM_FIELDS_LIST",
+        "mcp.workspaces.custom_fields.list",
+        "GET",
+        "/workspaces/{workspace_id}/custom-fields",
+        "custom_fields",
+    ),
+    _OpDef(
+        "WORKSPACES_CUSTOM_FIELDS_CREATE",
+        "mcp.workspaces.custom_fields.create",
+        "POST",
+        "/workspaces/{workspace_id}/custom-fields",
+        "custom_fields",
+    ),
+    _OpDef(
+        "WORKSPACES_CUSTOM_FIELDS_GET",
+        "mcp.workspaces.custom_fields.get",
+        "GET",
+        "/workspaces/{workspace_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    _OpDef(
+        "WORKSPACES_CUSTOM_FIELDS_UPDATE",
+        "mcp.workspaces.custom_fields.update",
+        "PATCH",
+        "/workspaces/{workspace_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    _OpDef(
+        "WORKSPACES_CUSTOM_FIELDS_DELETE",
+        "mcp.workspaces.custom_fields.delete",
+        "DELETE",
+        "/workspaces/{workspace_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    _OpDef("PROJECTS_LIST", "mcp.projects.list", "GET", "/projects", "projects"),
+    _OpDef("PROJECTS_UPDATE", "mcp.projects.update", "PATCH", "/projects/{project_id}", "projects"),
+    _OpDef(
+        "PROJECTS_DELETE", "mcp.projects.delete", "DELETE", "/projects/{project_id}", "projects"
+    ),
+    _OpDef(
+        "PROJECTS_LIST_WORKSPACE",
+        "mcp.projects.list_workspace",
+        "GET",
+        "/workspaces/{workspace_id}/projects",
+        "projects",
+    ),
+    _OpDef(
+        "PROJECTS_CREATE",
+        "mcp.projects.create",
+        "POST",
+        "/workspaces/{workspace_id}/projects",
+        "projects",
+    ),
+    # A large import can outlive the default 30s DISPATCH_TIMEOUT. The
+    # operation is deliberately not retry_safe (the backend has no
+    # idempotency key), so a timeout never replays it automatically; raise
+    # DISPATCH_TIMEOUT for big archives and check the workspace before a
+    # manual retry (README).
+    _OpDef("PROJECTS_IMPORT", "mcp.projects.import", "POST", "/projects/import", "projects"),
+    _OpDef(
+        "PROJECTS_MEMBERS_LIST",
+        "mcp.projects.members.list",
+        "GET",
+        "/projects/{project_id}/members",
+        "projects",
+    ),
+    _OpDef(
+        "PROJECTS_MEMBERS_ADD",
+        "mcp.projects.members.add",
+        "POST",
+        "/projects/{project_id}/members",
+        "projects",
+    ),
+    _OpDef(
+        "PROJECTS_MEMBERS_UPDATE",
+        "mcp.projects.members.update",
+        "PATCH",
+        "/projects/{project_id}/members/{user_id}",
+        "projects",
+    ),
+    _OpDef(
+        "PROJECTS_MEMBERS_REMOVE",
+        "mcp.projects.members.remove",
+        "DELETE",
+        "/projects/{project_id}/members/{user_id}",
+        "projects",
+    ),
+    _OpDef(
+        "PROJECTS_CUSTOM_FIELDS_LIST",
+        "mcp.projects.custom_fields.list",
+        "GET",
+        "/projects/{project_id}/custom-fields",
+        "custom_fields",
+    ),
+    _OpDef(
+        "PROJECTS_CUSTOM_FIELDS_ENABLE",
+        "mcp.projects.custom_fields.enable",
+        "POST",
+        "/projects/{project_id}/custom-fields",
+        "custom_fields",
+    ),
+    _OpDef(
+        "PROJECTS_CUSTOM_FIELDS_UPDATE",
+        "mcp.projects.custom_fields.update",
+        "PATCH",
+        "/projects/{project_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    _OpDef(
+        "PROJECTS_CUSTOM_FIELDS_DISABLE",
+        "mcp.projects.custom_fields.disable",
+        "DELETE",
+        "/projects/{project_id}/custom-fields/{field_id}",
+        "custom_fields",
+    ),
+    _OpDef(
+        "PROJECTS_ARCHIVE",
+        "mcp.projects.archive",
+        "POST",
+        "/projects/{project_id}/archive",
+        "projects",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_LIST",
+        "mcp.projects.webhooks.list",
+        "GET",
+        "/projects/{project_id}/webhooks",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_CREATE",
+        "mcp.projects.webhooks.create",
+        "POST",
+        "/projects/{project_id}/webhooks",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_GET",
+        "mcp.projects.webhooks.get",
+        "GET",
+        "/projects/{project_id}/webhooks/{webhook_id}",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_UPDATE",
+        "mcp.projects.webhooks.update",
+        "PATCH",
+        "/projects/{project_id}/webhooks/{webhook_id}",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_DELETE",
+        "mcp.projects.webhooks.delete",
+        "DELETE",
+        "/projects/{project_id}/webhooks/{webhook_id}",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_ROTATE_SECRET",
+        "mcp.projects.webhooks.rotate_secret",
+        "POST",
+        "/projects/{project_id}/webhooks/{webhook_id}/rotate-secret",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_TEST",
+        "mcp.projects.webhooks.test",
+        "POST",
+        "/projects/{project_id}/webhooks/{webhook_id}/test",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_DELIVERIES_LIST",
+        "mcp.projects.webhooks.deliveries.list",
+        "GET",
+        "/projects/{project_id}/webhooks/{webhook_id}/deliveries",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_DELIVERIES_GET",
+        "mcp.projects.webhooks.deliveries.get",
+        "GET",
+        "/projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_WEBHOOKS_DELIVERIES_REPLAY",
+        "mcp.projects.webhooks.deliveries.replay",
+        "POST",
+        "/projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/replay",
+        "webhooks",
+    ),
+    _OpDef(
+        "PROJECTS_ACTIVITY_LIST",
+        "mcp.projects.activity.list",
+        "GET",
+        "/projects/{project_id}/activity",
+        "projects",
+    ),
+    _OpDef(
+        "EXPORT_PROJECT", "mcp.export.project", "GET", "/projects/{project_id}/export", "export"
+    ),
+    _OpDef(
+        "PROJECTS_BOARDS_LIST",
+        "mcp.projects.boards.list",
+        "GET",
+        "/projects/{project_id}/boards",
+        "boards",
+    ),
+    _OpDef(
+        "PROJECTS_BOARDS_CREATE",
+        "mcp.projects.boards.create",
+        "POST",
+        "/projects/{project_id}/boards",
+        "boards",
+    ),
+    _OpDef(
+        "PROJECTS_BOARDS_UPDATE",
+        "mcp.projects.boards.update",
+        "PATCH",
+        "/projects/{project_id}/boards/{board_id}",
+        "boards",
+    ),
+    _OpDef(
+        "PROJECTS_BOARDS_DELETE",
+        "mcp.projects.boards.delete",
+        "DELETE",
+        "/projects/{project_id}/boards/{board_id}",
+        "boards",
+    ),
+    _OpDef(
+        "STATUSES_CREATE",
+        "mcp.statuses.create",
+        "POST",
+        "/projects/{project_id}/statuses",
+        "statuses",
+    ),
+    _OpDef(
+        "STATUSES_UPDATE",
+        "mcp.statuses.update",
+        "PATCH",
+        "/projects/{project_id}/statuses/{status_id}",
+        "statuses",
+    ),
+    _OpDef(
+        "STATUSES_DELETE",
+        "mcp.statuses.delete",
+        "DELETE",
+        "/projects/{project_id}/statuses/{status_id}",
+        "statuses",
+    ),
+    _OpDef("TASKS_RESTORE", "mcp.tasks.restore", "POST", "/tasks/{task_id}/restore", "tasks"),
+    _OpDef("TASKS_BULK", "mcp.tasks.bulk", "POST", "/projects/{project_id}/tasks/bulk", "tasks"),
+    _OpDef("TASKS_DUPLICATE", "mcp.tasks.duplicate", "POST", "/tasks/{task_id}/duplicate", "tasks"),
+    _OpDef(
+        "TASKS_ACTIVITY_LIST",
+        "mcp.tasks.activity.list",
+        "GET",
+        "/tasks/{task_id}/activity",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_ATTACHMENTS_LIST",
+        "mcp.tasks.attachments.list",
+        "GET",
+        "/tasks/{task_id}/attachments",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_GET_BY_KEY",
+        "mcp.tasks.get_by_key",
+        "GET",
+        "/projects/{project_id}/tasks/key/{key}",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_TAGS_ADD", "mcp.tasks.tags.add", "PUT", "/tasks/{task_id}/tags/{tag_id}", "tasks"
+    ),
+    _OpDef(
+        "TASKS_TAGS_REMOVE",
+        "mcp.tasks.tags.remove",
+        "DELETE",
+        "/tasks/{task_id}/tags/{tag_id}",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_WATCHERS_ADD",
+        "mcp.tasks.watchers.add",
+        "PUT",
+        "/tasks/{task_id}/watchers/{user_id}",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_WATCHERS_REMOVE",
+        "mcp.tasks.watchers.remove",
+        "DELETE",
+        "/tasks/{task_id}/watchers/{user_id}",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_RELATIONS_CREATE",
+        "mcp.tasks.relations.create",
+        "POST",
+        "/tasks/{task_id}/relations",
+        "tasks",
+    ),
+    _OpDef(
+        "TASKS_RELATIONS_DELETE",
+        "mcp.tasks.relations.delete",
+        "DELETE",
+        "/tasks/{task_id}/relations/{relation_id}",
+        "tasks",
+    ),
+    _OpDef(
+        "ATTACHMENTS_DELETE",
+        "mcp.attachments.delete",
+        "DELETE",
+        "/attachments/{attachment_id}",
+        "tasks",
+    ),
+    _OpDef("TAGS_LIST", "mcp.tags.list", "GET", "/workspaces/{workspace_id}/tags", "tags"),
+    _OpDef("COMMENTS_UPDATE", "mcp.comments.update", "PATCH", "/comments/{comment_id}", "comments"),
+    _OpDef(
+        "COMMENTS_DELETE", "mcp.comments.delete", "DELETE", "/comments/{comment_id}", "comments"
+    ),
+    _OpDef(
+        "COMMENTS_REACTIONS_ADD",
+        "mcp.comments.reactions.add",
+        "POST",
+        "/comments/{comment_id}/reactions",
+        "comments",
+    ),
+    _OpDef(
+        "COMMENTS_REACTIONS_REMOVE",
+        "mcp.comments.reactions.remove",
+        "DELETE",
+        "/comments/{comment_id}/reactions/{emoji}",
+        "comments",
+    ),
+    _OpDef(
+        "COMMENTS_RESOLVE",
+        "mcp.comments.resolve",
+        "POST",
+        "/comments/{comment_id}/resolve",
+        "comments",
+    ),
+    _OpDef(
+        "COMMENTS_UNRESOLVE",
+        "mcp.comments.unresolve",
+        "POST",
+        "/comments/{comment_id}/unresolve",
+        "comments",
+    ),
+    _OpDef("SEARCH", "mcp.search", "GET", "/search", "search"),
+    _OpDef("INBOX_LIST", "mcp.inbox.list", "GET", "/inbox", "inbox"),
+    _OpDef("INBOX_READ", "mcp.inbox.read", "POST", "/inbox/read", "inbox"),
+    _OpDef("INBOX_READ_ALL", "mcp.inbox.read_all", "POST", "/inbox/read-all", "inbox"),
+)
+
+
+class _OperationsMeta(type):
+    def __getattr__(cls, name: str) -> str:
+        msg = f"type object {cls.__name__!r} has no attribute {name!r}"
+        raise AttributeError(msg)
+
+
+class Operations(metaclass=_OperationsMeta):
     """Operation ids used by the MCP helpers (the ``Operations.X`` constants)."""
 
-    # dispatch-client default table
-    AUTH_ME = "auth.me"
-    COMMENTS_CREATE = "comments.create"
-    COMMENTS_LIST = "comments.list"
-    PROJECTS_GET = "projects.get"
-    STATUSES_LIST = "statuses.list"
-    TASKS_ASSIGNEES_ADD = "tasks.assignees.add"
-    TASKS_ASSIGNEES_REMOVE = "tasks.assignees.remove"
-    TASKS_ASSIGNEES_SET_PRIMARY = "tasks.assignees.set_primary"
-    TASKS_CREATE = "tasks.create"
-    TASKS_DELETE = "tasks.delete"
-    TASKS_GET = "tasks.get"
-    TASKS_LIST = "tasks.list"
-    TASKS_MOVE = "tasks.move"
-    TASKS_UPDATE = "tasks.update"
 
-    # MCP-only routes (registered by OperationRegistry.extend)
-    ATTACHMENTS_DELETE = "mcp.attachments.delete"
-    COMMENTS_DELETE = "mcp.comments.delete"
-    COMMENTS_REACTIONS_ADD = "mcp.comments.reactions.add"
-    COMMENTS_REACTIONS_REMOVE = "mcp.comments.reactions.remove"
-    COMMENTS_RESOLVE = "mcp.comments.resolve"
-    COMMENTS_UNRESOLVE = "mcp.comments.unresolve"
-    COMMENTS_UPDATE = "mcp.comments.update"
-    EXPORT_PROJECT = "mcp.export.project"
-    INBOX_LIST = "mcp.inbox.list"
-    INBOX_READ = "mcp.inbox.read"
-    INBOX_READ_ALL = "mcp.inbox.read_all"
-    # dispatch-client default table (E06)
-    INBOX_UNREAD_COUNT = "inbox.unread_count"
-    NOTIFICATION_MUTES_CREATE = "notifications.create_mute"
-    NOTIFICATION_MUTES_DELETE = "notifications.delete_mute"
-    NOTIFICATION_MUTES_LIST = "notifications.list_mutes"
-    NOTIFICATION_PREFERENCES_GET = "notifications.get_preferences"
-    NOTIFICATION_PREFERENCES_UPDATE = "notifications.update_preferences"
-    PROJECTS_ACTIVITY_LIST = "mcp.projects.activity.list"
-    PROJECTS_ARCHIVE = "mcp.projects.archive"
-    PROJECTS_BOARDS_CREATE = "mcp.projects.boards.create"
-    PROJECTS_BOARDS_DELETE = "mcp.projects.boards.delete"
-    PROJECTS_BOARDS_LIST = "mcp.projects.boards.list"
-    PROJECTS_BOARDS_UPDATE = "mcp.projects.boards.update"
-    PROJECTS_CREATE = "mcp.projects.create"
-    PROJECTS_CUSTOM_FIELDS_DISABLE = "mcp.projects.custom_fields.disable"
-    PROJECTS_CUSTOM_FIELDS_ENABLE = "mcp.projects.custom_fields.enable"
-    PROJECTS_CUSTOM_FIELDS_LIST = "mcp.projects.custom_fields.list"
-    PROJECTS_CUSTOM_FIELDS_UPDATE = "mcp.projects.custom_fields.update"
-    PROJECTS_DELETE = "mcp.projects.delete"
-    PROJECTS_IMPORT = "mcp.projects.import"
-    PROJECTS_LIST = "mcp.projects.list"
-    PROJECTS_LIST_WORKSPACE = "mcp.projects.list_workspace"
-    PROJECTS_MEMBERS_ADD = "mcp.projects.members.add"
-    PROJECTS_MEMBERS_LIST = "mcp.projects.members.list"
-    PROJECTS_MEMBERS_REMOVE = "mcp.projects.members.remove"
-    PROJECTS_MEMBERS_UPDATE = "mcp.projects.members.update"
-    PROJECTS_UPDATE = "mcp.projects.update"
-    PROJECTS_WEBHOOKS_CREATE = "mcp.projects.webhooks.create"
-    PROJECTS_WEBHOOKS_DELETE = "mcp.projects.webhooks.delete"
-    PROJECTS_WEBHOOKS_DELIVERIES_GET = "mcp.projects.webhooks.deliveries.get"
-    PROJECTS_WEBHOOKS_DELIVERIES_LIST = "mcp.projects.webhooks.deliveries.list"
-    PROJECTS_WEBHOOKS_DELIVERIES_REPLAY = "mcp.projects.webhooks.deliveries.replay"
-    PROJECTS_WEBHOOKS_GET = "mcp.projects.webhooks.get"
-    PROJECTS_WEBHOOKS_LIST = "mcp.projects.webhooks.list"
-    PROJECTS_WEBHOOKS_ROTATE_SECRET = "mcp.projects.webhooks.rotate_secret"
-    PROJECTS_WEBHOOKS_TEST = "mcp.projects.webhooks.test"
-    PROJECTS_WEBHOOKS_UPDATE = "mcp.projects.webhooks.update"
-    PROJECT_TEMPLATES_CREATE = "project_templates.create"
-    PROJECT_TEMPLATES_DELETE = "project_templates.delete"
-    PROJECT_TEMPLATES_GET = "project_templates.get"
-    PROJECT_TEMPLATES_INSTANTIATE = "project_templates.instantiate"
-    PROJECT_TEMPLATES_LIST = "project_templates.list"
-    PROJECT_TEMPLATES_UPDATE = "project_templates.update"
-    SEARCH = "mcp.search"
-    STATUSES_CREATE = "mcp.statuses.create"
-    STATUSES_DELETE = "mcp.statuses.delete"
-    STATUSES_UPDATE = "mcp.statuses.update"
-    TAGS_LIST = "mcp.tags.list"
-    TASKS_ACTIVITY_LIST = "mcp.tasks.activity.list"
-    TASKS_ATTACHMENTS_LIST = "mcp.tasks.attachments.list"
-    TASKS_BULK = "mcp.tasks.bulk"
-    TASKS_DUPLICATE = "mcp.tasks.duplicate"
-    TASKS_GET_BY_KEY = "mcp.tasks.get_by_key"
-    # dispatch-client default table
-    TASKS_RECURRENCE_DELETE = "tasks.delete_recurrence"
-    TASKS_RECURRENCE_GET = "tasks.get_recurrence"
-    TASKS_RECURRENCE_SET = "tasks.set_recurrence"
-    TASKS_RELATIONS_CREATE = "mcp.tasks.relations.create"
-    TASKS_RELATIONS_DELETE = "mcp.tasks.relations.delete"
-    TASKS_RESTORE = "mcp.tasks.restore"
-    TASKS_TAGS_ADD = "mcp.tasks.tags.add"
-    TASKS_TAGS_REMOVE = "mcp.tasks.tags.remove"
-    TASKS_WATCHERS_ADD = "mcp.tasks.watchers.add"
-    TASKS_WATCHERS_REMOVE = "mcp.tasks.watchers.remove"
-    TASK_TEMPLATES_CREATE = "task_templates.create"
-    TASK_TEMPLATES_DELETE = "task_templates.delete"
-    TASK_TEMPLATES_GET = "task_templates.get"
-    TASK_TEMPLATES_INSTANTIATE = "task_templates.instantiate"
-    TASK_TEMPLATES_LIST = "task_templates.list"
-    TASK_TEMPLATES_UPDATE = "task_templates.update"
-    WORKSPACES_CREATE = "mcp.workspaces.create"
-    WORKSPACES_CUSTOM_FIELDS_CREATE = "mcp.workspaces.custom_fields.create"
-    WORKSPACES_CUSTOM_FIELDS_DELETE = "mcp.workspaces.custom_fields.delete"
-    WORKSPACES_CUSTOM_FIELDS_GET = "mcp.workspaces.custom_fields.get"
-    WORKSPACES_CUSTOM_FIELDS_LIST = "mcp.workspaces.custom_fields.list"
-    WORKSPACES_CUSTOM_FIELDS_UPDATE = "mcp.workspaces.custom_fields.update"
-    WORKSPACES_DELETE = "mcp.workspaces.delete"
-    WORKSPACES_GET = "mcp.workspaces.get"
-    WORKSPACES_LIST = "mcp.workspaces.list"
-    WORKSPACES_MEMBERS_ADD = "mcp.workspaces.members.add"
-    WORKSPACES_MEMBERS_LIST = "mcp.workspaces.members.list"
-    WORKSPACES_MEMBERS_REMOVE = "mcp.workspaces.members.remove"
-    WORKSPACES_MEMBERS_UPDATE = "mcp.workspaces.members.update"
-    WORKSPACES_UPDATE = "mcp.workspaces.update"
+for _op_def in _OP_DEFS:
+    setattr(Operations, _op_def.name, _op_def.operation_id)
+del _op_def
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,269 +643,8 @@ def _safe_method(method: str) -> bool:
     return method.upper() in {"GET", "HEAD", "OPTIONS", "TRACE"}
 
 
-_EXTENSION_ROUTES: tuple[Route, ...] = (
-    Route(Operations.WORKSPACES_LIST, "GET", "/workspaces", "workspaces"),
-    Route(Operations.WORKSPACES_CREATE, "POST", "/workspaces", "workspaces"),
-    Route(Operations.WORKSPACES_GET, "GET", "/workspaces/{workspace_id}", "workspaces"),
-    Route(Operations.WORKSPACES_UPDATE, "PATCH", "/workspaces/{workspace_id}", "workspaces"),
-    Route(Operations.WORKSPACES_DELETE, "DELETE", "/workspaces/{workspace_id}", "workspaces"),
-    Route(
-        Operations.WORKSPACES_MEMBERS_LIST,
-        "GET",
-        "/workspaces/{workspace_id}/members",
-        "workspaces",
-    ),
-    Route(
-        Operations.WORKSPACES_MEMBERS_ADD,
-        "POST",
-        "/workspaces/{workspace_id}/members",
-        "workspaces",
-    ),
-    Route(
-        Operations.WORKSPACES_MEMBERS_UPDATE,
-        "PATCH",
-        "/workspaces/{workspace_id}/members/{user_id}",
-        "workspaces",
-    ),
-    Route(
-        Operations.WORKSPACES_MEMBERS_REMOVE,
-        "DELETE",
-        "/workspaces/{workspace_id}/members/{user_id}",
-        "workspaces",
-    ),
-    Route(
-        Operations.WORKSPACES_CUSTOM_FIELDS_LIST,
-        "GET",
-        "/workspaces/{workspace_id}/custom-fields",
-        "custom_fields",
-    ),
-    Route(
-        Operations.WORKSPACES_CUSTOM_FIELDS_CREATE,
-        "POST",
-        "/workspaces/{workspace_id}/custom-fields",
-        "custom_fields",
-    ),
-    Route(
-        Operations.WORKSPACES_CUSTOM_FIELDS_GET,
-        "GET",
-        "/workspaces/{workspace_id}/custom-fields/{field_id}",
-        "custom_fields",
-    ),
-    Route(
-        Operations.WORKSPACES_CUSTOM_FIELDS_UPDATE,
-        "PATCH",
-        "/workspaces/{workspace_id}/custom-fields/{field_id}",
-        "custom_fields",
-    ),
-    Route(
-        Operations.WORKSPACES_CUSTOM_FIELDS_DELETE,
-        "DELETE",
-        "/workspaces/{workspace_id}/custom-fields/{field_id}",
-        "custom_fields",
-    ),
-    Route(Operations.PROJECTS_LIST, "GET", "/projects", "projects"),
-    Route(Operations.PROJECTS_UPDATE, "PATCH", "/projects/{project_id}", "projects"),
-    Route(Operations.PROJECTS_DELETE, "DELETE", "/projects/{project_id}", "projects"),
-    Route(
-        Operations.PROJECTS_LIST_WORKSPACE,
-        "GET",
-        "/workspaces/{workspace_id}/projects",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_CREATE,
-        "POST",
-        "/workspaces/{workspace_id}/projects",
-        "projects",
-    ),
-    # A large import can outlive the default 30s DISPATCH_TIMEOUT. The
-    # operation is deliberately not retry_safe (the backend has no
-    # idempotency key), so a timeout never replays it automatically; raise
-    # DISPATCH_TIMEOUT for big archives and check the workspace before a
-    # manual retry (README).
-    Route(Operations.PROJECTS_IMPORT, "POST", "/projects/import", "projects"),
-    Route(
-        Operations.PROJECTS_MEMBERS_LIST,
-        "GET",
-        "/projects/{project_id}/members",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_MEMBERS_ADD,
-        "POST",
-        "/projects/{project_id}/members",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_MEMBERS_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/members/{user_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_MEMBERS_REMOVE,
-        "DELETE",
-        "/projects/{project_id}/members/{user_id}",
-        "projects",
-    ),
-    Route(
-        Operations.PROJECTS_CUSTOM_FIELDS_LIST,
-        "GET",
-        "/projects/{project_id}/custom-fields",
-        "custom_fields",
-    ),
-    Route(
-        Operations.PROJECTS_CUSTOM_FIELDS_ENABLE,
-        "POST",
-        "/projects/{project_id}/custom-fields",
-        "custom_fields",
-    ),
-    Route(
-        Operations.PROJECTS_CUSTOM_FIELDS_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/custom-fields/{field_id}",
-        "custom_fields",
-    ),
-    Route(
-        Operations.PROJECTS_CUSTOM_FIELDS_DISABLE,
-        "DELETE",
-        "/projects/{project_id}/custom-fields/{field_id}",
-        "custom_fields",
-    ),
-    Route(Operations.PROJECTS_ARCHIVE, "POST", "/projects/{project_id}/archive", "projects"),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_LIST,
-        "GET",
-        "/projects/{project_id}/webhooks",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_CREATE,
-        "POST",
-        "/projects/{project_id}/webhooks",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_GET,
-        "GET",
-        "/projects/{project_id}/webhooks/{webhook_id}",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/webhooks/{webhook_id}",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_DELETE,
-        "DELETE",
-        "/projects/{project_id}/webhooks/{webhook_id}",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_ROTATE_SECRET,
-        "POST",
-        "/projects/{project_id}/webhooks/{webhook_id}/rotate-secret",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_TEST,
-        "POST",
-        "/projects/{project_id}/webhooks/{webhook_id}/test",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_DELIVERIES_LIST,
-        "GET",
-        "/projects/{project_id}/webhooks/{webhook_id}/deliveries",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_DELIVERIES_GET,
-        "GET",
-        "/projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}",
-        "webhooks",
-    ),
-    Route(
-        Operations.PROJECTS_WEBHOOKS_DELIVERIES_REPLAY,
-        "POST",
-        "/projects/{project_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/replay",
-        "webhooks",
-    ),
-    Route(Operations.PROJECTS_ACTIVITY_LIST, "GET", "/projects/{project_id}/activity", "projects"),
-    Route(Operations.EXPORT_PROJECT, "GET", "/projects/{project_id}/export", "export"),
-    Route(Operations.PROJECTS_BOARDS_LIST, "GET", "/projects/{project_id}/boards", "boards"),
-    Route(Operations.PROJECTS_BOARDS_CREATE, "POST", "/projects/{project_id}/boards", "boards"),
-    Route(
-        Operations.PROJECTS_BOARDS_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/boards/{board_id}",
-        "boards",
-    ),
-    Route(
-        Operations.PROJECTS_BOARDS_DELETE,
-        "DELETE",
-        "/projects/{project_id}/boards/{board_id}",
-        "boards",
-    ),
-    Route(Operations.STATUSES_CREATE, "POST", "/projects/{project_id}/statuses", "statuses"),
-    Route(
-        Operations.STATUSES_UPDATE,
-        "PATCH",
-        "/projects/{project_id}/statuses/{status_id}",
-        "statuses",
-    ),
-    Route(
-        Operations.STATUSES_DELETE,
-        "DELETE",
-        "/projects/{project_id}/statuses/{status_id}",
-        "statuses",
-    ),
-    Route(Operations.TASKS_RESTORE, "POST", "/tasks/{task_id}/restore", "tasks"),
-    Route(Operations.TASKS_BULK, "POST", "/projects/{project_id}/tasks/bulk", "tasks"),
-    Route(Operations.TASKS_DUPLICATE, "POST", "/tasks/{task_id}/duplicate", "tasks"),
-    Route(Operations.TASKS_ACTIVITY_LIST, "GET", "/tasks/{task_id}/activity", "tasks"),
-    Route(Operations.TASKS_ATTACHMENTS_LIST, "GET", "/tasks/{task_id}/attachments", "tasks"),
-    Route(Operations.TASKS_GET_BY_KEY, "GET", "/projects/{project_id}/tasks/key/{key}", "tasks"),
-    Route(Operations.TASKS_TAGS_ADD, "PUT", "/tasks/{task_id}/tags/{tag_id}", "tasks"),
-    Route(Operations.TASKS_TAGS_REMOVE, "DELETE", "/tasks/{task_id}/tags/{tag_id}", "tasks"),
-    Route(Operations.TASKS_WATCHERS_ADD, "PUT", "/tasks/{task_id}/watchers/{user_id}", "tasks"),
-    Route(
-        Operations.TASKS_WATCHERS_REMOVE,
-        "DELETE",
-        "/tasks/{task_id}/watchers/{user_id}",
-        "tasks",
-    ),
-    Route(Operations.TASKS_RELATIONS_CREATE, "POST", "/tasks/{task_id}/relations", "tasks"),
-    Route(
-        Operations.TASKS_RELATIONS_DELETE,
-        "DELETE",
-        "/tasks/{task_id}/relations/{relation_id}",
-        "tasks",
-    ),
-    Route(Operations.ATTACHMENTS_DELETE, "DELETE", "/attachments/{attachment_id}", "tasks"),
-    Route(Operations.TAGS_LIST, "GET", "/workspaces/{workspace_id}/tags", "tags"),
-    Route(Operations.COMMENTS_UPDATE, "PATCH", "/comments/{comment_id}", "comments"),
-    Route(Operations.COMMENTS_DELETE, "DELETE", "/comments/{comment_id}", "comments"),
-    Route(
-        Operations.COMMENTS_REACTIONS_ADD,
-        "POST",
-        "/comments/{comment_id}/reactions",
-        "comments",
-    ),
-    Route(
-        Operations.COMMENTS_REACTIONS_REMOVE,
-        "DELETE",
-        "/comments/{comment_id}/reactions/{emoji}",
-        "comments",
-    ),
-    Route(Operations.COMMENTS_RESOLVE, "POST", "/comments/{comment_id}/resolve", "comments"),
-    Route(Operations.COMMENTS_UNRESOLVE, "POST", "/comments/{comment_id}/unresolve", "comments"),
-    Route(Operations.SEARCH, "GET", "/search", "search"),
-    Route(Operations.INBOX_LIST, "GET", "/inbox", "inbox"),
-    Route(Operations.INBOX_READ, "POST", "/inbox/read", "inbox"),
-    Route(Operations.INBOX_READ_ALL, "POST", "/inbox/read-all", "inbox"),
+_EXTENSION_ROUTES: tuple[Route, ...] = tuple(
+    Route(op.operation_id, op.method, op.path, op.resource) for op in _OP_DEFS if op.extension
 )
 
 
