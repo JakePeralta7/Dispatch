@@ -1,13 +1,12 @@
-"""Protected bearer-token injection.
-
-The token is held as a :class:`pydantic.SecretStr` and written only into the
-``Authorization`` header. It never appears in a URL, repr, log, error message or
-OpenAPI document, and this plugin's repr deliberately shows nothing about it.
-"""
+"""Protected bearer-token injection."""
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from pydantic import SecretStr
+from quoin_client.errors import ConfigurationError as _QuoinConfigurationError
+from quoin_client.plugins.builtin.auth import AuthPlugin as _QuoinAuthPlugin
 
 from ...errors import ConfigurationError
 from ..base import Plugin, PluginSlot, RequestContext
@@ -23,12 +22,16 @@ class AuthPlugin(Plugin):
     protected = True
 
     def __init__(self, token: SecretStr) -> None:
-        if not isinstance(token, SecretStr):
-            raise ConfigurationError("the bearer token must be a pydantic SecretStr")
-        self._token = token
+        try:
+            self._impl = _QuoinAuthPlugin(token)
+        except _QuoinConfigurationError as exc:
+            raise ConfigurationError(str(exc)) from exc
 
     def before_request(self, ctx: RequestContext) -> None:
-        ctx.headers.set("Authorization", f"Bearer {self._token.get_secret_value()}")
+        try:
+            self._impl.before_request(cast(Any, ctx))
+        except _QuoinConfigurationError as exc:
+            raise ConfigurationError(str(exc)) from exc
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(id={self.id!r}, token=SecretStr('**********'))"
+        return repr(self._impl)

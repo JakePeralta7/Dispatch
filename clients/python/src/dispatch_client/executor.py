@@ -24,6 +24,9 @@ from typing import Any, NoReturn
 from urllib.parse import quote
 
 from pydantic import BaseModel, ValidationError
+from quoin_client.errors import ClientError as _QuoinClientError
+from quoin_client.errors import ConfigurationError as _QuoinConfigurationError
+from quoin_client.errors import ResponseTooLargeError as _QuoinResponseTooLargeError
 
 from .errors import (
     ConfigurationError,
@@ -267,22 +270,35 @@ class _ExecutorCore:
             timeout=timeout,
         )
 
+    def _map_client_error(self, exc: Exception) -> DispatchClientError:
+        if isinstance(exc, DispatchClientError):
+            return exc
+        if isinstance(exc, _QuoinResponseTooLargeError):
+            return ProtocolError(
+                f"response exceeded the size limit: {exc}",
+                status=getattr(exc, "status", None),
+                request_id=getattr(exc, "request_id", None),
+                retryable=False,
+            )
+        if isinstance(exc, _QuoinConfigurationError):
+            return ConfigurationError(str(exc))
+        if isinstance(exc, _QuoinClientError):
+            return ProtocolError(
+                f"request setup failed: {type(exc).__name__}: {exc}",
+                status=getattr(exc, "status", None),
+                request_id=getattr(exc, "request_id", None),
+                retryable=False,
+            )
+        return PluginError(f"request setup failed: {type(exc).__name__}: {exc}")
+
     def _setup_request(self, ctx: RequestContext, operation: Operation) -> PreparedRequest:
         """Run request hooks and preparation, routing failures through _fail."""
         try:
             self._chain.before_request(ctx)
             return self._prepare(ctx, operation)
-        except DispatchClientError as setup_error:
-            # PluginError keeps its plugin_id; ConfigurationError keeps its
-            # type. _fail runs error hooks (redaction, telemetry) before raising.
-            self._fail(ctx, setup_error, attempts=0, duration_ms=0.0)
         except Exception as exc:
-            self._fail(
-                ctx,
-                PluginError(f"request setup failed: {type(exc).__name__}: {exc}"),
-                attempts=0,
-                duration_ms=0.0,
-            )
+            mapped = self._map_client_error(exc)
+            self._fail(ctx, mapped, attempts=0, duration_ms=0.0)
 
     @staticmethod
     def _map_success(
@@ -354,6 +370,37 @@ class _ExecutorCore:
             status=status,
             transport_error=transport_error,
             retry_after=retry_after,
+        )
+
+    @staticmethod
+    def _map_transport_exception(
+        operation: Operation, prepared: PreparedRequest, exc: Exception
+    ) -> DispatchClientError:
+        request_id = prepared.headers.get("X-Request-ID")
+        if isinstance(exc, DispatchClientError):
+            return exc
+        if isinstance(exc, _QuoinResponseTooLargeError):
+            return ProtocolError(
+                f"{operation.method} {operation.path} returned a response that exceeded"
+                f" the size limit: {exc}",
+                status=getattr(exc, "status", None),
+                request_id=getattr(exc, "request_id", None) or request_id,
+            )
+        if isinstance(exc, _QuoinConfigurationError):
+            return ConfigurationError(str(exc))
+        if isinstance(exc, _QuoinClientError):
+            return ProtocolError(
+                f"{operation.method} {operation.path} failed with an unmapped client error:"
+                f" {type(exc).__name__}: {exc}",
+                status=getattr(exc, "status", None),
+                request_id=getattr(exc, "request_id", None) or request_id,
+                retryable=False,
+            )
+        return TransportError(
+            f"{operation.method} {operation.path} failed before a response:"
+            f" {type(exc).__name__}: {exc}",
+            request_id=request_id,
+            retryable=True,
         )
 
     def _fail(
@@ -451,24 +498,16 @@ class SyncExecutor(_ExecutorCore):
                     response = self._transport.send(prepared)
                 except Exception as exc:
                     elapsed = self._clock() - started
-                    decision = self._retry_decision(
-                        operation, attempts=attempts, elapsed=elapsed, transport_error=True
-                    )
-                    if decision.retry:
-                        self._sleep(decision.delay or 0.0)
-                        continue
+                    mapped_exc = self._map_transport_exception(operation, prepared, exc)
+                    if mapped_exc.retryable:
+                        decision = self._retry_decision(
+                            operation, attempts=attempts, elapsed=elapsed, transport_error=True
+                        )
+                        if decision.retry:
+                            self._sleep(decision.delay or 0.0)
+                            continue
                     self._breaker.record_failure()
-                    self._fail(
-                        ctx,
-                        TransportError(
-                            f"{operation.method} {operation.path} failed before a response:"
-                            f" {type(exc).__name__}: {exc}",
-                            request_id=prepared.headers.get("X-Request-ID"),
-                            retryable=True,
-                        ),
-                        attempts=attempts,
-                        duration_ms=elapsed * 1000,
-                    )
+                    self._fail(ctx, mapped_exc, attempts=attempts, duration_ms=elapsed * 1000)
                 elapsed = self._clock() - started
                 if 200 <= response.status_code < 300:
                     self._breaker.record_success()
@@ -629,24 +668,16 @@ class AsyncExecutor(_ExecutorCore):
                     response = await self._transport.send(prepared)
                 except Exception as exc:
                     elapsed = self._clock() - started
-                    decision = self._retry_decision(
-                        operation, attempts=attempts, elapsed=elapsed, transport_error=True
-                    )
-                    if decision.retry:
-                        await self._sleep(decision.delay or 0.0)
-                        continue
+                    mapped_exc = self._map_transport_exception(operation, prepared, exc)
+                    if mapped_exc.retryable:
+                        decision = self._retry_decision(
+                            operation, attempts=attempts, elapsed=elapsed, transport_error=True
+                        )
+                        if decision.retry:
+                            await self._sleep(decision.delay or 0.0)
+                            continue
                     self._breaker.record_failure()
-                    self._fail(
-                        ctx,
-                        TransportError(
-                            f"{operation.method} {operation.path} failed before a response:"
-                            f" {type(exc).__name__}: {exc}",
-                            request_id=prepared.headers.get("X-Request-ID"),
-                            retryable=True,
-                        ),
-                        attempts=attempts,
-                        duration_ms=elapsed * 1000,
-                    )
+                    self._fail(ctx, mapped_exc, attempts=attempts, duration_ms=elapsed * 1000)
                 elapsed = self._clock() - started
                 if 200 <= response.status_code < 300:
                     self._breaker.record_success()

@@ -1,25 +1,36 @@
 """Transport protocols, httpx implementations and base-URL handling.
 
-The transport layer knows nothing about operations, retries or plugins: it
-sends a prepared request and returns a raw response. TLS verification is
-permanently on and redirects are permanently off in the httpx implementations;
-there is deliberately no constructor argument that can change either.
+The generic transport primitives come from ``quoin-client`` (redirects off,
+TLS verification on, ``trust_env`` off, cookies never replayed, bounded reads,
+redacted reprs). Dispatch keeps its own base-URL normalization, timeout/error
+taxonomy mapping and public API surface.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
+from quoin_client.errors import ConfigurationError as _QuoinConfigurationError
+from quoin_client.transport import (
+    DEFAULT_MAX_RESPONSE_BYTES,
+    MAX_TIMEOUT_SECONDS,
+    AsyncTransport,
+    PreparedRequest,
+    RawResponse,
+    SyncTransport,
+)
+from quoin_client.transport import HttpxAsyncTransport as _QuoinHttpxAsyncTransport
+from quoin_client.transport import HttpxSyncTransport as _QuoinHttpxSyncTransport
+from quoin_client.transport import Timeout as _QuoinTimeout
 
 from .errors import ConfigurationError
 
 __all__ = [
+    "DEFAULT_MAX_RESPONSE_BYTES",
     "DEFAULT_TIMEOUT",
     "MAX_TIMEOUT_SECONDS",
     "AsyncTransport",
@@ -32,18 +43,11 @@ __all__ = [
     "normalize_base_url",
 ]
 
-#: Hard ceiling for any single timeout value, including per-operation overrides.
-MAX_TIMEOUT_SECONDS = 120.0
-
-DEFAULT_MAX_CONNECTIONS = 10
-DEFAULT_MAX_KEEPALIVE_CONNECTIONS = 5
-DEFAULT_KEEPALIVE_EXPIRY = 30.0
-
 _API_PATH_RE = re.compile(r"/api/(?P<version>[^/]+)")
 
 
 @dataclass(frozen=True, slots=True)
-class Timeout:
+class Timeout(_QuoinTimeout):
     """Finite connect/read/write/pool timeouts, each bounded by ``MAX_TIMEOUT_SECONDS``.
 
     There is no "no timeout" option: every value must be a finite positive
@@ -84,119 +88,64 @@ class Timeout:
 DEFAULT_TIMEOUT = Timeout()
 
 
-@dataclass(frozen=True, slots=True)
-class PreparedRequest:
-    """A fully rendered request, ready for a transport to send."""
-
-    method: str
-    url: str
-    headers: Mapping[str, str]
-    content: bytes | None
-    timeout: Timeout
+def _map_quoin_config_error(exc: _QuoinConfigurationError) -> ConfigurationError:
+    return ConfigurationError(str(exc))
 
 
-@dataclass(frozen=True, slots=True)
-class RawResponse:
-    """An HTTP response before any Dispatch-specific interpretation."""
-
-    status_code: int
-    headers: Mapping[str, str]
-    content: bytes
-    request_id: str | None
-
-
-class SyncTransport(Protocol):
-    """Blocking transport used by the synchronous client."""
-
-    def send(self, request: PreparedRequest) -> RawResponse: ...
-
-    def close(self) -> None: ...
-
-
-class AsyncTransport(Protocol):
-    """Awaitable transport used by the asynchronous client."""
-
-    async def send(self, request: PreparedRequest) -> RawResponse: ...
-
-    async def aclose(self) -> None: ...
-
-
-class HttpxSyncTransport:
+class HttpxSyncTransport(_QuoinHttpxSyncTransport):
     """Synchronous transport backed by ``httpx.Client``.
 
-    Connection pooling is enabled; redirects are never followed and TLS
-    verification is always on.
+    Delegates to quoin-client's transport for security defaults (redirects off,
+    TLS verification on, trust_env off, no cookies, bounded response reads).
     """
 
     def __init__(
         self,
         *,
-        max_connections: int = DEFAULT_MAX_CONNECTIONS,
-        max_keepalive_connections: int = DEFAULT_MAX_KEEPALIVE_CONNECTIONS,
-        keepalive_expiry: float = DEFAULT_KEEPALIVE_EXPIRY,
+        max_connections: int = 10,
+        max_keepalive_connections: int = 5,
+        keepalive_expiry: float = 30.0,
+        max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+        httpx_transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._client = httpx.Client(
-            follow_redirects=False,
-            verify=True,
-            limits=httpx.Limits(
+        try:
+            super().__init__(
                 max_connections=max_connections,
                 max_keepalive_connections=max_keepalive_connections,
                 keepalive_expiry=keepalive_expiry,
-            ),
-        )
-
-    def send(self, request: PreparedRequest) -> RawResponse:
-        http_request = httpx.Request(
-            method=request.method,
-            url=request.url,
-            headers=dict(request.headers),
-            content=request.content,
-        )
-        http_request.extensions["timeout"] = request.timeout.as_httpx().as_dict()
-        response = self._client.send(http_request, follow_redirects=False)
-        return _raw_response(response)
-
-    def close(self) -> None:
-        self._client.close()
+                max_response_bytes=max_response_bytes,
+                httpx_transport=httpx_transport,
+            )
+        except _QuoinConfigurationError as exc:
+            raise _map_quoin_config_error(exc) from exc
 
 
-class HttpxAsyncTransport:
+class HttpxAsyncTransport(_QuoinHttpxAsyncTransport):
     """Asynchronous transport backed by ``httpx.AsyncClient``.
 
-    Connection pooling is enabled; redirects are never followed and TLS
-    verification is always on.
+    Delegates to quoin-client's transport for security defaults (redirects off,
+    TLS verification on, trust_env off, no cookies, bounded response reads).
     """
 
     def __init__(
         self,
         *,
-        max_connections: int = DEFAULT_MAX_CONNECTIONS,
-        max_keepalive_connections: int = DEFAULT_MAX_KEEPALIVE_CONNECTIONS,
-        keepalive_expiry: float = DEFAULT_KEEPALIVE_EXPIRY,
+        max_connections: int = 10,
+        max_keepalive_connections: int = 5,
+        keepalive_expiry: float = 30.0,
+        max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+        httpx_async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._client = httpx.AsyncClient(
-            follow_redirects=False,
-            verify=True,
-            limits=httpx.Limits(
+        try:
+            super().__init__(
                 max_connections=max_connections,
                 max_keepalive_connections=max_keepalive_connections,
                 keepalive_expiry=keepalive_expiry,
-            ),
-        )
-
-    async def send(self, request: PreparedRequest) -> RawResponse:
-        http_request = httpx.Request(
-            method=request.method,
-            url=request.url,
-            headers=dict(request.headers),
-            content=request.content,
-        )
-        http_request.extensions["timeout"] = request.timeout.as_httpx().as_dict()
-        response = await self._client.send(http_request, follow_redirects=False)
-        return _raw_response(response)
-
-    async def aclose(self) -> None:
-        await self._client.aclose()
+                max_response_bytes=max_response_bytes,
+                httpx_async_transport=httpx_async_transport,
+            )
+        except _QuoinConfigurationError as exc:
+            raise _map_quoin_config_error(exc) from exc
 
 
 def normalize_base_url(url: str, *, allow_insecure_http: bool = False) -> str:
@@ -233,8 +182,6 @@ def normalize_base_url(url: str, *, allow_insecure_http: bool = False) -> str:
             )
         if path != path[: match.end()]:
             raise ConfigurationError("base URL must end at /api/v1, not at an API resource path")
-        # Preserve any deployment prefix before /api/v1 (for example
-        # ``/dispatch/api/v1`` -> ``/dispatch/api/v1``).
         normalized_path = f"{path[: match.start()]}/api/v1"
     elif path:
         normalized_path = f"{path}/api/v1"
@@ -242,12 +189,3 @@ def normalize_base_url(url: str, *, allow_insecure_http: bool = False) -> str:
         normalized_path = "/api/v1"
 
     return urlunsplit((parts.scheme, parts.netloc, normalized_path, "", ""))
-
-
-def _raw_response(response: httpx.Response) -> RawResponse:
-    return RawResponse(
-        status_code=response.status_code,
-        headers=dict(response.headers),
-        content=response.content,
-        request_id=response.headers.get("x-request-id"),
-    )

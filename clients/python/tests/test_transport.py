@@ -10,7 +10,6 @@ import httpx
 import pytest
 from fakes import make_request
 
-import dispatch_client.transport as transport_module
 from dispatch_client.errors import ConfigurationError
 from dispatch_client.testing import FakeTransport, RecordedTransport, make_response
 from dispatch_client.transport import (
@@ -36,6 +35,18 @@ class _StubResponse:
         self.headers = httpx.Headers(headers or {})
         self.content = content
 
+    def iter_bytes(self):
+        yield self.content
+
+    async def aiter_bytes(self):
+        yield self.content
+
+    def close(self) -> None:
+        pass
+
+    async def aclose(self) -> None:
+        pass
+
 
 class _StubSyncClient:
     last_kwargs: dict[str, Any] = {}
@@ -46,6 +57,7 @@ class _StubSyncClient:
         self.sent: list[tuple[httpx.Request, dict[str, Any]]] = []
         self.closed = False
         self.response = _StubResponse(200, {"x-request-id": "req-77"}, b'{"ok": true}')
+        self.cookies = httpx.Cookies()
         _StubSyncClient.last_kwargs = kwargs
         _StubSyncClient.instances.append(self)
 
@@ -66,6 +78,7 @@ class _StubAsyncClient:
         self.sent: list[tuple[httpx.Request, dict[str, Any]]] = []
         self.closed = False
         self.response = _StubResponse(201, {"x-request-id": "req-88"}, b'{"id": 1}')
+        self.cookies = httpx.Cookies()
         _StubAsyncClient.last_kwargs = kwargs
         _StubAsyncClient.instances.append(self)
 
@@ -78,7 +91,9 @@ class _StubAsyncClient:
 
 
 def test_httpx_sync_transport_is_pooled_and_hardened(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(transport_module.httpx, "Client", _StubSyncClient)
+    import quoin_client.transport as quoin_transport_module
+
+    monkeypatch.setattr(quoin_transport_module.httpx, "Client", _StubSyncClient)
     transport = HttpxSyncTransport(
         max_connections=7, max_keepalive_connections=3, keepalive_expiry=12.5
     )
@@ -100,7 +115,7 @@ def test_httpx_sync_transport_is_pooled_and_hardened(monkeypatch: pytest.MonkeyP
     assert str(sent_request.url) == request.url
     assert sent_request.headers["accept"] == "application/json"
     assert sent_request.extensions["timeout"]["read"] == 9
-    assert send_kwargs == {"follow_redirects": False}
+    assert send_kwargs == {"stream": True, "follow_redirects": False}
     assert raw == RawResponse(
         status_code=200,
         headers={"x-request-id": "req-77"},
@@ -115,7 +130,9 @@ def test_httpx_sync_transport_is_pooled_and_hardened(monkeypatch: pytest.MonkeyP
 async def test_httpx_async_transport_is_pooled_and_hardened(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(transport_module.httpx, "AsyncClient", _StubAsyncClient)
+    import quoin_client.transport as quoin_transport_module
+
+    monkeypatch.setattr(quoin_transport_module.httpx, "AsyncClient", _StubAsyncClient)
     transport = HttpxAsyncTransport(max_connections=4, max_keepalive_connections=2)
 
     kwargs = _StubAsyncClient.last_kwargs
@@ -131,7 +148,7 @@ async def test_httpx_async_transport_is_pooled_and_hardened(
     assert sent_request.method == "POST"
     assert sent_request.content == b"{}"
     assert sent_request.extensions["timeout"]["write"] == 7
-    assert send_kwargs == {"follow_redirects": False}
+    assert send_kwargs == {"stream": True, "follow_redirects": False}
     assert raw.request_id == "req-88"
 
     await transport.aclose()
