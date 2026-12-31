@@ -410,6 +410,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dev/CI tooling now uses `quoin-devtools==0.1.0`: `scripts/migration_lint.py`
+  delegates AST rules, waivers, exemption checks and the CLI to
+  `quoin_devtools.migration_lint` (Dispatch keeps its repo-anchored path
+  config and `alembic/migration_lint_exemptions.toml` registry), and
+  `tests/test_ci_parity.py` uses `quoin_devtools.ci_parity` for workflow/step
+  parsing and parity comparison while retaining its Android/Windows host
+  checks. `tools/verify.py` and the workflow/verify command lists are unchanged.
 - Shared package pins advanced to `quoin-metrics==0.2.0` and
   `quoin-backup==0.2.0`: the HTTP RED middleware now passes Dispatch's bounded
   full-template resolver through the shared `route_resolver` hook (no host

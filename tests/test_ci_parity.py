@@ -1,121 +1,38 @@
 """CI parity: the commands in `tools/verify.py` and `ci.yml` must match.
 
-The check is mechanical and bidirectional: parse the `run:` values out of
-`.github/workflows/ci.yml` (inline values and `|` block scalars), extract
-the command strings from the `COMMANDS` table in `tools/verify.py`, and
-require the normalized sets to be equal. Adding a step to either file
-without mirroring it in the other therefore fails this test.
+Workflow/job/step parsing and command comparison come from the exact-pinned
+`quoin_devtools.ci_parity` package. This file keeps Dispatch's host invariants:
+the bidirectional parity gate (including working directories and CI-only
+Android steps), Android path filtering/SDK detection, and Windows Git Bash
+selection from `tools/verify.py`.
 """
 
 from __future__ import annotations
 
-import ast
-import re
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from quoin_devtools.ci_parity import (
+    assert_ci_parity,
+    check_ci_parity,
+    extract_commands_ast,
+    parse_workflow_commands,
+    parse_workflow_steps,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CI_PATH = ROOT / ".github" / "workflows" / "ci.yml"
 VERIFY_PATH = ROOT / "tools" / "verify.py"
 
-_RUN_LINE = re.compile(r"^(?P<prefix>[ ]*(?:-[ ]+)?)run:(?:[ ]+(?P<value>.*?))?[ ]*$")
-_BLOCK_MARKERS = {"|", "|-", "|+", ">", ">-", ">+"}
-
-
-def _normalize(text: str) -> str:
-    return " ".join(text.split())
-
-
-def _normalized_set(commands: list[str]) -> set[str]:
-    return {_normalize(command) for command in commands if _normalize(command)}
-
-
-def _missing(commands: list[str], available: set[str]) -> list[str]:
-    return [command for command in commands if _normalize(command) not in available]
-
-
-def _block_scalar(lines: list[str], start: int, parent_indent: int) -> tuple[str, int]:
-    collected: list[str] = []
-    block_indent: int | None = None
-    index = start
-    while index < len(lines):
-        raw = lines[index]
-        if not raw.strip():
-            collected.append("")
-            index += 1
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        if block_indent is None:
-            if indent <= parent_indent:
-                break
-            block_indent = indent
-        elif indent < block_indent and indent <= parent_indent:
-            break
-        collected.append(raw[block_indent:] if indent >= block_indent else raw.strip())
-        index += 1
-    while collected and not collected[-1]:
-        collected.pop()
-    return "\n".join(collected), index
-
-
-def _run_commands(ci_text: str) -> list[str]:
-    lines = ci_text.splitlines()
-    commands: list[str] = []
-    index = 0
-    while index < len(lines):
-        match = _RUN_LINE.match(lines[index])
-        if match is None:
-            index += 1
-            continue
-        value = match.group("value")
-        if value is None or value in _BLOCK_MARKERS:
-            block, index = _block_scalar(lines, index + 1, len(match.group("prefix")))
-            if block.strip():
-                commands.append(block)
-        else:
-            commands.append(value)
-            index += 1
-    return commands
-
-
-def _verify_commands(verify_text: str) -> list[str]:
-    """Pull the command string (last element) out of each COMMANDS tuple."""
-    tree = ast.parse(verify_text)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.AnnAssign | ast.Assign):
-            continue
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not any(isinstance(t, ast.Name) and t.id == "COMMANDS" for t in targets):
-            continue
-        value = node.value
-        if not isinstance(value, ast.List):
-            continue
-        commands: list[str] = []
-        for entry in value.elts:
-            if isinstance(entry, ast.Tuple) and entry.elts:
-                last = entry.elts[-1]
-                if isinstance(last, ast.Constant) and isinstance(last.value, str):
-                    commands.append(last.value)
-        return commands
-    raise AssertionError("no COMMANDS table found in tools/verify.py")
-
 
 def test_verify_and_ci_commands_match() -> None:
-    ci_commands = _run_commands(CI_PATH.read_text(encoding="utf-8"))
-    verify_commands = _verify_commands(VERIFY_PATH.read_text(encoding="utf-8"))
+    ci_commands = parse_workflow_commands(CI_PATH.read_text(encoding="utf-8"))
+    verify_steps = extract_commands_ast(VERIFY_PATH.read_text(encoding="utf-8"))
     assert ci_commands, "parsed no run: commands from ci.yml"
-    assert verify_commands, "parsed no commands from tools/verify.py"
-
-    ci_set = _normalized_set(ci_commands)
-    verify_set = _normalized_set(verify_commands)
-    problems: list[str] = []
-    for label, commands, available in (
-        ("in tools/verify.py but missing from .github/workflows/ci.yml", verify_commands, ci_set),
-        ("in .github/workflows/ci.yml but missing from tools/verify.py", ci_commands, verify_set),
-    ):
-        missing = _missing(commands, available)
-        if missing:
-            problems.append(label + ":\n" + "\n".join(missing))
-    assert not problems, "CI/verify command drift:\n" + "\n".join(problems)
+    assert verify_steps, "parsed no commands from tools/verify.py"
+    report = assert_ci_parity([CI_PATH], VERIFY_PATH)
+    assert report.ok
 
 
 def test_parser_handles_multiline_block_scalars() -> None:
@@ -128,24 +45,63 @@ def test_parser_handles_multiline_block_scalars() -> None:
         "            second line\n"
         "      - run: third\n"
     )
-    assert _run_commands(sample) == ["first line\n  second line", "third"]
+    assert parse_workflow_commands(sample) == ["first line\n  second line", "third"]
 
 
-def test_added_ci_command_is_reported_missing() -> None:
+def test_added_ci_command_is_reported_missing(tmp_path: Path) -> None:
     """Demonstrate the red path without mutating the committed ci.yml."""
-    ci_text = CI_PATH.read_text(encoding="utf-8") + "\n        run: uv run a-brand-new-step\n"
-    verify_set = _normalized_set(_verify_commands(VERIFY_PATH.read_text(encoding="utf-8")))
-    assert _missing(_run_commands(ci_text), verify_set) == ["uv run a-brand-new-step"]
-
-
-def test_verify_command_without_ci_step_is_reported_missing() -> None:
-    # count=1: the backend and dispatch-mcp jobs both run `uv lock --check`,
-    # and only the first replacement creates a verify-only command.
-    verify_text = VERIFY_PATH.read_text(encoding="utf-8").replace(
-        '"uv lock --check"', '"uv lock --check --brand-new"', 1
+    original = CI_PATH.read_text(encoding="utf-8")
+    step = "      - name: Lockfile is current\n        run: uv lock --check\n"
+    assert step in original
+    mutated = tmp_path / "ci.yml"
+    mutated.write_text(
+        original.replace(
+            step,
+            "      - name: Brand new check\n        run: uv run a-brand-new-step\n" + step,
+            1,
+        ),
+        encoding="utf-8",
     )
-    ci_set = _normalized_set(_run_commands(CI_PATH.read_text(encoding="utf-8")))
-    assert _missing(_verify_commands(verify_text), ci_set) == ["uv lock --check --brand-new"]
+    report = check_ci_parity([mutated], VERIFY_PATH)
+    assert not report.ok
+    assert [entry.command for entry in report.missing_in_verify] == ["uv run a-brand-new-step"]
+    assert report.missing_in_workflow == ()
+
+
+def test_verify_command_without_ci_step_is_reported_missing(tmp_path: Path) -> None:
+    # count=1: the backend, dispatch-mcp and dispatch-client jobs all run
+    # `uv lock --check`; only the first replacement creates a verify-only
+    # command for the default working directory.
+    original = VERIFY_PATH.read_text(encoding="utf-8")
+    assert '"uv lock --check"' in original
+    mutated = tmp_path / "verify.py"
+    mutated.write_text(
+        original.replace('"uv lock --check"', '"uv lock --check --brand-new"', 1),
+        encoding="utf-8",
+    )
+    report = check_ci_parity([CI_PATH], mutated)
+    assert not report.ok
+    assert [entry.command for entry in report.missing_in_workflow] == [
+        "uv lock --check --brand-new"
+    ]
+
+
+def test_working_directory_drift_is_reported_missing(tmp_path: Path) -> None:
+    original = CI_PATH.read_text(encoding="utf-8")
+    assert "        working-directory: web\n" in original
+    mutated = tmp_path / "ci.yml"
+    mutated.write_text(
+        original.replace(
+            "        working-directory: web\n",
+            "        working-directory: apps/web\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    report = check_ci_parity([mutated], VERIFY_PATH)
+    assert not report.ok
+    assert [entry.cwd for entry in report.missing_in_workflow] == ["web"]
+    assert [entry.cwd for entry in report.missing_in_verify] == ["apps/web"]
 
 
 def test_android_job_is_path_filtered_and_mirrored() -> None:
@@ -157,6 +113,13 @@ def test_android_job_is_path_filtered_and_mirrored() -> None:
     assert "bash scripts/check.sh" in verify_text
     # F2: an unavailable SDK is a loud incomplete, never a silent pass.
     assert "SKIPPED: Android SDK not installed" in verify_text
+
+    ci_steps = {step.name: step for step in parse_workflow_steps(ci_text) if step.name is not None}
+    assert ci_steps["Android check"].job == "android"
+    assert ci_steps["Android check"].cwd == "android"
+    assert ci_steps["Detect Android changes"].job == "changes"
+    verify_steps = {step.name: step for step in extract_commands_ast(verify_text)}
+    assert verify_steps["Android check"].cwd == "android"
 
 
 def _load_verify():  # noqa: ANN202 - test helper
@@ -182,3 +145,23 @@ def test_android_sdk_detection(monkeypatch, tmp_path) -> None:
     android.mkdir()
     (android / "local.properties").write_text(f"sdk.dir={tmp_path}\n", encoding="utf-8")
     assert module._android_sdk_available() is True
+
+
+def test_android_check_command_prefers_git_bash_on_windows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _load_verify()
+    monkeypatch.setattr(module, "os", SimpleNamespace(name="posix"))
+    assert module._android_check_command("bash scripts/check.sh") == "bash scripts/check.sh"
+
+    monkeypatch.setattr(module, "os", SimpleNamespace(name="nt"))
+    git_bash = tmp_path / "bash.exe"
+    git_bash.write_text("", encoding="utf-8")
+    monkeypatch.setattr(module, "_GIT_BASH_CANDIDATES", (str(git_bash),))
+    assert module._android_check_command("bash scripts/check.sh") == (
+        f'"{git_bash}" scripts/check.sh'
+    )
+    monkeypatch.setattr(module, "_GIT_BASH_CANDIDATES", (str(tmp_path / "missing.exe"),))
+    assert module._android_check_command("bash scripts/check.sh") == (
+        "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1"
+    )
