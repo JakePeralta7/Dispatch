@@ -7,6 +7,19 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ## [Unreleased]
 
+### Changed
+
+- Dev tooling now uses exact-pinned `quoin-devtools==0.1.0`:
+  `scripts/generate_models.py` delegates deterministic codegen invocation,
+  isolated ruff formatting and freshness checks to `quoin_devtools.client` (the
+  script gains `--check`, which reports the shared stale stderr hint or current
+  stdout line), and `scripts/check_openapi_contract.py` uses the shared report,
+  schema-index, path-parameter and generated-model check helpers. The contract
+  check now also accepts path parameters declared at the path-item level as
+  well as on the operation (shared helper) and uses the shared "contract"
+  failure wording. The runtime package, dependencies and committed
+  `models/_generated.py` are unchanged.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

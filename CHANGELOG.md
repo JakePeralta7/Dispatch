@@ -410,6 +410,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- OpenAPI export/check and Python client tooling now use exact-pinned
+  `quoin-devtools==0.1.0`: `app/__main__.py` delegates deterministic JSON
+  rendering, LF-normalized writes and `export-openapi --check` freshness to
+  `quoin_devtools.openapi.export_openapi` (imported lazily so serving
+  `python -m app` never needs the dev-only package) while keeping the app
+  import and repo-anchored `contracts/openapi-v1.json` path (committed contract
+  output is unchanged), and `tests/test_openapi_freshness.py` uses the shared
+  render/check helpers. `export-openapi --check` now emits the shared status:
+  `wrote ...` on write, `<path> is up to date` on success, and the generic
+  stale hint on stderr with exit 1 when stale. `clients/python/scripts/generate_models.py`
+  delegates generator invocation, isolated ruff formatting and freshness checks
+  to `quoin_devtools.client` (adds `--check` with shared stale/current status;
+  generator options and committed `_generated.py` are unchanged), and
+  `clients/python/scripts/check_openapi_contract.py` delegates `ContractReport`,
+  schema normalization/indexing, ref/path-parameter checks, snapshot operation
+  enumeration and generated-model required-field checks while keeping the
+  Dispatch registry, `/api/v1` prefix, snapshot path and model policies. Path
+  parameters declared at the path-item level are now accepted alongside
+  operation-level declarations (shared helper), and failure wording uses the
+  shared "contract operation"/"contract schema" phrasing. `clients/python` adds
+  the same exact dev pin and lock entry. The dispatch-client wheel checks in CI,
+  `tools/verify.py` and `publish-dispatch-client.yml` now run the shared
+  `quoin-check-wheel` CLI (wheel and sdist metadata/contents) instead of inline
+  `python -c` scans. Android/frontend/Node tooling and the testing guards are
+  unchanged in this migration.
 - `tools/verify.py` now delegates its generic argv step runner and throwaway
   PostgreSQL test-database context to exact-pinned `quoin-devtools==0.1.0`
   (`quoin_devtools.verify`): `COMMANDS` remains Dispatch's literal table and is

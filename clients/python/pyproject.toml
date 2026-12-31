@@ -30,6 +30,11 @@ dev = [
     "mypy>=2.4,<3",
     "import-linter>=2.17,<3",
     "datamodel-code-generator",
+    # Shared dev tooling for deterministic model codegen, contract-check
+    # building blocks and wheel/sdist inspection, exact-pinned (zero core
+    # dependencies). Dispatch keeps its generator paths/options, operation
+    # registry, contract policies and release metadata.
+    "quoin-devtools==0.1.0",
 ]
 
 [build-system]

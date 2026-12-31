@@ -111,16 +111,7 @@ COMMANDS: list[tuple[str, ...]] = [
     ),
     ("dispatch-client test", "clients/python", "uv run pytest -q"),
     ("dispatch-client build (no sources)", "clients/python", "uv build --no-sources"),
-    (
-        "dispatch-client wheel contents",
-        "clients/python",
-        'python -c "import glob, re, sys, zipfile; '
-        "wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; "
-        "names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; "
-        "bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; "
-        "print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); "
-        "sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)\"",
-    ),
+    ("dispatch-client wheel contents", "clients/python", "uv run quoin-check-wheel"),
     # Android subproject (android/): the CI job is path-filtered by the
     # `changes` job, then installs SDK packages and runs the one check.
     (

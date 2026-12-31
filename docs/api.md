@@ -3,17 +3,21 @@
 ## Canonical contract and generated surfaces
 
 The committed canonical API contract is `contracts/openapi-v1.json`. Export it
-with `python -m app export-openapi` (or `uv run python -m app export-openapi`);
-`python -m app export-openapi --check` fails when the file is stale. Generated
-consumers are produced from the same file and guarded by freshness checks:
+with `python -m app export-openapi` (or `uv run python -m app export-openapi`),
+which prints `wrote <path>`. `python -m app export-openapi --check` prints
+`<path> is up to date` when current and fails (exit 1, with the shared generic
+stale hint on stderr) when the file is stale. Generated consumers are produced
+from the same file and guarded by freshness checks:
 
 - web types: `pnpm --dir web run gen:api` / `pnpm --dir web run check:api`
   writes and diffs `web/src/api/schema.d.ts` and
   `contracts/openapi-v1.json`;
 - Python client wire models: `cd clients/python && uv run python
-  scripts/generate_models.py` writes `src/dispatch_client/models/_generated.py`;
-  `uv run python scripts/check_openapi_contract.py` cross-checks the registry
-  against the contract;
+  scripts/generate_models.py` writes `src/dispatch_client/models/_generated.py`
+  (`--check` verifies the committed file is current and reports shared
+  stale/current status); `uv run python scripts/check_openapi_contract.py`
+  cross-checks the registry against the contract (path parameters declared at
+  either path-item or operation level are accepted);
 - Android DTO contract guard: `OpenApiContractTest` reads
   `contracts/openapi-v1.json` plus `contract/consumed-api.json` in the JVM test
   suite.

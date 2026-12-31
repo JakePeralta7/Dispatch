@@ -55,12 +55,12 @@ jobs:
       - name: Build (no local sources)
         working-directory: clients/python
         run: uv build --no-sources
-      # Fail the build if the wheel carries tests, caches, dotenv files or
-      # the lockfile: only the package itself may reach PyPI.
+      # Fail the build if the wheel/sdist carries tests, caches, dotenv files
+      # or the lockfile: only the package itself may reach PyPI. Generic
+      # distribution inspection comes from the pinned quoin-devtools CLI.
       - name: Inspect distributions
         working-directory: clients/python
-        run: |
-          python -c "import glob, re, sys, zipfile; wheels = glob.glob('dist/*.whl'); assert wheels, 'no wheel found in dist/'; names = [n for w in wheels for n in zipfile.ZipFile(w).namelist()]; bad = [n for n in names if re.search(r'tests/|__pycache__|[.]env|uv[.]lock', n)]; print(f'inspected {len(wheels)} wheel(s): {len(names)} entries'); sys.exit(f'forbidden wheel entries: {bad}' if bad else 0)"
+        run: uv run --frozen quoin-check-wheel
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dispatch-client-dist

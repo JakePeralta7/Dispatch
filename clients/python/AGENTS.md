@@ -24,9 +24,11 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
   the registry against `contracts/openapi-v1.json` (registered-but-missing is a failure,
   snapshot-but-unregistered is a warning).
 - Tests: `uv run pytest -q` (no network, no real sleeps).
-- Regenerate wire models: `uv run python scripts/generate_models.py`; commit the
-  result and keep `git diff --exit-code -- src/dispatch_client/models/_generated.py`
-  clean.
+- Regenerate wire models: `uv run python scripts/generate_models.py`; add
+  `--check` to verify freshness without rewriting. Commit the result and keep
+  `git diff --exit-code -- src/dispatch_client/models/_generated.py` clean.
+- Inspect built distributions: `uv run quoin-check-wheel` (after
+  `uv build --no-sources`) validates the wheel and sdist shape/metadata.
 - Build: `uv build --no-sources`.
 
 ## Layout
@@ -53,9 +55,11 @@ like `mcp/dispatch-mcp`. It is **not** a uv workspace member: do not add
 - `src/dispatch_client/client.py` -- `DispatchClient` / `AsyncDispatchClient`.
 - `src/dispatch_client/testing.py` -- fake transports for consumers' tests.
 - `scripts/generate_models.py` -- reads `../../contracts/openapi-v1.json`, writes
-  `models/_generated.py`.
+  `models/_generated.py`; generic invocation/formatting/freshness come from
+  `quoin_devtools.client`.
 - `scripts/check_openapi_contract.py` -- registry vs `contracts/openapi-v1.json`
-  coverage, path parameters and model/required-field checks.
+  coverage, path parameters and model/required-field checks via shared
+  `quoin_devtools.client` helpers.
 
 Layering (enforced by import-linter): models at the bottom, then errors,
 transport, registry/plugins/pagination, executor, resources, client. `models`
@@ -79,9 +83,9 @@ with Trusted Publishing after the `pypi-dispatch-client` environment is
 approved; there is no API token anywhere. The workflow is
 `.github/workflows/publish-dispatch-client.yml`: it gates on the reusable
 `ci.yml`, rebuilds the wheel from the tag (`uv build --no-sources`), checks the
-tag against `pyproject.toml`'s `version` and the wheel contents, uploads the
-artifact, and publishes it from an environment-protected job that never
-checks out source. The tag must match `pyproject.toml`'s `version`. SemVer:
+tag against `pyproject.toml`'s `version` and inspects the built wheel/sdist
+with the pinned `quoin-check-wheel` CLI, uploads the artifact, and publishes it
+from an environment-protected job that never checks out source. The tag must match `pyproject.toml`'s `version`. SemVer:
 the client major equals the API path major, minor adds operations, patch
 fixes. Never delete a release -- yank it and publish a patch (PEP 592). The
 changelog entry ships in the same change as the code.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -11,6 +10,9 @@ import uvicorn
 from app.config import Settings
 from app.logging_config import uvicorn_log_config
 from app.main import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+OPENAPI_PATH = ROOT / "contracts" / "openapi-v1.json"
 
 
 def main() -> int:
@@ -33,28 +35,28 @@ def main() -> int:
 
 
 def export_openapi(*, check: bool = False) -> int:
-    """Write deterministic ``contracts/openapi-v1.json`` (sorted keys, indent 2).
+    """Write or freshness-check deterministic ``contracts/openapi-v1.json``.
 
     The web UI's generated TypeScript types (``web/src/api/schema.d.ts``)
     are built from this file by ``pnpm --dir web gen:api``; the verify
-    freshness gate regenerates both and fails on any diff. With
-    ``check=True`` the file is compared instead of written (exit 1 when
-    stale). The target path derives from this file's location, so the
-    command works from any cwd.
+    freshness gate regenerates both and fails on any diff. Rendering,
+    LF-normalized writes and the ``--check`` exit status come from the
+    exact-pinned ``quoin_devtools.openapi.export_openapi`` helper; Dispatch
+    keeps its app import and repo-anchored contract path. That dev-only helper
+    is imported lazily inside this function so serving the app (``python -m
+    app``) never requires ``quoin-devtools`` in a production ``--no-dev`` image.
+    The target path derives from this file's location, so the command works
+    from any cwd.
     """
+    from quoin_devtools.openapi import export_openapi as shared_export_openapi
+
     from app.main import app as fastapi_app
 
-    target = Path(__file__).resolve().parents[1] / "contracts" / "openapi-v1.json"
-    rendered = json.dumps(fastapi_app.openapi(), indent=2, sort_keys=True) + "\n"
-    if check:
-        stored = target.read_text(encoding="utf-8") if target.exists() else ""
-        if stored != rendered:
-            print(f"{target} is stale; run `python -m app export-openapi`.")
-            return 1
-        return 0
-    target.write_text(rendered, encoding="utf-8", newline="\n")
-    print(f"wrote {target}")
-    return 0
+    return shared_export_openapi(
+        OPENAPI_PATH,
+        load_app=lambda: fastapi_app,
+        check=check,
+    )
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from pydantic import BaseModel
+from quoin_devtools.client import ContractReport as SharedContractReport
 
 from dispatch_client.operations import default_registry
 from dispatch_client.registry import OperationRegistry
@@ -105,7 +106,7 @@ def test_path_parameter_not_declared_in_snapshot_is_a_failure(registry, snapshot
     broken["paths"]["/api/v1/tasks/{task_id}"]["get"].pop("parameters")
     report = check(registry, broken)
     assert any(
-        "path parameter 'task_id' is not declared in the snapshot operation" in failure
+        "path parameter 'task_id' is not declared in the contract operation" in failure
         for failure in report.failures
     )
 
@@ -144,3 +145,18 @@ def test_report_lists_execute_only_operations(registry, snapshot) -> None:
     report = check(registry, snapshot)
     text = contract.format_report(report, registry)
     assert "execute()-only: comments.create, comments.list" in text
+
+
+def test_script_delegates_generic_contract_helpers_to_quoin_devtools() -> None:
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert "from quoin_devtools.client import" in source
+    assert contract.ContractReport is SharedContractReport
+    for duplicate in (
+        "class ContractReport",
+        "def _normalize",
+        "def _schema_index",
+        "def _resolve_ref",
+        "def _declared_path_parameters",
+        "HTTP_METHODS =",
+    ):
+        assert duplicate not in source, duplicate

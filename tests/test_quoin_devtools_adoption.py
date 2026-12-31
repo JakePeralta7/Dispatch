@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
+import subprocess
+import sys
+import textwrap
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,6 +28,13 @@ ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_LINT_SCRIPT = ROOT / "scripts" / "migration_lint.py"
 CI_PARITY_TEST = ROOT / "tests" / "test_ci_parity.py"
 VERIFY_SCRIPT = ROOT / "tools" / "verify.py"
+OPENAPI_ENTRYPOINT = ROOT / "app" / "__main__.py"
+OPENAPI_FRESHNESS_TEST = ROOT / "tests" / "test_openapi_freshness.py"
+CLIENT_DIR = ROOT / "clients" / "python"
+CLIENT_GENERATE_SCRIPT = CLIENT_DIR / "scripts" / "generate_models.py"
+CLIENT_CONTRACT_SCRIPT = CLIENT_DIR / "scripts" / "check_openapi_contract.py"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+PUBLISH_CLIENT_WORKFLOW = ROOT / ".github" / "workflows" / "publish-dispatch-client.yml"
 
 
 def _load_verify() -> ModuleType:
@@ -308,3 +318,121 @@ def test_verify_postgres_database_rejects_non_postgres_env_url_without_docker_or
             pytest.fail("_postgres_database must not yield a non-PostgreSQL URL")
     assert "secret" not in str(error.value)
     assert not (tmp_path / "compose.yaml").exists()
+
+
+def test_quoin_devtools_client_pin_and_pypi_lock() -> None:
+    project = tomllib.loads((CLIENT_DIR / "pyproject.toml").read_text(encoding="utf-8"))
+    dev_dependencies = project["dependency-groups"]["dev"]
+    quoin = [
+        dependency
+        for dependency in dev_dependencies
+        if dependency.lower().replace("_", "-").startswith("quoin-devtools")
+    ]
+    assert quoin == ["quoin-devtools==0.1.0"]
+    lock = tomllib.loads((CLIENT_DIR / "uv.lock").read_text(encoding="utf-8"))
+    packages = [entry for entry in lock["package"] if entry["name"] == "quoin-devtools"]
+    assert len(packages) == 1
+    package = packages[0]
+    assert package["version"] == "0.1.0"
+    assert package["source"] == {"registry": "https://pypi.org/simple"}
+    assert package.get("dependencies", []) == []
+    assert package["wheels"], "clients/python/uv.lock carries no hashed quoin-devtools wheel"
+
+
+def test_openapi_export_delegates_render_check_to_shared_package(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import app.__main__ as entrypoint
+
+    source = OPENAPI_ENTRYPOINT.read_text(encoding="utf-8")
+    assert "from quoin_devtools.openapi import" in source
+    assert "json.dumps" not in source
+    assert "rendered =" not in source
+
+    freshness = OPENAPI_FRESHNESS_TEST.read_text(encoding="utf-8")
+    assert "from quoin_devtools.openapi import" in freshness
+    assert "json.dumps" not in freshness
+
+    target = tmp_path / "openapi.json"
+    monkeypatch.setattr(entrypoint, "OPENAPI_PATH", target)
+    assert entrypoint.export_openapi() == 0
+    written = target.read_text(encoding="utf-8")
+    assert '"openapi"' in written
+    assert entrypoint.export_openapi(check=True) == 0
+    assert target.read_text(encoding="utf-8") == written
+
+    stale = written + " "
+    target.write_text(stale, encoding="utf-8")
+    assert entrypoint.export_openapi(check=True) == 1
+    assert target.read_text(encoding="utf-8") == stale
+    capsys.readouterr()
+
+
+def test_client_scripts_delegate_generic_helpers_to_shared_package() -> None:
+    generate = CLIENT_GENERATE_SCRIPT.read_text(encoding="utf-8")
+    assert "from quoin_devtools.client import" in generate
+    for duplicate in (
+        "def build_command",
+        "def _ruff",
+        "DEFAULT_GENERATOR_OPTIONS",
+        "datamodel_code_generator",
+    ):
+        assert duplicate not in generate, duplicate
+
+    contract = CLIENT_CONTRACT_SCRIPT.read_text(encoding="utf-8")
+    assert "from quoin_devtools.client import" in contract
+    for duplicate in (
+        "class ContractReport",
+        "def _normalize",
+        "def _schema_index",
+        "def _resolve_ref",
+        "def _declared_path_parameters",
+    ):
+        assert duplicate not in contract, duplicate
+
+
+def test_client_wheel_checks_use_shared_distribution_cli() -> None:
+    ci = CI_WORKFLOW.read_text(encoding="utf-8")
+    assert "run: uv run quoin-check-wheel" in ci
+    assert "forbidden wheel entries" not in ci
+
+    publish = PUBLISH_CLIENT_WORKFLOW.read_text(encoding="utf-8")
+    assert "run: uv run --frozen quoin-check-wheel" in publish
+    assert "forbidden wheel entries" not in publish
+
+    verify = _load_verify()
+    steps = {step.name: step for step in verify.parse_steps(verify.COMMANDS)}
+    assert steps["dispatch-client wheel contents"].cwd == "clients/python"
+    assert steps["dispatch-client wheel contents"].command == "uv run quoin-check-wheel"
+
+
+def test_app_entrypoint_import_does_not_require_dev_only_package() -> None:
+    """`python -m app` must import without quoin-devtools (production --no-dev)."""
+    script = textwrap.dedent(
+        """
+        import sys
+
+        class BlockQuoinDevtools:
+            def find_spec(self, fullname, path=None, target=None):
+                if fullname == "quoin_devtools" or fullname.startswith("quoin_devtools."):
+                    raise ModuleNotFoundError(
+                        f"No module named {fullname!r}", name=fullname
+                    )
+                return None
+
+        sys.meta_path.insert(0, BlockQuoinDevtools())
+        import app.__main__ as entrypoint
+
+        assert "quoin_devtools" not in sys.modules
+        assert callable(entrypoint.main)
+        assert callable(entrypoint.export_openapi)
+        """
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
