@@ -13,12 +13,11 @@ from __future__ import annotations
 import re
 from abc import ABC
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from enum import IntEnum
 from typing import Any, ClassVar, Protocol
 from urllib.parse import urlencode
 
 from pydantic import BaseModel
+from quoin_client.plugins.base import PluginIssue, PluginSlot
 
 from ..errors import ConfigurationError, PluginError
 
@@ -96,24 +95,6 @@ class OperationView(Protocol):
 
     @property
     def path_params(self) -> tuple[str, ...]: ...
-
-
-class PluginSlot(IntEnum):
-    """Ordering slots; lower values run earlier in the request phase."""
-
-    SECURITY = 100
-    AUTH = 200
-    CORRELATION = 300
-    IDEMPOTENCY = 400
-    OBSERVABILITY = 500
-
-
-@dataclass(frozen=True, slots=True)
-class PluginIssue:
-    """A non-fatal plugin failure recorded on the result or the raised error."""
-
-    plugin_id: str
-    message: str
 
 
 #: A value a plugin may put in the query string.

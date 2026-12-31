@@ -1,19 +1,18 @@
 """Pagination: normalize Dispatch list responses and iterate with a hard cap.
 
-Dispatch list endpoints are not uniform: most return an ``Items[...]``
-envelope (``{"items": [...]}``), some return a bare array and some include a
-total. :class:`Page` normalizes all of them, prefers the ``x-total-count``
-header over a body ``total_count``, and computes ``has_more`` from a
-``limit + 1`` probe request. :func:`iter_all` never loops forever: offset
-always advances and a hard row cap bounds the total.
+Delegates generic pagination mechanics to ``quoin-client`` while preserving
+Dispatch's public API and error taxonomy.
 """
 
 from __future__ import annotations
 
-import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
-from typing import Any
+
+from quoin_client.errors import ClientError as _QuoinClientError
+from quoin_client.pagination import DEFAULT_MAX_ROWS as _Q_DEFAULT_MAX_ROWS
+from quoin_client.pagination import DEFAULT_PAGE_SIZE as _Q_DEFAULT_PAGE_SIZE
+from quoin_client.pagination import Page as _QuoinPage
 
 from .errors import ProtocolError
 from .transport import RawResponse
@@ -27,8 +26,8 @@ __all__ = [
 ]
 
 #: Plan decision: a single logical listing never yields more than this.
-DEFAULT_MAX_ROWS = 1000
-DEFAULT_PAGE_SIZE = 100
+DEFAULT_MAX_ROWS = _Q_DEFAULT_MAX_ROWS
+DEFAULT_PAGE_SIZE = _Q_DEFAULT_PAGE_SIZE
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,30 +53,46 @@ class Page[T]:
         limit: int | None = None,
         offset: int = 0,
     ) -> Page[T]:
-        """Normalize a raw list response.
-
-        ``limit`` is the page size the caller asked the server for; the
-        response is expected to have been requested with ``limit + 1`` rows so
-        that ``has_more`` is reliable. When ``limit`` is ``None``, ``has_more``
-        falls back to the reported total count (or ``False`` when unknown).
-        """
-        payload = _decode(response)
-        items, body_total = _items(payload, response)
-        total_count = _total_count(response.headers, body_total)
-        has_more = False
-        if limit is not None:
-            has_more = len(items) > limit
-            if has_more:
-                items = items[:limit]
-        elif total_count is not None:
-            has_more = offset + len(items) < total_count
+        """Normalize a raw list response."""
+        try:
+            page = _QuoinPage.from_response(
+                response,
+                limit=limit,
+                offset=offset,
+                items_key="items",
+                total_key="total_count",
+                allow_bare_array=True,
+            )
+        except _QuoinClientError as exc:
+            # Map quoin protocol errors to Dispatch ProtocolError.
+            raise ProtocolError(
+                _dispatch_message(exc, response),
+                status=getattr(exc, "status", response.status_code),
+                request_id=getattr(exc, "request_id", response.request_id),
+            ) from exc
         return cls(
-            items=tuple(items),
-            total_count=total_count,
-            has_more=has_more,
-            offset=offset,
-            limit=limit,
+            items=tuple(page.items),
+            total_count=page.total_count,
+            has_more=page.has_more,
+            offset=page.offset,
+            limit=page.limit,
         )
+
+
+def _dispatch_message(exc: _QuoinClientError, response: RawResponse) -> str:
+    detail = exc.message or str(exc)
+    lower = detail.lower()
+    if "empty" in lower and "body" in lower:
+        return "Dispatch returned an empty list response."
+    if "not valid json" in lower:
+        return "Dispatch returned a list response that is not valid JSON."
+    if "no 'items' array" in lower or "has no" in lower:
+        return "Dispatch list response is not an Items envelope."
+    if "non-integer" in lower and "total" in lower:
+        return "Dispatch list response has a non-integer total_count."
+    if "neither an array nor an object" in lower or "not an array" in lower:
+        return "Dispatch list response is neither an array nor an object."
+    return detail
 
 
 def iter_all[T](
@@ -86,13 +101,7 @@ def iter_all[T](
     page_size: int = DEFAULT_PAGE_SIZE,
     max_rows: int = DEFAULT_MAX_ROWS,
 ) -> Iterator[T]:
-    """Yield every row, requesting ``limit + 1`` rows per page.
-
-    ``fetch(offset, request_limit)`` performs the HTTP call with the given
-    offset and limit and returns the raw response. Iteration stops when the
-    server reports no more rows, when a page is empty, or when ``max_rows``
-    rows have been yielded, whichever comes first.
-    """
+    """Yield every row, requesting ``limit + 1`` rows per page."""
     _validate(page_size, max_rows)
     offset = 0
     rows = 0
@@ -136,65 +145,3 @@ def _validate(page_size: int, max_rows: int) -> None:
         raise ValueError("page_size must be >= 1")
     if max_rows < 0:
         raise ValueError("max_rows must be >= 0")
-
-
-def _decode(response: RawResponse) -> Any:
-    if not response.content:
-        raise ProtocolError(
-            "Dispatch returned an empty list response.",
-            status=response.status_code,
-            request_id=response.request_id,
-        )
-    try:
-        return json.loads(response.content)
-    except (UnicodeDecodeError, ValueError) as exc:
-        raise ProtocolError(
-            "Dispatch returned a list response that is not valid JSON.",
-            status=response.status_code,
-            request_id=response.request_id,
-        ) from exc
-
-
-def _items(payload: Any, response: RawResponse) -> tuple[list[Any], int | None]:
-    if isinstance(payload, list):
-        return payload, None
-    if isinstance(payload, dict):
-        if "items" not in payload or not isinstance(payload["items"], list):
-            raise ProtocolError(
-                "Dispatch list response is not an Items envelope.",
-                status=response.status_code,
-                request_id=response.request_id,
-            )
-        total = payload.get("total_count")
-        if total is not None and (isinstance(total, bool) or not isinstance(total, int)):
-            raise ProtocolError(
-                "Dispatch list response has a non-integer total_count.",
-                status=response.status_code,
-                request_id=response.request_id,
-            )
-        return payload["items"], total
-    raise ProtocolError(
-        "Dispatch list response is neither an array nor an object.",
-        status=response.status_code,
-        request_id=response.request_id,
-    )
-
-
-def _total_count(headers: Mapping[str, str], body_total: int | None) -> int | None:
-    raw = _header(headers, "x-total-count")
-    if raw is not None:
-        try:
-            header_total = int(raw.strip())
-        except ValueError:
-            header_total = None
-        if header_total is not None and header_total >= 0:
-            return header_total
-    return body_total
-
-
-def _header(headers: Mapping[str, str], name: str) -> str | None:
-    wanted = name.lower()
-    for key, value in headers.items():
-        if key.lower() == wanted:
-            return value
-    return None

@@ -9,6 +9,11 @@ major version tracks the Dispatch API path major (1.x is `/api/v1`).
 
 ### Changed
 
+- Runtime now depends on exact-pinned `quoin-client==0.1.0` for shared
+  transport, retry, pagination, testing and generic plugin primitives
+  (auth/correlation/redaction/URL guard/idempotency) while Dispatch keeps its
+  own models, operations, resources, client facade, error taxonomy/messages,
+  executor/registry behavior, telemetry and public API.
 - Dev tooling now uses exact-pinned `quoin-devtools==0.1.0`:
   `scripts/generate_models.py` delegates deterministic codegen invocation,
   isolated ruff formatting and freshness checks to `quoin_devtools.client` (the
