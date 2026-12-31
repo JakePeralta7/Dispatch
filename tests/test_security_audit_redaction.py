@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import Any
+
+from app.config import Settings
 from app.csv_export import csv_cell as _csv_cell
-from app.services.security_audit import redact_detail
+from app.services.security_audit import _request_meta, redact_detail
 
 
 def test_redact_drops_credential_keys_and_keeps_safe_scalars() -> None:
@@ -66,3 +70,34 @@ def test_csv_export_neutralizes_spreadsheet_formulas() -> None:
     assert _csv_cell("\t@SUM") == "'\t@SUM"
     assert _csv_cell("plain") == "plain"
     assert _csv_cell(None) == ""
+
+
+def _fake_request(
+    *,
+    headers: dict[str, str] | None = None,
+    request_id: object = None,
+) -> Any:
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(settings=Settings())),
+        headers=headers or {},
+        cookies={},
+        client=None,
+        url=SimpleNamespace(scheme="http"),
+        state=SimpleNamespace(request_id=request_id),
+    )
+
+
+def test_request_meta_uses_bounded_audit_request_id() -> None:
+    max_length_id = "v" * 64
+    _, _, from_state = _request_meta(
+        _fake_request(headers={"x-request-id": "ignored"}, request_id=max_length_id)
+    )
+    assert from_state == max_length_id
+
+    _, _, from_header = _request_meta(_fake_request(headers={"x-request-id": "audit-id"}))
+    assert from_header == "audit-id"
+
+    for raw in ("x" * 65, "bad id!", "", None):
+        headers = {} if raw is None else {"x-request-id": raw}
+        _, _, rejected = _request_meta(_fake_request(headers=headers))
+        assert rejected is None

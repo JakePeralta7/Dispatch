@@ -128,7 +128,7 @@ def _field_errors(fields: Mapping[str, Sequence[str]] | None, code: str) -> list
 
 
 def _dispatch_request_id(request: Request) -> str | None:
-    """Dispatch's request-id carrier (logging migration follows separately)."""
+    """Dispatch's request-id carrier: middleware state first, then context var."""
     stamped = getattr(request.state, "request_id", None)
     if isinstance(stamped, str) and stamped:
         return stamped

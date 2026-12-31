@@ -1,10 +1,12 @@
-"""Adoption contract for shared `quoin-web` problem helpers and FastAPI adapter.
+"""Adoption contract for shared `quoin-web` logging/redaction/request-id/problem helpers.
 
 Dispatch keeps its host wire contract (the OpenAPI ``ErrorResponse`` model,
 code-derived titles, status map, request-id carrier, list-valued ``AppError``
-fields and safe unhandled 500) and its local logging/redaction boundary; the
-RFC 9457 envelope, validation flattening, status helpers and ``AppError`` base
-come from the exact-pinned package.
+fields and safe unhandled 500), its service/version log identity, bootstrap
+setup-token exemption, redaction policy configuration and request-id header
+middleware; the RFC 9457 envelope, validation flattening, status helpers,
+``AppError`` base, JSON/redaction/request-id helpers and installers come from
+the exact-pinned package.
 """
 
 from __future__ import annotations
@@ -13,16 +15,21 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import quoin_web
 from quoin_web.fastapi import AppError as SharedAppError
 from quoin_web.problems import FieldError as SharedFieldError
 from quoin_web.problems import ProblemPolicy, problem_payload
 
 import app.errors as errors
+import app.log_redaction as log_redaction
+import app.logging_config as logging_config
+import app.request_id as request_id
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS_SOURCE = (ROOT / "app" / "errors.py").read_text(encoding="utf-8")
 LOGGING_CONFIG_SOURCE = (ROOT / "app" / "logging_config.py").read_text(encoding="utf-8")
 LOG_REDACTION_SOURCE = (ROOT / "app" / "log_redaction.py").read_text(encoding="utf-8")
+REQUEST_ID_SOURCE = (ROOT / "app" / "request_id.py").read_text(encoding="utf-8")
 
 
 def _pyproject() -> dict[str, Any]:
@@ -154,9 +161,79 @@ def test_shared_problem_policy_can_reproduce_host_envelope() -> None:
     }
 
 
-def test_logging_and_redaction_remain_host_owned_for_now() -> None:
+def test_logging_delegates_to_quoin_web() -> None:
+    assert "from quoin_web import" in LOGGING_CONFIG_SOURCE
+    assert "JsonFormatter as _QuoinJsonFormatter" in LOGGING_CONFIG_SOURCE
+    assert "configure_logging as _quoin_configure_logging" in LOGGING_CONFIG_SOURCE
+    assert "uvicorn_log_config as _quoin_uvicorn_log_config" in LOGGING_CONFIG_SOURCE
+    assert issubclass(logging_config.JsonFormatter, quoin_web.JsonFormatter)
+    assert logging_config.RequestIdFilter is quoin_web.RequestIdFilter
+    assert logging_config.request_id_var is quoin_web.request_id_var
+    assert logging_config.CORE_KEYS == quoin_web.CORE_KEYS
+    assert logging_config.MANAGED_LOGGERS == quoin_web.MANAGED_LOGGERS
+    assert logging_config.SERVICE == "dispatch"
+
+
+def test_redaction_delegates_to_quoin_web_policy() -> None:
+    assert "from quoin_web import" in LOG_REDACTION_SOURCE
+    assert "redact_text as _shared_redact_text" in LOG_REDACTION_SOURCE
+    assert "redact_value as _shared_redact_value" in LOG_REDACTION_SOURCE
+    assert "class _DispatchRedactionPolicy(RedactionPolicy)" in LOG_REDACTION_SOURCE
+    assert "def _redact_quoted" not in LOG_REDACTION_SOURCE
+    assert log_redaction.RESERVED is quoin_web.RESERVED
+    policy = log_redaction.POLICY
+    assert isinstance(policy, quoin_web.RedactionPolicy)
+    assert policy.placeholder == quoin_web.DEFAULT_PLACEHOLDER == "[REDACTED]"
+    assert len(policy.exemptions) == 1
+    exemption = policy.exemptions[0]
+    assert isinstance(exemption, quoin_web.LogExemption)
+    assert exemption.logger_name == "dispatch.auth.setup"
+    assert exemption.message_template == "setup_token=%s"
+    assert exemption.message_prefix is None
+    assert issubclass(log_redaction.RedactionFilter, quoin_web.RedactionFilter)
+
+
+def test_host_redaction_policy_restores_legacy_boundaries() -> None:
+    """Bump-time ratchet against the quoin-web 0.1.0 default boundaries."""
+    assert quoin_web.redact_text("password=hunter2,xyz") == "password=[REDACTED],xyz"
+    assert log_redaction.redact_text("password=hunter2,xyz") == "password=[REDACTED]"
+    assert quoin_web.redact_text("password=O'Brien") == "password=[REDACTED]'Brien"
+    assert log_redaction.redact_text("password=O'Brien") == "password=[REDACTED]"
+    raw_url = "connect postgres://user:p?w@host/db"
+    assert "p?w" in quoin_web.redact_text(raw_url)
+    assert log_redaction.redact_text(raw_url) == "connect postgres://user:[REDACTED]@host/db"
+    # Shared 0.1.0 is not idempotent on JSON-like payloads; the host mask is.
+    assert quoin_web.redact_text('{"password":[REDACTED]}') == '{"password":[REDACTED]'
+    assert log_redaction.redact_text('{"password":[REDACTED]}') == '{"password":[REDACTED]}'
+    # Shared 0.1.0 treats quoted header keys as whole-line; the host pre-pass
+    # keeps JSON delimiters and secrets redacted.
+    assert (
+        quoin_web.redact_text('{"Authorization": "Token abc def"}')
+        == '{"Authorization": [REDACTED]'
+    )
+    assert (
+        log_redaction.redact_text('{"Authorization": "Token abc def"}')
+        == '{"Authorization": [REDACTED]}'
+    )
+
+
+def test_request_id_delegates_to_quoin_web_helpers() -> None:
+    assert "from quoin_web import" in REQUEST_ID_SOURCE
+    assert "valid_request_id as _valid_request_id" in REQUEST_ID_SOURCE
+    assert "normalize_request_id as _normalize_request_id" in REQUEST_ID_SOURCE
+    assert "bounded_request_id as _bounded_request_id" in REQUEST_ID_SOURCE
+    assert request_id.MAX_REQUEST_ID_LENGTH == 64
+    assert quoin_web.MAX_REQUEST_ID_LENGTH == 128
+    assert request_id.normalize_request_id("req-123") == "req-123"
+    # Shared package default uses a dashed UUID; Dispatch keeps its historical
+    # 32-character lowercase hex server id via the generator hook.
+    assert len(quoin_web.normalize_request_id(None)) == 36
+    host_id = request_id.normalize_request_id("bad id!")
+    assert len(host_id) == 32
+    assert set(host_id) <= set("0123456789abcdef")
+
+
+def test_errors_keep_the_host_request_id_carrier_import() -> None:
     assert "quoin_web.logging_config" not in ERRORS_SOURCE
     assert "quoin_web.request_id" not in ERRORS_SOURCE
     assert "from app.logging_config import request_id_var" in ERRORS_SOURCE
-    assert "quoin_web" not in LOGGING_CONFIG_SOURCE
-    assert "quoin_web" not in LOG_REDACTION_SOURCE

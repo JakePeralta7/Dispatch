@@ -410,6 +410,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Structured logging, credential redaction and request-id normalization now
+  use exact-pinned `quoin-web[fastapi]==0.1.0` (`app/logging_config.py`,
+  `app/log_redaction.py` and new `app/request_id.py` remain thin host
+  wrappers). Dispatch keeps its `service`/`version`/field vocabulary, default
+  `[REDACTED]` placeholder and exact `LogExemption` for the per-boot
+  `dispatch.auth.setup` `setup_token=%s` line: only that token field is
+  preserved while trailing message text, arguments, exception/stack text and
+  extras stay redacted (previously the bootstrap filter returned before
+  redacting extras/exceptions). Shared redaction adds fail-closed quoted
+  JSON/Python-dict key handling, whole-line header values (including
+  `Authorization`/`Cookie` plus `Proxy-Authorization`/`Set-Cookie`/
+  `X-API-Key`/`X-Auth-Token`), Digest/Negotiate/NTLM auth lines, `private_key`
+  and whole-key `session`/`csrf` coverage (their value forms were already
+  redacted), broader hyphen/underscore key matching, and redaction of unknown
+  non-JSON extra values instead of passing them to `str`; key/value
+  replacements now preserve the original separator (`api_key: abc` ->
+  `api_key: [REDACTED]` instead of normalizing to `=`). Dispatch's host
+  `RedactionPolicy` subclass pre-applies sensitive-key-scoped legacy
+  boundaries that the shared 0.1.0 defaults would narrow, through the public
+  `redact_text` hook: complete unquoted value redaction to whitespace/`&`
+  (including quotes, comma, semicolon and attached suffixes), raw `?`/`#` in
+  URL-userinfo passwords, and collapse of placeholder-prefixed values
+  (`password=[REDACTED]SECRET`, URL `[REDACTED]?SECRET`) to a single
+  placeholder rather than trusting attacker-supplied `[REDACTED]` text. The
+  host pre-pass also handles quoted header-style JSON keys (`Authorization`,
+  `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key`, `X-Auth-Token`)
+  because quoin-web 0.1.0's header rule treats quoted keys as whole-line and
+  would drop JSON closing delimiters (this shared-package limitation remains
+  for direct raw package use and is mitigated by the Dispatch host policy);
+  its value branch is fail-closed for unquoted or quote-suffixed values,
+  consuming bracketed/punctuation suffixes through to the JSON object/line
+  delimiter while preserving closing braces/brackets and followed valid fields
+  (for example `{"Authorization": Bearer abc def}`,
+  `{"Authorization": abc,def}` and `{"Authorization": Bearer abc[1]SECRET}`
+  become `{"Authorization": [REDACTED]}`, and
+  `{"Cookie": a=[1]; b=secret}` becomes `{"Cookie": [REDACTED]}`). Existing
+  `[REDACTED]` placeholders
+  are masked across the shared pass so record-filter plus formatter
+  redaction is idempotent and preserves JSON closing braces/brackets;
+  non-sensitive quoted prose keeps its old trailing punctuation. Regression
+  and bump-time tests pin these behaviors.
+  `configure_logging`/`uvicorn_log_config`
+  delegate to the shared installers (uvicorn levels are now numeric ints,
+  accepted by `dictConfig`), and handler management uses the shared idempotent
+  root handler. Inbound `X-Request-ID` is trimmed first, then validated against
+  a bounded ASCII contract (at most 64 chars matching
+  `[A-Za-z0-9][A-Za-z0-9._:-]*`, aligned with the `security_event.request_id`
+  column): valid ids are echoed trimmed/unchanged in the response header,
+  request state, problem+json, logs and audit rows, while missing, malformed
+  or overlong ids are replaced with Dispatch's historical 32-character
+  lowercase hex server id. Audit provenance routes both request state and its
+  raw-header fallback through the same bounded helper. The request-id/logging
+  middleware still owns access logging, audit binding and the custom unhandled
+  500 handler rather than swapping in `quoin-web`'s ASGI middleware. Error
+  handlers/wire contract and OpenAPI are unchanged; adoption/parity tests
+  updated.
 - Problem/error helpers now use exact-pinned `quoin-web[fastapi]==0.1.0`:
   `FieldError` is the shared dataclass, `AppError` is a thin host subclass of
   `quoin_web.fastapi.AppError` (preserving Dispatch's 400 default,
@@ -418,8 +474,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mapping delegate to the shared RFC 9457 helpers. Dispatch keeps its
   `ErrorResponse` OpenAPI model/naming, `application/problem+json` media type,
   request-id carrier (`app.logging_config.request_id_var`), exception headers
-  (including `Allow` on 405), safe unhandled 500 body and local
-  logging/redaction boundary. FastAPI validation flattening intentionally
+  (including `Allow` on 405), safe unhandled 500 body and module boundary.
+  FastAPI validation flattening intentionally
   adopts quoin-web's safe policy: only allowlisted static Pydantic messages
   pass (credential-redacted); parsing/custom-validator details become
   `Invalid value`. Non-identifier map-key segments collapse to `<key>`

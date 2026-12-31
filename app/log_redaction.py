@@ -1,21 +1,23 @@
-"""Fleet log-redaction reference: credential-shape rules and the record filter.
+"""Fleet log-redaction policy on the shared ``quoin-web`` helpers.
 
-Dispatch's part of the shared observability core (XAPP-05). This module owns
-the redaction policy: the credential-shape regex constants, the recursive
-value redactor, the log-record filter and the one scoped setup-token
-exemption. It is pure stdlib and imports nothing from ``app``, so it can be
-lifted into a shared package without dragging Dispatch internals along.
+Dispatch's part of the shared observability core (XAPP-05). The reusable
+credential-shape rules, recursion into log values, record filter and scoped
+exemptions come from the exact-pinned ``quoin-web`` package (ADR 0030). This
+module keeps the host policy: Dispatch's placeholder, bootstrap log allowance
+and public wrapper names.
 
-The policy is kept aligned with the fleet reference implementations in
-Dossier (``app/core/log_redaction.py``) and mcp-gateway
-(``mcp_gateway/logging_redaction.py``): the same credential vocabulary (URL
-userinfo, bearer tokens, sensitive key/value pairs, quoted literals), the
-same ``master_key``/``database_url`` key coverage, and the same
-``color_message`` reserved attribute uvicorn stamps on its records.
+The one scoped exemption is the first-run bootstrap emission itself
+(``setup_token=%s`` on logger ``dispatch.auth.setup``, the single call site in
+``app/auth/setup.py``): the operator retrieves the setup token by grepping the
+logs (``docs/deployment.md``), and the token rotates per boot and is destroyed
+once setup completes. Matching is exact on logger name and message template;
+every other ``*_token=`` shape is redacted. The shared filter preserves only
+the exempted token field: arguments, exception/stack text and extras remain
+redacted. Tests pin both directions.
 
 ``app.logging_config`` re-exports the public names (``redact_text``,
-``redact_value``, ``RedactionFilter``, ``RESERVED``) for the JSON
-formatter, handler installation and uvicorn config.
+``redact_value``, ``RedactionFilter``, ``RESERVED``) for the JSON formatter,
+handler installation and uvicorn config.
 """
 
 from __future__ import annotations
@@ -24,121 +26,142 @@ import logging
 import re
 from typing import Any
 
-RESERVED = {
-    "name",
-    "msg",
-    "args",
-    "levelname",
-    "levelno",
-    "pathname",
-    "filename",
-    "module",
-    "exc_info",
-    "exc_text",
-    "stack_info",
-    "lineno",
-    "funcName",
-    "created",
-    "msecs",
-    "relativeCreated",
-    "thread",
-    "threadName",
-    "processName",
-    "process",
-    "taskName",
-    "message",
-    "asctime",
-    # Uvicorn's DefaultFormatter rendering hint (extra={"color_message": ...}
-    # on its startup lines); not log data.
-    "color_message",
-}
+from quoin_web import RESERVED as RESERVED
+from quoin_web import LogExemption, RedactionPolicy
+from quoin_web import RedactionFilter as _SharedRedactionFilter
+from quoin_web import redact_text as _shared_redact_text
+from quoin_web import redact_value as _shared_redact_value
 
-# --- Secret redaction (adapted from dispatch-mcp runtime.safe_message) ---
-
-_SENSITIVE_KEY = re.compile(
-    r"(?:^|_)(token|secret|password|passwd|pwd|credential|authorization|api_key|"
-    r"access_token|cookie|master_key|database_url)(?:$|_)",
-    re.IGNORECASE,
+BOOTSTRAP_LOGGER = "dispatch.auth.setup"
+BOOTSTRAP_TEMPLATE = "setup_token=%s"
+BOOTSTRAP_EXEMPTION = LogExemption(
+    logger_name=BOOTSTRAP_LOGGER,
+    message_template=BOOTSTRAP_TEMPLATE,
 )
-_SENSITIVE_VALUE = re.compile(
-    r"(?i)([A-Za-z0-9_-]*?(?:token|secret|password|passwd|pwd|credential|"
-    r"api_key|access_token|authorization|cookie|session|csrf|master_key|database_url))"
-    r"\s*[:=]\s*[^\s&]+"
+
+# Legacy host credential boundaries restored before the shared pass. quoin-web
+# 0.1.0's unquoted key/value value stops at comma/semicolon/quotes (leaving a
+# suffix unredacted) and its URL-userinfo password excludes raw ``?``/``#``
+# (leaving the whole userinfo unredacted). Its public RedactionRule replacement
+# is literal-only (no capture-group preservation), so the host policy extends
+# the public ``redact_text`` hook with sensitive-key-scoped pre-rules and masks
+# existing placeholders to keep the pipeline idempotent across filter and
+# formatter passes.
+_HOST_SENSITIVE_KEY = (
+    r"(?:token|secret|password|passwd|pwd|credential|authorization|"
+    r"api[_-]?key|access[_-]?token|cookie|session|csrf|master[_-]?key|"
+    r"database[_-]?url|private[_-]?key)"
 )
-_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@")
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
-_QUOTED = re.compile(r"'([^'\\]|\\.)*'|\"([^\"\\]|\\.)*\"")
-_QUOTED_SECRET = re.compile(r"(?i)(token|secret|password|passwd|pwd|credential|api_key|bearer)")
+_HEADER_SENSITIVE_KEY = (
+    r"(?:authorization|proxy[-_]?authorization|cookie|set[-_]?cookie|"
+    r"x[-_]?api[-_]?key|x[-_]?auth[-_]?token)"
+)
+_HOST_KEY_VALUE = re.compile(
+    rf"(?i)(?P<prefix>"
+    rf"(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]*?{_HOST_SENSITIVE_KEY}[A-Za-z0-9_.-]*"
+    rf"\s*[:=]\s*)"
+    rf"(?P<value>(?:\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|[^\s&])[^\s&]*)"
+)
+# Shared quoin-web 0.1.0 ``_HEADER_KEY_VALUE`` treats a quoted header key as
+# whole-line and consumes JSON closing delimiters. Host pre-masks quoted
+# header-style JSON segments so braces/brackets survive and secrets are
+# replaced with the normal placeholder. The value branch is fail-closed:
+# quoted values keep valid following JSON fields, while unquoted or
+# quote-suffixed malformed values consume through to the actual closing
+# object brace/newline (or following quoted field) so punctuation/bracket
+# suffixes cannot leak.
+_JSON_FIELD_SEPARATOR = r',\s*(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')\s*:'
+_QUOTED_HEADER_VALUE = (
+    r'(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\[[^\]\r\n]*\])'
+    r"(?:(?!" + _JSON_FIELD_SEPARATOR + r")[^}\r\n])*"
+    r"|(?:(?!" + _JSON_FIELD_SEPARATOR + r")[^}\r\n])+"
+)
+_QUOTED_HEADER_KEY = re.compile(
+    r"(?i)"
+    r"(?P<prefix>(?:"
+    r'"(?:\\.|[^"\\\n])*?' + _HEADER_SENSITIVE_KEY + r'(?:\\.|[^"\\\n])*?"'
+    r"|'(?:\\.|[^'\\\n])*?" + _HEADER_SENSITIVE_KEY + r"(?:\\.|[^'\\\n])*?'"
+    r")\s*:\s*)"
+    r"(?P<value>" + _QUOTED_HEADER_VALUE + r")"
+)
+_LEGACY_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@")
 
 
-def _redact_quoted(match: re.Match[str]) -> str:
-    """Redact secret-looking or long quoted literals, keep short identifiers."""
-    token = match.group(0)
-    inner = token[1:-1]
-    if _QUOTED_SECRET.search(inner) or len(inner) > 64:
-        return "[REDACTED]"
-    return token
+class _DispatchRedactionPolicy(RedactionPolicy):
+    """Shared policy plus Dispatch's legacy credential-shape boundaries.
+
+    The shared pass still owns quoted-key, header/auth-line and expanded
+    vocabulary rules; the host pre-rules restore the old sensitive-key value
+    boundary (whitespace/``&``, including quotes and suffixes), raw ``?``/``#``
+    URL-userinfo coverage and quoted header-style JSON delimiters. Existing
+    placeholders are masked across the shared pass; a placeholder-prefixed
+    sensitive value collapses to one placeholder rather than being trusted, so
+    repeated redaction (record filter then JSON formatter, or repeated direct
+    calls) is idempotent and preserves surrounding JSON braces/brackets. The
+    regression tests in ``tests/test_log_redaction.py`` (and the
+    package-default comparison in ``tests/test_quoin_web_adoption.py``) fail
+    on a package bump if the public behavior changes.
+    """
+
+    def redact_text(self, text: str) -> str:
+        header_base = "__QOIN_HEADER_"
+        while header_base in text:
+            header_base = "_" + header_base + "_"
+        header_replacements: list[tuple[str, str]] = []
+
+        def replace_quoted_header(match: re.Match[str]) -> str:
+            token = f"{header_base}{len(header_replacements)}__"
+            header_replacements.append((token, match.group("prefix") + self.placeholder))
+            return token
+
+        masked = _QUOTED_HEADER_KEY.sub(replace_quoted_header, text)
+
+        sentinel_prefix = ",__QOIN_PLACEHOLDER_"
+        while sentinel_prefix in masked:
+            sentinel_prefix = "," + sentinel_prefix + "_"
+        sentinel = sentinel_prefix + "0"
+        masked = masked.replace(self.placeholder, sentinel)
+
+        def replace_key_value(match: re.Match[str]) -> str:
+            if match.group("value") == sentinel:
+                return match.group(0)
+            return match.group("prefix") + sentinel
+
+        def replace_url_userinfo(match: re.Match[str]) -> str:
+            if match.group(2) == sentinel:
+                return match.group(0)
+            return f"{match.group(1)}:{sentinel}@"
+
+        masked = _HOST_KEY_VALUE.sub(replace_key_value, masked)
+        masked = _LEGACY_URL_USERINFO.sub(replace_url_userinfo, masked)
+        redacted = super().redact_text(masked)
+        for token, replacement in header_replacements:
+            redacted = redacted.replace(token, replacement)
+        return redacted.replace(sentinel, self.placeholder)
+
+
+#: Dispatch's shared redaction policy: default credential rules, restored
+#: legacy boundaries and the one exact logger/template setup-token exemption.
+POLICY = _DispatchRedactionPolicy(exemptions=(BOOTSTRAP_EXEMPTION,))
 
 
 def redact_text(text: str) -> str:
     """Strip credential-shaped values from one string of log text."""
-    text = _URL_USERINFO.sub(r"\1:[REDACTED]@", text)
-    text = _BEARER.sub("Bearer [REDACTED]", text)
-    text = _SENSITIVE_VALUE.sub(r"\1=[REDACTED]", text)
-    text = _QUOTED.sub(_redact_quoted, text)
-    return text
+    return _shared_redact_text(text, policy=POLICY)
 
 
 def redact_value(value: Any, key: str | None = None) -> Any:
     """Redact one extra/arg value; a secret-shaped key redacts it wholesale."""
-    if key is not None and _SENSITIVE_KEY.search(key):
-        return "[REDACTED]"
-    if isinstance(value, str):
-        return redact_text(value)
-    if isinstance(value, dict):
-        return {str(k): redact_value(v, str(k)) for k, v in value.items()}
-    if isinstance(value, tuple):
-        return tuple(redact_value(item) for item in value)
-    if isinstance(value, list):
-        return [redact_value(item) for item in value]
-    if isinstance(value, set):
-        return {redact_value(item) for item in value}
-    return value
-
-
-# The ONE scoped redaction exemption: the first-run bootstrap emission in
-# app/auth/setup.py ("setup_token=%s" on the dispatch.auth.setup logger).
-# Matching is exact on logger name AND message template, so no other
-# ``*_token=`` shape rides through.
-_BOOTSTRAP_LOGGER = "dispatch.auth.setup"
-_BOOTSTRAP_TEMPLATE = "setup_token=%s"
+    return _shared_redact_value(value, key, policy=POLICY)
 
 
 def _is_bootstrap_emission(record: logging.LogRecord) -> bool:
-    return record.name == _BOOTSTRAP_LOGGER and record.msg == _BOOTSTRAP_TEMPLATE
+    """Whether *record* is the single scoped setup-token bootstrap emission."""
+    return BOOTSTRAP_EXEMPTION.matches(record)
 
 
-class RedactionFilter(logging.Filter):
-    """Redact secret-shaped content from the record at the source.
+class RedactionFilter(_SharedRedactionFilter):
+    """Host filter defaulting to Dispatch's scoped redaction policy."""
 
-    Covers the record's args plus every caller extra. The message itself
-    is redacted by the formatter on the rendered text: redacting the
-    template here could consume ``%s`` placeholders and break rendering
-    for records that carry args. Exception/stack text is likewise
-    redacted at format time.
-    """
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        if _is_bootstrap_emission(record):
-            return True
-        if isinstance(record.args, tuple):
-            record.args = tuple(redact_value(arg) for arg in record.args)
-        elif isinstance(record.args, dict):
-            record.args = {str(k): redact_value(v, str(k)) for k, v in record.args.items()}
-        if record.exc_text:
-            record.exc_text = redact_text(record.exc_text)
-        for key, value in list(record.__dict__.items()):
-            if key == "request_id" or key in RESERVED or key.startswith("_"):
-                continue
-            record.__dict__[key] = redact_value(value, key)
-        return True
+    def __init__(self, name: str = "", *, policy: RedactionPolicy = POLICY) -> None:
+        super().__init__(name, policy=policy)

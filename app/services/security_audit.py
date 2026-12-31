@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.net import client_ip
 from app.auth.protocols import RequestLike
 from app.models import SecurityEvent
+from app.request_id import bounded_request_id
 from app.request_state import settings_from_request
 
 OUTCOMES = ("success", "failure", "denied", "info")
@@ -155,8 +156,10 @@ def _request_meta(
         ip = None
     user_agent = (request.headers.get("user-agent") or "")[:255] or None
     state = getattr(request, "state", None)
-    request_id = getattr(state, "request_id", None) or request.headers.get("x-request-id")
-    return ip, user_agent, (str(request_id)[:64] if request_id else None)
+    request_id = bounded_request_id(getattr(state, "request_id", None))
+    if request_id is None:
+        request_id = bounded_request_id(request.headers.get("x-request-id"))
+    return ip, user_agent, request_id
 
 
 async def record_security_event(

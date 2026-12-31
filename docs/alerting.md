@@ -145,8 +145,12 @@ docker compose logs app --tail 100
 
 Dispatch logs are one JSON object per line (`timestamp`, `level`,
 `logger`, `service`, `version`, `message`, plus `request_id` when bound
-— see `app/logging_config.py`). Grep on the message text still works;
-grep on the logger name separates components:
+— see `app/logging_config.py`; formatting/redaction/request-id helpers
+delegate to shared `quoin-web`. An inbound `X-Request-ID` is trimmed first,
+then echoed only when the trimmed value is at most 64 ASCII characters
+matching `[A-Za-z0-9][A-Za-z0-9._:-]*`; otherwise it is replaced with a fresh
+32-character lowercase hex id. Grep on the message text still works; grep on
+the logger name separates components:
 
 ```bash
 docker compose logs app | grep '"logger": "dispatch.retention"' | tail -20

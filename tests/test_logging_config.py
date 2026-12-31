@@ -23,8 +23,11 @@ from typing import Any
 
 import httpx
 import pytest
+from quoin_web import JsonFormatter as SharedJsonFormatter
+from quoin_web import RedactionFilter as SharedRedactionFilter
 
 from app import __version__
+from app.log_redaction import POLICY
 from app.logging_config import (
     MANAGED_LOGGERS,
     SERVICE,
@@ -296,6 +299,59 @@ def test_setup_token_exemption_is_scoped_to_the_bootstrap_emission() -> None:
     assert "other_token=[REDACTED]" in output
 
 
+def test_json_formatter_defaults_to_dispatch_redaction_policy() -> None:
+    bootstrap = _record(
+        name="dispatch.auth.setup",
+        msg="setup_token=%s",
+        args=("tok-bootstrap-1",),
+    )
+    payload = json.loads(JsonFormatter().format(bootstrap))
+    assert payload["message"] == "setup_token=tok-bootstrap-1"
+
+    other = _record(msg="setup_token=%s", args=("tok-bootstrap-1",))
+    redacted = json.loads(JsonFormatter().format(other))
+    assert redacted["message"] == "setup_token=[REDACTED]"
+
+
+def test_setup_token_exemption_keeps_token_but_redacts_exception_and_stack() -> None:
+    try:
+        raise ValueError("db password=planted-exc-secret refused")
+    except ValueError:
+        record = _record(
+            name="dispatch.auth.setup",
+            level=logging.ERROR,
+            msg="setup_token=%s",
+            args=("tok-bootstrap-1",),
+            exc_info=sys.exc_info(),
+            stack_info="Stack (most recent call last):\n  token=planted-stack-secret",
+        )
+    assert RedactionFilter().filter(record) is True
+    output = JsonFormatter().format(record)
+    assert "tok-bootstrap-1" in output
+    assert "planted-exc-secret" not in output
+    assert "planted-stack-secret" not in output
+    payload = json.loads(output)
+    assert payload["message"] == "setup_token=tok-bootstrap-1"
+    assert "password=[REDACTED]" in payload["exception"]
+    assert "token=[REDACTED]" in payload["stack"]
+
+
+def test_setup_token_exemption_keeps_only_the_token_field() -> None:
+    # The shared exemption protects the token argument only: trailing text
+    # and extras on the same record still go through the redaction policy.
+    with _captured("dispatch.auth.setup") as stream:
+        logging.getLogger("dispatch.auth.setup").info(
+            "setup_token=%s",
+            "tok-bootstrap-1 token=leaked",
+            extra={"api_key": "planted-secret"},
+        )
+    (payload,) = _payloads(stream)
+    assert payload["message"] == "setup_token=tok-bootstrap-1 token=[REDACTED]"
+    assert payload["api_key"] == "[REDACTED]"
+    assert "leaked" not in stream.getvalue()
+    assert "planted-secret" not in stream.getvalue()
+
+
 def test_redact_text_broadened_sensitive_keys() -> None:
     # Word-char-prefixed keys and session/cookie/csrf shapes redact;
     # ordinary non-secret key=value text and URLs are untouched.
@@ -328,7 +384,7 @@ def test_configure_logging_is_idempotent_and_keeps_other_handlers() -> None:
     try:
         configure_logging("INFO")
         configure_logging("DEBUG")
-        json_handlers = [h for h in root.handlers if isinstance(h.formatter, JsonFormatter)]
+        json_handlers = [h for h in root.handlers if isinstance(h.formatter, SharedJsonFormatter)]
         assert len(json_handlers) == 1
         assert sentinel in root.handlers
     finally:
@@ -357,6 +413,122 @@ def test_json_formatter_service_and_version_are_parameters() -> None:
     assert payload["version"] == "9.9.9"
     # Uvicorn's Config may inject use_colors into formatter dicts; tolerated.
     assert isinstance(JsonFormatter(use_colors=None), JsonFormatter)
+
+
+def test_non_json_extra_is_redacted_before_serialization() -> None:
+    class Secretish:
+        def __str__(self) -> str:
+            return "password=hunter2"
+
+    record = _record()
+    record.__dict__["detail"] = Secretish()
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["detail"] == "password=[REDACTED]"
+    assert "hunter2" not in json.dumps(payload)
+
+
+def test_json_messages_and_extras_survive_filter_plus_formatter() -> None:
+    # Production runs RedactionFilter then JsonFormatter; the host policy
+    # must be idempotent so JSON-like values keep closing braces and leak no
+    # secrets.
+    with _captured("dispatch.test") as stream:
+        logger = logging.getLogger("dispatch.test")
+        logger.info('{"password":"hunter2"}')
+        logger.info(
+            "json-extra",
+            extra={
+                "payload": '{"password":"hunter2"}',
+                "nested": {"api_key": "planted-secret"},
+            },
+        )
+    lines = stream.getvalue().splitlines()
+    assert len(lines) == 2
+    message_payload = json.loads(lines[0])
+    assert message_payload["message"] == '{"password":[REDACTED]}'
+    assert "hunter2" not in lines[0]
+    extra_payload = json.loads(lines[1])
+    assert extra_payload["payload"] == '{"password":[REDACTED]}'
+    assert extra_payload["nested"] == {"api_key": "[REDACTED]"}
+    assert "planted-secret" not in lines[1]
+
+
+def test_json_header_messages_survive_filter_plus_formatter() -> None:
+    with _captured("dispatch.test") as stream:
+        logger = logging.getLogger("dispatch.test")
+        logger.info('{"Authorization": "Token abc def"}')
+        logger.info('{"Cookie": "session=abc; other=def"}')
+        logger.info('{"X-API-Key": "abc123"}')
+        logger.info('{"Authorization": Bearer abc def}')
+        logger.info('{"Authorization": Basic dXNlcjpwYXNz}')
+        logger.info('{"Authorization": abc,def}')
+        logger.info('{"Authorization": "abc"def}')
+        logger.info('{"Authorization": abc]SECRET}')
+        logger.info('{"Authorization": Bearer abc[1]SECRET}')
+        logger.info('{"Authorization": "abc"]SECRET}')
+        logger.info('{"Cookie": a=[1]; b=secret}')
+        logger.info(
+            "json-header-extra",
+            extra={"payload": '{"X-API-Key": "abc123"}'},
+        )
+    lines = stream.getvalue().splitlines()
+    assert len(lines) == 12
+    assert [json.loads(line)["message"] for line in lines[:11]] == [
+        '{"Authorization": [REDACTED]}',
+        '{"Cookie": [REDACTED]}',
+        '{"X-API-Key": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Authorization": [REDACTED]}',
+        '{"Cookie": [REDACTED]}',
+    ]
+    assert json.loads(lines[11])["payload"] == '{"X-API-Key": [REDACTED]}'
+    output = stream.getvalue()
+    for secret in (
+        "Token abc def",
+        "Bearer abc def",
+        "dXNlcjpwYXNz",
+        "abc,def",
+        "abc]SECRET",
+        "abc[1]SECRET",
+        "a=[1]; b=secret",
+        "session=abc",
+        "other=def",
+        "abc123",
+    ):
+        assert secret not in output
+
+
+async def test_invalid_request_id_is_replaced_in_header_and_logs(
+    client: httpx.AsyncClient,
+) -> None:
+    with _captured("dispatch.api") as stream:
+        response = await client.get("/api/v1/healthz", headers={"X-Request-ID": "bad id!"})
+    request_id = response.headers["X-Request-ID"]
+    assert request_id != "bad id!"
+    assert len(request_id) == 32
+    assert all(character in "0123456789abcdef" for character in request_id)
+    payloads = _payloads(stream)
+    in_request = [p for p in payloads if p["message"].startswith("GET /api/v1/healthz")]
+    assert in_request
+    assert in_request[-1]["request_id"] == request_id
+
+
+async def test_padded_and_max_length_request_ids_are_trimmed_and_echoed(
+    client: httpx.AsyncClient,
+) -> None:
+    with _captured("dispatch.api") as stream:
+        padded = await client.get("/api/v1/healthz", headers={"X-Request-ID": "  padded-id  "})
+        valid_long = "v" * 64
+        long_response = await client.get("/api/v1/healthz", headers={"X-Request-ID": valid_long})
+    assert padded.headers["X-Request-ID"] == "padded-id"
+    assert long_response.headers["X-Request-ID"] == valid_long
+    payloads = _payloads(stream)
+    in_request = [p for p in payloads if p["message"].startswith("GET /api/v1/healthz")]
+    assert [p["request_id"] for p in in_request[-2:]] == ["padded-id", valid_long]
 
 
 def test_golden_log_line_is_unchanged() -> None:
@@ -412,9 +584,13 @@ def test_uvicorn_log_config_dictconfig_installs_json_handlers() -> None:
         logging.config.dictConfig(uvicorn_log_config("DEBUG"))
         for name in MANAGED_LOGGERS:
             for handler in logging.getLogger(name).handlers:
-                assert isinstance(handler.formatter, JsonFormatter)
+                assert isinstance(handler.formatter, SharedJsonFormatter)
                 assert any(isinstance(item, RequestIdFilter) for item in handler.filters)
-                assert any(isinstance(item, RedactionFilter) for item in handler.filters)
+                redaction_filters = [
+                    item for item in handler.filters if isinstance(item, SharedRedactionFilter)
+                ]
+                assert redaction_filters
+                assert all(item._policy is POLICY for item in redaction_filters)
         assert logging.getLogger("uvicorn.access").handlers
         assert logging.getLogger("uvicorn").level == logging.DEBUG
     finally:

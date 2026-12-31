@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -39,6 +38,7 @@ from app.metrics import (
 from app.realtime.manager import WsManager, resolve_session_factory
 from app.realtime.router import router as realtime_router
 from app.realtime.tickets import TicketStore
+from app.request_id import normalize_request_id
 from app.retention import start_retention_task
 from app.scheduler import SchedulerState, start_scheduler_task
 from app.services.automation_engine import AutomationEventCollector
@@ -67,11 +67,12 @@ _READY_TIMEOUT_SECONDS = 2.0
 # metrics middleware (see _route_templates).
 _ROUTE_TEMPLATES_CACHE: tuple[str, ...] | None = None
 
-# Logging itself (JSON formatter, request-id carrier, redaction) lives
-# in app/logging_config.py; ``request_id_var`` is imported above and bound
-# per request by the middleware below. configure_logging() is idempotent
-# and never clears root handlers, so pytest's caplog handler survives
-# app re-creation (every test builds a fresh app).
+# Logging (JSON formatter, request-id context/filter, redaction and handler
+# installation) delegates to shared quoin-web through app/logging_config.py;
+# request-id validation/generation delegates through app/request_id.py.
+# configure_logging() is idempotent and never clears root handlers, so
+# pytest's caplog handler survives app re-creation (every test builds a fresh
+# app). ``request_id_var`` is imported above and bound per request below.
 
 
 # The built frontend, served by the backend when present (Task 8). Derived
@@ -363,7 +364,7 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request_id = normalize_request_id(request.headers.get("X-Request-ID"))
         # Stamped on the request so error handlers (including the outer 500
         # handler, where the context var has already been reset) can echo the
         # same id into the problem+json body.

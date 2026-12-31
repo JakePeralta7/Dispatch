@@ -53,10 +53,28 @@ async def test_healthz_never_touches_the_database_probe(
 
 async def test_healthz_echoes_or_mints_request_id(client: httpx.AsyncClient) -> None:
     minted = await client.get("/api/v1/healthz")
-    assert minted.headers["X-Request-ID"]
+    minted_id = minted.headers["X-Request-ID"]
+    assert len(minted_id) == 32
+    assert all(character in "0123456789abcdef" for character in minted_id)
 
     echoed = await client.get("/api/v1/healthz", headers={"X-Request-ID": "req-123"})
     assert echoed.headers["X-Request-ID"] == "req-123"
+
+    padded = await client.get("/api/v1/healthz", headers={"X-Request-ID": "  padded-id  "})
+    assert padded.headers["X-Request-ID"] == "padded-id"
+
+    valid_long = "v" * 64
+    long_response = await client.get("/api/v1/healthz", headers={"X-Request-ID": valid_long})
+    assert long_response.headers["X-Request-ID"] == valid_long
+
+
+async def test_healthz_replaces_malformed_request_id(client: httpx.AsyncClient) -> None:
+    for raw in ("bad id!", "v" * 65):
+        response = await client.get("/api/v1/healthz", headers={"X-Request-ID": raw})
+        replacement = response.headers["X-Request-ID"]
+        assert replacement != raw
+        assert len(replacement) == 32
+        assert all(character in "0123456789abcdef" for character in replacement)
 
 
 async def test_readyz_ready_when_database_probe_passes(
