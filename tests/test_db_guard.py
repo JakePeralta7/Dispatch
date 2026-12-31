@@ -12,6 +12,7 @@ from __future__ import annotations
 import secrets
 
 import pytest
+from quoin_devtools.testing import quote_identifier
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -44,7 +45,7 @@ async def _assert_guard_behaviour(
     refused: bool,
 ) -> None:
     admin = create_engine(database_url)
-    await _execute_autocommit(admin, f'CREATE DATABASE "{name}"')
+    await _execute_autocommit(admin, f"CREATE DATABASE {quote_identifier(name)}")
     scratch = create_engine(_scratch_url(database_url, name))
     try:
         if refused:
@@ -58,7 +59,7 @@ async def _assert_guard_behaviour(
             await destructive_database_guard(scratch)
     finally:
         await scratch.dispose()
-        await _execute_autocommit(admin, f'DROP DATABASE "{name}" WITH (FORCE)')
+        await _execute_autocommit(admin, f"DROP DATABASE {quote_identifier(name)} WITH (FORCE)")
         await admin.dispose()
 
 

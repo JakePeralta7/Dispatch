@@ -77,10 +77,11 @@ dev = [
   "import-linter>=2.17,<3",
   # Shared dev/CI tooling: Alembic expand/contract migration lint,
   # workflow/verify parity parsing, verify runner/PostgreSQL helpers,
-  # deterministic OpenAPI export helpers and client/packaging checks,
-  # exact-pinned (zero core dependencies). Dispatch keeps its exemption
-  # registry/path config, verify COMMANDS table, OpenAPI app bootstrap,
-  # client generator/contract policies and Android/Windows handling.
+  # deterministic OpenAPI export helpers, client/packaging checks and
+  # test-database URL/guard/truncate/identifier helpers, exact-pinned (zero
+  # core dependencies). Dispatch keeps its exemption registry/path config,
+  # verify COMMANDS table, OpenAPI app bootstrap, client generator/contract
+  # policies, test fixtures/env names and Android/Windows handling.
   "quoin-devtools==0.1.0",
 ]
 

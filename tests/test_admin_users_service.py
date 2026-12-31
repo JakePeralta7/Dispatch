@@ -8,7 +8,6 @@ error construction from returning to `app/api/admin_users.py`.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -23,6 +22,7 @@ from app.services.admin_users import (
 )
 from tests.api_helpers import create_user as seed_user
 from tests.auth_helpers import STRONG_PASSWORD
+from tests.conftest import database_url_configured
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTER = ROOT / "app" / "api" / "admin_users.py"
@@ -113,7 +113,7 @@ def test_admin_error_codes_have_a_single_owner() -> None:
 # --- DB-backed service behaviour ---------------------------------------------
 
 needs_database = pytest.mark.skipif(
-    not os.environ.get("DISPATCH_TEST_DATABASE_URL"),
+    not database_url_configured(),
     reason="DB-backed service checks run in CI, where DISPATCH_TEST_DATABASE_URL is set",
 )
 

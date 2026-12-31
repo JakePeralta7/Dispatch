@@ -7,7 +7,6 @@ against Postgres when DISPATCH_TEST_DATABASE_URL is set.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -19,6 +18,7 @@ from app.schemas.workspaces import WorkspaceCreate
 from app.services import projects as project_service
 from app.services import workspaces as workspace_service
 from tests.api_helpers import add_workspace_member, create_user
+from tests.conftest import database_url_configured
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_ROUTER = ROOT / "app" / "api" / "projects.py"
@@ -66,7 +66,7 @@ def test_services_import_no_http_types() -> None:
 
 
 needs_database = pytest.mark.skipif(
-    not os.environ.get("DISPATCH_TEST_DATABASE_URL"),
+    not database_url_configured(),
     reason="DB-backed service checks run in CI, where DISPATCH_TEST_DATABASE_URL is set",
 )
 

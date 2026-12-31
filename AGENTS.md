@@ -49,8 +49,11 @@ uv run pytest -q
   skipped DB tests). `tools/verify.py` provisions a throwaway digest-pinned
   Postgres container unless `DISPATCH_TEST_DATABASE_URL` is set; destructive
   fixtures refuse databases without `_test` unless
-  `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1`. `tests/test_ci_parity.py` fails when
-  `tools/verify.py` and `.github/workflows/ci.yml` drift.
+  `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1`. Shared pinned `quoin-devtools` test
+  helpers own URL normalization, the destructive guard and truncate SQL
+  (checked against the connected database's `current_database()`).
+  `tests/test_ci_parity.py` fails when `tools/verify.py` and
+  `.github/workflows/ci.yml` drift.
 - Subproject commands and the verification matrix live in
   [`docs/development.md`](docs/development.md) and the nested `AGENTS.md`
   files. Android `android/scripts/check.sh` needs JDK 17+ and an SDK

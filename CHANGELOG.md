@@ -410,6 +410,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Test database helpers now use exact-pinned `quoin-devtools==0.1.0`:
+  `tests/conftest.py` delegates PostgreSQL URL normalization and the
+  fail-closed `_test`/`DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` guard to
+  `quoin_devtools.pytest_helpers.require_destructive_database_url` (forcing
+  the asyncpg driver and keeping credential-safe errors), delegates the
+  destructive-name decision to
+  `quoin_devtools.testing.ensure_destructive_database_name` after reading the
+  live connection's `current_database()`, and builds the per-test
+  `_TRUNCATE_SQL` from `Base.metadata.sorted_tables` with
+  `quoin_devtools.testing.truncate_sql`. Dispatch keeps its
+  `DISPATCH_TEST_DATABASE_URL`/`DISPATCH_TEST_ALLOW_DESTRUCTIVE` env names,
+  migrations/session setup, schema reset, settings isolation and all app,
+  client, database and authenticated-client fixtures. Scratch-database helpers
+  in `tests/test_db_guard.py` and `tests/test_backup.py` use the shared
+  `quote_identifier` and guarded URL helper; DB-free adoption/guard tests cover
+  normalization, missing/non-PostgreSQL rejection, live-database rejection,
+  exact override acknowledgement and connected-database name checks.
 - OpenAPI export/check and Python client tooling now use exact-pinned
   `quoin-devtools==0.1.0`: `app/__main__.py` delegates deterministic JSON
   rendering, LF-normalized writes and `export-openapi --check` freshness to

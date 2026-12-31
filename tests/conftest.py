@@ -9,9 +9,10 @@ Because the fixtures truncate every table and the migration tests drop the
 ``public`` schema, the guard (:func:`ensure_destructive_database`) refuses any
 database whose name does not contain ``_test`` unless
 ``DISPATCH_TEST_ALLOW_DESTRUCTIVE=1`` is set; the throwaway container and CI
-use ``dispatch_test``. There is deliberately no skip when the URL is missing --
-the suite fails with actionable instructions instead of silently passing on an
-untested setup.
+use ``dispatch_test``. URL normalization, the destructive-name guard and the
+truncate statement come from the exact-pinned ``quoin-devtools`` helpers.
+There is deliberately no skip when the URL is missing -- the suite fails with
+actionable instructions instead of silently passing on an untested setup.
 
 The session fixture migrates the database once (``alembic upgrade head``,
 including the startup baseline-stamp recovery); every test then starts from a
@@ -28,6 +29,12 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI
+from quoin_devtools.pytest_helpers import require_destructive_database_url
+from quoin_devtools.testing import (
+    DestructiveDatabaseError,
+    ensure_destructive_database_name,
+    truncate_sql,
+)
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -189,26 +196,19 @@ _SETTINGS_ENV_KEYS = [
 
 # One statement covers every foreign-key cycle: RESTART IDENTITY resets the
 # sequences so a growing activity id never depends on test order.
-_TRUNCATE_SQL = (
-    "TRUNCATE "
-    + ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
-    + " RESTART IDENTITY CASCADE"
-)
+_TRUNCATE_SQL = truncate_sql(Base.metadata.sorted_tables)
 
 # Test fixtures truncate every table and the migration tests drop the public
-# schema, so the target database must be obviously disposable. The marker is
-# part of the name (`dispatch_test`, `dispatch_test_ci`, ...); the escape hatch
-# acknowledges the data loss explicitly instead of guessing.
+# schema, so the target database must be obviously disposable. The shared guard
+# requires the `_test` marker in the name (`dispatch_test`, `dispatch_test_ci`,
+# ...); the escape hatch acknowledges the data loss explicitly instead of
+# guessing.
 DESTRUCTIVE_OVERRIDE_ENV = "DISPATCH_TEST_ALLOW_DESTRUCTIVE"
-_TEST_DATABASE_MARKER = "_test"
+_GUARD_ERROR_CONTEXT = (
+    "the suite truncates every table and the migration tests drop the public schema"
+)
 
 DestructiveDatabaseGuard = Callable[[AsyncEngine], Awaitable[None]]
-
-
-def _destructive_database_allowed(name: str) -> bool:
-    if os.environ.get(DESTRUCTIVE_OVERRIDE_ENV, "").strip() == "1":
-        return True
-    return _TEST_DATABASE_MARKER in name
 
 
 async def ensure_destructive_database(engine: AsyncEngine) -> None:
@@ -217,33 +217,36 @@ async def ensure_destructive_database(engine: AsyncEngine) -> None:
     Runs before the first truncation, before the session migration, and before
     the schema drop, so pointing ``DISPATCH_TEST_DATABASE_URL`` at a real
     database fails read-only with instructions instead of deleting its rows.
+    The name is read from the live connection's ``current_database()`` and
+    validated by the shared quoin-devtools guard.
     """
     async with engine.connect() as conn:
         name = str((await conn.execute(text("SELECT current_database()"))).scalar_one())
-    if not _destructive_database_allowed(name):
-        raise pytest.UsageError(
-            f"Refusing destructive test fixtures against database {name!r}: the suite "
-            "truncates every table and the migration tests drop the public schema. "
-            f"Use a database whose name contains {_TEST_DATABASE_MARKER!r} (for example "
-            f"dispatch_test), or set {DESTRUCTIVE_OVERRIDE_ENV}=1 to acknowledge that "
-            "the database will be destroyed."
+    try:
+        ensure_destructive_database_name(
+            name,
+            override_env=DESTRUCTIVE_OVERRIDE_ENV,
+            error_context=_GUARD_ERROR_CONTEXT,
         )
+    except DestructiveDatabaseError as error:
+        raise pytest.UsageError(str(error)) from error
 
 
 def _test_database_url() -> str:
-    """The configured test database URL, normalised to the asyncpg driver."""
-    raw = os.environ.get(TEST_DATABASE_URL_ENV, "").strip()
-    if not raw:
-        raise pytest.UsageError(_MISSING_URL_MESSAGE)
-    for prefix in ("postgresql://", "postgres://"):
-        if raw.startswith(prefix):
-            return raw.replace(prefix, "postgresql+asyncpg://", 1)
-    if not raw.startswith("postgresql+asyncpg://"):
-        raise pytest.UsageError(
-            f"{TEST_DATABASE_URL_ENV} must be a PostgreSQL URL "
-            f"(got a non-postgres scheme); PostgreSQL 19 is the only supported database."
-        )
-    return raw
+    """The configured, destructive-guarded test database URL (asyncpg)."""
+    return require_destructive_database_url(
+        TEST_DATABASE_URL_ENV,
+        override_env=DESTRUCTIVE_OVERRIDE_ENV,
+        driver="asyncpg",
+        replace_driver=True,
+        missing_message=_MISSING_URL_MESSAGE,
+        error_context=_GUARD_ERROR_CONTEXT,
+    )
+
+
+def database_url_configured() -> bool:
+    """Whether the test database URL env var is present (for host skip markers)."""
+    return bool(os.environ.get(TEST_DATABASE_URL_ENV))
 
 
 @pytest.fixture(autouse=True)

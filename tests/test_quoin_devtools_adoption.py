@@ -1,9 +1,10 @@
 """Adoption contract for shared `quoin-devtools` dev/CI tooling.
 
 Dispatch keeps host-owned configuration (migration exemption registry and
-repo-root-anchored paths, verify COMMANDS table and Android/Windows host tests);
-the generic AST lint rules, CLI, workflow parsing and parity comparison come
-from the exact-pinned package.
+repo-root-anchored paths, verify COMMANDS table, test fixtures/table list and
+Android/Windows host tests); the generic AST lint rules, CLI, workflow parsing
+and parity comparison, test-database URL/guard helpers, truncate SQL builder
+and identifier quoting come from the exact-pinned package.
 """
 
 from __future__ import annotations
@@ -17,9 +18,12 @@ import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from typing import Any
 
 import pytest
 from quoin_devtools import migration_lint as shared_migration_lint
+from quoin_devtools import pytest_helpers as shared_pytest_helpers
+from quoin_devtools import testing as shared_testing
 from quoin_devtools import verify as shared_verify
 
 import scripts.migration_lint as dispatch_migration_lint
@@ -35,6 +39,9 @@ CLIENT_GENERATE_SCRIPT = CLIENT_DIR / "scripts" / "generate_models.py"
 CLIENT_CONTRACT_SCRIPT = CLIENT_DIR / "scripts" / "check_openapi_contract.py"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PUBLISH_CLIENT_WORKFLOW = ROOT / ".github" / "workflows" / "publish-dispatch-client.yml"
+CONFTEST = ROOT / "tests" / "conftest.py"
+DB_GUARD_TEST = ROOT / "tests" / "test_db_guard.py"
+BACKUP_TEST = ROOT / "tests" / "test_backup.py"
 
 
 def _load_verify() -> ModuleType:
@@ -436,3 +443,254 @@ def test_app_entrypoint_import_does_not_require_dev_only_package() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+class _FakeScalarResult:
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+    def scalar_one(self) -> str:
+        return self.value
+
+
+class _FakeConnection:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    async def __aenter__(self) -> _FakeConnection:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def execute(self, statement: object) -> _FakeScalarResult:
+        assert "current_database()" in str(statement)
+        return _FakeScalarResult(self.name)
+
+
+class _FakeEngine:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def connect(self) -> _FakeConnection:
+        return _FakeConnection(self.name)
+
+
+def test_conftest_delegates_database_guard_url_and_truncate_helpers() -> None:
+    source = CONFTEST.read_text(encoding="utf-8")
+    assert "from quoin_devtools.pytest_helpers import require_destructive_database_url" in source
+    assert "require_destructive_database_url(" in source
+    for shared_name in ("DestructiveDatabaseError", "ensure_destructive_database_name"):
+        assert shared_name in source, shared_name
+    assert "truncate_sql(Base.metadata.sorted_tables)" in source
+    for duplicate in (
+        "from urllib.parse import",
+        "urlparse(",
+        "def _destructive_database_allowed",
+        "_TEST_DATABASE_MARKER",
+        'for prefix in ("postgresql://", "postgres://")',
+    ):
+        assert duplicate not in source, duplicate
+    for host_owned in (
+        'TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"',
+        'DESTRUCTIVE_OVERRIDE_ENV = "DISPATCH_TEST_ALLOW_DESTRUCTIVE"',
+        "SELECT current_database()",
+        "DROP SCHEMA public CASCADE",
+        "def _clean_settings_env(",
+        "def app(",
+        "def client(",
+        "def database_url(",
+        "def db_engine(",
+        "def empty_database(",
+        "def db_session(",
+        "def authed_client(",
+    ):
+        assert host_owned in source, host_owned
+    assert shared_pytest_helpers.__name__ == "quoin_devtools.pytest_helpers"
+    assert shared_testing.__name__ == "quoin_devtools.testing"
+
+
+def test_conftest_truncate_sql_uses_shared_builder_and_keeps_all_tables() -> None:
+    import tests.conftest as conftest
+
+    expected = shared_testing.truncate_sql(conftest.Base.metadata.sorted_tables)
+    assert conftest._TRUNCATE_SQL == expected
+    assert conftest._TRUNCATE_SQL.startswith("TRUNCATE ")
+    assert conftest._TRUNCATE_SQL.endswith(" RESTART IDENTITY CASCADE")
+    for table in conftest.Base.metadata.sorted_tables:
+        assert shared_testing.quote_identifier(table.name) in conftest._TRUNCATE_SQL
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "postgresql+asyncpg://guard:secret@127.0.0.1:5432/dispatch_test",
+            "postgresql+asyncpg://guard:secret@127.0.0.1:5432/dispatch_test",
+        ),
+        (
+            "postgresql://guard:secret@127.0.0.1:5432/dispatch_test",
+            "postgresql+asyncpg://guard:secret@127.0.0.1:5432/dispatch_test",
+        ),
+        (
+            "postgres://guard:secret@127.0.0.1:5432/dispatch_test",
+            "postgresql+asyncpg://guard:secret@127.0.0.1:5432/dispatch_test",
+        ),
+        (
+            "  postgresql://guard@127.0.0.1:5432/dispatch_test_ci  ",
+            "postgresql+asyncpg://guard@127.0.0.1:5432/dispatch_test_ci",
+        ),
+        (
+            "postgresql+psycopg://guard@127.0.0.1:5432/dispatch_test",
+            "postgresql+asyncpg://guard@127.0.0.1:5432/dispatch_test",
+        ),
+    ],
+)
+def test_conftest_database_url_normalizes_to_asyncpg(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: str
+) -> None:
+    import tests.conftest as conftest
+
+    monkeypatch.setenv(conftest.TEST_DATABASE_URL_ENV, raw)
+    monkeypatch.delenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, raising=False)
+    assert conftest._test_database_url() == expected
+
+
+@pytest.mark.parametrize("raw", [None, "", "   "])
+def test_conftest_database_url_fails_closed_when_missing(
+    monkeypatch: pytest.MonkeyPatch, raw: str | None
+) -> None:
+    import tests.conftest as conftest
+
+    if raw is None:
+        monkeypatch.delenv(conftest.TEST_DATABASE_URL_ENV, raising=False)
+    else:
+        monkeypatch.setenv(conftest.TEST_DATABASE_URL_ENV, raw)
+    with pytest.raises(pytest.UsageError) as error:
+        conftest._test_database_url()
+    assert str(error.value) == conftest._MISSING_URL_MESSAGE
+
+
+@pytest.mark.parametrize(
+    ("raw", "message"),
+    [
+        (
+            "mysql://guard:super-secret-password@127.0.0.1:3306/dispatch_test",
+            "must be a PostgreSQL URL",
+        ),
+        ("not-a-postgres-url-super-secret-password", "is not a PostgreSQL URL"),
+    ],
+)
+def test_conftest_database_url_rejects_non_postgres_without_leaking_credentials(
+    monkeypatch: pytest.MonkeyPatch, raw: str, message: str
+) -> None:
+    import tests.conftest as conftest
+
+    monkeypatch.setenv(conftest.TEST_DATABASE_URL_ENV, raw)
+    monkeypatch.delenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, raising=False)
+    with pytest.raises(pytest.UsageError) as error:
+        conftest._test_database_url()
+    rendered = str(error.value)
+    assert message in rendered
+    assert "super-secret-password" not in rendered
+    assert "guard:" not in rendered
+
+
+def test_conftest_database_url_rejects_live_database_and_requires_exact_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import tests.conftest as conftest
+
+    url = "postgresql://guard:super-secret-password@127.0.0.1:5432/dispatch_prod"
+    monkeypatch.setenv(conftest.TEST_DATABASE_URL_ENV, url)
+    monkeypatch.delenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, raising=False)
+    with pytest.raises(pytest.UsageError) as error:
+        conftest._test_database_url()
+    rendered = str(error.value)
+    assert "Refusing destructive test fixtures" in rendered
+    assert "dispatch_prod" in rendered
+    assert "contains '_test'" in rendered
+    assert f"{conftest.DESTRUCTIVE_OVERRIDE_ENV}=1" in rendered
+    assert "super-secret-password" not in rendered
+    assert "guard:" not in rendered
+
+    for value in ("", "0", "true", "yes", "2"):
+        monkeypatch.setenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, value)
+        with pytest.raises(pytest.UsageError, match="Refusing destructive test fixtures"):
+            conftest._test_database_url()
+
+    monkeypatch.setenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, " 1 ")
+    assert conftest._test_database_url() == url.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+
+async def test_conftest_engine_guard_checks_connected_database_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import tests.conftest as conftest
+
+    monkeypatch.delenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, raising=False)
+    engine: Any = _FakeEngine("dispatch_prod")
+    with pytest.raises(pytest.UsageError) as error:
+        await conftest.ensure_destructive_database(engine)
+    rendered = str(error.value)
+    assert "Refusing destructive test fixtures" in rendered
+    assert "dispatch_prod" in rendered
+    assert "contains '_test'" in rendered
+    assert f"{conftest.DESTRUCTIVE_OVERRIDE_ENV}=1" in rendered
+
+    test_engine: Any = _FakeEngine("dispatch_test")
+    test_ci_engine: Any = _FakeEngine("dispatch_test_ci")
+    await conftest.ensure_destructive_database(test_engine)
+    await conftest.ensure_destructive_database(test_ci_engine)
+
+    monkeypatch.setenv(conftest.DESTRUCTIVE_OVERRIDE_ENV, "1")
+    await conftest.ensure_destructive_database(engine)
+
+
+def test_conftest_database_url_configured_helper_preserves_skip_marker_semantics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import tests.conftest as conftest
+
+    monkeypatch.delenv(conftest.TEST_DATABASE_URL_ENV, raising=False)
+    assert conftest.database_url_configured() is False
+    monkeypatch.setenv(conftest.TEST_DATABASE_URL_ENV, "")
+    assert conftest.database_url_configured() is False
+    monkeypatch.setenv(conftest.TEST_DATABASE_URL_ENV, "postgresql://guard@127.0.0.1/dispatch_test")
+    assert conftest.database_url_configured() is True
+
+
+def test_test_modules_use_conftest_test_database_helpers() -> None:
+    offenders: list[str] = []
+    self_path = Path(__file__).resolve()
+    for path in sorted((ROOT / "tests").glob("*.py")):
+        if path.resolve() in {CONFTEST.resolve(), self_path}:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if any(
+            token in source
+            for token in (
+                'os.environ.get("DISPATCH_TEST_DATABASE_URL"',
+                'os.environ["DISPATCH_TEST_DATABASE_URL"]',
+                'environ.get("DISPATCH_TEST_DATABASE_URL"',
+            )
+        ):
+            offenders.append(str(path.relative_to(ROOT)))
+    assert offenders == []
+
+
+def test_scratch_database_helpers_use_shared_quote_identifier() -> None:
+    guard_source = DB_GUARD_TEST.read_text(encoding="utf-8")
+    assert "from quoin_devtools.testing import quote_identifier" in guard_source
+    assert "CREATE DATABASE {quote_identifier(name)}" in guard_source
+    assert "DROP DATABASE {quote_identifier(name)} WITH (FORCE)" in guard_source
+    assert 'CREATE DATABASE "' not in guard_source
+
+    backup_source = BACKUP_TEST.read_text(encoding="utf-8")
+    assert "from quoin_devtools.testing import quote_identifier" in backup_source
+    assert "from tests.conftest import _test_database_url, database_url_configured" in backup_source
+    assert "quote_identifier(src_db)" in backup_source
+    assert "quote_identifier(dst_db)" in backup_source
+    assert "quote_identifier(db_name)" in backup_source
+    assert "return make_url(_test_database_url())" in backup_source
+    assert 'CREATE DATABASE "' not in backup_source

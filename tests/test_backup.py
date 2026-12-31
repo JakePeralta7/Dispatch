@@ -36,6 +36,7 @@ from quoin_backup import (
 )
 from quoin_backup import create_backup as quoin_create_backup
 from quoin_backup import discovery as quoin_discovery
+from quoin_devtools.testing import quote_identifier
 from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 
@@ -49,6 +50,7 @@ from app.backup import (
     resolve_output_dir,
     resolve_pg_dump,
 )
+from tests.conftest import _test_database_url, database_url_configured
 
 _NOW = datetime(2026, 12, 15, 1, 2, 3, 456789, tzinfo=UTC)
 _PASSWORD = "p@ss:w/rd-sentinel"
@@ -670,9 +672,7 @@ def _pg_dump_major_or_none() -> int | None:
     return int(match.group(1)) if match else None
 
 
-_REAL_PG_READY = (
-    bool(os.environ.get("DISPATCH_TEST_DATABASE_URL")) and (_pg_dump_major_or_none() or 0) >= 19
-)
+_REAL_PG_READY = database_url_configured() and (_pg_dump_major_or_none() or 0) >= 19
 
 _REAL_PG_SKIP = pytest.mark.skipif(
     not _REAL_PG_READY,
@@ -685,11 +685,7 @@ _REAL_PG_SKIP = pytest.mark.skipif(
 
 
 def _test_base_url() -> URL:
-    raw = os.environ["DISPATCH_TEST_DATABASE_URL"].strip()
-    for prefix in ("postgresql://", "postgres://"):
-        if raw.startswith(prefix):
-            raw = raw.replace(prefix, "postgresql+asyncpg://", 1)
-    return make_url(raw)
+    return make_url(_test_database_url())
 
 
 @_REAL_PG_SKIP
@@ -767,7 +763,14 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
             await engine.dispose()
 
     try:
-        asyncio.run(_admin([f'CREATE DATABASE "{src_db}"', f'CREATE DATABASE "{dst_db}"']))
+        asyncio.run(
+            _admin(
+                [
+                    f"CREATE DATABASE {quote_identifier(src_db)}",
+                    f"CREATE DATABASE {quote_identifier(dst_db)}",
+                ]
+            )
+        )
         asyncio.run(init_db(src_url))
         storage_key, expected_sha, task_id = asyncio.run(_seed())
 
@@ -868,8 +871,8 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
         asyncio.run(
             _admin(
                 [
-                    f'DROP DATABASE IF EXISTS "{src_db}" WITH (FORCE)',
-                    f'DROP DATABASE IF EXISTS "{dst_db}" WITH (FORCE)',
+                    f"DROP DATABASE IF EXISTS {quote_identifier(src_db)} WITH (FORCE)",
+                    f"DROP DATABASE IF EXISTS {quote_identifier(dst_db)} WITH (FORCE)",
                 ]
             )
         )
@@ -896,7 +899,7 @@ def test_real_unstamped_database_fails_closed(tmp_path: Path) -> None:
             await engine.dispose()
 
     try:
-        asyncio.run(_admin([f'CREATE DATABASE "{db_name}"']))
+        asyncio.run(_admin([f"CREATE DATABASE {quote_identifier(db_name)}"]))
         out_dir = tmp_path / "out"
         with pytest.raises(BackupError, match="alembic_version"):
             create_backup(
@@ -907,4 +910,4 @@ def test_real_unstamped_database_fails_closed(tmp_path: Path) -> None:
             )
         assert not out_dir.exists()
     finally:
-        asyncio.run(_admin([f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)']))
+        asyncio.run(_admin([f"DROP DATABASE IF EXISTS {quote_identifier(db_name)} WITH (FORCE)"]))

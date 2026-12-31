@@ -17,8 +17,13 @@ afterwards; CI mirrors this with a `services: postgres` container. Both use the
 before running `uv run pytest`. The fixtures truncate every table and the
 migration tests drop the `public` schema, so the suite refuses any database
 without that marker unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set to
-acknowledge the data loss. The role must own the database and be able to
-create/drop scratch databases (the guard's own tests do this).
+acknowledge the data loss. URL normalization, the fail-closed guard and the
+per-test truncate SQL come from the exact-pinned
+`quoin_devtools.pytest_helpers`/`quoin_devtools.testing` helpers (with the
+guard also checked against the connected database's `current_database()`,
+and errors never echoing credentials); Dispatch keeps its env names,
+fixtures, migration setup and schema reset. The role must own the database
+and be able to create/drop scratch databases (the guard's own tests do this).
 
 ## Schema migrations
 
@@ -56,9 +61,11 @@ pass).
   `compose.yaml` deploys), removes it afterwards including on failure, and CI
   uses a `services: postgres` container; both name the database
   `dispatch_test`. The session fixture runs `alembic upgrade head` once and
-  each test starts from `TRUNCATE ... RESTART IDENTITY CASCADE`. Destructive
-  fixtures (per-test truncation, migration schema resets) refuse a database
-  whose name lacks `_test` unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` is set.
+  each test starts from `TRUNCATE ... RESTART IDENTITY CASCADE`.
+  Destructive fixtures (per-test truncation, migration schema resets) refuse a
+  database whose name lacks `_test` unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1`
+  is set; the shared `quoin-devtools` helpers normalize the URL, enforce the
+  guard against the connected database and build the truncate statement.
 - **Frontend (`web/`):** `pnpm install --frozen-lockfile`, `pnpm run
   check:api`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`,
   `pnpm check:pwa`, `pnpm check:bundle`, `pnpm check:icons`,
