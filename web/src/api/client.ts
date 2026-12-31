@@ -16,16 +16,19 @@
  *   the `X-CSRF-Token` header. If the cookie is absent the client first
  *   primes it with `GET /auth/csrf` (forgivingly; see `ensureCsrfCookie`).
  *   On a `403` whose error code is `csrf_invalid` the server mints a fresh
- *   CSRF cookie on that response; the retry hook re-reads the cookie and
- *   retries the request exactly once. A second `csrf_invalid` (or any other
- *   failure) surfaces as an `ApiError`.
+ *   CSRF cookie on that response; the shared `csrfRetry` hook re-reads the
+ *   cookie and retries the request exactly once. A second `csrf_invalid` (or
+ *   any other failure) surfaces as an `ApiError`.
  */
 
 import {
   ApiError,
+  CSRF_HEADER_NAME,
+  CSRF_MUTATING_METHODS,
+  cookieValue,
+  csrfRetry,
   fetchJson,
   parseApiErrorBody,
-  type RetryContext,
   TimeoutError,
 } from '@jakeperalta7/ui-components/lib/http';
 
@@ -34,25 +37,20 @@ export { ApiError } from '@jakeperalta7/ui-components/lib/http';
 
 export const API_BASE_URL = '/api/v1';
 export const CSRF_COOKIE = 'dispatch_csrf';
-export const CSRF_HEADER = 'X-CSRF-Token';
+export const CSRF_HEADER = CSRF_HEADER_NAME;
 export const CSRF_INVALID_CODE = 'csrf_invalid';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const MUTATING_METHODS = new Set<string>(CSRF_MUTATING_METHODS);
 
 export interface FetchOptions extends RequestInit {
   timeout?: number;
 }
 
-function readCookie(name: string): string | null {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
-}
-
 /** The current CSRF cookie value, for the one XHR upload path (upload.ts). */
 export function readCsrfToken(): string | null {
-  return readCookie(CSRF_COOKIE);
+  return cookieValue(CSRF_COOKIE) ?? null;
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -126,7 +124,7 @@ function buildHeaders(
   if (!(body instanceof FormData)) {
     headers.set('Content-Type', headers.get('Content-Type') ?? 'application/json');
   }
-  const csrfToken = isMutating ? readCookie(CSRF_COOKIE) : null;
+  const csrfToken = isMutating ? (cookieValue(CSRF_COOKIE) ?? null) : null;
   if (csrfToken && !headers.has(CSRF_HEADER)) {
     headers.set(CSRF_HEADER, csrfToken);
   }
@@ -143,7 +141,7 @@ let csrfPrime: Promise<void> | null = null;
  * `sendRequest` (not `apiRequest`), so it cannot recurse.
  */
 export async function ensureCsrfCookie(): Promise<void> {
-  if (typeof document === 'undefined' || readCookie(CSRF_COOKIE) !== null) return;
+  if (typeof document === 'undefined' || cookieValue(CSRF_COOKIE) !== undefined) return;
   if (csrfPrime === null) {
     csrfPrime = sendRequest<unknown>('/auth/csrf', { method: 'GET' }, false)
       .then(() => undefined)
@@ -171,16 +169,14 @@ async function sendRequest<T>(
   // One-shot retry: a csrf_invalid 403 carries a freshly minted cookie, so
   // re-reading it and retrying exactly once recovers from a rotated/expired
   // token. Any other failure (including a second csrf_invalid) is terminal.
+  // The shared retry hook owns the one-shot/read-fresh-cookie mechanics;
+  // Dispatch narrows the predicate to the exact `csrf_invalid` code.
   const retry = isMutating
-    ? ({ error, init: failedInit }: RetryContext): RequestInit | false => {
-        if (error.status === 403 && error.code === CSRF_INVALID_CODE) {
-          return {
-            ...failedInit,
-            headers: buildHeaders(fetchOptions.headers, true, fetchOptions.body),
-          };
-        }
-        return false;
-      }
+    ? csrfRetry({
+        getToken: () => cookieValue(CSRF_COOKIE),
+        headerName: CSRF_HEADER,
+        predicate: (error) => error.status === 403 && error.code === CSRF_INVALID_CODE,
+      })
     : undefined;
 
   try {
