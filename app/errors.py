@@ -17,38 +17,46 @@ Every API error is an ``application/problem+json`` (RFC 9457) object::
 problem members; ``code``, ``request_id`` and ``errors`` are Dispatch
 extensions. Raise ``AppError`` anywhere in request handling to produce
 that shape with a chosen HTTP status.
+
+The shared RFC 9457 envelope/helpers come from ``quoin-web``; Dispatch keeps
+its host wire contract here: the OpenAPI models, code-derived titles, status
+map, request-id carrier, list-valued field errors and safe unhandled 500.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Any, cast
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from quoin_web.fastapi import AppError as SharedAppError
+from quoin_web.fastapi import FastAPIProblemConfig
+from quoin_web.fastapi import problem_response as shared_problem_response
+from quoin_web.problems import (
+    DEFAULT_PROBLEM_TYPE,
+    DEFAULT_STATUS_CODES,
+    FieldError,
+    LocationPolicy,
+    ProblemPolicy,
+    flatten_field_errors,
+    flatten_fields,
+    status_code,
+)
+from quoin_web.problems import (
+    PROBLEM_CONTENT_TYPE as PROBLEM_CONTENT_TYPE,
+)
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.logging_config import request_id_var
 
 logger = logging.getLogger("dispatch.errors")
 
-#: Media type of every error response (RFC 9457). Clients also accept plain
-#: ``application/json``; the body is ordinary JSON either way.
-PROBLEM_CONTENT_TYPE = "application/problem+json"
-
-#: RFC 9457 ``type`` when an error has no app-specific problem URI.
-DEFAULT_PROBLEM_TYPE = "about:blank"
-
-
-class FieldError(BaseModel):
-    """One field-level error inside the envelope's ``errors`` array."""
-
-    field: str
-    code: str
-    detail: str
+# PROBLEM_CONTENT_TYPE and DEFAULT_PROBLEM_TYPE are re-exported for callers
+# that import the host constants; both are the shared quoin-web values.
 
 
 class ErrorResponse(BaseModel):
@@ -68,8 +76,21 @@ class ErrorResponse(BaseModel):
     errors: list[FieldError] | None = None
 
 
-class AppError(Exception):
-    """An application error rendered as a canonical problem+json body."""
+def _title(code: str) -> str:
+    """Short human-readable summary of the error type."""
+    return code.replace("_", " ").strip().capitalize() or "Error"
+
+
+class AppError(SharedAppError):
+    """Dispatch's application error, built on the shared ``AppError`` type.
+
+    Preserves Dispatch's historical constructor and attributes: default 400
+    status, code-derived title, list-valued ``fields`` messages, and explicit
+    5xx messages/fields authored as client-safe (the safe 500 guarantee is the
+    unhandled-exception handler, which never includes exception text).
+    """
+
+    message: str
 
     def __init__(
         self,
@@ -79,26 +100,42 @@ class AppError(Exception):
         *,
         fields: dict[str, list[str]] | None = None,
     ) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.status = status
-        self.fields = fields
+        super().__init__(
+            code,
+            message,
+            status,
+            title=_title(code),
+            fields=fields,
+            field_code=code,
+            # Preserve Dispatch's pre-migration wire behavior: explicit AppError
+            # 5xx messages/fields are authored as already client-safe. Do not
+            # put secrets or untrusted detail in them; unhandled exceptions use
+            # the fixed safe 500 handler in unhandled_error_handler instead.
+            client_safe=True,
+        )
+        # quoin-web normalizes field messages to tuples; Dispatch's public
+        # AppError.fields has always kept the caller's lists.
+        cast(Any, self).fields = {key: list(values) for key, values in self.fields.items()}
 
 
-def _title(code: str) -> str:
-    """Short human-readable summary of the error type."""
-    return code.replace("_", " ").strip().capitalize() or "Error"
-
-
-def _field_errors(fields: dict[str, list[str]] | None, code: str) -> list[FieldError] | None:
+def _field_errors(fields: Mapping[str, Sequence[str]] | None, code: str) -> list[FieldError] | None:
     if not fields:
         return None
     return [
-        FieldError(field=field, code=code, detail=message)
-        for field, messages in fields.items()
-        for message in messages
+        FieldError(field=entry["field"], code=entry["code"], detail=entry["detail"])
+        for entry in flatten_fields(fields, code=code)
     ]
+
+
+def _dispatch_request_id(request: Request) -> str | None:
+    """Dispatch's request-id carrier (logging migration follows separately)."""
+    stamped = getattr(request.state, "request_id", None)
+    if isinstance(stamped, str) and stamped:
+        return stamped
+    return request_id_var.get()
+
+
+_PROBLEM_CONFIG = FastAPIProblemConfig(request_id_provider=_dispatch_request_id)
 
 
 def problem_response(
@@ -107,65 +144,60 @@ def problem_response(
     status: int,
     code: str,
     message: str,
-    fields: dict[str, list[str]] | None = None,
-    errors: list[FieldError] | None = None,
+    fields: Mapping[str, Sequence[str]] | None = None,
+    errors: Sequence[FieldError | Mapping[str, Any]] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     """Render one canonical problem+json response.
 
     Shared by the exception handlers and by middleware that must answer
     before reaching a handler (the setup/CSRF guards), so every API error
-    carries the same members and request id.
+    carries the same members and request id. The shared FastAPI helper builds
+    the envelope; Dispatch keeps its code-derived title, request-id provider
+    and field-error flattening.
     """
-    body: dict[str, object] = {
-        "type": DEFAULT_PROBLEM_TYPE,
-        "title": _title(code),
-        "status": status,
-        "detail": message,
-        "instance": request.url.path,
-        "code": code,
-    }
-    request_id = getattr(request.state, "request_id", None) or request_id_var.get()
-    if request_id:
-        body["request_id"] = request_id
     resolved_errors = errors if errors is not None else _field_errors(fields, code)
-    if resolved_errors:
-        body["errors"] = [error.model_dump() for error in resolved_errors]
-    return JSONResponse(status_code=status, content=body, media_type=PROBLEM_CONTENT_TYPE)
+    return shared_problem_response(
+        request,
+        status=status,
+        code=code,
+        detail=message,
+        title=_title(code),
+        errors=resolved_errors or None,
+        headers=headers,
+        config=_PROBLEM_CONFIG,
+    )
 
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     return problem_response(
         request,
-        status=exc.status,
+        status=exc.status if exc.status is not None else 400,
         code=exc.code,
-        message=exc.message,
+        message=exc.message if exc.message is not None else _title(exc.code),
         fields=exc.fields,
     )
 
 
-def _field_path(loc: Sequence[object]) -> str:
-    # Validation locations start with the input source ("body", "query", ...);
-    # the field path clients care about is what follows it.
-    parts = [str(part) for part in loc[1:]] if loc else []
-    return ".".join(parts) if parts else "body"
+_VALIDATION_LOCATION_POLICY = LocationPolicy()
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    fields: dict[str, list[str]] = {}
-    errors: list[FieldError] = []
-    for error in exc.errors():
-        path = _field_path(error["loc"])
-        message = str(error["msg"])
-        fields.setdefault(path, []).append(message)
-        errors.append(
-            FieldError(field=path, code=str(error.get("type") or "invalid"), detail=message)
-        )
+    # Shared flattening applies quoin-web's safe validation policy: only
+    # allowlisted static Pydantic messages pass through redaction; custom and
+    # parsing errors use the safe default. Non-identifier map keys and
+    # hyphenated schema/header aliases (Idempotency-Key, X-Push-Endpoint)
+    # collapse to "<key>"; extra keys become "<extra>"; identifier-like map
+    # keys remain visible because LocationPolicy only sanitizes non-identifiers.
+    errors = [
+        FieldError(field=entry["field"], code=entry["code"], detail=entry["detail"])
+        for entry in flatten_field_errors(exc.errors(), location_policy=_VALIDATION_LOCATION_POLICY)
+    ]
     return problem_response(
         request,
         status=422,
         code="validation_error",
         message="Request validation failed.",
-        fields=fields,
         errors=errors,
     )
 
@@ -180,11 +212,28 @@ _HTTP_CODES = {
     422: "validation_error",
 }
 
+# Dispatch's HTTPException mapping predates the shared default status map:
+# only _HTTP_CODES are named, everything else (including 413/429/5xx) is the
+# generic http_error code. Override every shared default before the host map.
+_HTTP_PROBLEM_POLICY = ProblemPolicy(
+    code_overrides={
+        **{status: "http_error" for status in DEFAULT_STATUS_CODES},
+        **_HTTP_CODES,
+    },
+    default_code=lambda _status: "http_error",
+)
+
 
 async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     message = exc.detail if isinstance(exc.detail, str) else "Request failed."
-    code = _HTTP_CODES.get(exc.status_code, "http_error")
-    return problem_response(request, status=exc.status_code, code=code, message=message)
+    code = status_code(exc.status_code, policy=_HTTP_PROBLEM_POLICY)
+    return problem_response(
+        request,
+        status=exc.status_code,
+        code=code,
+        message=message,
+        headers=exc.headers or None,
+    )
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:

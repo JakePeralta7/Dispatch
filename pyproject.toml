@@ -53,6 +53,10 @@ dependencies = [
   # matching), exact-pinned; Dispatch keeps its trust defaults, settings
   # storage/refresh and Host/Origin policy (ADR 0019).
   "quoin-net==0.1.0",
+  # Shared RFC 9457 problem envelope core and FastAPI helpers, exact-pinned;
+  # Dispatch keeps its host wire contract/OpenAPI models, status map, request
+  # id carrier, safe 500 handler and local logging/redaction boundary.
+  "quoin-web[fastapi]==0.1.0",
   # Fernet encryption for UI-owned secrets in the settings store
   # (DISPATCH_SETTINGS_KEY-derived key; same 50.x line as Plogger).
   "cryptography>=51.0.1,<52",

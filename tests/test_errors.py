@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 import pytest
-from pydantic import BaseModel
+from fastapi import Header
+from pydantic import BaseModel, ConfigDict
+from quoin_web.problems import FieldError as SharedFieldError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -18,6 +20,14 @@ from app.models import SetupState, utcnow
 
 class _Widget(BaseModel):
     name: str
+
+
+class _StrictWidget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    count: int
+    labels: dict[str, int] = {}
 
 
 @pytest.fixture
@@ -52,9 +62,28 @@ async def error_client(
     def raise_boom() -> None:
         raise RuntimeError("kaboom")
 
+    @app.get("/api/v1/_test/unavailable")
+    def raise_unavailable() -> None:
+        raise AppError(
+            "widget_unavailable",
+            "Widget storage is unavailable.",
+            503,
+            fields={"widget": ["Try again later."]},
+        )
+
     @app.post("/api/v1/_test/widgets")
     def create_widget(widget: _Widget) -> _Widget:
         return widget
+
+    @app.post("/api/v1/_test/strict-widgets")
+    def create_strict_widget(widget: _StrictWidget) -> _StrictWidget:
+        return widget
+
+    @app.get("/api/v1/_test/header-alias")
+    def header_alias(
+        idempotency_key: Annotated[int | None, Header(alias="Idempotency-Key")] = None,
+    ) -> dict[str, int | None]:
+        return {"idempotency_key": idempotency_key}
 
     holder: dict[str, httpx.AsyncClient] = {}
 
@@ -143,13 +172,83 @@ async def test_unknown_route_shape(error_client: httpx.AsyncClient) -> None:
     assert body["title"] == "Not found"
 
 
+async def test_method_not_allowed_shape_preserves_allow_header(
+    error_client: httpx.AsyncClient,
+) -> None:
+    response = await error_client.get("/api/v1/_test/widgets")
+    body = assert_problem(response, status=405, code="method_not_allowed")
+    assert body["title"] == "Method not allowed"
+    assert "POST" in response.headers.get("allow", "")
+
+
 async def test_validation_error_shape(error_client: httpx.AsyncClient) -> None:
     response = await error_client.post("/api/v1/_test/widgets", json={})
     body = assert_problem(response, status=422, code="validation_error")
     [error] = body["errors"]
     assert error["field"] == "name"
     assert error["code"] == "missing"
-    assert error["detail"]
+    assert error["detail"] == "Field required"
+
+
+async def test_validation_error_applies_safe_policy_without_echoing_input(
+    error_client: httpx.AsyncClient,
+) -> None:
+    response = await error_client.post(
+        "/api/v1/_test/strict-widgets",
+        json={
+            "name": "ok",
+            "count": "secret-count-value",
+            "labels": {"foo": "secret-label-value", "secret-key": "secret-label-value"},
+            "secret-extra": "secret-extra-value",
+        },
+    )
+    body = assert_problem(response, status=422, code="validation_error")
+    errors = {error["field"]: error for error in body["errors"]}
+    assert errors["count"] == {"field": "count", "code": "int_parsing", "detail": "Invalid value"}
+    # Identifier-like map keys remain visible; non-identifiers collapse.
+    assert errors["labels.foo"] == {
+        "field": "labels.foo",
+        "code": "int_parsing",
+        "detail": "Invalid value",
+    }
+    assert errors["labels.<key>"] == {
+        "field": "labels.<key>",
+        "code": "int_parsing",
+        "detail": "Invalid value",
+    }
+    assert errors["<extra>"]["code"] == "extra_forbidden"
+    assert errors["<extra>"]["detail"] == "Extra inputs are not permitted"
+    for secret in (
+        "secret-count-value",
+        "secret-key",
+        "secret-label-value",
+        "secret-extra",
+        "secret-extra-value",
+    ):
+        assert secret not in response.text
+
+
+async def test_validation_error_sanitizes_hyphenated_header_alias_field_path(
+    error_client: httpx.AsyncClient,
+) -> None:
+    response = await error_client.get(
+        "/api/v1/_test/header-alias", headers={"Idempotency-Key": "secret-idem-value"}
+    )
+    body = assert_problem(response, status=422, code="validation_error")
+    [error] = body["errors"]
+    assert error == {"field": "<key>", "code": "int_parsing", "detail": "Invalid value"}
+    assert "secret-idem-value" not in response.text
+
+
+async def test_explicit_5xx_app_error_keeps_client_safe_detail_and_fields(
+    error_client: httpx.AsyncClient,
+) -> None:
+    response = await error_client.get("/api/v1/_test/unavailable")
+    body = assert_problem(response, status=503, code="widget_unavailable")
+    assert body["detail"] == "Widget storage is unavailable."
+    assert body["errors"] == [
+        {"field": "widget", "code": "widget_unavailable", "detail": "Try again later."}
+    ]
 
 
 async def test_unhandled_error_shape(error_client: httpx.AsyncClient) -> None:
@@ -182,3 +281,5 @@ def test_canonical_error_envelope_contract_table(status: str) -> None:
     parsed = ErrorResponse.model_validate(body)
     assert parsed.status == int(status)
     assert parsed.detail
+    if parsed.errors:
+        assert all(isinstance(error, SharedFieldError) for error in parsed.errors)

@@ -410,6 +410,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Problem/error helpers now use exact-pinned `quoin-web[fastapi]==0.1.0`:
+  `FieldError` is the shared dataclass, `AppError` is a thin host subclass of
+  `quoin_web.fastapi.AppError` (preserving Dispatch's 400 default,
+  code-derived title, list-valued `fields`, and explicit client-safe 5xx
+  detail/fields), and `problem_response`, field flattening and HTTP status
+  mapping delegate to the shared RFC 9457 helpers. Dispatch keeps its
+  `ErrorResponse` OpenAPI model/naming, `application/problem+json` media type,
+  request-id carrier (`app.logging_config.request_id_var`), exception headers
+  (including `Allow` on 405), safe unhandled 500 body and local
+  logging/redaction boundary. FastAPI validation flattening intentionally
+  adopts quoin-web's safe policy: only allowlisted static Pydantic messages
+  pass (credential-redacted); parsing/custom-validator details become
+  `Invalid value`. Non-identifier map-key segments collapse to `<key>`
+  (identifier-like keys such as `labels.foo` remain visible), extra keys
+  collapse to `<extra>`, and hyphenated schema header aliases (for example
+  `Idempotency-Key` and `X-Push-Endpoint`) also collapse to `<key>` in 422
+  field paths. Explicit 5xx `AppError` detail/fields remain client-safe as
+  before; callers must not put secrets or untrusted detail in them (unhandled
+  exceptions keep the fixed safe 500 body). Lockfile regenerated from PyPI;
+  adoption tests added.
 - Dev/CI tooling now uses `quoin-devtools==0.1.0`: `scripts/migration_lint.py`
   delegates AST rules, waivers, exemption checks and the CLI to
   `quoin_devtools.migration_lint` (Dispatch keeps its repo-anchored path
