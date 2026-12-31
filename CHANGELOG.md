@@ -410,6 +410,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `tools/verify.py` now delegates its generic argv step runner and throwaway
+  PostgreSQL test-database context to exact-pinned `quoin-devtools==0.1.0`
+  (`quoin_devtools.verify`): `COMMANDS` remains Dispatch's literal table and is
+  expanded via `parse_steps`; `_run_step` wraps `run_step` (PATH resolution,
+  multi-line stop-at-first-failure, environment propagation and redacted
+  env-prefix display); `_postgres_database` wraps `postgres_database` while
+  preserving the digest-pinned `compose.yaml` image, `dispatch`/`dispatch_test`
+  asyncpg URL, `DISPATCH_TEST_DATABASE_URL` override (validated postgres-only
+  through the shared URL parser, with malformed/non-PostgreSQL URLs reported as
+  a clean `FAILED:` failure), loud no-Docker failure, `dispatch-test-postgres-*`
+  container naming and force-remove cleanup (the container password now reaches
+  Docker through the environment rather than argv). Android
+  path-filter/SDK/Windows Git Bash handling and the host-specific
+  verify/adoption tests stay in Dispatch.
 - Structured logging, credential redaction and request-id normalization now
   use exact-pinned `quoin-web[fastapi]==0.1.0` (`app/logging_config.py`,
   `app/log_redaction.py` and new `app/request_id.py` remain thin host
@@ -492,7 +506,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config and `alembic/migration_lint_exemptions.toml` registry), and
   `tests/test_ci_parity.py` uses `quoin_devtools.ci_parity` for workflow/step
   parsing and parity comparison while retaining its Android/Windows host
-  checks. `tools/verify.py` and the workflow/verify command lists are unchanged.
+  checks. `tools/verify.py` now uses `quoin_devtools.verify` for its generic
+  runner/PostgreSQL context as described above; the workflow/verify command
+  lists are unchanged.
 - Shared package pins advanced to `quoin-metrics==0.2.0` and
   `quoin-backup==0.2.0`: the HTTP RED middleware now passes Dispatch's bounded
   full-template resolver through the shared `route_resolver` hook (no host

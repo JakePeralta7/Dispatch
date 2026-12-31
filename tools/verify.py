@@ -5,8 +5,13 @@
 Each command below is copied verbatim from the matching `run:` step in
 `.github/workflows/ci.yml`; `tests/test_ci_parity.py` fails when CI gains a
 step that is not mirrored here (and when this list gains one CI does not
-have). Commands run as argv lists via `subprocess.run` with no shell, so
-the script behaves identically on Windows and Linux.
+have). Commands run as argv lists with no shell, so the script behaves
+identically on Windows and Linux.
+
+Generic argv step execution and throwaway PostgreSQL provisioning/cleanup come
+from the exact-pinned ``quoin_devtools.verify`` package. This script keeps
+Dispatch's ``COMMANDS`` table, Android/Windows handling, compose digest lookup,
+test-database identity and environment override.
 
 The test step needs PostgreSQL 19 (the only supported database). When
 `DISPATCH_TEST_DATABASE_URL` is set it is used as-is (CI passes its service
@@ -34,16 +39,19 @@ Two kinds of entries are explicit about not running locally:
 from __future__ import annotations
 
 import os
-import re
-import secrets
-import shlex
-import shutil
-import subprocess
 import sys
-import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+
+from quoin_devtools.verify import (
+    Step,
+    docker_available,
+    parse_steps,
+    postgres_database,
+    read_postgres_image,
+    run_step,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,11 +148,6 @@ TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"
 _TEST_STEP = "Test"
 _READY_TIMEOUT_SECONDS = 90
 
-_POSTGRES_IMAGE = re.compile(
-    r"^\s*image:\s*(postgres:[\w.-]+@sha256:[0-9a-f]{64})\s*$",
-    re.MULTILINE,
-)
-
 _NO_DATABASE_MESSAGE = (
     f"Cannot run the test suite: {TEST_DATABASE_URL_ENV} is not set and Docker "
     "is not available.\n\n"
@@ -154,117 +157,47 @@ _NO_DATABASE_MESSAGE = (
 )
 
 
-def _docker_command() -> str | None:
-    return shutil.which("docker")
-
-
-def _docker_available() -> bool:
-    docker = _docker_command()
-    if docker is None:
-        return False
-    result = subprocess.run([docker, "info"], capture_output=True)
-    return result.returncode == 0
+def _echo(message: str) -> None:
+    print(message, flush=True)
 
 
 def _postgres_image() -> str:
     """The digest-pinned Postgres image this repo deploys."""
-    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-    match = _POSTGRES_IMAGE.search(compose)
-    if match is None:
-        raise RuntimeError("compose.yaml has no digest-pinned postgres image to reuse")
-    return match.group(1)
-
-
-def _mapped_port(docker: str, container: str) -> int:
-    for _ in range(20):
-        result = subprocess.run(
-            [docker, "port", container, "5432/tcp"], capture_output=True, text=True
-        )
-        mapping = result.stdout.strip().splitlines()
-        if result.returncode == 0 and mapping:
-            # "127.0.0.1:49153" (the last colon separates the host port).
-            return int(mapping[-1].rsplit(":", 1)[1])
-        time.sleep(0.25)
-    raise RuntimeError(f"could not determine the host port of container {container}")
-
-
-def _wait_until_ready(docker: str, container: str) -> None:
-    deadline = time.monotonic() + _READY_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        ready = subprocess.run(
-            [docker, "exec", container, "pg_isready", "-U", "dispatch", "-d", "dispatch_test"],
-            capture_output=True,
-            text=True,
-        )
-        if ready.returncode == 0:
-            return
-        state = subprocess.run(
-            [docker, "inspect", "--format", "{{.State.Running}}", container],
-            capture_output=True,
-            text=True,
-        )
-        if state.stdout.strip() != "true":
-            logs = subprocess.run(
-                [docker, "logs", "--tail", "30", container], capture_output=True, text=True
-            )
-            raise RuntimeError(
-                "the test database container exited before it was ready:\n"
-                f"{logs.stdout}{logs.stderr}".strip()
-            )
-        time.sleep(0.5)
-    raise RuntimeError(f"the test database did not become ready within {_READY_TIMEOUT_SECONDS}s")
+    try:
+        return read_postgres_image(ROOT / "compose.yaml")
+    except ValueError as error:
+        raise RuntimeError("compose.yaml has no digest-pinned postgres image to reuse") from error
 
 
 @contextmanager
 def _postgres_database() -> Iterator[str]:
     """Yield a Postgres URL, provisioning a throwaway container if needed."""
     configured = os.environ.get(TEST_DATABASE_URL_ENV, "").strip()
-    if configured:
-        print(f"==> Test database: using {TEST_DATABASE_URL_ENV} from the environment", flush=True)
-        yield configured
-        return
-
-    docker = _docker_command()
-    if docker is None or not _docker_available():
+    if not configured and not docker_available():
         raise RuntimeError(_NO_DATABASE_MESSAGE)
-
-    image = _postgres_image()
-    container = f"dispatch-test-postgres-{secrets.token_hex(4)}"
-    password = secrets.token_urlsafe(18)
-    print(f"==> Test database: starting a throwaway {image}", flush=True)
-    started = subprocess.run(
-        [
-            docker,
-            "run",
-            "--detach",
-            "--rm",
-            "--name",
-            container,
-            "--env",
-            "POSTGRES_USER=dispatch",
-            "--env",
-            f"POSTGRES_PASSWORD={password}",
-            "--env",
-            "POSTGRES_DB=dispatch_test",
-            "--publish",
-            "127.0.0.1::5432",
-            image,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    if started.returncode != 0:
-        raise RuntimeError(
-            f"could not start the test database container:\n{started.stderr.strip()}"
-        )
-    try:
-        port = _mapped_port(docker, container)
-        _wait_until_ready(docker, container)
-        print(f"==> Test database: ready on 127.0.0.1:{port}", flush=True)
-        yield f"postgresql+asyncpg://dispatch:{password}@127.0.0.1:{port}/dispatch_test"
-    finally:
-        print(f"==> Test database: removing container {container}", flush=True)
-        subprocess.run([docker, "rm", "--force", container], capture_output=True)
+    # The shared helper consumes DISPATCH_TEST_DATABASE_URL before it validates
+    # the image, so skip the compose.yaml read when an explicit URL is set.
+    image = "" if configured else _postgres_image()
+    with ExitStack() as stack:
+        try:
+            database = stack.enter_context(
+                postgres_database(
+                    image,
+                    user="dispatch",
+                    database="dispatch_test",
+                    scheme="postgresql+asyncpg",
+                    env_var=TEST_DATABASE_URL_ENV,
+                    container_prefix="dispatch-test-postgres",
+                    ready_timeout=_READY_TIMEOUT_SECONDS,
+                    purpose="test suite",
+                    example_url="postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test",
+                    echo=_echo,
+                )
+            )
+        except ValueError as error:
+            # The shared helper validates a configured URL postgres-only.
+            raise RuntimeError(str(error)) from error
+        yield database.url
 
 
 def _run_step(
@@ -273,25 +206,14 @@ def _run_step(
     cwd: Path = ROOT,
     env: dict[str, str] | None = None,
 ) -> int:
-    # Multi-line commands (the codegen freshness step regenerates, then
-    # diffs) run one logical line at a time, stopping at the first failure
-    # so a failing line cannot be masked by a later passing one.
-    print(f"==> {name}", flush=True)
-    for segment in [line.strip() for line in command.splitlines() if line.strip()]:
-        argv = shlex.split(segment)
-        # Resolve through PATH explicitly: on Windows the npm-global `pnpm`
-        # is a `pnpm.CMD` shim that bare `CreateProcess` cannot find by
-        # name, while the resolved `.CMD` path launches fine. The displayed
-        # command stays verbatim.
-        resolved = shutil.which(argv[0])
-        if resolved is not None:
-            argv[0] = resolved
-        print(f"$ {segment}  (cwd={cwd})", flush=True)
-        result = subprocess.run(argv, cwd=cwd, env=env)
-        if result.returncode != 0:
-            print(f"FAILED ({result.returncode}): {name}", file=sys.stderr, flush=True)
-            return result.returncode
-    return 0
+    """Run one step with the shared argv runner, stopping at the first failure."""
+    result = run_step(
+        Step(name=name, command=command),
+        root=cwd,
+        env=env,
+        echo=_echo,
+    )
+    return result.returncode
 
 
 def _android_sdk_available() -> bool:
@@ -325,18 +247,15 @@ def _android_check_command(command: str) -> str:
 
 
 def main() -> int:
-    if not os.environ.get(TEST_DATABASE_URL_ENV, "").strip() and not _docker_available():
+    if not os.environ.get(TEST_DATABASE_URL_ENV, "").strip() and not docker_available():
         print(_NO_DATABASE_MESSAGE, file=sys.stderr, flush=True)
         return 1
 
     skipped: list[str] = []
-    for entry in COMMANDS:
-        if len(entry) == 3:
-            name, cwd, command = entry
-            step_cwd = ROOT / cwd
-        else:
-            name, command = entry
-            step_cwd = ROOT
+    for step in parse_steps(COMMANDS):
+        name = step.name
+        command = step.command
+        step_cwd = ROOT / step.cwd if step.cwd else ROOT
         if name.endswith("(CI-only)"):
             print(f"==> {name}: skipped locally (runs in GitHub Actions only)", flush=True)
             continue

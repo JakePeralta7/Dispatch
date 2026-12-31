@@ -75,9 +75,10 @@ dev = [
   "ruff>=0.17.6,<1",
   "mypy>=2.4,<3",
   "import-linter>=2.17,<3",
-  # Shared dev/CI tooling: Alembic expand/contract migration lint and
-  # workflow/verify parity parsing, exact-pinned (zero core dependencies).
-  # Dispatch keeps its exemption registry/path config and verify COMMANDS table.
+  # Shared dev/CI tooling: Alembic expand/contract migration lint,
+  # workflow/verify parity parsing and verify runner/PostgreSQL helpers,
+  # exact-pinned (zero core dependencies). Dispatch keeps its exemption
+  # registry/path config, verify COMMANDS table and Android/Windows handling.
   "quoin-devtools==0.1.0",
 ]
 

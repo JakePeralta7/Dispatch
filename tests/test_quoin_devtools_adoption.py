@@ -8,17 +8,31 @@ from the exact-pinned package.
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import pytest
 from quoin_devtools import migration_lint as shared_migration_lint
+from quoin_devtools import verify as shared_verify
 
 import scripts.migration_lint as dispatch_migration_lint
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_LINT_SCRIPT = ROOT / "scripts" / "migration_lint.py"
 CI_PARITY_TEST = ROOT / "tests" / "test_ci_parity.py"
+VERIFY_SCRIPT = ROOT / "tools" / "verify.py"
+
+
+def _load_verify() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("dispatch_verify_adoption", VERIFY_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_quoin_devtools_dev_pin_and_pypi_lock() -> None:
@@ -147,3 +161,150 @@ def test_ci_parity_tests_delegate_generic_parsing_to_package() -> None:
         "def _normalize(",
     ):
         assert duplicate not in source, duplicate
+
+
+def test_verify_script_delegates_generic_helpers_to_shared_package() -> None:
+    source = VERIFY_SCRIPT.read_text(encoding="utf-8")
+    assert "from quoin_devtools.verify import" in source
+    for duplicate in (
+        "def _docker_command",
+        "def _docker_available",
+        "def _mapped_port",
+        "def _wait_until_ready",
+        "_POSTGRES_IMAGE =",
+        "def logical_lines",
+        "def parse_env_prefix",
+        "def resolve_executable",
+    ):
+        assert duplicate not in source, duplicate
+    verify = _load_verify()
+    assert verify.Step is shared_verify.Step
+    assert verify.parse_steps is shared_verify.parse_steps
+    assert verify.run_step is shared_verify.run_step
+    assert verify.docker_available is shared_verify.docker_available
+    assert verify.read_postgres_image is shared_verify.read_postgres_image
+    assert verify.postgres_database is shared_verify.postgres_database
+
+
+def test_verify_keeps_dispatch_commands_and_android_host_config() -> None:
+    verify = _load_verify()
+    assert verify.ROOT == ROOT
+    steps = verify.parse_steps(verify.COMMANDS)
+    by_name = {step.name: step for step in steps}
+    assert by_name["Lockfile is current"] == shared_verify.Step(
+        name="Lockfile is current", command="uv lock --check"
+    )
+    assert by_name["Test"].cwd == ""
+    assert by_name["Generated API types are current"].cwd == "web"
+    assert by_name["dispatch-mcp test"].cwd == "mcp/dispatch-mcp"
+    assert by_name["dispatch-client test"].cwd == "clients/python"
+    assert by_name["Android check"].cwd == "android"
+    assert by_name["Android check"].command == "bash scripts/check.sh"
+    assert (
+        "^(android/|contracts/openapi-v1\\.json)"
+        in by_name["Android change filter (CI-only)"].command
+    )
+
+
+def test_verify_postgres_image_reads_digest_pinned_compose(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    verify = _load_verify()
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+    image = "postgres:19-alpine@sha256:" + "a" * 64
+    (tmp_path / "compose.yaml").write_text(
+        f"services:\n  postgres:\n    image: {image}\n", encoding="utf-8"
+    )
+    assert verify._postgres_image() == image
+    (tmp_path / "compose.yaml").write_text(
+        "services:\n  postgres:\n    image: postgres:19-alpine\n", encoding="utf-8"
+    )
+    with pytest.raises(RuntimeError, match="no digest-pinned postgres image to reuse"):
+        verify._postgres_image()
+
+
+def test_verify_postgres_database_adapter_preserves_dispatch_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    verify = _load_verify()
+    monkeypatch.delenv(verify.TEST_DATABASE_URL_ENV, raising=False)
+    monkeypatch.setattr(verify, "docker_available", lambda: True)
+    image = "postgres:19-alpine@sha256:" + "a" * 64
+    monkeypatch.setattr(verify, "_postgres_image", lambda: image)
+    captured: dict[str, object] = {}
+    exited = False
+
+    @contextlib.contextmanager
+    def fake_postgres_database(image_arg: str, **kwargs: object) -> Iterator[SimpleNamespace]:
+        nonlocal exited
+        captured["image"] = image_arg
+        captured.update(kwargs)
+        try:
+            yield SimpleNamespace(
+                url="postgresql+asyncpg://dispatch:pw@127.0.0.1:5433/dispatch_test"
+            )
+        finally:
+            exited = True
+
+    monkeypatch.setattr(verify, "postgres_database", fake_postgres_database)
+    with verify._postgres_database() as url:
+        assert url == "postgresql+asyncpg://dispatch:pw@127.0.0.1:5433/dispatch_test"
+    assert exited is True
+    assert captured == {
+        "image": image,
+        "user": "dispatch",
+        "database": "dispatch_test",
+        "scheme": "postgresql+asyncpg",
+        "env_var": verify.TEST_DATABASE_URL_ENV,
+        "container_prefix": "dispatch-test-postgres",
+        "ready_timeout": 90,
+        "purpose": "test suite",
+        "example_url": "postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test",
+        "echo": verify._echo,
+    }
+
+
+def test_verify_postgres_database_uses_env_url_without_docker_or_compose(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    verify = _load_verify()
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+    url = "postgresql+asyncpg://dispatch:secret@127.0.0.1:5432/custom_test"
+    monkeypatch.setenv(verify.TEST_DATABASE_URL_ENV, f"  {url}  ")
+    with verify._postgres_database() as yielded:
+        assert yielded == url
+    captured = capsys.readouterr()
+    assert "using DISPATCH_TEST_DATABASE_URL from the environment" in captured.out
+
+
+def test_verify_postgres_database_no_url_no_docker_is_hard_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    verify = _load_verify()
+    monkeypatch.delenv(verify.TEST_DATABASE_URL_ENV, raising=False)
+    monkeypatch.setattr(verify, "docker_available", lambda: False)
+    with pytest.raises(RuntimeError) as error:
+        with verify._postgres_database():
+            pytest.fail("_postgres_database must not yield without a database")
+    assert str(error.value) == verify._NO_DATABASE_MESSAGE
+
+
+def test_verify_postgres_database_rejects_non_postgres_env_url_without_docker_or_compose(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    verify = _load_verify()
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        verify,
+        "docker_available",
+        lambda: pytest.fail("must not probe Docker when a URL is configured"),
+    )
+    monkeypatch.setenv(
+        verify.TEST_DATABASE_URL_ENV,
+        "mysql://dispatch:secret@127.0.0.1:3306/custom_test",
+    )
+    with pytest.raises(RuntimeError, match="PostgreSQL URL") as error:
+        with verify._postgres_database():
+            pytest.fail("_postgres_database must not yield a non-PostgreSQL URL")
+    assert "secret" not in str(error.value)
+    assert not (tmp_path / "compose.yaml").exists()
