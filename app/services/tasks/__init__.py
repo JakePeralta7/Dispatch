@@ -64,6 +64,7 @@ from app.services.tasks.reads import (
     get_board_columns,
     get_task,
     get_task_by_key,
+    list_my_tasks,
     list_tasks,
     resolved_relation,
 )
@@ -95,6 +96,7 @@ __all__ = [
     "get_board_columns",
     "get_task",
     "get_task_by_key",
+    "list_my_tasks",
     "list_project_activity",
     "list_tags",
     "list_task_activity",

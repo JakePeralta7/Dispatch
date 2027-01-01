@@ -38,9 +38,11 @@ TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
 # mutations.py is raised to its merged actual size. EAB-95's timeline view
 # reads dependency edges (blocked-by/blocks id lists plus project scoping) from
 # the dependency summary, so dependencies.py and its reads.py call site are
-# raised to their merged actual sizes.
+# raised to their merged actual sizes. Mobile slice 0 adds the cross-project
+# "My Tasks" read (list_my_tasks) so reads/__init__ budgets are the merged
+# actual sizes.
 MODULE_LINE_BUDGETS: dict[str, int] = {
-    "__init__.py": 113,
+    "__init__.py": 115,
     "activity.py": 96,
     "assignees.py": 461,
     "bulk.py": 695,
@@ -53,7 +55,8 @@ MODULE_LINE_BUDGETS: dict[str, int] = {
     # EAB-103 adds the approval summary + detail wiring to the read model;
     # EAB-101 adds the batched task_time_totals call plus the additive
     # time_tracked_seconds argument to task_reads (3 lines actual).
-    "reads.py": 477,
+    # Mobile slice 0 adds list_my_tasks (cross-project assigned-tasks read).
+    "reads.py": 575,
     "taxonomy.py": 290,
 }
 # Total package ceiling: the sum of the per-module budgets, so it only falls.
@@ -79,6 +82,7 @@ EXPECTED_PUBLIC_SURFACE: dict[str, str] = {
     "list_project_activity": "async",
     "list_tags": "async",
     "list_task_activity": "async",
+    "list_my_tasks": "async",
     "list_tasks": "async",
     "materialize_next_occurrence": "async",
     "move_task": "async",

@@ -28,6 +28,7 @@ class TasksResource:
         "tasks.update",
         "tasks.move",
         "tasks.list",
+        "tasks.list_mine",
         "tasks.delete",
         "tasks.get_recurrence",
         "tasks.set_recurrence",
@@ -75,6 +76,10 @@ class TasksResource:
     def list(self, project_id: int, **filters: Any) -> OperationResult:
         """List a project's tasks with optional filters (``tasks.list``)."""
         return self._execute("tasks.list", path_params={"project_id": project_id}, query=filters)
+
+    def list_mine(self, **filters: Any) -> OperationResult:
+        """List tasks assigned to the current user across accessible projects (``tasks.list_mine``)."""
+        return self._execute("tasks.list_mine", query=filters)
 
     def delete(self, task_id: int) -> OperationResult:
         """Delete a task; the response is 204 with no body (``tasks.delete``)."""

@@ -297,6 +297,17 @@ OPERATIONS: tuple[Operation, ...] = (
         summary="List the tasks of a project with optional filters.",
     ),
     Operation(
+        id="tasks.list_mine",
+        method="GET",
+        path="/me/tasks",
+        resource="tasks",
+        required_scope=Scope.READ,
+        request_model=None,
+        response_model=ItemsTaskRead,
+        retry_safe=True,
+        summary="List tasks assigned to the current user across accessible projects.",
+    ),
+    Operation(
         id="tasks.delete",
         method="DELETE",
         path="/tasks/{task_id}",

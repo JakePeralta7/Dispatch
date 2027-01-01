@@ -6,16 +6,17 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import AppError, not_found
+from app.errors import AppError, not_found, validation_error
 from app.models import (
     Attachment,
     Board,
     Project,
     Tag,
     Task,
+    TaskAssignee,
     TaskRelation,
     TaskStatus,
     TaskTag,
@@ -41,11 +42,12 @@ from app.services.approval_queries import approval_summaries, load_approval
 from app.services.authz import (
     get_accessible_project,
     require_project_role,
+    visible_project_id_select,
 )
 from app.services.custom_fields import apply_task_field_query, task_values_map
 from app.services.pagination import MAX_PAGE_SIZE
 from app.services.task_grouping import apply_grouping
-from app.services.task_queries import apply_task_list_filters, apply_task_sort
+from app.services.task_queries import apply_due_filter, apply_task_list_filters, apply_task_sort
 from app.services.tasks.assignees import _assignee_reads_by_task
 from app.services.tasks.core import (
     _validate_status,
@@ -55,6 +57,7 @@ from app.services.tasks.core import (
 from app.services.tasks.dependencies import DependencySummary, _dependency_maps
 from app.services.time_totals import task_time_totals
 from app.services.users import users_by_id
+from app.vocabularies import TASK_CATEGORIES
 
 
 async def _status_map(db: AsyncSession, project_id: int) -> dict[int, TaskStatus]:
@@ -475,3 +478,78 @@ async def get_task(db: AsyncSession, user: User, task_id: int) -> TaskDetailRead
         relations=relations,
         approval=approval,
     )
+
+
+
+
+
+async def list_my_tasks(
+    db: AsyncSession,
+    user: User,
+    *,
+    status_category: str | None = None,
+    due: str | None = None,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> Items[TaskRead]:
+    """List tasks assigned to the current user across projects they can see.
+
+    Visibility is enforced by the cross-workspace project id select (deleted
+    projects/workspaces excluded). Only tasks assigned to the caller as the
+    primary or a co-assignee are returned. Deleted/orphaned tasks are
+    excluded. Ordering is stable: due date ascending (unset last), then
+    updated_at descending, then task id descending.
+    """
+    assigned = exists(
+        select(1).where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == user.id)
+    )
+    stmt = (
+        select(Task, Project)
+        .join(Project, Project.id == Task.project_id)
+        .join(TaskStatus, TaskStatus.id == Task.status_id)
+        .where(
+            Task.deleted_at.is_(None),
+            not_orphan_condition(),
+            Project.deleted_at.is_(None),
+            Task.project_id.in_(visible_project_id_select(user)),
+            or_(Task.assignee_id == user.id, assigned),
+        )
+    )
+    if status_category is not None:
+        if status_category not in TASK_CATEGORIES:
+            raise validation_error(
+                "validation_error",
+                "Request validation failed.",
+                "status_category",
+                "Use one of " + ", ".join(TASK_CATEGORIES) + ".",
+            )
+        stmt = stmt.where(TaskStatus.category == status_category)
+    stmt = apply_due_filter(stmt, due)
+    if q:
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        key_expr = func.concat(Project.key_prefix, "-", func.cast(Task.task_number, String))
+        stmt = stmt.where(
+            or_(Task.title.ilike(pattern, escape="\\"), key_expr.ilike(pattern, escape="\\"))
+        )
+    stmt = stmt.order_by(Task.due_date.asc().nulls_last(), Task.updated_at.desc(), Task.id.desc())
+    stmt = stmt.offset(offset).limit(min(limit, MAX_PAGE_SIZE))
+    rows = (await db.execute(stmt)).all()
+    if not rows:
+        return Items(items=[])
+
+    # Build reads grouped by project to reuse the batched single-project
+    # builder (no N+1 per task; fixed queries per distinct project in page).
+    by_project: dict[int, list[Task]] = {}
+    projects: dict[int, Project] = {}
+    for task, project in rows:
+        by_project.setdefault(project.id, []).append(task)
+        projects[project.id] = project
+    reads_by_id: dict[int, TaskRead] = {}
+    for project_id, project_tasks in by_project.items():
+        for read in await _build_reads(db, user, projects[project_id], project_tasks):
+            reads_by_id[read.id] = read
+    # Preserve the page order.
+    items = [reads_by_id[task.id] for task, _project in rows if task.id in reads_by_id]
+    return Items(items=items)

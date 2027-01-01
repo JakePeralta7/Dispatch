@@ -186,6 +186,27 @@ def apply_task_grouping(stmt: Any, group_by: str | None) -> Any:
     )
 
 
+
+
+def apply_due_filter(stmt: Any, due: str | None) -> Any:
+    """Apply the shared due-date filter (overdue/today/week/none)."""
+    if due is None:
+        return stmt
+    if due not in DUE_FILTERS:
+        raise validation_error(
+            "validation_error",
+            "Request validation failed.",
+            "due",
+            "Use one of " + ", ".join(DUE_FILTERS) + ".",
+        )
+    today = datetime.now(UTC).date()
+    if due == "overdue":
+        return stmt.where(Task.due_date < today)
+    if due == "today":
+        return stmt.where(Task.due_date == today)
+    if due == "week":
+        return stmt.where(Task.due_date >= today, Task.due_date <= today + timedelta(days=7))
+    return stmt.where(Task.due_date.is_(None))
 def apply_task_list_filters(
     stmt: Any,
     *,
@@ -240,23 +261,7 @@ def apply_task_list_filters(
             stmt = stmt.where(
                 Task.parent_task_id == parse_int_filter(parent_task_id, "parent_task_id")
             )
-    if due is not None:
-        if due not in DUE_FILTERS:
-            raise validation_error(
-                "validation_error",
-                "Request validation failed.",
-                "due",
-                "Use one of overdue, today, week, none.",
-            )
-        today = datetime.now(UTC).date()
-        if due == "overdue":
-            stmt = stmt.where(Task.due_date < today)
-        elif due == "today":
-            stmt = stmt.where(Task.due_date == today)
-        elif due == "week":
-            stmt = stmt.where(Task.due_date >= today, Task.due_date <= today + timedelta(days=7))
-        else:
-            stmt = stmt.where(Task.due_date.is_(None))
+    stmt = apply_due_filter(stmt, due)
     if q:
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"

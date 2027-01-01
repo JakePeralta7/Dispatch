@@ -185,6 +185,32 @@ async def list_tasks(
     )
 
 
+@router.get("/me/tasks", response_model=Items[TaskRead])
+async def list_my_tasks(
+    db: DbSession,
+    current: Caller,
+    status_category: str | None = None,
+    due: str | None = None,
+    q: str | None = None,
+    limit: int = Query(default=100, ge=1),
+    offset: int = Query(default=0, ge=0),
+) -> Items[TaskRead]:
+    """List tasks assigned to the current user across accessible projects.
+
+    Returns only tasks the caller can see and that are assigned to them
+    (primary or co-assignee). Supports basic mobile filters and stable paging.
+    """
+    return await task_service.list_my_tasks(
+        db,
+        current.user,
+        status_category=status_category,
+        due=due,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @router.post(
     "/projects/{project_id}/tasks/bulk",
     response_model=BulkTaskResult,
