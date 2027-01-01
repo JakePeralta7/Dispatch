@@ -15,15 +15,17 @@ the Dispatch repo; this file records the independently versioned/published
 
 - Adopted `quoin-client==0.1.0` runtime primitives through the updated
   `dispatch-client` dependency (shared transport, retry, pagination, plugin
-  and testing helpers) and `quoin-devtools==0.1.0` dev tooling, tracking the
-  client's cross-project My Tasks (`tasks.list_mine`) operation and updated
-  generated wire models.
+  and testing helpers), tracking the updated shared client's generated wire
+  models and its cross-project My Tasks (`tasks.list_mine`) operation (a
+  `clients/python` addition consumed through the dependency, not a new
+  dispatch-mcp tool).
 - Refactored the operation route table to derive every MCP route from a
   single operation definition table (client default routes plus MCP-only
   extension routes) instead of duplicating method/path metadata.
-- Regenerated deterministic golden snapshots for the structured automation
-  capability metadata (trigger/condition/action/operator specs) exposed by
-  the shared client models.
+- Regenerated deterministic golden snapshots for the notification-preference
+  (`push_enabled`) and structured automation capability metadata
+  (trigger/condition/action/operator specs) exposed by the shared client
+  models.
 
 ## [0.1.5] - 2026-12-22
 
