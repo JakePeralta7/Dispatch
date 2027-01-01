@@ -76,8 +76,16 @@ COMMANDS: list[tuple[str, ...]] = [
         "| sudo tee /etc/apt/sources.list.d/pgdg.list\n"
         "sudo apt-get update\n"
         "sudo apt-get install -y --no-install-recommends postgresql-client-19\n"
-        "pg_dump --version | grep -E '^pg_dump \\(PostgreSQL\\) 19\\.'\n"
-        "pg_restore --version | grep -E '^pg_restore \\(PostgreSQL\\) 19\\.'",
+        "pg_bin=/usr/lib/postgresql/19/bin\n"
+        'test -x "$pg_bin/pg_dump"\n'
+        'test -x "$pg_bin/pg_restore"\n'
+        '"$pg_bin/pg_dump" --version\n'
+        '"$pg_bin/pg_restore" --version\n'
+        "\"$pg_bin/pg_dump\" --version | grep -E '^pg_dump \\(PostgreSQL\\) 19\\.'\n"
+        "\"$pg_bin/pg_restore\" --version | grep -E '^pg_restore \\(PostgreSQL\\) 19\\.'\n"
+        'echo "Using PostgreSQL 19 client tools from $pg_bin (prepended to PATH for subsequent '
+        'steps)"\n'
+        'echo "$pg_bin" >> "$GITHUB_PATH"',
     ),
     ("Test", "uv run pytest -q"),
     ("Vulnerability scan (uv audit)", "uv audit"),

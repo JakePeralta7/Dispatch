@@ -69,7 +69,9 @@ pass).
   Backup/restore integration tests run a real `pg_dump`/`pg_restore` round
   trip and fail closed (never skip) if either tool is missing or older than
   PostgreSQL 19; CI installs `postgresql-client-19` from the PGDG apt
-  repository, so local runs need the matching client tools on `PATH` (or
+  repository and prepends `/usr/lib/postgresql/19/bin` to `PATH` (bypassing
+  Ubuntu's `pg_wrapper`, which can select an older preinstalled client), so
+  local runs need the matching client tools on `PATH` (or
   `DISPATCH_PG_DUMP_BIN` pointing at a PostgreSQL 19 `pg_dump` plus a matching
   `pg_restore` on `PATH`).
 - **Frontend (`web/`):** `pnpm install --frozen-lockfile`, `pnpm run

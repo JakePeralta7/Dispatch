@@ -363,11 +363,18 @@ def test_ci_postgres_client_major_matches_server_image() -> None:
         "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_images[0])
     )
     server_major = image.group(1)
-    clients = _DOCKER_PG_CLIENT.findall(CI_PATH.read_text(encoding="utf-8"))
+    ci_text = CI_PATH.read_text(encoding="utf-8")
+    clients = _DOCKER_PG_CLIENT.findall(ci_text)
     assert clients, "ci.yml: no postgresql-client-<major> package installed"
     assert set(clients) == {server_major}, (
         f"ci.yml PostgreSQL client major {clients!r} != server image major {server_major!r}"
     )
+    # The unversioned pg_dump on PATH is pg_wrapper on Ubuntu and can select
+    # an older preinstalled client; CI must invoke the versioned binaries and
+    # prepend that directory to PATH for the test step.
+    versioned_bin = f"/usr/lib/postgresql/{server_major}/bin"
+    assert f"pg_bin={versioned_bin}" in ci_text
+    assert 'echo "$pg_bin" >> "$GITHUB_PATH"' in ci_text
 
 
 def test_compose_mounts_versioned_postgres_parent_directory() -> None:
