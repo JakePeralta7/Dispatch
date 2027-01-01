@@ -4,8 +4,10 @@ name: Publish Dispatch image
 # Every push to main publishes :latest and :sha-<commit>; there is no
 # path filter on purpose: the sha- tag must exist for every main commit so
 # pull-based deploys can pin any main SHA. A manual run is available via
-# workflow_dispatch. The image is pushed only after the reusable CI gate
-# passes on the same ref.
+# workflow_dispatch on main only (the docker job is guarded to
+# refs/heads/main so a manual run on another ref cannot publish :latest).
+# The image is pushed only after the reusable CI gate passes on the same
+# ref.
 on:
   push:
     branches: [main]
@@ -43,6 +45,9 @@ jobs:
   docker:
     name: Publish Dispatch image
     needs: ci
+    # workflow_dispatch is main-only: a manual run on another ref must not
+    # move :latest. Push events on other refs are already excluded above.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The root image builds the full SPA (including the Icons submodule)
     # and resolves the locked Python environment; 30 minutes covers a cold

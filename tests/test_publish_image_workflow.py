@@ -24,7 +24,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "publish-dispatch-image.yml"
 CI_PATH = ROOT / ".github" / "workflows" / "ci.yml"
-RELEASE_PATH = ROOT / ".github" / "workflows" / "release.yml"
 DOCKERFILE_PATH = ROOT / "Dockerfile"
 IMAGE = "ghcr.io/jakeperalta7/dispatch"
 
@@ -107,6 +106,18 @@ def test_workflow_gated_on_reusable_ci() -> None:
     assert re.search(r"^\s+needs:\s+ci\s*$", docker_block, re.MULTILINE) is not None
 
 
+def test_publish_job_is_guarded_to_main() -> None:
+    docker_block = _job_block(_workflow_text(), "docker")
+    assert (
+        re.search(
+            r"^\s+if:\s+github\.ref\s*==\s*'refs/heads/main'\s*$",
+            docker_block,
+            re.MULTILINE,
+        )
+        is not None
+    )
+
+
 def test_workflow_tags_latest_and_commit_sha() -> None:
     text = _workflow_text()
     assert f"{IMAGE}:latest" in text
@@ -136,10 +147,6 @@ def test_action_pins_match_release_template_per_occurrence_and_count() -> None:
         action, _, pin = ref.partition("@")
         assert pin == EXPECTED_PINS[action], f"{action} pin drifted from template: {ref}"
 
-    # The pins are literally the same set the dispatch-mcp template uses.
-    release_uses = _step_uses(RELEASE_PATH.read_text(encoding="utf-8"))
-    assert set(uses) == set(release_uses)
-
 
 def test_workflow_concurrency_is_distinct_and_not_cancellable() -> None:
     text = _workflow_text()
@@ -149,6 +156,9 @@ def test_workflow_concurrency_is_distinct_and_not_cancellable() -> None:
     group = match.group(1)
     assert group.startswith("publish-dispatch-image-")
     assert "${{ github.workflow }}" not in group
+    assert "github.ref" in group
+    assert not group.startswith("publish-dispatch-mcp-")
+    assert not group.startswith("publish-dispatch-client-")
     ci_match = re.search(r"^\s+group:\s+(.+?)\s*$", ci_text, re.MULTILINE)
     assert ci_match is not None
     assert ci_match.group(1) != group

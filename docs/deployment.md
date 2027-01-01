@@ -106,7 +106,9 @@ configuration); never bind-mount application code in production.
   Every push to `main` (gated on the reusable `ci.yml`) publishes
   `ghcr.io/jakeperalta7/dispatch:latest` and `:sha-<commit>` via
   `.github/workflows/publish-dispatch-image.yml`, so pull-based/IaC deploys
-  can pin any main commit by SHA.
+  can pin any main commit by SHA. Manual `workflow_dispatch` runs are
+  main-only: the publishing job is guarded to `refs/heads/main`, so a
+  dispatch on another ref never moves `:latest`.
 - **MCP image:** `mcp/dispatch-mcp/Dockerfile` is a non-default Dockerfile but
   is also built with the Dispatch repo root as build context, because its
   `dispatch-client` path dependency (`../../clients/python`) must be in scope:
