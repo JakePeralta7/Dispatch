@@ -7084,6 +7084,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["GuestRead"][];
         };
+        /** Items[ImportSourceSpecRead] */
+        Items_ImportSourceSpecRead_: {
+            /** Items */
+            items: components["schemas"]["ImportSourceSpecRead"][];
+        };
         /** Items[InboxEntryRead] */
         Items_InboxEntryRead_: {
             /** Items */
@@ -14096,7 +14101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ImportSourceSpecRead"][];
+                    "application/json": components["schemas"]["Items_ImportSourceSpecRead_"];
                 };
             };
             /** @description Request validation failed; field errors are in `errors`. */

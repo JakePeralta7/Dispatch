@@ -45,12 +45,17 @@ The response is the import report (`ProjectImportRead`): `dry_run`, `valid`,
 `project` (null on a dry run), `counts`, `warnings`, `errors` (each with an
 optional `row`), `id_map`, `source` and the resolved `mapping`.
 
-Import sources are defined by the `ImportSourceSpec` registry in
-`app/services/import_sources.py` (`id`, `kind`, `accept`, `detect`, `parse`,
-`capabilities`, `presets`, `aliases`). `GET /api/v1/import-sources` exposes
-the same metadata; the web client consumes generated metadata
+Import sources are defined by the internal `ImportSourceSpec` registry in
+`app/services/import_sources.py` (`id`, `kind`, `label`, `short`, `accept`,
+`extensions`, `hint`, `capabilities`, `detect`, `parse`, `presets`, `aliases`
+and `auto_detect_priority`). `GET /api/v1/import-sources` returns only the
+public/UI metadata (`id`, `kind`, `label`, `short`, `accept`, `extensions`,
+`hint` and `capabilities`) in the standard `Items[ImportSourceSpecRead]`
+envelope; the callables, presets, aliases and detection priority stay
+server-side. The web client consumes generated metadata
 (`web/src/api/import-source-metadata.generated.ts`, refreshed with
-`uv run python tools/generate_ui_metadata.py`).
+`uv run python tools/generate_ui_metadata.py`); the committed file is
+drift-tested.
 
 ## Column mapping (CSV sources)
 

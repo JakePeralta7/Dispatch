@@ -221,29 +221,38 @@ def _detect_csv(_file_name: str | None, _content: bytes) -> bool:
     return True
 
 
-def _parse_trello_spec(
-    content: bytes,
-    *,
-    caller: User,
-    column_map: str | None = None,
-    project_name: str | None = None,
-    file_name: str | None = None,
-) -> SourceParseResult:
-    name = _project_name(project_name, file_name, "trello")
-    prefix = _prefix_from_name(name)
-    try:
-        data = json.loads(content.decode("utf-8-sig"))
-    except ValueError, UnicodeDecodeError, RecursionError:
-        raise _invalid(
-            "The Trello export is not valid UTF-8 JSON.",
-            "Upload the board JSON downloaded from Trello.",
-        ) from None
-    if not isinstance(data, dict):
-        raise _invalid(
-            "The Trello export must be a JSON object.",
-            "Upload the board JSON downloaded from Trello.",
+def _make_trello_parser(spec: ImportSourceSpec):
+    def _parse(
+        content: bytes,
+        *,
+        caller: User,
+        column_map: str | None = None,
+        project_name: str | None = None,
+        file_name: str | None = None,
+    ) -> SourceParseResult:
+        name = _project_name(project_name, file_name, spec.id)
+        prefix = _prefix_from_name(name)
+        try:
+            data = json.loads(content.decode("utf-8-sig"))
+        except ValueError, UnicodeDecodeError, RecursionError:
+            raise _invalid(
+                f"The {spec.label} is not valid UTF-8 JSON.",
+                f"Upload the {spec.label} file.",
+            ) from None
+        if not isinstance(data, dict):
+            raise _invalid(
+                f"The {spec.label} must be a JSON object.",
+                f"Upload the {spec.label} file.",
+            )
+        return _translate_trello(
+            data,
+            caller=caller,
+            project_name=name,
+            prefix=prefix,
+            source=spec.id,
         )
-    return _translate_trello(data, caller=caller, project_name=name, prefix=prefix)
+
+    return _parse
 
 
 def _parse_tabular_spec(
@@ -394,9 +403,10 @@ _TRELLO_SPEC = ImportSourceSpec(
     hint="The board JSON downloaded from Trello",
     capabilities=ImportSourceCapabilities(supports_project_name=True),
     detect=_detect_trello,
-    parse=_parse_trello_spec,
+    parse=None,
     auto_detect_priority=1,
 )
+_TRELLO_SPEC.parse = _make_trello_parser(_TRELLO_SPEC)
 
 _JIRA_SPEC = ImportSourceSpec(
     id="jira",
@@ -436,6 +446,11 @@ IMPORT_SOURCE_REGISTRY: dict[str, ImportSourceSpec] = {
     spec.id: spec for spec in _IMPORT_SOURCE_SPECS
 }
 
+#: The native archive is the endpoint default.
+DEFAULT_IMPORT_SOURCE = next(
+    (spec.id for spec in _IMPORT_SOURCE_SPECS if spec.capabilities.is_native_archive),
+    _IMPORT_SOURCE_SPECS[0].id,
+)
 #: ``dispatch`` is the native JSON archive (the endpoint default, kept for
 #: compatibility); the rest are external sources.
 IMPORT_SOURCES = tuple(spec.id for spec in _IMPORT_SOURCE_SPECS) + ("auto",)
@@ -1604,6 +1619,7 @@ def _translate_trello(
     caller: User,
     project_name: str,
     prefix: str,
+    source: str,
 ) -> SourceParseResult:
     builder = _ArchiveBuilder(caller, project_name=project_name, prefix=prefix, description=None)
     members = {
@@ -1747,7 +1763,7 @@ def _translate_trello(
             builder.comment(entry, author_id=author, body=text, created_at=when)
     builder.note_attachments(attachment_total)
     result = builder.build()
-    result.source = "trello"
+    result.source = source
     return result
 
 
@@ -1823,7 +1839,7 @@ def parse_import_source(
     an unusable file (empty, unparsable, bad mapping) raises the canonical
     ``import_invalid`` problem.
     """
-    chosen = (source or "dispatch").strip().lower()
+    chosen = (source or DEFAULT_IMPORT_SOURCE).strip().lower()
     if chosen == "auto":
         chosen = detect_import_source(file_name, content)
     if chosen not in IMPORT_SOURCE_REGISTRY or chosen == "auto":
@@ -1834,8 +1850,8 @@ def parse_import_source(
     spec = IMPORT_SOURCE_REGISTRY[chosen]
     if spec.capabilities.is_native_archive or spec.parse is None:
         raise _invalid(
-            "source=dispatch is parsed by the archive pipeline, not this module.",
-            "Upload a Dispatch JSON export.",
+            f"source={spec.id} is parsed by the archive pipeline, not this module.",
+            f"Upload a {spec.label}.",
         )
     if content[:4] == b"PK\x03\x04" and not spec.presets.xlsx:
         xlsx_names = [s.id.capitalize() for s in _IMPORT_SOURCE_SPECS if s.presets.xlsx]

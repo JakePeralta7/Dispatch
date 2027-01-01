@@ -96,6 +96,7 @@ from app.schemas.projects import ProjectRead, project_read
 from app.schemas.statuses import StatusRead
 from app.services.authz import require_workspace_role
 from app.services.import_sources import (
+    DEFAULT_IMPORT_SOURCE,
     IMPORT_SOURCES,
     SourceParseResult,
     detect_import_source,
@@ -1603,7 +1604,7 @@ def _result(
     *,
     dry_run: bool,
     project: ProjectRead | None = None,
-    source: str = "dispatch",
+    source: str = DEFAULT_IMPORT_SOURCE,
     mapping: dict[str, str] | None = None,
 ) -> ProjectImportRead:
     return ProjectImportRead(
@@ -1867,7 +1868,7 @@ async def import_project(
     content: bytes,
     dry_run: bool,
     user_map: str | None,
-    source: str = "dispatch",
+    source: str = DEFAULT_IMPORT_SOURCE,
     column_map: str | None = None,
     project_name: str | None = None,
     file_name: str | None = None,
@@ -1893,7 +1894,7 @@ async def import_project(
             413,
         )
     overrides = _parse_user_map(user_map)
-    chosen = (source or "dispatch").strip().lower()
+    chosen = (source or DEFAULT_IMPORT_SOURCE).strip().lower()
     if chosen not in IMPORT_SOURCES:
         raise AppError(
             "import_invalid_source",

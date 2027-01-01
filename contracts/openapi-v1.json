@@ -7391,6 +7391,22 @@
         "title": "Items[GuestRead]",
         "type": "object"
       },
+      "Items_ImportSourceSpecRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportSourceSpecRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[ImportSourceSpecRead]",
+        "type": "object"
+      },
       "Items_InboxEntryRead_": {
         "properties": {
           "items": {
@@ -22794,11 +22810,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ImportSourceSpecRead"
-                  },
-                  "title": "Response List Project Import Sources Api V1 Import Sources Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Items_ImportSourceSpecRead_"
                 }
               }
             },

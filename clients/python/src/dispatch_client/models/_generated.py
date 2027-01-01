@@ -1187,6 +1187,24 @@ class ImportMessage(BaseModel):
     row: Annotated[int | None, Field(title="Row")] = None
 
 
+class ImportSourceCapabilitiesRead(BaseModel):
+    is_native_archive: Annotated[bool | None, Field(title="Is Native Archive")] = False
+    supports_column_map: Annotated[bool | None, Field(title="Supports Column Map")] = False
+    supports_header_mapping: Annotated[bool | None, Field(title="Supports Header Mapping")] = False
+    supports_project_name: Annotated[bool | None, Field(title="Supports Project Name")] = False
+
+
+class ImportSourceSpecRead(BaseModel):
+    accept: Annotated[str, Field(title="Accept")]
+    capabilities: ImportSourceCapabilitiesRead | None = None
+    extensions: Annotated[list[str] | None, Field(title="Extensions")] = None
+    hint: Annotated[str, Field(title="Hint")]
+    id: Annotated[str, Field(title="Id")]
+    kind: Annotated[str, Field(title="Kind")]
+    label: Annotated[str, Field(title="Label")]
+    short: Annotated[str, Field(title="Short")]
+
+
 class InboxMarkRead(BaseModel):
     activity_ids: Annotated[list[int], Field(title="Activity Ids")]
 
@@ -1251,6 +1269,10 @@ class ItemsGoalSummaryRead(BaseModel):
 
 class ItemsGuestRead(BaseModel):
     items: Annotated[list[GuestRead], Field(title="Items")]
+
+
+class ItemsImportSourceSpecRead(BaseModel):
+    items: Annotated[list[ImportSourceSpecRead], Field(title="Items")]
 
 
 class KeyFact(BaseModel):

@@ -73,15 +73,29 @@ async def test_import_sources_endpoint_lists_registry_metadata(authed_client, db
         response = await client.get("/api/v1/import-sources")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert [item["id"] for item in body] == ["dispatch", "csv", "asana", "monday", "trello", "jira"]
-    assert body[0]["capabilities"] == {
+    items = body["items"]
+    assert [item["id"] for item in items] == [
+        "dispatch",
+        "csv",
+        "asana",
+        "monday",
+        "trello",
+        "jira",
+    ]
+    assert items[0]["capabilities"] == {
         "supports_column_map": False,
         "supports_project_name": False,
         "supports_header_mapping": False,
         "is_native_archive": True,
     }
-    assert body[1]["capabilities"]["supports_column_map"] is True
-    assert body[1]["accept"] == ".csv,text/csv"
+    assert items[1]["capabilities"]["supports_column_map"] is True
+    assert items[1]["accept"] == ".csv,text/csv"
+
+
+async def test_import_sources_endpoint_requires_auth(client) -> None:
+    response = await client.get("/api/v1/import-sources")
+    assert response.status_code == 401, response.text
+    assert response.json()["code"] == "unauthorized"
 
 
 async def test_csv_dry_run_reports_mapping_and_writes_nothing(authed_client, db_session) -> None:
