@@ -66,6 +66,12 @@ pass).
   database whose name lacks `_test` unless `DISPATCH_TEST_ALLOW_DESTRUCTIVE=1`
   is set; the shared `quoin-devtools` helpers normalize the URL, enforce the
   guard against the connected database and build the truncate statement.
+  Backup/restore integration tests run a real `pg_dump`/`pg_restore` round
+  trip and fail closed (never skip) if either tool is missing or older than
+  PostgreSQL 19; CI installs `postgresql-client-19` from the PGDG apt
+  repository, so local runs need the matching client tools on `PATH` (or
+  `DISPATCH_PG_DUMP_BIN` pointing at a PostgreSQL 19 `pg_dump` plus a matching
+  `pg_restore` on `PATH`).
 - **Frontend (`web/`):** `pnpm install --frozen-lockfile`, `pnpm run
   check:api`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`,
   `pnpm check:pwa`, `pnpm check:bundle`, `pnpm check:icons`,

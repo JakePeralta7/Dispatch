@@ -1,11 +1,11 @@
-"""Backup producer tests: pg_dump stub for unit paths, real PG when gated.
+"""Backup producer tests: pg_dump stub for unit paths, real PG fail-closed.
 
 Unit tests stub subprocess pg_dump (writing known bytes to the -f path the
 producer passes, answering --version) and stub the manifest facts read.
 The integration tests run the real pg_dump/pg_restore pair against
-scratch databases when DISPATCH_TEST_DATABASE_URL is set and a
-matching-major pg_dump/pg_restore pair is available (PATH or
-DISPATCH_PG_DUMP_BIN); otherwise they skip.
+scratch databases using the real DISPATCH_TEST_DATABASE_URL. They never
+skip: a missing or pre-19 pg_dump/pg_restore pair fails the test with an
+installation hint (CI provisions PostgreSQL 19 client tools).
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from app.backup import (
     resolve_output_dir,
     resolve_pg_dump,
 )
-from tests.conftest import _test_database_url, database_url_configured
+from tests.conftest import _test_database_url
 
 _NOW = datetime(2026, 12, 15, 1, 2, 3, 456789, tzinfo=UTC)
 _PASSWORD = "p@ss:w/rd-sentinel"
@@ -657,38 +657,93 @@ def test_output_inside_attachments_rejected(
     assert not out_dir.exists()
 
 
-def _pg_dump_major_or_none() -> int | None:
-    candidate = os.environ.get("DISPATCH_PG_DUMP_BIN") or "pg_dump"
-    binary = shutil.which(candidate)
-    if binary is None or shutil.which("pg_restore") is None:
-        return None
+_PG_CLIENT_MAJOR = 19
+_PG_CLIENT_INSTALL_HINT = (
+    "install postgresql-client-19 from the PostgreSQL apt repository "
+    "(CI installs it in the backend job), or point DISPATCH_PG_DUMP_BIN "
+    "at a pg_dump 19 binary (pg_restore 19 must also be on PATH)"
+)
+
+
+def _pg_client_major(binary: str, *, tool: str) -> int:
     try:
         completed = subprocess.run(
             [binary, "--version"], capture_output=True, text=True, timeout=30, check=False
         )
-    except OSError, subprocess.SubprocessError:
-        return None
-    match = re.search(r"pg_dump \(PostgreSQL\) (\d+)", completed.stdout)
-    return int(match.group(1)) if match else None
+    except (OSError, subprocess.SubprocessError) as exc:
+        pytest.fail(f"could not run {tool} --version ({binary}): {exc}")
+    match = re.search(rf"{tool} \(PostgreSQL\) (\d+)", completed.stdout)
+    if completed.returncode != 0 or match is None:
+        detail = (completed.stderr or completed.stdout).strip()
+        pytest.fail(
+            f"could not determine {tool} major version from {binary} --version"
+            + (f": {detail}" if detail else "")
+        )
+    return int(match.group(1))
 
 
-_REAL_PG_READY = database_url_configured() and (_pg_dump_major_or_none() or 0) >= 19
+def _require_pg19_client_tools() -> tuple[str, str]:
+    """Resolve pg_dump/pg_restore, failing closed unless both are major >= 19.
 
-_REAL_PG_SKIP = pytest.mark.skipif(
-    not _REAL_PG_READY,
-    reason=(
-        "real-PG backup tests need DISPATCH_TEST_DATABASE_URL and a "
-        "pg_dump/pg_restore pair with major >= the server major on PATH "
-        "(or DISPATCH_PG_DUMP_BIN)"
-    ),
-)
+    Backup/restore integration tests must never silently skip when tooling is
+    missing or stale: CI provisions postgresql-client-19, and a missing pair
+    is a test failure rather than an untested restore path.
+    """
+    dump_candidate = os.environ.get("DISPATCH_PG_DUMP_BIN") or "pg_dump"
+    pg_dump = shutil.which(dump_candidate)
+    if pg_dump is None:
+        pytest.fail(
+            f"backup/restore integration tests need pg_dump (PostgreSQL 19): "
+            f"{dump_candidate!r} not found on PATH; {_PG_CLIENT_INSTALL_HINT}"
+        )
+    pg_restore = shutil.which("pg_restore")
+    if pg_restore is None:
+        pytest.fail(
+            "backup/restore integration tests need pg_restore (PostgreSQL 19) on PATH; "
+            f"{_PG_CLIENT_INSTALL_HINT}"
+        )
+    dump_major = _pg_client_major(pg_dump, tool="pg_dump")
+    if dump_major < _PG_CLIENT_MAJOR:
+        pytest.fail(
+            f"backup/restore integration tests need pg_dump major >= "
+            f"{_PG_CLIENT_MAJOR}, got {dump_major} ({pg_dump}); {_PG_CLIENT_INSTALL_HINT}"
+        )
+    restore_major = _pg_client_major(pg_restore, tool="pg_restore")
+    if restore_major < _PG_CLIENT_MAJOR:
+        pytest.fail(
+            f"backup/restore integration tests need pg_restore major >= "
+            f"{_PG_CLIENT_MAJOR}, got {restore_major} ({pg_restore}); {_PG_CLIENT_INSTALL_HINT}"
+        )
+    return pg_dump, pg_restore
 
 
 def _test_base_url() -> URL:
     return make_url(_test_database_url())
 
 
-@_REAL_PG_SKIP
+def test_require_pg19_client_tools_fails_closed_when_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DISPATCH_PG_DUMP_BIN", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    with pytest.raises(pytest.fail.Exception, match="need pg_dump"):
+        _require_pg19_client_tools()
+
+
+def test_require_pg19_client_tools_rejects_old_major(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        tool = Path(argv[0]).name
+        return subprocess.CompletedProcess(argv, 0, stdout=f"{tool} (PostgreSQL) 18.4\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(pytest.fail.Exception, match="pg_dump major >= 19"):
+        _require_pg19_client_tools()
+
+
 def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
     import httpx
     from alembic.script import ScriptDirectory
@@ -707,6 +762,7 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
         create_workspace,
     )
 
+    pg_dump_bin, pg_restore_bin = _require_pg19_client_tools()
     base_url = _test_base_url()
     suffix = uuid.uuid4().hex[:8]
     src_db = f"dispatch_test_bk_src_{suffix}"
@@ -777,7 +833,7 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
         out_dir = tmp_path / "out"
         result = create_backup(
             out_dir,
-            pg_dump_bin=shutil.which("pg_dump") or os.environ.get("DISPATCH_PG_DUMP_BIN"),
+            pg_dump_bin=pg_dump_bin,
             attachments_dir=attachments_root,
             database_url=src_url,
         )
@@ -796,7 +852,7 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
             env["PGPASSWORD"] = pg_password
         restore = subprocess.run(
             [
-                shutil.which("pg_restore") or "pg_restore",
+                pg_restore_bin,
                 "-h",
                 base_url.host or "127.0.0.1",
                 "-p",
@@ -878,10 +934,10 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
         )
 
 
-@_REAL_PG_SKIP
 def test_real_unstamped_database_fails_closed(tmp_path: Path) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
 
+    pg_dump_bin, _pg_restore_bin = _require_pg19_client_tools()
     base_url = _test_base_url()
     suffix = uuid.uuid4().hex[:8]
     db_name = f"dispatch_test_bk_raw_{suffix}"
@@ -904,7 +960,7 @@ def test_real_unstamped_database_fails_closed(tmp_path: Path) -> None:
         with pytest.raises(BackupError, match="alembic_version"):
             create_backup(
                 out_dir,
-                pg_dump_bin=shutil.which("pg_dump") or os.environ.get("DISPATCH_PG_DUMP_BIN"),
+                pg_dump_bin=pg_dump_bin,
                 attachments_dir=tmp_path / "attachments",
                 database_url=raw_url,
             )

@@ -353,6 +353,23 @@ def test_dockerfile_postgres_client_major_matches_server_image() -> None:
     )
 
 
+def test_ci_postgres_client_major_matches_server_image() -> None:
+    ci_images = _postgres_images(CI_PATH)
+    assert len(ci_images) == 1, (
+        f".github/workflows/ci.yml: expected one Postgres image, found {ci_images!r}"
+    )
+    image = _PINNED_POSTGRES_IMAGE.fullmatch(ci_images[0])
+    assert image is not None, (
+        "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_images[0])
+    )
+    server_major = image.group(1)
+    clients = _DOCKER_PG_CLIENT.findall(CI_PATH.read_text(encoding="utf-8"))
+    assert clients, "ci.yml: no postgresql-client-<major> package installed"
+    assert set(clients) == {server_major}, (
+        f"ci.yml PostgreSQL client major {clients!r} != server image major {server_major!r}"
+    )
+
+
 def test_compose_mounts_versioned_postgres_parent_directory() -> None:
     compose = COMPOSE_PATH.read_text(encoding="utf-8")
     assert re.search(r"^\s*-\s*pgdata:/var/lib/postgresql\s*$", compose, re.MULTILINE), (

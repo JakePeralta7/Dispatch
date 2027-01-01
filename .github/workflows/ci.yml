@@ -72,6 +72,21 @@ jobs:
         run: uv run mypy app tests
       - name: Import layers
         run: uv run lint-imports
+      # Backup/restore integration tests execute real pg_dump/pg_restore round
+      # trips and fail closed (never skip) below PostgreSQL 19. Ubuntu's
+      # default client lags the server major, so install the matching client
+      # from PGDG (same repository the runtime Dockerfile uses) and fail the
+      # step unless both tools report major 19.
+      - name: Install PostgreSQL 19 client tools (CI-only)
+        run: |
+          . /etc/os-release
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-19
+          pg_dump --version | grep -E '^pg_dump \(PostgreSQL\) 19\.'
+          pg_restore --version | grep -E '^pg_restore \(PostgreSQL\) 19\.'
       - name: Test
         run: uv run pytest -q
       # `uv.lock` is the source of truth: export the locked production set

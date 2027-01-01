@@ -688,7 +688,9 @@ def test_scratch_database_helpers_use_shared_quote_identifier() -> None:
 
     backup_source = BACKUP_TEST.read_text(encoding="utf-8")
     assert "from quoin_devtools.testing import quote_identifier" in backup_source
-    assert "from tests.conftest import _test_database_url, database_url_configured" in backup_source
+    assert "from tests.conftest import _test_database_url" in backup_source
+    assert "database_url_configured" not in backup_source
+    assert "_REAL_PG_SKIP" not in backup_source
     assert "quote_identifier(src_db)" in backup_source
     assert "quote_identifier(dst_db)" in backup_source
     assert "quote_identifier(db_name)" in backup_source

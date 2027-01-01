@@ -28,8 +28,9 @@ dispatch-mcp steps in `mcp/dispatch-mcp/`, matching each CI job's
 element of the tuple, which is what the parity test extracts.
 
 Two kinds of entries are explicit about not running locally:
-* steps marked `(CI-only)` (the Android path filter and SDK package install)
-  only make sense inside GitHub Actions and are skipped with a note;
+* steps marked `(CI-only)` (the Android path filter, Android SDK package
+  install and PostgreSQL 19 client-tool install) only make sense inside
+  GitHub Actions and are skipped with a note;
 * `Android check` is skipped with a loud message when no Android SDK is
   configured, and the script then exits 2 ("incomplete, not a pass") instead
   of pretending everything passed. Set `ANDROID_HOME`/`ANDROID_SDK_ROOT`
@@ -64,6 +65,20 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Format check", "uv run ruff format --check app tests tools scripts"),
     ("Type check", "uv run mypy app tests"),
     ("Import layers", "uv run lint-imports"),
+    (
+        "Install PostgreSQL 19 client tools (CI-only)",
+        ". /etc/os-release\n"
+        "sudo install -d /usr/share/postgresql-common/pgdg\n"
+        "sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc "
+        "https://www.postgresql.org/media/keys/ACCC4CF8.asc\n"
+        'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] '
+        'https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" '
+        "| sudo tee /etc/apt/sources.list.d/pgdg.list\n"
+        "sudo apt-get update\n"
+        "sudo apt-get install -y --no-install-recommends postgresql-client-19\n"
+        "pg_dump --version | grep -E '^pg_dump \\(PostgreSQL\\) 19\\.'\n"
+        "pg_restore --version | grep -E '^pg_restore \\(PostgreSQL\\) 19\\.'",
+    ),
     ("Test", "uv run pytest -q"),
     ("Vulnerability scan (uv audit)", "uv audit"),
     (
