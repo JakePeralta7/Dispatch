@@ -13,13 +13,14 @@ from the exact-pinned ``quoin_devtools.verify`` package. This script keeps
 Dispatch's ``COMMANDS`` table, Android/Windows handling, compose digest lookup,
 test-database identity and environment override.
 
-The test step needs PostgreSQL 19 (the only supported database). When
-`DISPATCH_TEST_DATABASE_URL` is set it is used as-is (CI passes its service
-container). Otherwise this script starts a throwaway `postgres:19-alpine`
-container -- digest-pinned to the same image `compose.yaml` deploys -- on a
-Docker-assigned loopback port, waits until it accepts connections, runs the
-tests against it, and always removes the container afterwards. No Docker and
-no URL is a hard failure with instructions, never a silent test skip.
+The test and real-backend E2E steps need PostgreSQL 19 (the only supported
+database). When `DISPATCH_TEST_DATABASE_URL` / `DISPATCH_E2E_DATABASE_URL` is
+set it is used as-is (CI passes its service container). Otherwise this script
+starts a throwaway `postgres:19-alpine` container -- digest-pinned to the same
+image `compose.yaml` deploys -- on a Docker-assigned loopback port, waits until
+it accepts connections, runs the step against it, and always removes the
+container afterwards. No Docker and no URL is a hard failure with
+instructions, never a silent test skip.
 
 Entries are `(name, command)` or `(name, cwd, command)` where `cwd` is a
 path relative to the repo root (the frontend steps run in `web/` and the
@@ -29,12 +30,17 @@ element of the tuple, which is what the parity test extracts.
 
 Two kinds of entries are explicit about not running locally:
 * steps marked `(CI-only)` (the Android path filter, Android SDK package
-  install and PostgreSQL 19 client-tool install) only make sense inside
-  GitHub Actions and are skipped with a note;
+  install, PostgreSQL 19 client-tool install and Playwright browser install)
+  only make sense inside GitHub Actions and are skipped with a note;
 * `Android check` is skipped with a loud message when no Android SDK is
   configured, and the script then exits 2 ("incomplete, not a pass") instead
   of pretending everything passed. Set `ANDROID_HOME`/`ANDROID_SDK_ROOT`
   (and a JDK 17+) to run it.
+
+The real-backend Playwright journey (`Web E2E (real backend)`) needs its own
+fresh database and mirrors the CI frontend job: it reads
+`DISPATCH_E2E_DATABASE_URL` or provisions a throwaway postgres:19-alpine
+container, injects the URL into the step, and removes the container afterwards.
 """
 
 from __future__ import annotations
@@ -110,6 +116,13 @@ COMMANDS: list[tuple[str, ...]] = [
     ("Web icon check", "web", "pnpm check:icons"),
     ("Web token check", "web", "pnpm check:tokens"),
     ("Web contrast check", "web", "pnpm check:contrast"),
+    (
+        "Install Playwright browser (CI-only)",
+        "web",
+        "pnpm exec playwright install --with-deps chromium",
+    ),
+    ("Web E2E (mocked)", "web", "pnpm run test:e2e"),
+    ("Web E2E (real backend)", "web", "pnpm run test:e2e:real"),
     ("dispatch-mcp lockfile is current", "mcp/dispatch-mcp", "uv lock --check"),
     ("dispatch-mcp install (locked)", "mcp/dispatch-mcp", "uv sync --frozen --group dev"),
     ("dispatch-mcp lint", "mcp/dispatch-mcp", "uv run ruff check ."),
@@ -159,7 +172,9 @@ COMMANDS: list[tuple[str, ...]] = [
 ]
 
 TEST_DATABASE_URL_ENV = "DISPATCH_TEST_DATABASE_URL"
+E2E_DATABASE_URL_ENV = "DISPATCH_E2E_DATABASE_URL"
 _TEST_STEP = "Test"
+_REAL_E2E_STEP = "Web E2E (real backend)"
 _READY_TIMEOUT_SECONDS = 90
 
 _NO_DATABASE_MESSAGE = (
@@ -168,6 +183,14 @@ _NO_DATABASE_MESSAGE = (
     "Start Docker (verify.py provisions a throwaway postgres:19-alpine container), "
     f"or set {TEST_DATABASE_URL_ENV} to an empty PostgreSQL 19 database, for example:\n"
     "  postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch"
+)
+_E2E_NO_DATABASE_MESSAGE = (
+    f"Cannot run the real-backend E2E suite: {E2E_DATABASE_URL_ENV} is not set and Docker "
+    "is not available.\n\n"
+    "Start Docker (verify.py provisions a throwaway postgres:19-alpine container), "
+    f"or set {E2E_DATABASE_URL_ENV} to a fresh PostgreSQL 19 database whose name ends in "
+    "_test, for example:\n"
+    "  postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test"
 )
 
 
@@ -183,14 +206,35 @@ def _postgres_image() -> str:
         raise RuntimeError("compose.yaml has no digest-pinned postgres image to reuse") from error
 
 
+_DATABASE_STEPS: dict[str, tuple[str, str, str]] = {
+    _TEST_STEP: (
+        TEST_DATABASE_URL_ENV,
+        "test suite",
+        "dispatch-test-postgres",
+    ),
+    _REAL_E2E_STEP: (
+        E2E_DATABASE_URL_ENV,
+        "real-backend E2E suite",
+        "dispatch-e2e-postgres",
+    ),
+}
+
+
 @contextmanager
-def _postgres_database() -> Iterator[str]:
+def _postgres_database(
+    *,
+    env_var: str = TEST_DATABASE_URL_ENV,
+    purpose: str = "test suite",
+    container_prefix: str = "dispatch-test-postgres",
+) -> Iterator[str]:
     """Yield a Postgres URL, provisioning a throwaway container if needed."""
-    configured = os.environ.get(TEST_DATABASE_URL_ENV, "").strip()
+    configured = os.environ.get(env_var, "").strip()
     if not configured and not docker_available():
-        raise RuntimeError(_NO_DATABASE_MESSAGE)
-    # The shared helper consumes DISPATCH_TEST_DATABASE_URL before it validates
-    # the image, so skip the compose.yaml read when an explicit URL is set.
+        if env_var == TEST_DATABASE_URL_ENV:
+            raise RuntimeError(_NO_DATABASE_MESSAGE)
+        raise RuntimeError(_E2E_NO_DATABASE_MESSAGE)
+    # The shared helper consumes the configured URL before it validates the
+    # image, so skip the compose.yaml read when an explicit URL is set.
     image = "" if configured else _postgres_image()
     with ExitStack() as stack:
         try:
@@ -200,10 +244,10 @@ def _postgres_database() -> Iterator[str]:
                     user="dispatch",
                     database="dispatch_test",
                     scheme="postgresql+asyncpg",
-                    env_var=TEST_DATABASE_URL_ENV,
-                    container_prefix="dispatch-test-postgres",
+                    env_var=env_var,
+                    container_prefix=container_prefix,
                     ready_timeout=_READY_TIMEOUT_SECONDS,
-                    purpose="test suite",
+                    purpose=purpose,
                     example_url="postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test",
                     echo=_echo,
                 )
@@ -284,10 +328,15 @@ def main() -> int:
                 skipped.append(name)
                 continue
             command = _android_check_command(command)
-        if name == _TEST_STEP:
+        if name in _DATABASE_STEPS:
+            env_var, purpose, container_prefix = _DATABASE_STEPS[name]
             try:
-                with _postgres_database() as url:
-                    env = {**os.environ, TEST_DATABASE_URL_ENV: url}
+                with _postgres_database(
+                    env_var=env_var,
+                    purpose=purpose,
+                    container_prefix=container_prefix,
+                ) as url:
+                    env = {**os.environ, env_var: url}
                     code = _run_step(name, command, cwd=step_cwd, env=env)
             except RuntimeError as error:
                 print(f"FAILED: {error}", file=sys.stderr, flush=True)

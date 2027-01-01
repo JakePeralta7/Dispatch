@@ -77,7 +77,18 @@ pass).
 - **Frontend (`web/`):** `pnpm install --frozen-lockfile`, `pnpm run
   check:api`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`,
   `pnpm check:pwa`, `pnpm check:bundle`, `pnpm check:icons`,
-  `pnpm check:tokens`, `pnpm check:contrast`. `@ui` compiles the installed
+  `pnpm check:tokens`, `pnpm check:contrast`, the mocked Playwright suite
+  (`pnpm run test:e2e`), and the real-backend critical journey
+  (`pnpm run test:e2e:real`). CI's frontend job installs Chromium
+  (`pnpm exec playwright install --with-deps chromium`, CI-only) and supplies
+  a PostgreSQL 19 service database via `DISPATCH_E2E_DATABASE_URL`; locally,
+  `tools/verify.py` provisions a throwaway database for the real journey or
+  uses `DISPATCH_E2E_DATABASE_URL` when set (the database must be fresh and
+  named `*_test`). The real journey boots `python -m app` serving the built
+  `web/dist`, captures the per-boot setup token, and drives first-run setup,
+  project/task creation, reload persistence and sign-out/sign-in with
+  user-visible locators and no API mocks or fixed sleeps. `@ui` compiles the
+  installed
   `@jakeperalta7/ui-components@2.5.2` source (public npm registry, no install
   auth); the `sharedIcons` Vite plugin emits only `*.svg` files from the
   `web/icons` submodule into `dist/`. `web/tsconfig.json` and

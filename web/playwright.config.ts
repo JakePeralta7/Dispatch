@@ -13,7 +13,8 @@ import { defineConfig } from '@playwright/test';
  * the task report).
  *
  * The shared factory (EAB-46) supplies the config shell; Dispatch keeps
- * only its port, project presets and webServer command.
+ * only its port, project presets and webServer command. Real-backend specs
+ * live under e2e/real/ and run with playwright.real.config.ts.
  */
 export default defineConfig(
   createHostPlaywrightConfig({
@@ -24,6 +25,9 @@ export default defineConfig(
       url: 'http://127.0.0.1:5317/',
       reuseExistingServer: false,
       timeout: 60_000,
+    },
+    overrides: {
+      testIgnore: ['**/real/**'],
     },
   }),
 );

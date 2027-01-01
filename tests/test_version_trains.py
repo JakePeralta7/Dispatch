@@ -198,6 +198,15 @@ def _postgres_images(path: Path) -> list[str]:
     return _POSTGRES_IMAGE.findall(path.read_text(encoding="utf-8"))
 
 
+def _single_postgres_image(path: Path) -> str:
+    """Return the one digest-pinned Postgres image a file uses (multiple jobs allowed)."""
+    images = _postgres_images(path)
+    assert images, f"{path.name}: no Postgres image found"
+    unique = sorted(set(images))
+    assert len(unique) == 1, f"{path.name}: Postgres images drifted: {unique!r}"
+    return unique[0]
+
+
 def _ci_pnpm_version() -> str:
     matches = _CI_PNPM.findall(CI_PATH.read_text(encoding="utf-8"))
     assert len(matches) == 1, (
@@ -248,11 +257,8 @@ def _repository_baseline() -> dict[str, str]:
     ci_node = _single(_ci_node_versions(), "CI node-version in .github/workflows/ci.yml")
     docker_node = _single(_docker_node_versions(), "Dockerfile node image")
     assert docker_node[:1] == ci_node, f"Dockerfile node {docker_node!r} != CI node {ci_node!r}"
-    ci_postgres = _postgres_images(CI_PATH)
-    compose_postgres = _postgres_images(COMPOSE_PATH)
-    assert len(ci_postgres) == 1, (
-        f".github/workflows/ci.yml: expected one Postgres image, found {ci_postgres!r}"
-    )
+    ci_postgres = _single_postgres_image(CI_PATH)
+    compose_postgres = _single_postgres_image(COMPOSE_PATH)
     assert ci_postgres == compose_postgres, (
         f"compose.yaml Postgres image {compose_postgres!r} != "
         f".github/workflows/ci.yml {ci_postgres!r}"
@@ -268,7 +274,7 @@ def _repository_baseline() -> dict[str, str]:
         "Python floor": ">=" + ".".join(str(part) for part in _requires_python_floor()),
         "Node runtime": str(ci_node[0]),
         "pnpm": ci_pnpm,
-        "PostgreSQL image": ci_postgres[0],
+        "PostgreSQL image": ci_postgres,
         "setup-uv action": _canonical_action_pin("astral-sh/setup-uv"),
         "setup-node action": _canonical_action_pin("actions/setup-node"),
         "setup-java action": _canonical_action_pin("actions/setup-java"),
@@ -319,31 +325,22 @@ def test_setup_uv_action_pin_is_canonical_plus_exact_debt() -> None:
 
 def test_postgres_image_matches_compose_and_documentation() -> None:
     documented = _document_rows("Baseline")["PostgreSQL image"]
-    ci_images = _postgres_images(CI_PATH)
-    compose_images = _postgres_images(COMPOSE_PATH)
-    assert len(ci_images) == 1, (
-        f".github/workflows/ci.yml: expected one Postgres image, found {ci_images!r}"
+    ci_image = _single_postgres_image(CI_PATH)
+    compose_image = _single_postgres_image(COMPOSE_PATH)
+    assert ci_image == compose_image, (
+        f"compose.yaml Postgres image {compose_image!r} != .github/workflows/ci.yml {ci_image!r}"
     )
-    assert len(compose_images) == 1, (
-        f"compose.yaml: expected one Postgres image, found {compose_images!r}"
-    )
-    assert ci_images == compose_images, (
-        f"compose.yaml Postgres image {compose_images!r} != .github/workflows/ci.yml {ci_images!r}"
-    )
-    assert ci_images[0] == documented, (
+    assert ci_image == documented, (
         f"docs/toolchain.md: PostgreSQL image records {documented} "
-        f"but ci.yml/compose.yaml use {ci_images[0]}"
+        f"but ci.yml/compose.yaml use {ci_image}"
     )
 
 
 def test_dockerfile_postgres_client_major_matches_server_image() -> None:
-    ci_images = _postgres_images(CI_PATH)
-    assert len(ci_images) == 1, (
-        f".github/workflows/ci.yml: expected one Postgres image, found {ci_images!r}"
-    )
-    image = _PINNED_POSTGRES_IMAGE.fullmatch(ci_images[0])
+    ci_image = _single_postgres_image(CI_PATH)
+    image = _PINNED_POSTGRES_IMAGE.fullmatch(ci_image)
     assert image is not None, (
-        "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_images[0])
+        "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_image)
     )
     server_major = image.group(1)
     clients = _DOCKER_PG_CLIENT.findall(DOCKERFILE_PATH.read_text(encoding="utf-8"))
@@ -354,13 +351,10 @@ def test_dockerfile_postgres_client_major_matches_server_image() -> None:
 
 
 def test_ci_postgres_client_major_matches_server_image() -> None:
-    ci_images = _postgres_images(CI_PATH)
-    assert len(ci_images) == 1, (
-        f".github/workflows/ci.yml: expected one Postgres image, found {ci_images!r}"
-    )
-    image = _PINNED_POSTGRES_IMAGE.fullmatch(ci_images[0])
+    ci_image = _single_postgres_image(CI_PATH)
+    image = _PINNED_POSTGRES_IMAGE.fullmatch(ci_image)
     assert image is not None, (
-        "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_images[0])
+        "PostgreSQL image must be digest-pinned postgres:<major>-alpine: " + repr(ci_image)
     )
     server_major = image.group(1)
     ci_text = CI_PATH.read_text(encoding="utf-8")

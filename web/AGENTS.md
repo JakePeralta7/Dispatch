@@ -27,9 +27,15 @@ Run from `web/` (pnpm version pinned by `packageManager`, currently
 - Types: `pnpm typecheck` (`tsc -b`).
 - Lint/format: `pnpm run lint` (Biome check); `pnpm run format` writes.
 - Unit/component tests: `pnpm test` (Vitest, jsdom), `pnpm run test:watch`.
-- E2E: `pnpm run test:e2e` (Playwright projects under `web/e2e/`);
-  `pnpm run test:e2e:320` targets the 320px mobile project. E2E needs a
-  running stack per `playwright.config.ts`; do not point destructive flows at
+- E2E: `pnpm run test:e2e` runs the mocked Playwright projects under
+  `web/e2e/` against the Vite dev server on 5317 (no backend needed);
+  `pnpm run test:e2e:320` targets the 320px mobile project.
+  `pnpm run test:e2e:real` runs the mock-free critical journey under
+  `web/e2e/real/` against `python -m app` serving `web/dist` on 5318 and real
+  PostgreSQL 19 (`DISPATCH_E2E_DATABASE_URL` must be a fresh `*_test`
+  database; `web/scripts/start-e2e-backend.mjs` captures the per-boot setup
+  token). Build first with `pnpm build`; `pnpm exec playwright install
+  chromium` installs the browser locally. Do not point destructive flows at
   data you care about.
 - Build: `pnpm build` (`tsc -b && vite build`; output `web/dist/` is ignored
   and served by the backend when present).

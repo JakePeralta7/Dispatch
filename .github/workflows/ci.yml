@@ -110,7 +110,27 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    # PostgreSQL 19 backs the real-backend critical-journey E2E (first-run
+    # setup -> project/task -> persistence -> sign-out/in), which boots
+    # `python -m app` and serves the built SPA from web/dist (no API route
+    # mocks). The separate mocked Playwright suite runs against Vite on 5317.
+    services:
+      postgres:
+        image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        env:
+          POSTGRES_USER: dispatch
+          POSTGRES_PASSWORD: dispatch
+          POSTGRES_DB: dispatch_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dispatch -d dispatch_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DISPATCH_E2E_DATABASE_URL: postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test
     steps:
       # Pins copied from mcp-gateway's frontend workflow (pnpm 12.21.0 is
       # the `packageManager` pin in web/package.json). Submodules must be
@@ -138,6 +158,11 @@ jobs:
         with:
           python-version: "3.15"
           enable-cache: true
+      - name: Install (locked)
+        run: uv sync --frozen
+      - name: Install Playwright browser (CI-only)
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: web
       - name: Generated API types are current
         run: pnpm run check:api
         working-directory: web
@@ -167,6 +192,12 @@ jobs:
         working-directory: web
       - name: Web contrast check
         run: pnpm check:contrast
+        working-directory: web
+      - name: Web E2E (mocked)
+        run: pnpm run test:e2e
+        working-directory: web
+      - name: Web E2E (real backend)
+        run: pnpm run test:e2e:real
         working-directory: web
 
   # dispatch-mcp is a standalone subproject (own pyproject/uv.lock); its
