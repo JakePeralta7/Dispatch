@@ -43,7 +43,7 @@ from app.schemas.webhooks import (
     webhook_subscription_created,
     webhook_subscription_read,
 )
-from app.services.authz import require_project_role
+from app.services.authz import get_project_resource, require_project_role
 from app.services.settings_crypto import (
     SettingsCryptoError,
     encrypt_secret,
@@ -218,15 +218,9 @@ def _inactive_webhook() -> AppError:
 async def _own_subscription(
     db: AsyncSession, project_id: int, webhook_id: int
 ) -> WebhookSubscription:
-    row = await db.scalar(
-        select(WebhookSubscription).where(
-            WebhookSubscription.id == webhook_id,
-            WebhookSubscription.project_id == project_id,
-        )
+    return await get_project_resource(
+        db, WebhookSubscription, webhook_id, project_id=project_id, label="Webhook"
     )
-    if row is None:
-        raise not_found("Webhook")
-    return row
 
 
 async def list_subscriptions(

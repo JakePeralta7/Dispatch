@@ -30,8 +30,8 @@ from app.services.anchors import (
     AnchorError,
     position_key_between,
 )
-from app.services.authz import require_project_role
-from app.services.pagination import paginate
+from app.services.authz import get_project_resource, require_project
+from app.services.pagination import paged_scalars
 from app.services.task_status import sync_category_completed_at
 
 
@@ -62,15 +62,15 @@ async def list_statuses(
     offset: int = 0,
 ) -> Items[StatusRead]:
     """List a project's statuses in board order (any member, including viewer)."""
-    project, _ = await require_project_role(db, user, project_id, "viewer")
-    stmt = paginate(
+    project = await require_project(db, user, project_id, "viewer")
+    statuses = await paged_scalars(
+        db,
         select(TaskStatus)
         .where(TaskStatus.project_id == project.id)
         .order_by(TaskStatus.position_key, TaskStatus.id),
         limit=limit,
         offset=offset,
     )
-    statuses = list((await db.scalars(stmt)).all())
     return Items(items=[status_read(status) for status in statuses])
 
 
@@ -78,7 +78,7 @@ async def create_status(
     db: AsyncSession, user: User, project_id: int, payload: StatusCreate
 ) -> StatusRead:
     """Append a status to the board (project admin+)."""
-    project, _ = await require_project_role(db, user, project_id, "admin")
+    project = await require_project(db, user, project_id, "admin")
     # Lock the whole collection before clearing defaults / inserting, so
     # concurrent creates serialise instead of both reading "no default
     # cleared yet" and committing two defaults.
@@ -123,10 +123,10 @@ async def update_status(
     db: AsyncSession, user: User, project_id: int, status_id: int, payload: StatusPatch
 ) -> StatusRead:
     """Rename/recolour/recategorise or reorder a status (project admin+)."""
-    project, _ = await require_project_role(db, user, project_id, "admin")
-    status = await db.get(TaskStatus, status_id)
-    if status is None or status.project_id != project.id:
-        raise not_found("Status")
+    project = await require_project(db, user, project_id, "admin")
+    status = await get_project_resource(
+        db, TaskStatus, status_id, project_id=project.id, label="Status"
+    )
     previous_category = status.category
     recurrence_rows: list[ActivityEventRow] = []
     before = {
@@ -235,7 +235,7 @@ async def update_status(
 
 async def delete_status(db: AsyncSession, user: User, project_id: int, status_id: int) -> None:
     """Delete a status (project admin+); last/default/in-use invariants apply."""
-    project, _ = await require_project_role(db, user, project_id, "admin")
+    project = await require_project(db, user, project_id, "admin")
     statuses = await ordered_statuses(db, project.id, for_update=True)
     status = next((row for row in statuses if row.id == status_id), None)
     if status is None:

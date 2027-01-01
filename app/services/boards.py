@@ -25,8 +25,8 @@ from app.errors import conflict, not_found, validation_error
 from app.models import Board, Task, User
 from app.schemas.boards import BoardCreate, BoardPatch, BoardRead, board_read
 from app.schemas.common import Items
-from app.services.authz import require_project_role
-from app.services.pagination import paginate
+from app.services.authz import get_project_resource, require_project
+from app.services.pagination import paged_scalars
 
 
 async def _project_boards(
@@ -83,15 +83,15 @@ async def list_boards(
     offset: int = 0,
 ) -> Items[BoardRead]:
     """List a project's boards (any member, including viewer)."""
-    project, _ = await require_project_role(db, actor, project_id, "viewer")
-    stmt = paginate(
+    project = await require_project(db, actor, project_id, "viewer")
+    boards = await paged_scalars(
+        db,
         select(Board)
         .where(Board.project_id == project.id)
         .order_by(Board.is_default.desc(), Board.created_at, Board.id),
         limit=limit,
         offset=offset,
     )
-    boards = list((await db.scalars(stmt)).all())
     return Items(items=[board_read(board) for board in boards])
 
 
@@ -99,7 +99,7 @@ async def create_board(
     db: AsyncSession, actor: User, project_id: int, payload: BoardCreate
 ) -> BoardRead:
     """Create a board (project admin+); the first board becomes default."""
-    project, _ = await require_project_role(db, actor, project_id, "admin")
+    project = await require_project(db, actor, project_id, "admin")
     # Lock the collection before clearing defaults / inserting (see the
     # matching status path): concurrent creates must not both commit a
     # default.
@@ -123,10 +123,8 @@ async def update_board(
     payload: BoardPatch,
 ) -> BoardRead:
     """Rename a board or make it the project default (project admin+)."""
-    project, _ = await require_project_role(db, actor, project_id, "admin")
-    board = await db.get(Board, board_id)
-    if board is None or board.project_id != project.id:
-        raise not_found("Board")
+    project = await require_project(db, actor, project_id, "admin")
+    board = await get_project_resource(db, Board, board_id, project_id=project.id, label="Board")
     data = payload.model_dump(exclude_unset=True)
     if "name" in data:
         if data["name"] is None:
@@ -150,7 +148,7 @@ async def update_board(
 
 async def delete_board(db: AsyncSession, actor: User, project_id: int, board_id: int) -> None:
     """Delete a board (project admin+); last/default/in-use invariants apply."""
-    project, _ = await require_project_role(db, actor, project_id, "admin")
+    project = await require_project(db, actor, project_id, "admin")
     boards = await _project_boards(db, project.id, for_update=True)
     board = next((row for row in boards if row.id == board_id), None)
     if board is None:

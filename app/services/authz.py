@@ -331,6 +331,27 @@ async def require_project_role(
     return project, role
 
 
+async def require_project(db: AsyncSession, user: User, project_id: int, minimum: str) -> Project:
+    """Authorize and return the project (convenience when the role is unused)."""
+    project, _ = await require_project_role(db, user, project_id, minimum)
+    return project
+
+
+async def get_project_resource[T](
+    db: AsyncSession,
+    model: type[T],
+    resource_id: int,
+    *,
+    project_id: int,
+    label: str,
+) -> T:
+    """Return a project-owned row, or 404 when missing/cross-project."""
+    row = await db.get(model, resource_id)
+    if row is None or row.project_id != project_id:  # type: ignore[attr-defined]
+        raise not_found(label)
+    return row
+
+
 async def visible_project_ids(
     db: AsyncSession, user: User, workspace_id: int
 ) -> Select[int] | None:
