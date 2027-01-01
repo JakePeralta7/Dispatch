@@ -18,7 +18,11 @@ private/lab hosts, so an emulator can reach the compose stack at
 The Android CI job is path-filtered on `android/**` and
 `contracts/openapi-v1.json` and runs `android/scripts/check.sh`
 (`assembleDebug`, `lintDebug`, `testDebugUnitTest`, including an OpenAPI
-contract guard). No Firebase configuration exists in M0.
+contract guard and the JVM Robolectric Compose accessibility gate, plus
+`assembleDebugAndroidTest` to compile-gate the instrumented suites). The
+weekly/manual `.github/workflows/android-instrumented.yml` schedule is the
+explicit dedicated-emulator policy for `connectedDebugAndroidTest` (see
+[`toolchain.md`](toolchain.md)). No Firebase configuration exists in M0.
 
 - Toolchain and pins: [`toolchain.md`](toolchain.md)
 - Subproject README: [`../../android/README.md`](../../android/README.md)

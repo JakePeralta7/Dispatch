@@ -26,7 +26,7 @@ screens. Inbox, approvals, search and system integration are honest
 ```bash
 # Linux/macOS/Git Bash (canonical, same command CI runs)
 export ANDROID_HOME="$HOME/Android/Sdk"   # or ANDROID_SDK_ROOT
-android/scripts/check.sh                  # assembleDebug + lintDebug + testDebugUnitTest
+android/scripts/check.sh                  # assembleDebug + lintDebug + testDebugUnitTest + assembleDebugAndroidTest
 
 # Windows PowerShell convenience wrapper (fills ANDROID_HOME/JAVA_HOME from
 # %LOCALAPPDATA%\Android\Sdk and ~/.gradle/jdks when unset)
@@ -38,18 +38,26 @@ cd android && ./gradlew :app:installDebug
 
 A single module: `android/scripts/check.sh :feature:tasks`.
 
-Instrumented Keystore test (needs a device/emulator):
+JVM tests include the OpenAPI contract guard and Robolectric-backed Compose
+UI/accessibility tests (`DispatchDomainUiTest`, `SetupScreenUiTest`,
+`HomeScreenUiTest`, `TaskScreensUiTest`, `AdaptiveShellUiTest`); they run in
+CI with no emulator. See the M5 accessibility/screenshot gate notes in
+[`docs/android/toolchain.md`](../docs/android/toolchain.md).
+
+Instrumented Keystore test (needs a dedicated device/emulator):
 `cd android && ./gradlew :core:connectedDebugAndroidTest`.
 
 Instrumented UI tests (device/emulator): `:feature:auth:connectedDebugAndroidTest`
 asserts the Setup screen's semantics (it is FLAG_SECURE, so screenshots cannot
 cover it) and `:app:connectedDebugAndroidTest` documents Android 17's
-local-network permission behavior. Note that Gradle reinstalls the app for
-connected tests, so use a dedicated test device, not one holding data you care
-about.
+local-network permission behavior. Regular PR CI compiles these `androidTest`
+sources via `assembleDebugAndroidTest`; they run weekly on main (Monday 04:17
+UTC) and on manual dispatch in `.github/workflows/android-instrumented.yml` on
+an ephemeral API 37 emulator. Never run connected tests on a device holding data
+you care about: Gradle reinstalls the app and wipes app data.
 
 The one Gradle task that must stay green before review:
-`assembleDebug lintDebug testDebugUnitTest`.
+`assembleDebug lintDebug testDebugUnitTest assembleDebugAndroidTest`.
 
 ## Module graph (fixed in `settings.gradle.kts`)
 
@@ -113,9 +121,9 @@ The one Gradle task that must stay green before review:
 
   ```bash
   # Run from android/ in the main checkout or a worktree
-  ./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest
+  ./gradlew -PuseLocalKit assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest
   ./gradlew -PuseLocalKit -PlocalKitDir=/path/to/ui-components/android \
-    assembleDebug lintDebug testDebugUnitTest
+    assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest
   ```
 
 - **Token-truth visual deltas:** consuming the shared token scale replaces the
@@ -138,7 +146,7 @@ The one Gradle task that must stay green before review:
   ```bash
   cd android
   ./gradlew --write-verification-metadata sha256,pgp --export-keys \
-    assembleDebug lintDebug testDebugUnitTest
+    assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest
   ```
 
   Review the bootstrapped entries (never trust repositories blindly), commit
@@ -200,7 +208,8 @@ an inert no-push flavor) is M1.
   confirmation, debug Devtools), JVM tests, CI job, emulator smoke.
 - **M1:** My Tasks fan-out, inbox, approvals read-only, search, comments and
   version-checked edits, offline cache + safe write queue, FCM push and deep
-  links, settings/server switch, instrumented tests.
+  links, settings/server switch. Instrumented tests stay on the dedicated-device
+  weekly/manual policy while JVM Robolectric Compose/a11y coverage runs in PR CI.
 - **Deliberately not here:** approval decisions (until server step-up
   enforcement), destructive offline writes, OIDC in-app, admin surfaces,
   widgets, iOS.

@@ -205,6 +205,7 @@ fun SetupScreen(
                         IconButton(
                             onClick = { onAction(SetupAction.ToggleTokenVisibility) },
                             enabled = state.inputsEnabled,
+                            modifier = Modifier.size(EcosystemTheme.spacing.touchTarget),
                         ) {
                             Icon(
                                 if (state.tokenVisible) EcosystemIcons.VisibilityOff else EcosystemIcons.Visibility,

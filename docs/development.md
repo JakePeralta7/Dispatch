@@ -103,12 +103,16 @@ pass).
   up --build` boots app + Postgres. Digests in `Dockerfile`/`compose.yaml`
   are pinned deliberately - bump them deliberately, never float a tag.
 - **Android (`android/`):** `scripts/check.sh` runs `assembleDebug`,
-  `lintDebug` and `testDebugUnitTest` with JDK 17+, `ANDROID_HOME`/
+  `lintDebug`, `testDebugUnitTest` (including the OpenAPI
+  `OpenApiContractTest` and the JVM Robolectric Compose accessibility gate)
+  and `assembleDebugAndroidTest` with JDK 17+, `ANDROID_HOME`/
   `ANDROID_SDK_ROOT`, and `platforms;android-37.1` + `build-tools;37.0.0`.
   The CI `android` job is path-filtered on `android/**` and
-  `contracts/openapi-v1.json`, and the JVM tests include
-  `OpenApiContractTest` reading that contract (see
-  [`android/AGENTS.md`](../android/AGENTS.md)).
+  `contracts/openapi-v1.json`; the three instrumented suites are compile-gated
+  there and run weekly/manual in `.github/workflows/android-instrumented.yml`
+  on an ephemeral API 37 emulator (the explicit scheduled dedicated-device
+  policy in [`android/toolchain.md`](android/toolchain.md)). See
+  [`android/AGENTS.md`](../android/AGENTS.md).
 - **Toolchain:** the ecosystem baseline is the hub's
   `docs/toolchain-baseline.md`; this repo's pin ledger is
   [`toolchain.md`](toolchain.md), enforced by `tests/test_version_trains.py`.

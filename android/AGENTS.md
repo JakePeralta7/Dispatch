@@ -35,9 +35,10 @@ system or tokens into `:core`; Dispatch keeps only app/domain icons
 
 - One check (canonical, same command CI runs): `android/scripts/check.sh`
   from the repo root or `scripts/check.sh` from `android/`; it runs
-  `assembleDebug`, `lintDebug` and `testDebugUnitTest` (JVM tests include the
-  OpenAPI contract guard). Single module:
-  `android/scripts/check.sh :feature:tasks`. Windows wrapper:
+  `assembleDebug`, `lintDebug`, `testDebugUnitTest` (JVM tests include the
+  OpenAPI contract guard and the Robolectric Compose accessibility gate) and
+  `assembleDebugAndroidTest` (compile-gates the instrumented suites). Single
+  module: `android/scripts/check.sh :feature:tasks`. Windows wrapper:
   `android/scripts/check.ps1`.
 - Requirements: JDK 17+ (`JAVA_HOME`, or Android Studio's bundled JBR when
   unset; CI uses Temurin 17) and an Android SDK with
@@ -49,7 +50,11 @@ system or tokens into `:core`; Dispatch keeps only app/domain icons
   app): `:core:connectedDebugAndroidTest` (Keystore),
   `:feature:auth:connectedDebugAndroidTest` (Setup semantics, FLAG_SECURE) and
   `:app:connectedDebugAndroidTest` (Android 17 local-network permission).
-  Never run them against a device holding data you care about.
+  Regular PR CI compile-gates them via `assembleDebugAndroidTest`; they run
+  weekly on main and on manual dispatch in
+  `.github/workflows/android-instrumented.yml` on a fresh API 37 emulator (the
+  explicit scheduled policy in `docs/android/toolchain.md`). Never run them
+  against a device holding data you care about.
 - Never enable offline dependencies or drop `--dependency-verification`;
   dependency-verification metadata/keyring bootstrap is a tracked follow-up
   (see `docs/android/toolchain.md`).
@@ -62,7 +67,7 @@ checkout. It resolves `../ui-components/android` and worktree candidates, or
 an explicit `-PlocalKitDir=<path>`; it is never enabled by default and must
 never be passed in CI. The default build resolves the published Maven Central
 `tokens`/`kit` artifacts at exact `uiKit` `0.1.0`. Example:
-`cd android && ./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest`.
+`cd android && ./gradlew -PuseLocalKit assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest`.
 
 ## OpenAPI contract guard
 

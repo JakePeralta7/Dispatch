@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The one Android check: build every module, run Android lint and JVM unit
-# tests (which include the OpenAPI contract guard).
+# tests (which include the OpenAPI contract guard and the Robolectric Compose
+# accessibility gate), and compile-gate the instrumented androidTest sources
+# (connected tests run on the dedicated-device weekly/manual policy instead).
 #   scripts/check.sh                    # everything (CI)
 #   scripts/check.sh :feature:tasks      # one module (+ what it depends on)
 #
@@ -50,8 +52,13 @@ fi
 if [[ $# -gt 0 ]]; then
   tasks=()
   for module in "$@"; do
-    tasks+=("$module:assembleDebug" "$module:lintDebug" "$module:testDebugUnitTest")
+    tasks+=(
+      "$module:assembleDebug"
+      "$module:assembleDebugAndroidTest"
+      "$module:lintDebug"
+      "$module:testDebugUnitTest"
+    )
   done
   exec ./gradlew "${tasks[@]}"
 fi
-exec ./gradlew assembleDebug lintDebug testDebugUnitTest
+exec ./gradlew assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest

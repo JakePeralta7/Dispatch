@@ -18,5 +18,5 @@ if (-not $env:JAVA_HOME -and -not (Get-Command java -ErrorAction SilentlyContinu
     throw 'No JDK found: set JAVA_HOME (JDK 17+), install Android Studio, or put java on PATH'
 }
 
-& "$PWD\gradlew.bat" assembleDebug lintDebug testDebugUnitTest
+& "$PWD\gradlew.bat" assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest
 exit $LASTEXITCODE

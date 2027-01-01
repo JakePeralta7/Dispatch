@@ -147,6 +147,23 @@ def test_android_sdk_detection(monkeypatch, tmp_path) -> None:
     assert module._android_sdk_available() is True
 
 
+def test_android_robolectric_gate_and_instrumented_policy_are_wired() -> None:
+    script = (ROOT / "android" / "scripts" / "check.sh").read_text(encoding="utf-8")
+    assert "assembleDebugAndroidTest" in script
+    assert "testDebugUnitTest" in script
+    workflow = (ROOT / ".github" / "workflows" / "android-instrumented.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "schedule:" in workflow
+    assert "workflow_dispatch:" in workflow
+    for task in (
+        ":core:connectedDebugAndroidTest",
+        ":feature:auth:connectedDebugAndroidTest",
+        ":app:connectedDebugAndroidTest",
+    ):
+        assert task in workflow
+
+
 def test_android_check_command_prefers_git_bash_on_windows(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

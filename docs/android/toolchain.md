@@ -30,8 +30,9 @@ means updating both files.
 | androidx core-ktx | 1.19.1 |
 | ui-components Android tokens/kit | 0.1.0 (`io.github.jakeperalta7.uicomponents:tokens`, `:kit`) | exact `uiKit` pin; catalog `uiKitTokens`/`uiKitKit`; Dispatch keeps its Compose BOM alignment. `:core` consumes `EcosystemTheme`/`Ecosystem*`; Dispatch amber is only `DispatchAccent` (`AccentScale`). |
 | JUnit4 / Turbine | 4.13.2 / 1.2.1 |
+| Robolectric | 4.18.1 | JVM-only Compose UI/a11y test runner (`testImplementation`; never shipped) |
 | androidx.test ext:junit / runner | 1.3.0 / 1.7.0 (instrumented tests) |
-| Compose UI test (ui-test-junit4 / ui-test-manifest) | BOM-managed, no separate version | instrumented Setup semantics assertions and the manifest-provided test activity |
+| Compose UI test (ui-test-junit4 / ui-test-manifest) | BOM-managed, no separate version | JVM Robolectric UI/a11y tests plus instrumented Setup semantics assertions; manifest-provided test activity |
 
 WorkManager, Glance, Coil, CameraX, Firebase Messaging, zxing, biometric and
 browser are intentionally **not** pinned yet: no M0 code uses them, and the
@@ -68,16 +69,49 @@ Generation can replace this later without touching the HTTP layer.
 ## Test stack
 
 JUnit4 + kotlinx-coroutines-test + Turbine on the JVM; MockWebServer for wire
-tests; Android Keystore is exercised by the instrumented
+tests; JVM tests use the in-memory `TokenStore` fake from `:core` testFixtures.
+
+Android Keystore is exercised by the instrumented
 `SealedTokenStoreInstrumentedTest` (`:core:connectedDebugAndroidTest` on a
 device/emulator: seal/unseal, opaque noBackup file, corrupt-file recovery,
-per-server isolation, StrictMode main-thread check). JVM tests use the
-in-memory `TokenStore` fake from `:core` testFixtures. Compose UI tests run as
-instrumented tests: `SetupScreenTest` (`:feature:auth`) asserts the guided
-Setup semantics (the screen is FLAG_SECURE, so screenshots cannot cover it)
-and `LocalNetworkAccessTest` (`:app`) documents Android 17's local-network
-permission behavior. Gradle reinstalls the app for application connected
-tests, so run them on a dedicated device.
+per-server isolation, StrictMode main-thread check). Compose UI tests also
+exist as instrumented tests: `SetupScreenTest` (`:feature:auth`) asserts the
+guided Setup semantics (the screen is FLAG_SECURE, so screenshots cannot cover
+it) and `LocalNetworkAccessTest` (`:app`) documents Android 17's local-network
+permission behavior.
+
+### Accessibility and screenshot gate (M5)
+
+The M5 gap (Android CI only ran plain JVM tests, the instrumented tests were
+not gated at all and there was no automated Compose accessibility evidence) is
+closed by two layers:
+
+- **JVM Robolectric Compose gate (runs in PR CI):** `Robolectric 4.18.1` and
+  `compose-ui-test-junit4` are test-only dependencies wired by the convention
+  plugins (`testOptions.unitTests.isIncludeAndroidResources = true`).
+  `testDebugUnitTest` in `android/scripts/check.sh` therefore runs
+  `DispatchDomainUiTest`, `SetupScreenUiTest`, `HomeScreenUiTest`,
+  `TaskScreensUiTest` and `AdaptiveShellUiTest` on every Android change. They
+  assert user-visible text, content descriptions, roles/click labels and live
+  regions (error banner assertive, refresh failure assertive), merged/cleared
+  semantics, 48 dp touch targets, 200% font-scale reflow driven by
+  `LocalDensity.fontScale` (not fixed widths), compact/expanded shell layout
+  and Setup's `FLAG_SECURE`. No custom semantics exposing colors or fonts are
+  added to production UI. The minimal screenshot check captures the task
+  detail root with `captureToImage` and asserts light/dark renders differ (a
+  render smoke test, not a committed golden image); unrendered `@Preview`s
+  remain a recorded limitation.
+- **Instrumented test policy:** regular PR CI compiles the `androidTest`
+  sources through `android/scripts/check.sh` (`assembleDebugAndroidTest`) so
+  they cannot rot, but does not run `connectedDebugAndroidTest`: connected
+  tests need a dedicated device/emulator and Gradle reinstalls the debug app
+  (wiping app data/Keystore-sealed tokens). The explicitly scheduled
+  [`.github/workflows/android-instrumented.yml`](../../.github/workflows/android-instrumented.yml)
+  runs `:core:connectedDebugAndroidTest`,
+  `:feature:auth:connectedDebugAndroidTest` and
+  `:app:connectedDebugAndroidTest` weekly on main (Monday 04:17 UTC) and on
+  manual dispatch on a fresh ephemeral API 37 emulator; never on a device
+  holding data you care about.
 
 ## UI stack and platform behavior
 
@@ -108,7 +142,7 @@ tests, so run them on a dedicated device.
   `../ui-components/android` plus the worktree candidates, or pass
   `-PlocalKitDir=<path>`). Never enabled by default and never passed in CI;
   the default build resolves the pinned Central artifacts. Example:
-  `./gradlew -PuseLocalKit assembleDebug lintDebug testDebugUnitTest`.
+  `./gradlew -PuseLocalKit assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest`.
 - **Dependency verification (follow-up, not yet committed):** `0.1.0` is
   published on Maven Central (ui-components `android-v0.1.0` at `e625d1f`;
   release key `D029DB1C1A45D41AECB9B583BB64C3F5CD029787`, signing subkey
@@ -117,7 +151,7 @@ tests, so run them on a dedicated device.
   resolves the pinned signed Central artifacts without committed metadata.
   Bootstrap `gradle/verification-metadata.xml` + `gradle/verification-keyring.keys`
   with
-  `./gradlew --write-verification-metadata sha256,pgp --export-keys assembleDebug lintDebug testDebugUnitTest`
+  `./gradlew --write-verification-metadata sha256,pgp --export-keys assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest`
   (resolving tasks, not `help`, so the Android compile/test/lint classpaths
   are captured), add
   `<trusted-key id="D029DB1C1A45D41AECB9B583BB64C3F5CD029787" group="io.github.jakeperalta7.uicomponents"/>`

@@ -53,6 +53,9 @@ private fun CommonExtension.configureCommon() {
     compileOptions.targetCompatibility = JavaVersion.VERSION_17
     buildFeatures.compose = true
     testOptions.unitTests.isReturnDefaultValues = true
+    // Robolectric JVM Compose UI tests resolve Android resources/manifest
+    // (strings, themes, ComponentActivity from ui-test-manifest).
+    testOptions.unitTests.isIncludeAndroidResources = true
     lint.abortOnError = true
     lint.warningsAsErrors = false
     lint.checkDependencies = false
@@ -68,9 +71,14 @@ private fun Project.addCommonDependencies() {
     dependencies {
         add("implementation", platform(libs.findLibrary("compose-bom").get()))
         add("implementation", libs.findLibrary("kotlinx-coroutines-android").get())
+        add("testImplementation", platform(libs.findLibrary("compose-bom").get()))
         add("testImplementation", libs.findLibrary("junit").get())
         add("testImplementation", libs.findLibrary("kotlinx-coroutines-test").get())
         add("testImplementation", libs.findLibrary("turbine").get())
+        // Robolectric-backed Compose UI/a11y tests run in JVM CI (no emulator).
+        add("testImplementation", libs.findLibrary("robolectric").get())
+        add("testImplementation", libs.findLibrary("compose-ui-test-junit4").get())
+        add("debugImplementation", libs.findLibrary("compose-ui-test-manifest").get())
     }
 }
 

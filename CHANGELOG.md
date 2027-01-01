@@ -14,6 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Android Robolectric Compose/a11y gate and instrumented policy (DSP-6):
+  `testDebugUnitTest` now runs JVM Robolectric Compose tests
+  (`DispatchDomainUiTest`, `SetupScreenUiTest`, `HomeScreenUiTest`,
+  `TaskScreensUiTest`, `AdaptiveShellUiTest`) covering merged/cleared
+  semantics, live regions, 48 dp touch targets, 200% font-scale reflow,
+  compact/expanded shell layout, Setup `FLAG_SECURE` and a minimal light/dark
+  screenshot smoke, closing the M5 accessibility-evidence gap. Regular Android
+  CI also runs `assembleDebugAndroidTest` to compile-gate the three
+  instrumented suites, which run weekly on main and on manual dispatch in
+  `.github/workflows/android-instrumented.yml` on a fresh ephemeral API 37
+  emulator (dedicated-device policy in `docs/android/toolchain.md`).
 - Native Android client M0 (`android/`, EAB-132): Kotlin/Compose subproject
   with a fixed 12-module graph, AndroidKeyStore-sealed `dsp_` token storage,
   typed REST/WebSocket client, manual server setup, projects/tasks screens and

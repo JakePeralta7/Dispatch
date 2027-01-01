@@ -1,0 +1,71 @@
+name: Android instrumented
+
+# Explicit scheduled policy: connectedDebugAndroidTest needs a dedicated
+# emulator and reinstalls the debug app (wiping device data), so the three
+# instrumented suites are not part of PR CI. They run weekly on main and on
+# manual dispatch on a fresh ephemeral API 37 emulator instead; PR CI still
+# compiles the androidTest sources through android/scripts/check.sh so they
+# cannot rot. See docs/android/toolchain.md "Test stack".
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instrumented:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Install Android SDK, emulator and API 37 system image
+        run: >-
+          yes | sdkmanager
+          "platforms;android-37.1"
+          "build-tools;37.0.0"
+          "platform-tools"
+          "emulator"
+          "system-images;android-37.0;google_apis;x86_64" > /dev/null
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Create and boot ephemeral emulator
+        shell: bash
+        run: |
+          echo "no" | avdmanager create avd \
+            --force \
+            --name dispatch-api37 \
+            --package "system-images;android-37.0;google_apis;x86_64" \
+            --device "pixel_6"
+          emulator_bin="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/emulator/emulator"
+          "$emulator_bin" -avd dispatch-api37 -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82 || true
+          adb devices
+      - name: Android instrumented tests
+        working-directory: android
+        shell: bash
+        run: |
+          if ! ./gradlew \
+            :core:connectedDebugAndroidTest \
+            :feature:auth:connectedDebugAndroidTest \
+            :app:connectedDebugAndroidTest \
+            --no-daemon --stacktrace; then
+            cat "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
