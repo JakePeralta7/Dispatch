@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > Note: this file was seeded with an `[Unreleased]` section summarising work
 > landed on `main` since the `v1.0.0` tag (the repository previously had no
 > root changelog). Entries are derived from the commit log for that range only.
-> The `dispatch-mcp` subpackage versions independently (currently `0.1.5`).
+> The `dispatch-mcp` subpackage versions independently (currently `0.1.6`).
 
 ## [Unreleased]
 
@@ -410,6 +410,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Bumped `dispatch-mcp` to `0.1.6` (publishes the operation-route table refactor, quoin-client/quoin-devtools adoption via the updated shared client, and refreshed golden snapshots) so the immutable GHCR tag gate can publish a fresh image.
 - Test database helpers now use exact-pinned `quoin-devtools==0.1.0`:
   `tests/conftest.py` delegates PostgreSQL URL normalization and the
   fail-closed `_test`/`DISPATCH_TEST_ALLOW_DESTRUCTIVE=1` guard to
