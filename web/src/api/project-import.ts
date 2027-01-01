@@ -11,6 +11,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from './client';
+import { IMPORT_SOURCE_SPECS } from './import-source-metadata.generated';
 import { myProjectsQueryKey, workspacesQueryKey } from './queryKeys';
 import type { components } from './schema';
 
@@ -39,7 +40,10 @@ export type ProjectImportRead = Omit<
   id_map: ProjectImportIdMap;
 };
 
-export type ImportSource = 'dispatch' | 'csv' | 'asana' | 'monday' | 'trello' | 'jira';
+export type ImportSourceSpec = (typeof IMPORT_SOURCE_SPECS)[number];
+/** External source ids come from the generated backend registry metadata. */
+export type ImportSource = ImportSourceSpec['id'];
+export const importSourceSpecs: readonly ImportSourceSpec[] = IMPORT_SOURCE_SPECS;
 
 export interface ProjectImportArgs {
   file: File;

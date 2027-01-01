@@ -1386,6 +1386,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Import Sources
+         * @description List supported project import sources and their UI metadata.
+         */
+        get: operations["list_project_import_sources_api_v1_import_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox": {
         parameters: {
             query?: never;
@@ -6862,6 +6882,53 @@ export interface components {
             message: string;
             /** Row */
             row?: number | null;
+        };
+        /**
+         * ImportSourceCapabilitiesRead
+         * @description Capability flags that drive API validation and the import UI.
+         */
+        ImportSourceCapabilitiesRead: {
+            /**
+             * Is Native Archive
+             * @default false
+             */
+            is_native_archive: boolean;
+            /**
+             * Supports Column Map
+             * @default false
+             */
+            supports_column_map: boolean;
+            /**
+             * Supports Header Mapping
+             * @default false
+             */
+            supports_header_mapping: boolean;
+            /**
+             * Supports Project Name
+             * @default false
+             */
+            supports_project_name: boolean;
+        };
+        /**
+         * ImportSourceSpecRead
+         * @description Public metadata for one in-repo import source.
+         */
+        ImportSourceSpecRead: {
+            /** Accept */
+            accept: string;
+            capabilities?: components["schemas"]["ImportSourceCapabilitiesRead"];
+            /** Extensions */
+            extensions?: string[];
+            /** Hint */
+            hint: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Short */
+            short: string;
         };
         /** InboxEntryRead */
         InboxEntryRead: {
@@ -14010,6 +14077,44 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    list_project_import_sources_api_v1_import_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSourceSpecRead"][];
+                };
+            };
+            /** @description Request validation failed; field errors are in `errors`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

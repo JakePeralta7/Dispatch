@@ -277,3 +277,25 @@ class ProjectImportRead(BaseModel):
     source: str = "dispatch"
     #: Resolved column mapping for external sources (target field -> header).
     mapping: dict[str, str] = Field(default_factory=dict)
+
+
+class ImportSourceCapabilitiesRead(BaseModel):
+    """Capability flags that drive API validation and the import UI."""
+
+    supports_column_map: bool = False
+    supports_project_name: bool = False
+    supports_header_mapping: bool = False
+    is_native_archive: bool = False
+
+
+class ImportSourceSpecRead(BaseModel):
+    """Public metadata for one in-repo import source."""
+
+    id: str
+    kind: str
+    label: str
+    short: str
+    accept: str
+    extensions: list[str] = Field(default_factory=list)
+    hint: str
+    capabilities: ImportSourceCapabilitiesRead = Field(default_factory=ImportSourceCapabilitiesRead)

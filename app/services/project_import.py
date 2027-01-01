@@ -96,10 +96,11 @@ from app.schemas.projects import ProjectRead, project_read
 from app.schemas.statuses import StatusRead
 from app.services.authz import require_workspace_role
 from app.services.import_sources import (
-    CSV_SOURCES,
     IMPORT_SOURCES,
     SourceParseResult,
     detect_import_source,
+    get_import_source_spec,
+    list_import_source_specs,
     parse_import_source,
 )
 from app.services.slugs import slugify, unique_project_slug
@@ -1902,7 +1903,15 @@ async def import_project(
         )
     if chosen == "auto":
         chosen = detect_import_source(file_name, content)
-    if chosen == "dispatch":
+    spec = get_import_source_spec(chosen)
+    if spec is None:
+        raise AppError(
+            "import_invalid_source",
+            f"source {source!r} is not supported.",
+            422,
+            fields={"source": ["Use one of: " + ", ".join(IMPORT_SOURCES) + "."]},
+        )
+    if spec.capabilities.is_native_archive:
         if column_map is not None or project_name is not None:
             raise AppError(
                 "import_invalid_source_options",
@@ -1915,12 +1924,19 @@ async def import_project(
         payload = _parse_payload(content)
         parsed: SourceParseResult | None = None
     else:
-        if column_map is not None and chosen not in CSV_SOURCES:
+        if column_map is not None and not spec.capabilities.supports_column_map:
+            supported = [
+                s.id for s in list_import_source_specs() if s.capabilities.supports_column_map
+            ]
+            if len(supported) > 1:
+                supported_text = ", ".join(supported[:-1]) + " or " + supported[-1]
+            else:
+                supported_text = supported[0] if supported else ""
             raise AppError(
                 "import_invalid_source_options",
                 "column_map only applies to CSV-based sources.",
                 422,
-                fields={"column_map": ["Use column_map with csv, asana, monday or jira."]},
+                fields={"column_map": [f"Use column_map with {supported_text}."]},
             )
         parsed = parse_import_source(
             chosen,

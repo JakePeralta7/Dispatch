@@ -22,6 +22,7 @@ validation and user matching without writing.
 | `GET` | `/api/v1/projects/{project_id}/export?format=json` | project member+ |
 | `GET` | `/api/v1/projects/{project_id}/export?format=csv` | project member+ |
 | `POST` | `/api/v1/projects/import` | workspace member+ |
+| `GET` | `/api/v1/import-sources` | authenticated user |
 | `GET` | `/api/v1/workspaces/{workspace_id}/export` | workspace admin+ |
 | `GET` | `/api/v1/export` | instance admin |
 
@@ -35,7 +36,7 @@ a visible one with an insufficient role is `403` (viewers are read-only).
 | `file` | The upload (JSON archive, CSV, XLSX or Trello JSON) |
 | `workspace_id` | Target workspace |
 | `dry_run` | `true` (default `false` on the raw API, `true` in the UIs) validates only |
-| `source` | `dispatch` (default), `csv`, `asana`, `monday`, `trello`, `jira` or `auto` |
+| `source` | `dispatch` (default), `csv`, `asana`, `monday`, `trello`, `jira` or `auto` (source metadata comes from the in-repo `ImportSourceSpec` registry) |
 | `column_map` | Optional JSON object for CSV sources (see below) |
 | `project_name` | Optional name override for external sources (default: file name) |
 | `user_map` | Optional JSON object mapping source users to target users |
@@ -43,6 +44,13 @@ a visible one with an insufficient role is `403` (viewers are read-only).
 The response is the import report (`ProjectImportRead`): `dry_run`, `valid`,
 `project` (null on a dry run), `counts`, `warnings`, `errors` (each with an
 optional `row`), `id_map`, `source` and the resolved `mapping`.
+
+Import sources are defined by the `ImportSourceSpec` registry in
+`app/services/import_sources.py` (`id`, `kind`, `accept`, `detect`, `parse`,
+`capabilities`, `presets`, `aliases`). `GET /api/v1/import-sources` exposes
+the same metadata; the web client consumes generated metadata
+(`web/src/api/import-source-metadata.generated.ts`, refreshed with
+`uv run python tools/generate_ui_metadata.py`).
 
 ## Column mapping (CSV sources)
 

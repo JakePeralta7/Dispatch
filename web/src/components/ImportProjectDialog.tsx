@@ -17,6 +17,7 @@ import { errorMessage } from '../api/errors';
 import type { WorkspaceRead } from '../api/hooks';
 import {
   type ImportSource,
+  importSourceSpecs,
   type ProjectImportCounts,
   type ProjectImportIssue,
   type ProjectImportRead,
@@ -41,59 +42,10 @@ import {
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 const MAX_IMPORT_MIB = MAX_IMPORT_BYTES / (1024 * 1024);
 
-interface SourceOption {
-  value: ImportSource;
-  label: string;
-  accept: string;
-  hint: string;
-  /** Human name used in validation messages. */
-  short: string;
-}
-
-const SOURCE_OPTIONS: readonly SourceOption[] = [
-  {
-    value: 'dispatch',
-    label: 'Dispatch JSON export',
-    accept: '.json,application/json',
-    hint: 'The versioned .json archive from a Dispatch project export',
-    short: 'Dispatch JSON exports (.json)',
-  },
-  {
-    value: 'csv',
-    label: 'CSV (map columns)',
-    accept: '.csv,text/csv',
-    hint: 'Any CSV with a header row; you map its columns before importing',
-    short: 'CSV files (.csv)',
-  },
-  {
-    value: 'asana',
-    label: 'Asana CSV export',
-    accept: '.csv,text/csv',
-    hint: 'The CSV downloaded from Asana project export',
-    short: 'Asana CSV exports (.csv)',
-  },
-  {
-    value: 'monday',
-    label: 'Monday CSV or Excel export',
-    accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    hint: 'A Monday board export as CSV or XLSX',
-    short: 'Monday CSV/XLSX exports (.csv, .xlsx)',
-  },
-  {
-    value: 'trello',
-    label: 'Trello JSON export',
-    accept: '.json,application/json',
-    hint: 'The board JSON downloaded from Trello',
-    short: 'Trello JSON exports (.json)',
-  },
-  {
-    value: 'jira',
-    label: 'Jira CSV export',
-    accept: '.csv,text/csv',
-    hint: 'The CSV from Jira issue search export',
-    short: 'Jira CSV exports (.csv)',
-  },
-];
+/** Native archive first, else the registry's first source. */
+const DEFAULT_IMPORT_SOURCE: ImportSource =
+  importSourceSpecs.find((spec) => spec.capabilities.is_native_archive)?.id ??
+  importSourceSpecs[0].id;
 
 /** Mapping targets offered in the UI (the API supports a few more). */
 const MAPPING_FIELDS: ReadonlyArray<{
@@ -313,9 +265,10 @@ export function ImportProjectDialog({
 }: ImportProjectDialogProps) {
   const navigate = useNavigate();
   const importMutation = useImportProject();
+  const sourceOptions = importSourceSpecs;
   const importableWorkspaces = workspaces.filter((workspace) => workspace.role !== 'viewer');
   const [workspaceChoice, setWorkspaceChoice] = useState('');
-  const [source, setSource] = useState<ImportSource>('dispatch');
+  const [source, setSource] = useState<ImportSource>(DEFAULT_IMPORT_SOURCE);
   const [file, setFile] = useState<File | null>(null);
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -339,7 +292,8 @@ export function ImportProjectDialog({
   const previewing = pending && importMutation.variables?.dryRun === true;
   const importing = pending && importMutation.variables?.dryRun === false;
   const hasInputs = file !== null && selectedWorkspace !== '';
-  const isCsv = source !== 'dispatch' && source !== 'trello';
+  const sourceOption = sourceOptions.find((option) => option.id === source) ?? sourceOptions[0];
+  const isCsv = sourceOption.capabilities.supports_header_mapping;
   const mappingPayload = useMemo(() => columnMapPayload(mapping), [mapping]);
   const mappingKey = JSON.stringify(mappingPayload);
   // XLSX headers are only readable server-side, so an empty header list
@@ -351,8 +305,6 @@ export function ImportProjectDialog({
     mappingReady &&
     !pending &&
     (preview === null || (preview.valid && preview.errors.length === 0));
-  const sourceOption =
-    SOURCE_OPTIONS.find((option) => option.value === source) ?? SOURCE_OPTIONS[0];
 
   // Reset a preview that no longer belongs to the current inputs, including
   // when a workspaces refetch drops the selected workspace (the select then
@@ -407,7 +359,7 @@ export function ImportProjectDialog({
     setServerError(null);
     setHeaders([]);
     setMapping({});
-    if (chosen === null || nextSourceNeedsHeaders(source) === false) return;
+    if (chosen === null || !sourceOption.capabilities.supports_header_mapping) return;
     if (chosen.name.toLowerCase().endsWith('.xlsx')) return;
     void chosen.text().then((text) => {
       if (sequence !== readSeq.current) return;
@@ -431,7 +383,7 @@ export function ImportProjectDialog({
         dryRun: true,
         source,
         ...(isCsv && Object.keys(mappingPayload).length > 0 ? { columnMap: mappingPayload } : {}),
-        ...(source !== 'dispatch' && projectName.trim() !== ''
+        ...(sourceOption.capabilities.supports_project_name && projectName.trim() !== ''
           ? { projectName: projectName.trim() }
           : {}),
         ...(Object.keys(userMap).length > 0 ? { userMap } : {}),
@@ -460,7 +412,7 @@ export function ImportProjectDialog({
         dryRun: false,
         source,
         ...(isCsv && Object.keys(mappingPayload).length > 0 ? { columnMap: mappingPayload } : {}),
-        ...(source !== 'dispatch' && projectName.trim() !== ''
+        ...(sourceOption.capabilities.supports_project_name && projectName.trim() !== ''
           ? { projectName: projectName.trim() }
           : {}),
         ...(Object.keys(userMap).length > 0 ? { userMap } : {}),
@@ -479,16 +431,16 @@ export function ImportProjectDialog({
     }
   };
 
+  const previewSourceOption =
+    preview === null ? undefined : sourceOptions.find((option) => option.id === preview.source);
   const mappingSummary =
-    preview === null
+    preview === null || previewSourceOption?.capabilities.is_native_archive === true
       ? null
-      : preview.source !== 'dispatch'
-        ? `Source: ${preview.source}${
-            preview.mapping === undefined
-              ? ''
-              : ` · ${Object.keys(preview.mapping).length} column(s) mapped`
-          }`
-        : null;
+      : `Source: ${preview.source}${
+          preview.mapping === undefined
+            ? ''
+            : ` · ${Object.keys(preview.mapping).length} column(s) mapped`
+        }`;
 
   return (
     <Dialog
@@ -553,13 +505,13 @@ export function ImportProjectDialog({
               label="Source"
               value={source}
               onChange={changeSource}
-              options={SOURCE_OPTIONS.map((option) => ({
-                value: option.value,
+              options={sourceOptions.map((option) => ({
+                value: option.id,
                 label: option.label,
               }))}
               disabled={pending}
             />
-            {source !== 'dispatch' ? (
+            {sourceOption.capabilities.supports_project_name ? (
               <FormField
                 id="import-project-name"
                 label="Project name (optional)"
@@ -677,10 +629,6 @@ export function ImportProjectDialog({
       </div>
     </Dialog>
   );
-}
-
-function nextSourceNeedsHeaders(value: ImportSource): boolean {
-  return value !== 'dispatch' && value !== 'trello';
 }
 
 /**

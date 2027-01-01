@@ -14,8 +14,13 @@ from fastapi import APIRouter, File, Form, UploadFile
 
 from app.api.deps import Caller, DbSession
 from app.errors import AppError
-from app.schemas.export import ProjectImportRead
+from app.schemas.export import (
+    ImportSourceCapabilitiesRead,
+    ImportSourceSpecRead,
+    ProjectImportRead,
+)
 from app.services import project_import as import_service
+from app.services.import_sources import list_import_source_specs
 from app.services.project_import import MAX_IMPORT_BYTES
 
 router = APIRouter(tags=["import"])
@@ -40,6 +45,31 @@ async def _read_capped(file: UploadFile) -> bytes:
             )
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+@router.get("/import-sources", response_model=list[ImportSourceSpecRead])
+async def list_project_import_sources(_current: Caller) -> list[ImportSourceSpecRead]:
+    """List supported project import sources and their UI metadata."""
+    specs = []
+    for spec in list_import_source_specs():
+        specs.append(
+            ImportSourceSpecRead(
+                id=spec.id,
+                kind=spec.kind,
+                label=spec.label,
+                short=spec.short,
+                accept=spec.accept,
+                extensions=list(spec.extensions),
+                hint=spec.hint,
+                capabilities=ImportSourceCapabilitiesRead(
+                    supports_column_map=spec.capabilities.supports_column_map,
+                    supports_project_name=spec.capabilities.supports_project_name,
+                    supports_header_mapping=spec.capabilities.supports_header_mapping,
+                    is_native_archive=spec.capabilities.is_native_archive,
+                ),
+            )
+        )
+    return specs
 
 
 @router.post("/projects/import", response_model=ProjectImportRead)

@@ -27,6 +27,7 @@ import json
 import re
 import zipfile
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -48,11 +49,6 @@ from app.schemas.projects import ProjectRead
 from app.schemas.statuses import StatusRead, StatusSummary
 from app.schemas.tasks import TagRead, TaskPriority
 from app.vocabularies import StatusCategory
-
-#: ``dispatch`` is the native JSON archive (the endpoint default, kept for
-#: compatibility); the rest are external sources.
-IMPORT_SOURCES = ("dispatch", "csv", "asana", "monday", "trello", "jira", "auto")
-CSV_SOURCES = ("csv", "asana", "monday", "jira")
 
 #: Row caps mirror the archive pipeline's item caps; a source with more rows
 #: stops parsing and reports one error instead of building an unbounded plan.
@@ -141,30 +137,322 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "completed_at": ("completed at", "completed", "closed at", "done at", "date completed"),
 }
 
-#: Extra per-preset aliases (Monday's group column, Jira's issue type, ...).
-_PRESET_ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
-    "asana": {"status": ("section/column",)},
-    "jira": {"tags": ("issue type", "component/s", "components")},
-    "monday": {"section": ("group",)},
+
+@dataclass(frozen=True)
+class ImportSourceCapabilities:
+    """What an import source supports (drives API validation and the UI)."""
+
+    supports_column_map: bool = False
+    supports_project_name: bool = False
+    supports_header_mapping: bool = False
+    is_native_archive: bool = False
+
+
+@dataclass(frozen=True)
+class ImportSourcePresets:
+    """Per-source tabular preset rules (tags, ignored headers, custom fields)."""
+
+    extra_tag_aliases: tuple[str, ...] = ()
+    ignored_headers: frozenset[str] = frozenset()
+    unknown_headers_as_custom: bool = False
+    xlsx: bool = False
+
+
+@dataclass
+class ImportSourceSpec:
+    """One in-repo import source definition.
+
+    ``detect`` recognises an uploaded file for ``source=auto`` (``None`` means
+    the source never auto-detects). ``parse`` translates the file into an
+    archive (``None`` for the native Dispatch archive, which is parsed by the
+    archive pipeline in ``app.services.project_import``). ``aliases`` are the
+    per-source header alias overrides; ``presets`` carries the remaining
+    tabular preset rules.
+    """
+
+    id: str
+    kind: str
+    label: str
+    short: str
+    accept: str
+    extensions: tuple[str, ...]
+    hint: str
+    capabilities: ImportSourceCapabilities
+    aliases: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    presets: ImportSourcePresets = field(default_factory=ImportSourcePresets)
+    detect: Callable[[str | None, bytes], bool] | None = None
+    parse: Callable[..., SourceParseResult] | None = None
+    auto_detect_priority: int | None = None
+
+
+def _detect_dispatch(file_name: str | None, content: bytes) -> bool:
+    suffix = Path(file_name or "").suffix.lower()
+    if content[:4] == b"PK\x03\x04":
+        return False
+    if suffix == ".json" or content.lstrip()[:1] in (b"{", b"["):
+        try:
+            data = json.loads(content.decode("utf-8-sig"))
+        except ValueError, UnicodeDecodeError, RecursionError:
+            return True
+        return not (isinstance(data, dict) and ("cards" in data or "lists" in data))
+    return False
+
+
+def _detect_trello(file_name: str | None, content: bytes) -> bool:
+    suffix = Path(file_name or "").suffix.lower()
+    if content[:4] == b"PK\x03\x04":
+        return False
+    if suffix == ".json" or content.lstrip()[:1] in (b"{", b"["):
+        try:
+            data = json.loads(content.decode("utf-8-sig"))
+        except ValueError, UnicodeDecodeError, RecursionError:
+            return False
+        return isinstance(data, dict) and ("cards" in data or "lists" in data)
+    return False
+
+
+def _detect_monday(_file_name: str | None, content: bytes) -> bool:
+    return content[:4] == b"PK\x03\x04"
+
+
+def _detect_csv(_file_name: str | None, _content: bytes) -> bool:
+    # CSV is the fallback for non-JSON, non-zip uploads (the auto-detect
+    # order keeps it last among real detectors).
+    return True
+
+
+def _parse_trello_spec(
+    content: bytes,
+    *,
+    caller: User,
+    column_map: str | None = None,
+    project_name: str | None = None,
+    file_name: str | None = None,
+) -> SourceParseResult:
+    name = _project_name(project_name, file_name, "trello")
+    prefix = _prefix_from_name(name)
+    try:
+        data = json.loads(content.decode("utf-8-sig"))
+    except ValueError, UnicodeDecodeError, RecursionError:
+        raise _invalid(
+            "The Trello export is not valid UTF-8 JSON.",
+            "Upload the board JSON downloaded from Trello.",
+        ) from None
+    if not isinstance(data, dict):
+        raise _invalid(
+            "The Trello export must be a JSON object.",
+            "Upload the board JSON downloaded from Trello.",
+        )
+    return _translate_trello(data, caller=caller, project_name=name, prefix=prefix)
+
+
+def _parse_tabular_spec(
+    spec: ImportSourceSpec,
+    content: bytes,
+    *,
+    caller: User,
+    column_map: str | None = None,
+    project_name: str | None = None,
+    file_name: str | None = None,
+) -> SourceParseResult:
+    name = _project_name(project_name, file_name, spec.id)
+    prefix = _prefix_from_name(name)
+    probe = _ArchiveBuilder(caller, project_name=name, prefix=prefix, description=None)
+    if spec.presets.xlsx and content[:4] == b"PK\x03\x04":
+        headers, rows = _read_xlsx_rows(content, probe)
+    else:
+        headers, rows = _read_csv_rows(content, probe)
+    mapping, custom = _resolve_mapping(headers, spec, column_map)
+    extra_tags = _resolve_extra_tags(headers, spec)
+    result = _translate_table(
+        source=spec.id,
+        rows=rows,
+        mapping=mapping,
+        custom=custom,
+        extra_tags=extra_tags,
+        caller=caller,
+        project_name=name,
+        prefix=prefix,
+        description=None,
+    )
+    # The probe only collected decode-level warnings before the real builder
+    # existed; carry them over so encoding fallbacks are never lost.
+    result.warnings = probe.warnings + result.warnings
+    result.errors = probe.errors + result.errors
+    return result
+
+
+def _make_tabular_parser(spec: ImportSourceSpec):
+    def _parse(
+        content: bytes,
+        *,
+        caller: User,
+        column_map: str | None = None,
+        project_name: str | None = None,
+        file_name: str | None = None,
+    ) -> SourceParseResult:
+        return _parse_tabular_spec(
+            spec,
+            content,
+            caller=caller,
+            column_map=column_map,
+            project_name=project_name,
+            file_name=file_name,
+        )
+
+    return _parse
+
+
+_DISPATCH_SPEC = ImportSourceSpec(
+    id="dispatch",
+    kind="archive",
+    label="Dispatch JSON export",
+    short="Dispatch JSON exports (.json)",
+    accept=".json,application/json",
+    extensions=(".json",),
+    hint="The versioned .json archive from a Dispatch project export",
+    capabilities=ImportSourceCapabilities(is_native_archive=True),
+    detect=_detect_dispatch,
+    parse=None,
+    auto_detect_priority=2,
+)
+
+_CSV_SPEC = ImportSourceSpec(
+    id="csv",
+    kind="tabular",
+    label="CSV (map columns)",
+    short="CSV files (.csv)",
+    accept=".csv,text/csv",
+    extensions=(".csv",),
+    hint="Any CSV with a header row; you map its columns before importing",
+    capabilities=ImportSourceCapabilities(
+        supports_column_map=True,
+        supports_project_name=True,
+        supports_header_mapping=True,
+    ),
+    detect=_detect_csv,
+    auto_detect_priority=99,
+)
+
+_ASANA_SPEC = ImportSourceSpec(
+    id="asana",
+    kind="tabular",
+    label="Asana CSV export",
+    short="Asana CSV exports (.csv)",
+    accept=".csv,text/csv",
+    extensions=(".csv",),
+    hint="The CSV downloaded from Asana project export",
+    capabilities=ImportSourceCapabilities(
+        supports_column_map=True,
+        supports_project_name=True,
+        supports_header_mapping=True,
+    ),
+    aliases={"status": ("section/column",)},
+)
+
+_MONDAY_SPEC = ImportSourceSpec(
+    id="monday",
+    kind="tabular",
+    label="Monday CSV or Excel export",
+    short="Monday CSV/XLSX exports (.csv, .xlsx)",
+    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    extensions=(".csv", ".xlsx"),
+    hint="A Monday board export as CSV or XLSX",
+    capabilities=ImportSourceCapabilities(
+        supports_column_map=True,
+        supports_project_name=True,
+        supports_header_mapping=True,
+    ),
+    aliases={"section": ("group",)},
+    presets=ImportSourcePresets(
+        ignored_headers=frozenset(
+            {
+                "subitems",
+                "subitem",
+                "updates",
+                "last updated",
+                "creation log",
+                "item id",
+                "item name",
+                "group",
+            }
+        ),
+        unknown_headers_as_custom=True,
+        xlsx=True,
+    ),
+    detect=_detect_monday,
+    auto_detect_priority=0,
+)
+
+_TRELLO_SPEC = ImportSourceSpec(
+    id="trello",
+    kind="json",
+    label="Trello JSON export",
+    short="Trello JSON exports (.json)",
+    accept=".json,application/json",
+    extensions=(".json",),
+    hint="The board JSON downloaded from Trello",
+    capabilities=ImportSourceCapabilities(supports_project_name=True),
+    detect=_detect_trello,
+    parse=_parse_trello_spec,
+    auto_detect_priority=1,
+)
+
+_JIRA_SPEC = ImportSourceSpec(
+    id="jira",
+    kind="tabular",
+    label="Jira CSV export",
+    short="Jira CSV exports (.csv)",
+    accept=".csv,text/csv",
+    extensions=(".csv",),
+    hint="The CSV from Jira issue search export",
+    capabilities=ImportSourceCapabilities(
+        supports_column_map=True,
+        supports_project_name=True,
+        supports_header_mapping=True,
+    ),
+    aliases={"tags": ("issue type", "component/s", "components")},
+    presets=ImportSourcePresets(
+        extra_tag_aliases=("issue type", "component/s", "components"),
+    ),
+)
+
+# Registry order is the UI/default order; auto-detect order is derived below.
+_IMPORT_SOURCE_SPECS: tuple[ImportSourceSpec, ...] = (
+    _DISPATCH_SPEC,
+    _CSV_SPEC,
+    _ASANA_SPEC,
+    _MONDAY_SPEC,
+    _TRELLO_SPEC,
+    _JIRA_SPEC,
+)
+
+# Bind tabular parsers now that specs exist (they read spec presets/aliases).
+for _spec in _IMPORT_SOURCE_SPECS:
+    if _spec.parse is None and not _spec.capabilities.is_native_archive:
+        _spec.parse = _make_tabular_parser(_spec)
+
+IMPORT_SOURCE_REGISTRY: dict[str, ImportSourceSpec] = {
+    spec.id: spec for spec in _IMPORT_SOURCE_SPECS
 }
 
-#: Extra columns merged into a task's tags (one column is the tags target).
-_PRESET_EXTRA_TAGS: dict[str, tuple[str, ...]] = {
-    "jira": ("issue type", "component/s", "components"),
-}
+#: ``dispatch`` is the native JSON archive (the endpoint default, kept for
+#: compatibility); the rest are external sources.
+IMPORT_SOURCES = tuple(spec.id for spec in _IMPORT_SOURCE_SPECS) + ("auto",)
+#: Column mapping is available for every source whose capabilities allow it.
+CSV_SOURCES = tuple(
+    spec.id for spec in _IMPORT_SOURCE_SPECS if spec.capabilities.supports_column_map
+)
 
-#: Headers that are never imported as custom fields for the Monday preset.
-_MONDAY_IGNORED = frozenset(
-    {
-        "subitems",
-        "subitem",
-        "updates",
-        "last updated",
-        "creation log",
-        "item id",
-        "item name",
-        "group",
-    }
+# Auto-detect order is derived from the specs' priority (lowest first; the
+# csv fallback runs last and always matches).
+_AUTO_DETECT_ORDER: tuple[ImportSourceSpec, ...] = tuple(
+    sorted(
+        (spec for spec in _IMPORT_SOURCE_SPECS if spec.detect is not None),
+        key=lambda spec: (
+            spec.auto_detect_priority if spec.auto_detect_priority is not None else 100
+        ),
+    )
 )
 
 #: A CSV header with this prefix is a custom field in Jira/Asana exports.
@@ -1103,11 +1391,13 @@ def _parse_column_map(raw: str | None) -> tuple[dict[str, str], dict[str, str]]:
     return mapping, custom
 
 
-def _auto_mapping(headers: list[str], source: str) -> tuple[dict[str, str], dict[str, str]]:
+def _auto_mapping(
+    headers: list[str], spec: ImportSourceSpec
+) -> tuple[dict[str, str], dict[str, str]]:
     """Best-effort target -> header map from the alias table."""
     by_normalised = {_normalise_header(header): header for header in headers}
     aliases = {target: list(values) for target, values in _ALIASES.items()}
-    for target, values in _PRESET_ALIASES.get(source, {}).items():
+    for target, values in spec.aliases.items():
         aliases.setdefault(target, []).extend(values)
     mapping: dict[str, str] = {}
     used: set[str] = set()
@@ -1128,16 +1418,19 @@ def _auto_mapping(headers: list[str], source: str) -> tuple[dict[str, str], dict
             field_name = header[match.end() :].strip().strip(")").strip() or header
             custom[header] = field_name[:100]
             continue
-        if source == "monday" and _normalise_header(header) not in _MONDAY_IGNORED:
+        if (
+            spec.presets.unknown_headers_as_custom
+            and _normalise_header(header) not in spec.presets.ignored_headers
+        ):
             custom[header] = header.strip()[:100]
     return mapping, custom
 
 
-def _resolve_extra_tags(headers: list[str], source: str) -> list[str]:
+def _resolve_extra_tags(headers: list[str], spec: ImportSourceSpec) -> list[str]:
     """Additional tag columns for a preset (Jira issue type, components)."""
     by_normalised = {_normalise_header(header): header for header in headers}
     resolved: list[str] = []
-    for alias in _PRESET_EXTRA_TAGS.get(source, ()):
+    for alias in spec.presets.extra_tag_aliases:
         header = by_normalised.get(_normalise_header(alias))
         if header is not None and header not in resolved:
             resolved.append(header)
@@ -1146,10 +1439,10 @@ def _resolve_extra_tags(headers: list[str], source: str) -> list[str]:
 
 def _resolve_mapping(
     headers: list[str],
-    source: str,
+    spec: ImportSourceSpec,
     raw_map: str | None,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    auto, auto_custom = _auto_mapping(headers, source)
+    auto, auto_custom = _auto_mapping(headers, spec)
     explicit, explicit_custom = _parse_column_map(raw_map)
     by_exact = {header: header for header in headers}
     by_normalised = {_normalise_header(header): header for header in headers}
@@ -1171,11 +1464,6 @@ def _resolve_mapping(
     for header, field_name in explicit_custom.items():
         custom[resolve(header, "custom_fields")] = field_name
     return mapping, custom
-
-
-# ---------------------------------------------------------------------------
-# Row translation
-# ---------------------------------------------------------------------------
 
 
 def _cell(row: dict[str, str], header: str | None) -> str:
@@ -1503,18 +1791,20 @@ def detect_import_source(file_name: str | None, content: bytes) -> str:
 
 
 def _detect_source(file_name: str | None, content: bytes) -> str:
-    suffix = Path(file_name or "").suffix.lower()
-    if content[:4] == b"PK\x03\x04":
-        return "monday"
-    if suffix == ".json" or content.lstrip()[:1] in (b"{", b"["):
-        try:
-            data = json.loads(content.decode("utf-8-sig"))
-        except ValueError, UnicodeDecodeError, RecursionError:
-            return "dispatch"
-        if isinstance(data, dict) and ("cards" in data or "lists" in data):
-            return "trello"
-        return "dispatch"
-    return "csv"
+    for spec in _AUTO_DETECT_ORDER:
+        detector = spec.detect
+        if detector is not None and detector(file_name, content):
+            return spec.id
+    return _AUTO_DETECT_ORDER[-1].id
+
+
+def list_import_source_specs() -> list[ImportSourceSpec]:
+    """Registry metadata in UI order (excludes the ``auto`` pseudo-source)."""
+    return list(_IMPORT_SOURCE_SPECS)
+
+
+def get_import_source_spec(source: str) -> ImportSourceSpec | None:
+    return IMPORT_SOURCE_REGISTRY.get(source)
 
 
 def parse_import_source(
@@ -1535,59 +1825,33 @@ def parse_import_source(
     """
     chosen = (source or "dispatch").strip().lower()
     if chosen == "auto":
-        chosen = _detect_source(file_name, content)
-    if chosen not in IMPORT_SOURCES or chosen == "auto":
+        chosen = detect_import_source(file_name, content)
+    if chosen not in IMPORT_SOURCE_REGISTRY or chosen == "auto":
         raise _invalid(
             f"source {source!r} is not supported.",
-            "Use one of: " + ", ".join(name for name in IMPORT_SOURCES if name != "auto") + ".",
+            "Use one of: " + ", ".join(spec.id for spec in _IMPORT_SOURCE_SPECS) + ".",
         )
-    if chosen == "dispatch":
+    spec = IMPORT_SOURCE_REGISTRY[chosen]
+    if spec.capabilities.is_native_archive or spec.parse is None:
         raise _invalid(
             "source=dispatch is parsed by the archive pipeline, not this module.",
             "Upload a Dispatch JSON export.",
         )
-    if content[:4] == b"PK\x03\x04" and chosen != "monday":
-        raise _invalid(
-            "Excel files are only supported for the Monday source.",
-            "Re-export as CSV or choose the Monday source.",
-        )
-    name = _project_name(project_name, file_name, chosen)
-    prefix = _prefix_from_name(name)
-    if chosen == "trello":
-        try:
-            data = json.loads(content.decode("utf-8-sig"))
-        except ValueError, UnicodeDecodeError, RecursionError:
+    if content[:4] == b"PK\x03\x04" and not spec.presets.xlsx:
+        xlsx_names = [s.id.capitalize() for s in _IMPORT_SOURCE_SPECS if s.presets.xlsx]
+        if xlsx_names:
+            joined = " or ".join(xlsx_names)
             raise _invalid(
-                "The Trello export is not valid UTF-8 JSON.",
-                "Upload the board JSON downloaded from Trello.",
-            ) from None
-        if not isinstance(data, dict):
-            raise _invalid(
-                "The Trello export must be a JSON object.",
-                "Upload the board JSON downloaded from Trello.",
+                f"Excel files are only supported for the {joined} source.",
+                f"Re-export as CSV or choose the {joined} source.",
             )
-        return _translate_trello(data, caller=caller, project_name=name, prefix=prefix)
-
-    probe = _ArchiveBuilder(caller, project_name=name, prefix=prefix, description=None)
-    if chosen == "monday" and content[:4] == b"PK\x03\x04":
-        headers, rows = _read_xlsx_rows(content, probe)
-    else:
-        headers, rows = _read_csv_rows(content, probe)
-    mapping, custom = _resolve_mapping(headers, chosen, column_map)
-    extra_tags = _resolve_extra_tags(headers, chosen)
-    result = _translate_table(
-        source=chosen,
-        rows=rows,
-        mapping=mapping,
-        custom=custom,
-        extra_tags=extra_tags,
+        raise _invalid("Excel files are not supported.", "Re-export as CSV.")
+    result = spec.parse(
+        content,
         caller=caller,
-        project_name=name,
-        prefix=prefix,
-        description=None,
+        column_map=column_map,
+        project_name=project_name,
+        file_name=file_name,
     )
-    # The probe only collected decode-level warnings before the real builder
-    # existed; carry them over so encoding fallbacks are never lost.
-    result.warnings = probe.warnings + result.warnings
-    result.errors = probe.errors + result.errors
+    result.source = spec.id
     return result

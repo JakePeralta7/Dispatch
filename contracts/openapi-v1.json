@@ -6829,6 +6829,82 @@
         "title": "ImportMessage",
         "type": "object"
       },
+      "ImportSourceCapabilitiesRead": {
+        "description": "Capability flags that drive API validation and the import UI.",
+        "properties": {
+          "is_native_archive": {
+            "default": false,
+            "title": "Is Native Archive",
+            "type": "boolean"
+          },
+          "supports_column_map": {
+            "default": false,
+            "title": "Supports Column Map",
+            "type": "boolean"
+          },
+          "supports_header_mapping": {
+            "default": false,
+            "title": "Supports Header Mapping",
+            "type": "boolean"
+          },
+          "supports_project_name": {
+            "default": false,
+            "title": "Supports Project Name",
+            "type": "boolean"
+          }
+        },
+        "title": "ImportSourceCapabilitiesRead",
+        "type": "object"
+      },
+      "ImportSourceSpecRead": {
+        "description": "Public metadata for one in-repo import source.",
+        "properties": {
+          "accept": {
+            "title": "Accept",
+            "type": "string"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/ImportSourceCapabilitiesRead"
+          },
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "short",
+          "accept",
+          "hint"
+        ],
+        "title": "ImportSourceSpecRead",
+        "type": "object"
+      },
       "InboxEntryRead": {
         "properties": {
           "actor": {
@@ -22707,6 +22783,52 @@
           }
         },
         "summary": "Healthz"
+      }
+    },
+    "/api/v1/import-sources": {
+      "get": {
+        "description": "List supported project import sources and their UI metadata.",
+        "operationId": "list_project_import_sources_api_v1_import_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportSourceSpecRead"
+                  },
+                  "title": "Response List Project Import Sources Api V1 Import Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed; field errors are in `errors`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (`application/problem+json`): RFC 9457 members plus `code`, `request_id` and `errors`."
+          }
+        },
+        "summary": "List Project Import Sources",
+        "tags": [
+          "import"
+        ]
       }
     },
     "/api/v1/inbox": {

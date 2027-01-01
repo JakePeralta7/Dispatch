@@ -452,6 +452,59 @@ def test_trello_row_cap_stops_parsing(monkeypatch) -> None:
     assert "too_many_rows" in {message.code for message in result.errors}
 
 
+def test_import_source_registry_metadata_and_capabilities() -> None:
+    specs = import_sources.list_import_source_specs()
+    assert [spec.id for spec in specs] == ["dispatch", "csv", "asana", "monday", "trello", "jira"]
+    assert import_sources.IMPORT_SOURCE_REGISTRY == {spec.id: spec for spec in specs}
+    for spec in specs:
+        assert spec.label and spec.short and spec.hint and spec.accept
+        assert spec.extensions
+        assert spec.kind in {"archive", "tabular", "json"}
+        assert (spec.parse is None) == spec.capabilities.is_native_archive
+    assert {spec.id for spec in specs if spec.detect is not None} == {
+        "dispatch",
+        "csv",
+        "monday",
+        "trello",
+    }
+    dispatch = import_sources.get_import_source_spec("dispatch")
+    assert dispatch is not None
+    assert dispatch.capabilities.is_native_archive is True
+    assert dispatch.parse is None
+    assert {spec.id for spec in specs if spec.capabilities.supports_column_map} == {
+        "csv",
+        "asana",
+        "monday",
+        "jira",
+    }
+    assert import_sources.get_import_source_spec("notion") is None
+
+
+def test_unknown_source_fails_closed_with_registry_ids() -> None:
+    with pytest.raises(AppError) as caught:
+        parse("notion", "Title\nA\n")
+    assert caught.value.code == "import_invalid"
+    detail = caught.value.fields["file"][0]
+    for source_id in ("dispatch", "csv", "asana", "monday", "trello", "jira"):
+        assert source_id in detail
+
+
+def test_auto_detection_uses_registry_detectors() -> None:
+    assert import_sources.detect_import_source("board.xlsx", b"PK\x03\x04") == "monday"
+    assert (
+        import_sources.detect_import_source("export.json", b'{"format_version": "1.0.0"}')
+        == "dispatch"
+    )
+    assert import_sources.detect_import_source("export.csv", b"Title\nA\n") == "csv"
+
+
+def test_generated_frontend_import_source_metadata_is_current() -> None:
+    from tools import generate_ui_metadata
+
+    committed = generate_ui_metadata.IMPORT_SOURCE_TARGET.read_text(encoding="utf-8")
+    assert committed == generate_ui_metadata.render_import_source_metadata()
+
+
 def _xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
     def column(index: int) -> str:
         name = ""
