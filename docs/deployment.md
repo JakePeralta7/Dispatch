@@ -103,6 +103,10 @@ configuration); never bind-mount application code in production.
   root `.dockerignore` (the single root-context image). The image builds the
   web bundle with the populated `web/icons` submodule, installs the locked
   Python environment, and ships Alembic config/revisions plus `web/dist`.
+  Every push to `main` (gated on the reusable `ci.yml`) publishes
+  `ghcr.io/jakeperalta7/dispatch:latest` and `:sha-<commit>` via
+  `.github/workflows/publish-dispatch-image.yml`, so pull-based/IaC deploys
+  can pin any main commit by SHA.
 - **MCP image:** `mcp/dispatch-mcp/Dockerfile` is a non-default Dockerfile but
   is also built with the Dispatch repo root as build context, because its
   `dispatch-client` path dependency (`../../clients/python`) must be in scope:
