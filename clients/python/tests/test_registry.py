@@ -44,7 +44,7 @@ def assert_invalid(registry: OperationRegistry, fragment: str) -> None:
 def test_default_registry_is_valid() -> None:
     registry = default_registry()
     registry.validate()
-    assert len(registry) == len(OPERATIONS) == 154
+    assert len(registry) == len(OPERATIONS) == 155
 
 
 def test_default_operation_ids() -> None:
@@ -62,6 +62,7 @@ def test_default_operation_ids() -> None:
         "approvals.list",
         "tasks.move",
         "tasks.list",
+        "tasks.list_mine",
         "tasks.delete",
         "tasks.get_recurrence",
         "tasks.set_recurrence",
@@ -453,7 +454,7 @@ def test_cli_check_prints_the_table_and_validates(capsys: pytest.CaptureFixture[
     assert main(["--check"]) == 0
     out = capsys.readouterr()
     assert "tasks.create" in out.out
-    assert "registry OK: 154 operations" in out.out
+    assert "registry OK: 155 operations" in out.out
     assert out.err == ""
 
 
