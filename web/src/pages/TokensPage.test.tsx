@@ -32,10 +32,12 @@ function makeToken(overrides: Partial<ApiTokenRead> = {}): ApiTokenRead {
 }
 
 function renderTokens(tokenItems: ApiTokenRead[] = [makeToken()]) {
-  const captured: { createBody?: Record<string, unknown>; revoked: boolean } = { revoked: false };
+  const captured: { createBody?: Record<string, unknown>; revokedIds: number[] } = {
+    revokedIds: [],
+  };
   const fetchMock = installFetchStub({
     ...authRoutes(() => ({ body: makeUser() })),
-    '/auth/tokens': (init) => {
+    '/auth/tokens': (init, url) => {
       const method = init.method ?? 'GET';
       if (method === 'POST') {
         captured.createBody = parseBody(init);
@@ -45,10 +47,18 @@ function renderTokens(tokenItems: ApiTokenRead[] = [makeToken()]) {
         };
       }
       if (method === 'DELETE') {
-        captured.revoked = true;
+        const match = /\/auth\/tokens\/(\d+)$/.exec(url);
+        if (match) captured.revokedIds.push(Number(match[1]));
         return { status: 204, body: {} };
       }
-      return { body: { items: tokenItems } };
+      const revoked = new Set(captured.revokedIds);
+      return {
+        body: {
+          items: tokenItems.map((token) =>
+            revoked.has(token.id) ? { ...token, revoked_at: '2026-01-03T00:00:00Z' } : token,
+          ),
+        },
+      };
     },
   });
   render(
@@ -93,17 +103,22 @@ describe('TokensPage', () => {
     expect(screen.queryByRole('button', { name: 'Revoke CI pipeline' })).not.toBeInTheDocument();
   });
 
-  it('revokes a token behind the confirmation dialog', async () => {
+  it('revokes a token behind the confirmation dialog and shows it as revoked', async () => {
     const { captured, fetchMock } = renderTokens();
     expect(await screen.findByText('CI pipeline')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke CI pipeline' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Revoke token' }));
-    await waitFor(() => expect(captured.revoked).toBe(true));
-    const deleteCall = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/auth/tokens/4') && init?.method === 'DELETE',
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(captured.revokedIds).toEqual([4]);
+    expect(await screen.findByText('Revoked')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revoke CI pipeline' })).not.toBeInTheDocument();
+    const deleteCalls = fetchMock.mock.calls.filter(
+      ([url, init]) => String(url).endsWith('/auth/tokens/4') && init?.method === 'DELETE',
     );
-    expect(deleteCall).toBeDefined();
+    expect(deleteCalls).toHaveLength(1);
   });
 
   it('shows a rotation-due warning badge for an aged token (D9)', async () => {

@@ -21,7 +21,10 @@ from __future__ import annotations
 
 import ast
 import inspect
+import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 TASKS_PACKAGE = ROOT / "app" / "services" / "tasks"
@@ -133,9 +136,12 @@ def test_package_is_within_the_documented_total_budget() -> None:
     assert total <= LINE_BUDGET, f"app/services/tasks is {total - LINE_BUDGET} line(s) over budget"
 
 
-def test_budget_helper_reports_growth() -> None:
-    assert _over_budget("one\ntwo\nthree\n", 2) == 1
-    assert _over_budget("one\ntwo\nthree\n", 3) == 0
+def test_budget_ratchet_fails_when_a_module_exceeds_its_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(MODULE_LINE_BUDGETS, "activity.py", 0)
+    with pytest.raises(AssertionError, match="app/services/tasks/activity.py is .* over"):
+        test_every_module_is_within_its_documented_budget()
 
 
 def test_public_surface_matches_the_pinned_contract() -> None:
@@ -156,10 +162,15 @@ def test_section_modules_define_no_unexported_public_function() -> None:
             assert EXPECTED_PUBLIC_SURFACE.get(public) == kind, f"{name}: {public}"
 
 
-def test_surface_helper_flags_a_new_public_function() -> None:
-    source = "def _hidden():\n    pass\n\ndef fresh():\n    pass\n"
-    assert _public_defs(source) == {"fresh": "sync"}
-    assert _public_defs("async def fresh():\n    pass\n") == {"fresh": "async"}
+def test_surface_ratchet_rejects_a_new_unlisted_public_function(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "fresh.py").write_text(
+        "def _hidden():\n    pass\n\nasync def fresh():\n    pass\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(sys.modules[__name__], "TASKS_PACKAGE", tmp_path)
+    with pytest.raises(AssertionError, match="fresh.py: fresh"):
+        test_section_modules_define_no_unexported_public_function()
 
 
 def test_exactly_one_tasks_implementation_exists() -> None:
