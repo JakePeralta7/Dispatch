@@ -31,7 +31,8 @@ and no issuer URL is baked into the code or configuration defaults.
 Configuration is UI-owned: instance admins edit it at `/settings` →
 Single sign-on (or `GET/PUT /api/v1/settings`) and it is persisted in
 Postgres. The login page shows a "Continue with single sign-on" button
-via the public `GET /api/v1/auth/oidc/config` probe, which returns only
+via the public `GET /api/auth/oidc/config` probe (compat alias:
+`/api/v1/auth/oidc/config`), which returns only
 `{"enabled": true|false}`; with SSO disabled or incompletely configured
 the login/callback endpoints answer 404 and nothing is fetched from any
 issuer. Invalid stored configuration and stored secrets that cannot be
@@ -77,9 +78,11 @@ Operator checklist:
 1. Register a confidential client with your issuer (authorization-code
    grant, scopes `openid profile email`) and allow exactly one redirect
    URI: the full Redirect URI value you will enter in Settings, for
-   example `https://dispatch.example.test/api/v1/auth/oidc/callback`.
+   example `https://dispatch.example.test/api/auth/oidc/callback`.
    Redirect URIs must match byte-for-byte, so register the HTTPS endpoint
    exactly as you deploy it (scheme, host, and path), never a wildcard.
+   The `/api/v1/auth/oidc/callback` path remains a supported compat
+   alias (existing registered redirect URIs keep working).
 2. Ensure bootstrap `DISPATCH_SETTINGS_KEY` is set (at least 32
    characters; see [Configuration](configuration.md)) so the client secret can be stored
    encrypted. Sign in as an instance admin, open `/settings` → Single

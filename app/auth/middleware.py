@@ -47,6 +47,10 @@ HEALTH_PATH = f"{API_PREFIX}/healthz"
 READY_PATH = f"{API_PREFIX}/readyz"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
+# Canonical OIDC aliases live outside /api/v1 but must get the same
+# setup-gate / CSRF / token-scope protection as their v1 counterparts.
+OIDC_ALIAS_PREFIX = "/api/auth/oidc"
+
 # The public form submission and the public share unlock are the non-Bearer
 # CSRF exemptions: both are capability-token endpoints that never read a
 # session or cookie (the token in the path is the only authorization),
@@ -69,6 +73,7 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         # before/without setup state, like the CSRF issuer above. The
         # login/callback pair stays setup-gated like every other path.
         ("GET", f"{API_PREFIX}/auth/oidc/config"),
+        ("GET", f"{OIDC_ALIAS_PREFIX}/config"),
     }
 )
 
@@ -258,7 +263,7 @@ def register_guards(app: FastAPI) -> None:
     ) -> Response:
         path = request.url.path
         method = request.method
-        if not path.startswith(API_PREFIX):
+        if not path.startswith(API_PREFIX) and not path.startswith(OIDC_ALIAS_PREFIX):
             return await call_next(request)
 
         token_valid = bearer_plaintext(request) is not None and await _token_validates(request)

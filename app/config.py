@@ -371,7 +371,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DISPATCH_OIDC_CLIENT_SECRET", "OIDC_CLIENT_SECRET"),
     )
     # The exact callback URL registered with the operator's issuer, e.g.
-    # the /api/v1/auth/oidc/callback path on the host the operator serves.
+    # the /api/auth/oidc/callback path on the host the operator serves.
+    # The /api/v1/auth/oidc/callback path remains a compat alias.
     # It is never derived from request headers.
     oidc_redirect_uri: str = Field(
         default="",

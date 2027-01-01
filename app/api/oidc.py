@@ -139,7 +139,9 @@ def _validated_next(raw: str | None) -> str:
     parts = urlsplit(raw)
     if parts.scheme or parts.netloc:
         return "/"
-    if parts.path in {"/login", "/setup"} or parts.path.startswith("/api/v1/auth/oidc"):
+    if parts.path in {"/login", "/setup"} or parts.path.startswith(
+        ("/api/v1/auth/oidc", "/api/auth/oidc")
+    ):
         return "/"
     target = parts.path or "/"
     if parts.query:

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
+from app.api.oidc import router as oidc_router
 from app.api.router import api_router
 from app.auth.csrf import new_csrf_secret
 from app.auth.middleware import prime_setup_cache, register_guards
@@ -486,6 +487,9 @@ def create_app(settings: Settings | None = None, *, web_dist_dir: Path | None = 
     # default response), so generated clients know the problem+json shape.
     app.include_router(api_router, prefix=API_PREFIX, responses=ERROR_RESPONSES)
     app.include_router(realtime_router, prefix=API_PREFIX, responses=ERROR_RESPONSES)
+    # Canonical OIDC RP aliases (no /v1). The v1 routes remain the
+    # documented compat surface via api_router; these are schema-hidden.
+    app.include_router(oidc_router, prefix="/api", include_in_schema=False)
 
     # RED instrumentation added LAST so it is the outermost middleware: it
     # observes every response, including setup/CSRF guard short-circuits

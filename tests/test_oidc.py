@@ -43,6 +43,7 @@ ISSUER = "http://issuer.test"
 CLIENT_ID = "dispatch-web"
 CLIENT_SECRET = "fake-client-secret-for-tests"
 REDIRECT_URI = "http://testserver/api/v1/auth/oidc/callback"
+CANONICAL_REDIRECT_URI = "http://testserver/api/auth/oidc/callback"
 KID = "fake-issuer-key-1"
 
 
@@ -681,6 +682,115 @@ async def test_oidc_login_blocked_until_setup_completed(
         assert login.json()["code"] == "setup_incomplete"
 
 
+async def test_oidc_canonical_aliases_match_v1_protection(
+    database_url: str,
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+    wire_fake_issuer: FakeIssuer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Canonical config probe is public even before setup (same allowlist).
+    _wire(app, session_factory)
+    async with oidc_client(app) as client:
+        probe = await client.get("/api/auth/oidc/config")
+        assert probe.status_code == 200
+        assert probe.json() == {"enabled": True}
+        login = await client.get("/api/auth/oidc/login")
+        assert login.status_code == 403, login.text
+        assert login.json()["code"] == "setup_incomplete"
+
+    # Disabled OIDC rejects canonical aliases the same as v1.
+    disabled_app = create_app(Settings(database_url=database_url))
+    _wire(disabled_app, session_factory)
+    await seed_setup_completed(db_session)
+    calls: list[str] = []
+
+    async def counting_discovery(issuer_url: str) -> None:
+        calls.append(issuer_url)
+        raise AssertionError("discovery must not be fetched while disabled")
+
+    monkeypatch.setattr(oidc, "fetch_discovery", counting_discovery)
+    async with oidc_client(disabled_app) as client:
+        probe = await client.get("/api/auth/oidc/config")
+        assert probe.status_code == 200
+        assert probe.json() == {"enabled": False}
+        login = await client.get("/api/auth/oidc/login")
+        assert login.status_code == 404, login.text
+        callback = await client.get("/api/auth/oidc/callback?code=x&state=y")
+        assert callback.status_code == 404, callback.text
+    assert calls == []
+
+
+async def test_oidc_canonical_alias_full_flow(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    override_get_session: None,
+    db_session: AsyncSession,
+    wire_fake_issuer: FakeIssuer,
+) -> None:
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    async with oidc_client(app) as client:
+        login = await client.get("/api/auth/oidc/login")
+        assert login.status_code == 302, login.text
+        callback_url = wire_fake_issuer.authorize_url(login.headers["location"])
+        # The provider redirects to the configured redirect_uri; the
+        # canonical callback alias must accept the same state-bound flow.
+        canonical_callback = callback_url.replace(
+            "/api/v1/auth/oidc/callback", "/api/auth/oidc/callback", 1
+        )
+        callback = await client.get(canonical_callback)
+        assert callback.status_code == 302, callback.text
+        assert callback.headers["location"] == "/"
+        assert client.cookies.get("dispatch_session")
+        me = await client.get("/api/v1/auth/me")
+        assert me.status_code == 200
+        assert me.json()["username"] == "ada"
+
+
+async def test_oidc_canonical_redirect_uri_end_to_end(
+    session_factory: async_sessionmaker[AsyncSession],
+    db_session: AsyncSession,
+    wire_fake_issuer: FakeIssuer,
+) -> None:
+    base = Settings(database_url=_test_database_url(), settings_key=SETTINGS_KEY)
+    app = create_app(base)
+    async with session_factory() as db:
+        await update_settings(
+            db,
+            expected_revision=0,
+            raw_values={
+                "oidc_enabled": True,
+                "oidc_issuer_url": ISSUER,
+                "oidc_client_id": CLIENT_ID,
+                "oidc_client_secret": CLIENT_SECRET,
+                "oidc_redirect_uri": CANONICAL_REDIRECT_URI,
+            },
+            actor_user_id=None,
+            settings_key=base.settings_key,
+        )
+        app.state.settings = await load_effective_settings(db, base)
+    _wire(app, session_factory)
+    await seed_setup_completed(db_session)
+    async with oidc_client(app) as client:
+        login = await client.get("/api/auth/oidc/login")
+        assert login.status_code == 302, login.text
+        query = {
+            key: value[0]
+            for key, value in parse_qs(urlsplit(login.headers["location"]).query).items()
+        }
+        assert query["redirect_uri"] == CANONICAL_REDIRECT_URI
+        callback_url = wire_fake_issuer.authorize_url(login.headers["location"])
+        assert callback_url.startswith(CANONICAL_REDIRECT_URI + "?")
+        callback = await client.get(callback_url)
+        assert callback.status_code == 302, callback.text
+        assert callback.headers["location"] == "/"
+        me = await client.get("/api/v1/auth/me")
+        assert me.status_code == 200
+
+
 # --- schema pins -----------------------------------------------------------------
 
 
@@ -835,6 +945,14 @@ def test_validated_next_rejects_control_chars() -> None:
     # Existing urlsplit behavior retained: tab/CR/LF are stripped.
     assert _validated_next("/inbox\r\n") == "/inbox"
     assert _validated_next("/inbox") == "/inbox"
+
+
+def test_validated_next_rejects_oidc_auth_paths() -> None:
+    assert _validated_next("/api/v1/auth/oidc/login") == "/"
+    assert _validated_next("/api/v1/auth/oidc/callback?code=x") == "/"
+    assert _validated_next("/api/auth/oidc/login") == "/"
+    assert _validated_next("/api/auth/oidc/callback?code=x") == "/"
+    assert _validated_next("/api/auth/oidc/config") == "/"
 
 
 def test_state_cookie_roundtrip_tamper_and_expiry() -> None:
