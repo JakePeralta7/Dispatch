@@ -480,9 +480,6 @@ async def get_task(db: AsyncSession, user: User, task_id: int) -> TaskDetailRead
     )
 
 
-
-
-
 async def list_my_tasks(
     db: AsyncSession,
     user: User,

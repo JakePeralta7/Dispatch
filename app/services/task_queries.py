@@ -186,8 +186,6 @@ def apply_task_grouping(stmt: Any, group_by: str | None) -> Any:
     )
 
 
-
-
 def apply_due_filter(stmt: Any, due: str | None) -> Any:
     """Apply the shared due-date filter (overdue/today/week/none)."""
     if due is None:
@@ -207,6 +205,8 @@ def apply_due_filter(stmt: Any, due: str | None) -> Any:
     if due == "week":
         return stmt.where(Task.due_date >= today, Task.due_date <= today + timedelta(days=7))
     return stmt.where(Task.due_date.is_(None))
+
+
 def apply_task_list_filters(
     stmt: Any,
     *,

@@ -78,7 +78,7 @@ class TasksResource:
         return self._execute("tasks.list", path_params={"project_id": project_id}, query=filters)
 
     def list_mine(self, **filters: Any) -> OperationResult:
-        """List tasks assigned to the current user across accessible projects (``tasks.list_mine``)."""
+        """List tasks assigned to the current user across projects (``tasks.list_mine``)."""
         return self._execute("tasks.list_mine", query=filters)
 
     def delete(self, task_id: int) -> OperationResult:
