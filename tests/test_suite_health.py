@@ -553,6 +553,23 @@ def test_ci_and_verify_wire_the_suite_health_ratchets() -> None:
     assert "workflow_dispatch:" in nightly
 
 
+def test_contract_source_evidence_correlates_method_and_path() -> None:
+    """Behavior: source evidence only matches when the same HTTP call has the method and URL.
+
+    Failure: a path string plus an unrelated method call could falsely satisfy a route mapping.
+    """
+    post_only = (
+        "async def test_x(client):\n"
+        '    await client.post("/api/v1/settings")\n'
+        '    await client.get("/api/v1/projects/1/tasks")\n'
+    )
+    assert not suite_health.operation_covered_by_test_source("GET", "/api/v1/settings", post_only)
+    assert suite_health.operation_covered_by_test_source("POST", "/api/v1/settings", post_only)
+    get_only = 'async def test_y(client):\n    await client.get("/api/v1/settings")\n'
+    assert not suite_health.operation_covered_by_test_source("POST", "/api/v1/settings", get_only)
+    assert suite_health.operation_covered_by_test_source("GET", "/api/v1/settings", get_only)
+
+
 def test_documented_runtime_budget_matches_the_manifest() -> None:
     """Behavior: the runtime budget documented in docs/testing.md equals the manifest ratchet.
 

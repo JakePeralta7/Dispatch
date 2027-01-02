@@ -245,12 +245,12 @@ def _path_template_regex(path: str) -> re.Pattern[str]:
 
 
 @functools.lru_cache(maxsize=4096)
-def _source_index(source: str) -> tuple[frozenset[str], tuple[tuple[str, str, int], ...]]:
-    """Return the HTTP methods called and string/f-string candidates in *source*."""
+def _source_index(source: str) -> tuple[tuple[str, str, str, int], ...]:
+    """Return correlated (METHOD, kind, path_value, static_chars) call evidence."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return frozenset(), ()
+        return ()
     known: dict[str, tuple[str, int, str | None]] = {}
     assignments = sorted(
         (node for node in ast.walk(tree) if isinstance(node, ast.Assign)),
@@ -276,7 +276,7 @@ def _source_index(source: str) -> tuple[frozenset[str], tuple[tuple[str, str, in
                     parts.append(resolved[0])
                     static_chars += resolved[1]
                 else:
-                    parts.append("[^/?#]+?")
+                    parts.append(_WILDCARD)
             return "".join(parts), static_chars, None
         return None
 
@@ -291,25 +291,48 @@ def _source_index(source: str) -> tuple[frozenset[str], tuple[tuple[str, str, in
             if resolved is not None:
                 known[target.id] = resolved
 
-    methods: set[str] = set()
-    candidates: list[tuple[str, str, int]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            attr = node.func.attr
-            if attr.lower() in {"get", "post", "put", "delete", "patch"}:
-                methods.add(attr.upper())
-            elif attr == "request" and node.args:
-                first = node.args[0]
-                if isinstance(first, ast.Constant) and isinstance(first.value, str):
-                    methods.add(first.value.upper())
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            candidates.append(("literal", node.value, len(node.value)))
-        elif isinstance(node, ast.JoinedStr):
-            resolved = assign_value(node)
+    def resolve_url(expression: ast.AST | None) -> tuple[str, str, int] | None:
+        if expression is None:
+            return None
+        if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
+            return "literal", expression.value, len(expression.value)
+        if isinstance(expression, ast.JoinedStr):
+            resolved = assign_value(expression)
             if resolved is not None:
-                pattern, static_chars, _literal = resolved
-                candidates.append(("pattern", pattern, static_chars))
-    return frozenset(methods), tuple(candidates)
+                return "pattern", resolved[0], resolved[1]
+            return None
+        if isinstance(expression, ast.Name):
+            resolved = known.get(expression.id)
+            if resolved is None:
+                return None
+            pattern, static_chars, literal = resolved
+            if literal is not None:
+                return "literal", literal, static_chars
+            return "pattern", pattern, static_chars
+        return None
+
+    evidence: list[tuple[str, str, str, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        attr = node.func.attr
+        if attr.lower() in {"get", "post", "put", "delete", "patch"}:
+            if not node.args:
+                continue
+            url = resolve_url(node.args[0])
+            if url is not None:
+                evidence.append((attr.upper(), *url))
+        elif attr == "request" and len(node.args) >= 2:
+            first = node.args[0]
+            if (
+                isinstance(first, ast.Constant)
+                and isinstance(first.value, str)
+                and first.value.upper() in {"GET", "POST", "PUT", "DELETE", "PATCH"}
+            ):
+                url = resolve_url(node.args[1])
+                if url is not None:
+                    evidence.append((first.value.upper(), *url))
+    return tuple(evidence)
 
 
 @functools.lru_cache(maxsize=512)
@@ -351,12 +374,11 @@ def _pattern_matches_route(path: str, pattern: str) -> bool:
 
 
 def operation_covered_by_test_source(method: str, path: str, source: str) -> bool:
-    """True when *source* shows an HTTP *method* call and a matching path literal."""
-    methods, candidates = _source_index(source)
-    if method.upper() not in methods:
-        return False
+    """True when *source* calls HTTP *method* with a URL matching *path*."""
     route, _sample = _path_template_info(path)
-    for kind, value, static_chars in candidates:
+    for call_method, kind, value, static_chars in _source_index(source):
+        if call_method != method.upper():
+            continue
         if kind == "literal" and route.match(value):
             return True
         if kind == "pattern" and static_chars >= 5 and _pattern_matches_route(path, value):

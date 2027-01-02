@@ -572,6 +572,9 @@ async def test_task_template_validation_and_duplicate_tags(authed_client, db_ses
         detail = await client.get(f"/api/v1/tasks/{instantiated.json()['task']['id']}")
         assert [tag["name"] for tag in detail.json()["tags"]] == ["bug", "dup"]
 
+        fetched = await client.get(f"{library}/{template['id']}")
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json()["name"] == "Tagged"
         patched = await client.patch(f"{library}/{template['id']}", json={"tag_names": ["x", "x"]})
         assert patched.status_code == 200, patched.text
         assert patched.json()["tag_names"] == ["x"]

@@ -28,14 +28,16 @@ uv run pytest -q --durations=60 --junitxml=pytest-report.xml
 Baseline result: **1814 tests collected** at the fixed baseline commit (Python
 3.15 lock). A complete serial full-suite run could not be captured on the
 shared 4-core worktree host used for this change: concurrent suites held load
-average >7 and repeated partial runs reached 86 tests before being stopped. The
-reproducible full command above remains the baseline command; re-run it on a
-quiet host or CI and record the wall time next to the runtime budget. This
-runtime baseline is explicitly **not fully accepted yet**; revisit by
-**2027-01-16** and replace the provisional PR-lane runtime budget (**900 s**,
-derived conservatively from the CI backend job's 20-minute timeout) with the
-measured time plus margin. Slow-lane candidates were selected from fixed
-sleeps and real PostgreSQL 19 round-trip tests:
+average 3-22 and repeated partial runs reached 86 tests before being stopped.
+The reproducible full command above remains the baseline command; re-run it on
+a quiet host or CI and record the wall time next to the runtime budget.
+**Runtime baseline acceptance is not currently met.** The orchestrator has
+explicitly accepted this as a documented deferred-baseline exception with a
+**2027-01-16 revisit trigger/date** and a Dispatch follow-up to be created once
+the gateway is reachable; replace the provisional PR-lane runtime budget
+(**900 s**, derived conservatively from the CI backend job's 20-minute
+timeout) with measured time plus margin at that revisit. Slow-lane candidates
+were selected from fixed sleeps and real PostgreSQL 19 round-trip tests:
 
 | Test | Selection signal |
 | --- | --- |
@@ -205,12 +207,12 @@ surface and map diverge:
 
 Adding a route, tool, export, event or socket path without adding it to the
 map and to a test fails the gate. `tests/test_suite_health.py` additionally
-recomputes source evidence for every OpenAPI mapping (`METHOD` call plus a
-matching path literal/f-string, resolving module constants and same-module
-helper calls), and requires the mapped event/export/socket tests to reference
-the surface, so filename or tag-name heuristics cannot satisfy the gate.
-Operations without any exercising test were covered by
-`tests/test_api_contract_gaps.py`.
+recomputes source evidence for every OpenAPI mapping: the HTTP `METHOD` and
+the URL expression must be correlated on the same call (resolving module
+constants, local variables and same-module helper calls), and the mapped
+event/export/socket tests must reference the surface, so filename/tag-name
+heuristics or unrelated method/path calls cannot satisfy the gate. Operations
+without any exercising test were covered by `tests/test_api_contract_gaps.py`.
 
 ### New-test justification gate
 
@@ -233,7 +235,7 @@ base fails closed.
 
 ### Soft test-count ceiling
 
-Observed count: **1830 collected backend tests** (baseline
+Observed count: **1832 collected backend tests** (baseline
 1814; no target or KPI). `tools/check_runtime_budget.py`
 hard-caps the JUnit collected count at 2000 and
 `tests/test_suite_health.py` checks the manifest ceiling is not below the

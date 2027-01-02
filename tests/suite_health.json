@@ -36,10 +36,11 @@
     },
     "fast_lane_seconds": null,
     "fast_lane_passed": null,
-    "collected_tests_after_ratchets": 1830,
+    "collected_tests_after_ratchets": 1832,
     "full_run_note": "Full serial suite runtime/slowest-test ranking was not captured on the shared 4-core worktree host (concurrent suites held load average 3-22; partial runs reached 86 tests). Re-baseline from the reproducible command on a quiet host/CI; slow-lane candidates were selected from fixed sleeps and real PG round-trip tests.",
     "runtime_baseline_revisit_by": "2027-01-16",
-    "runtime_baseline_status": "blocked-on-shared-host-contention"
+    "runtime_baseline_status": "accepted-deferred-baseline-exception; Dispatch follow-up queued by orchestrator (gateway unavailable); runtime baseline acceptance not currently met",
+    "runtime_baseline_exception": "Accepted deferred-baseline exception: full serial runtime and slowest-test ranking could not be measured on the shared host. Revisit by 2027-01-16; Dispatch follow-up to create when gateway reachable. Runtime baseline acceptance is NOT currently met."
   },
   "ratchets": {
     "backend_pr_runtime_budget_seconds": 900,
@@ -50,7 +51,7 @@
     "new_test_justification_required": true,
     "flake_budget": "zero new flaky tests; quarantine requires owner and expiry",
     "slow_lane_threshold_advisory": true,
-    "minimum_fast_lane_tests": 1822,
+    "minimum_fast_lane_tests": 1824,
     "maximum_skipped_tests": 0
   },
   "slow_lane": {
@@ -1316,7 +1317,7 @@
         "tests/test_api_workspaces.py::test_member_management_requires_admin"
       ],
       "admin_list_sessions_api_v1_admin_users__user_id__sessions_get": [
-        "tests/test_api_mfa.py::test_admin_can_reset_mfa_and_sessions"
+        "tests/test_api_contract_gaps.py::test_admin_revoke_single_session"
       ],
       "admin_revoke_all_sessions_api_v1_admin_users__user_id__sessions_revoke_all_post": [
         "tests/test_api_mfa.py::test_admin_can_reset_mfa_and_sessions"
@@ -1373,7 +1374,7 @@
         "tests/test_api_forms.py::test_builder_crud_token_lifecycle_and_authz"
       ],
       "create_goal_api_v1_workspaces__workspace_id__goals_post": [
-        "tests/test_external_sharing.py::test_guest_cannot_read_workspace_wide_goal_portfolio_or_dashboard"
+        "tests/test_api_contract_gaps.py::test_unlink_goal_project_removes_the_link"
       ],
       "create_notification_mute_api_v1_notification_mutes_post": [
         "tests/test_api_overview.py::test_project_notifications_appear_in_the_inbox"
@@ -1427,7 +1428,7 @@
         "tests/test_notifications.py::test_unsubscribe_token_disables_optional_email"
       ],
       "create_user_api_v1_admin_users_post": [
-        "tests/test_api_tokens_export.py::test_token_forbidden_prefixes_and_never_exempt_paths"
+        "tests/test_auth_admin.py::test_admin_user_management_last_admin_reset_and_disable"
       ],
       "create_webhook_api_v1_projects__project_id__webhooks_post": [
         "tests/test_webhooks.py::test_subscription_crud_secret_once_and_visibility"
@@ -1463,7 +1464,7 @@
         "tests/test_dashboards.py::test_dashboard_crud_defaults_versions_and_default"
       ],
       "delete_form_api_v1_projects__project_id__forms__form_id__delete": [
-        "tests/test_api_forms.py::test_builder_crud_token_lifecycle_and_authz"
+        "tests/test_api_forms.py::test_builder_field_replacement_and_defaults"
       ],
       "delete_goal_api_v1_goals__goal_id__delete": [
         "tests/test_goals.py::test_goal_crud_validation_and_version"
@@ -1607,16 +1608,16 @@
         "tests/test_api_forms.py::test_public_form_is_sanitized_and_submission_maps_the_task"
       ],
       "get_goal_api_v1_goals__goal_id__get": [
-        "tests/test_external_sharing.py::test_guest_cannot_read_workspace_wide_goal_portfolio_or_dashboard"
+        "tests/test_api_contract_gaps.py::test_unlink_goal_project_removes_the_link"
       ],
       "get_guest_api_v1_workspaces__workspace_id__guests__user_id__get": [
         "tests/test_external_sharing.py::test_guest_invite_list_update_grant_revoke"
       ],
       "get_portfolio_api_v1_portfolios__portfolio_id__get": [
-        "tests/test_external_sharing.py::test_guest_cannot_read_workspace_wide_goal_portfolio_or_dashboard"
+        "tests/test_goals.py::test_goal_and_portfolio_authz"
       ],
       "get_project_api_v1_projects__project_id__get": [
-        "tests/test_api_bulk_tasks.py::test_bulk_status_respects_dependency_policy"
+        "tests/test_api_dependencies.py::test_blocked_transition_policy_off_warn_block"
       ],
       "get_project_overview_api_v1_projects__project_id__overview_get": [
         "tests/test_api_overview.py::test_overview_defaults_brief_round_trip_and_clearing"
@@ -1643,7 +1644,7 @@
         "tests/test_api_discovery.py::test_saved_filter_crud_and_criteria_replay"
       ],
       "get_share_link_api_v1_projects__project_id__share_links__share_link_id__get": [
-        "tests/test_external_sharing.py::test_share_link_lifecycle_public_sanitized_read_and_audit"
+        "tests/test_external_sharing.py::test_share_link_idor_archived_and_deleted_targets"
       ],
       "get_strategy_map_api_v1_workspaces__workspace_id__strategy_map_get": [
         "tests/test_goals.py::test_goal_and_portfolio_authz"
@@ -1658,7 +1659,7 @@
         "tests/test_api_task_key_lookup.py::test_resolves_top_level_and_subtask_keys_case_insensitively"
       ],
       "get_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__get": [
-        "tests/test_api_templates.py::test_task_template_round_trip"
+        "tests/test_api_templates.py::test_task_template_validation_and_duplicate_tags"
       ],
       "get_time_entry_api_v1_time_entries__entry_id__get": [
         "tests/test_external_sharing.py::test_legacy_raw_owner_row_does_not_expose_time_entries"
@@ -1676,7 +1677,7 @@
         "tests/test_workload.py::test_workload_settings_defaults_update_and_authz"
       ],
       "get_workspace_api_v1_workspaces__workspace_id__get": [
-        "tests/test_api_forms_hardening.py::test_public_form_is_404_after_project_or_workspace_soft_delete"
+        "tests/test_api_projects.py::test_project_visibility_and_effective_role_table"
       ],
       "get_workspace_custom_field_api_v1_workspaces__workspace_id__custom_fields__field_id__get": [
         "tests/test_api_custom_fields.py::test_library_crud_and_authorization"
@@ -1691,7 +1692,7 @@
         "tests/test_auth_setup.py::test_fail_closed_allowlist_until_setup_completes"
       ],
       "import_project_api_v1_projects_import_post": [
-        "tests/test_api_bulk_tasks.py::test_bulk_status_respects_dependency_policy"
+        "tests/test_api_task_assignees.py::test_duplicate_and_export_carry_the_full_assignee_set"
       ],
       "inbox_unread_count_api_v1_inbox_unread_count_get": [
         "tests/test_api_overview.py::test_project_notifications_appear_in_the_inbox"
@@ -1703,10 +1704,10 @@
         "tests/test_api_templates.py::test_task_template_round_trip"
       ],
       "invite_guest_api_v1_workspaces__workspace_id__guests_post": [
-        "tests/test_external_sharing.py::test_guest_is_project_scoped_with_no_workspace_admin_surface"
+        "tests/test_external_sharing.py::test_guest_invite_list_update_grant_revoke"
       ],
       "link_goal_project_api_v1_goals__goal_id__projects__project_id__put": [
-        "tests/test_goals.py::test_goal_and_portfolio_authz"
+        "tests/test_api_contract_gaps.py::test_unlink_goal_project_removes_the_link"
       ],
       "link_goal_task_api_v1_goals__goal_id__tasks__task_id__put": [
         "tests/test_goals.py::test_goal_progress_projects_tasks_and_hidden_privacy"
@@ -1736,7 +1737,7 @@
         "tests/test_api_forms.py::test_builder_crud_token_lifecycle_and_authz"
       ],
       "list_goals_api_v1_workspaces__workspace_id__goals_get": [
-        "tests/test_external_sharing.py::test_guest_cannot_read_workspace_wide_goal_portfolio_or_dashboard"
+        "tests/test_goals.py::test_goal_crud_validation_and_version"
       ],
       "list_guests_api_v1_workspaces__workspace_id__guests_get": [
         "tests/test_external_sharing.py::test_guest_is_project_scoped_with_no_workspace_admin_surface"
@@ -1751,7 +1752,7 @@
         "tests/test_api_my_tasks.py::test_my_tasks_returns_only_assigned_visible_tasks"
       ],
       "list_notification_mutes_api_v1_notification_mutes_get": [
-        "tests/test_api_overview.py::test_project_notifications_appear_in_the_inbox"
+        "tests/test_notifications.py::test_mutes_create_list_delete_and_authz"
       ],
       "list_outbox_api_v1_admin_email_outbox_get": [
         "tests/test_notifications.py::test_admin_email_status_is_instance_admin_only"
@@ -1760,7 +1761,7 @@
         "tests/test_api_mfa.py::test_session_listing_and_revocation"
       ],
       "list_portfolios_api_v1_workspaces__workspace_id__portfolios_get": [
-        "tests/test_external_sharing.py::test_guest_cannot_read_workspace_wide_goal_portfolio_or_dashboard"
+        "tests/test_goals.py::test_goal_and_portfolio_authz"
       ],
       "list_project_activity_api_v1_projects__project_id__activity_get": [
         "tests/test_api_bulk_tasks.py::test_bulk_partial_failures_are_explicit"
@@ -1781,7 +1782,7 @@
         "tests/test_api_overview.py::test_status_updates_history_health_and_edit_rules"
       ],
       "list_project_templates_api_v1_workspaces__workspace_id__project_templates_get": [
-        "tests/test_api_contract_gaps.py::test_delete_project_template_removes_snapshot"
+        "tests/test_api_templates.py::test_project_template_list_is_paginated"
       ],
       "list_push_subscriptions_api_v1_push_subscriptions_get": [
         "tests/test_web_push.py::test_push_config_and_subscription_lifecycle"
@@ -1808,7 +1809,7 @@
         "tests/test_api_statuses_boards.py::test_status_reads_and_appended_creation"
       ],
       "list_tags_api_v1_workspaces__workspace_id__tags_get": [
-        "tests/test_api_bulk_tasks.py::test_bulk_tags_add_remove_and_overlap"
+        "tests/test_api_tasks.py::test_detail_payload_watchers_tags_relations"
       ],
       "list_task_activity_api_v1_tasks__task_id__activity_get": [
         "tests/test_api_bulk_tasks.py::test_bulk_update_fields_activity_and_undo"
@@ -1817,7 +1818,7 @@
         "tests/test_api_templates.py::test_task_template_round_trip"
       ],
       "list_task_time_entries_api_v1_tasks__task_id__time_entries_get": [
-        "tests/test_external_sharing.py::test_legacy_raw_owner_row_does_not_expose_time_entries"
+        "tests/test_time_tracking.py::test_entry_privacy_and_project_admin_visibility"
       ],
       "list_tasks_api_v1_projects__project_id__tasks_get": [
         "tests/test_api_approvals.py::test_request_and_approve_keep_status_invariants"
@@ -1829,7 +1830,7 @@
         "tests/test_time_tracking.py::test_timesheet_workflow_locking_and_permissions"
       ],
       "list_tokens_api_v1_auth_tokens_get": [
-        "tests/test_api_mfa.py::test_security_events_admin_query_filters_export_and_token_denial"
+        "tests/test_api_tokens_export.py::test_token_create_once_list_and_bearer_write_happy_path"
       ],
       "list_users_api_v1_admin_users_get": [
         "tests/test_api_tokens_export.py::test_token_forbidden_prefixes_and_never_exempt_paths"
@@ -1850,7 +1851,7 @@
         "tests/test_api_workspaces.py::test_workspace_read_and_write_roles"
       ],
       "list_workspace_projects_api_v1_workspaces__workspace_id__projects_get": [
-        "tests/test_api_projects.py::test_project_creation_seeds_board_statuses_sequence_and_owner"
+        "tests/test_api_projects.py::test_cross_workspace_and_deleted_resources_are_404"
       ],
       "list_workspace_rules_api_v1_workspaces__workspace_id__automation_rules_get": [
         "tests/test_api_contract_gaps.py::test_workspace_rule_get_update_delete"
@@ -1931,7 +1932,7 @@
         "tests/test_time_tracking.py::test_timesheet_workflow_locking_and_permissions"
       ],
       "remove_project_member_api_v1_projects__project_id__members__user_id__delete": [
-        "tests/test_api_projects.py::test_project_patch_archive_and_delete_roles"
+        "tests/test_api_projects.py::test_project_membership_rules"
       ],
       "remove_reaction_api_v1_comments__comment_id__reactions__emoji__delete": [
         "tests/test_api_comments.py::test_reactions_aggregate_toggle_and_permissions"
@@ -2045,7 +2046,7 @@
         "tests/test_time_tracking.py::test_timer_start_stop_single_running_and_long_running"
       ],
       "submit_form_api_v1_projects__project_id__forms__form_id__submissions_post": [
-        "tests/test_api_forms.py::test_public_form_is_sanitized_and_submission_maps_the_task"
+        "tests/test_api_forms.py::test_internal_submission_and_webhook_mapping"
       ],
       "submit_public_form_api_v1_public_forms__token__submissions_post": [
         "tests/test_api_forms.py::test_public_form_is_sanitized_and_submission_maps_the_task"
@@ -2060,10 +2061,10 @@
         "tests/test_webhooks.py::test_test_delivery_and_replay"
       ],
       "unlink_goal_project_api_v1_goals__goal_id__projects__project_id__delete": [
-        "tests/test_goals.py::test_goal_and_portfolio_authz"
+        "tests/test_api_contract_gaps.py::test_unlink_goal_project_removes_the_link"
       ],
       "unlink_goal_task_api_v1_goals__goal_id__tasks__task_id__delete": [
-        "tests/test_goals.py::test_goal_progress_projects_tasks_and_hidden_privacy"
+        "tests/test_goals.py::test_goal_task_link_unlink_and_caps"
       ],
       "unlink_portfolio_project_api_v1_portfolios__portfolio_id__projects__project_id__delete": [
         "tests/test_goals.py::test_portfolio_crud_and_health_rollup"
@@ -2099,7 +2100,7 @@
         "tests/test_api_overview.py::test_project_notifications_appear_in_the_inbox"
       ],
       "update_portfolio_api_v1_portfolios__portfolio_id__patch": [
-        "tests/test_goals.py::test_goal_and_portfolio_authz"
+        "tests/test_goals.py::test_portfolio_crud_and_health_rollup"
       ],
       "update_project_api_v1_projects__project_id__patch": [
         "tests/test_api_bulk_tasks.py::test_bulk_status_respects_dependency_policy"
@@ -2135,7 +2136,7 @@
         "tests/test_api_overview.py::test_status_update_discussion_mentions_and_notifications"
       ],
       "update_task_api_v1_tasks__task_id__patch": [
-        "tests/test_api_bulk_tasks.py::test_bulk_status_respects_dependency_policy"
+        "tests/test_api_custom_fields.py::test_project_enablement_cap_and_disable_rules"
       ],
       "update_task_template_api_v1_workspaces__workspace_id__task_templates__template_id__patch": [
         "tests/test_api_templates.py::test_task_template_round_trip"

@@ -82,6 +82,9 @@ async def test_workspace_rule_get_update_delete(authed_client, db_session) -> No
         )
         assert created.status_code == 201, created.text
         rule_id = created.json()["id"]
+        listed = await client.get(f"/api/v1/workspaces/{workspace.id}/automation-rules")
+        assert listed.status_code == 200, listed.text
+        assert any(item["id"] == rule_id for item in listed.json()["items"])
         fetched = await client.get(f"/api/v1/workspaces/{workspace.id}/automation-rules/{rule_id}")
         assert fetched.status_code == 200, fetched.text
         assert fetched.json()["name"] == "Workspace rule"
@@ -97,6 +100,33 @@ async def test_workspace_rule_get_update_delete(authed_client, db_session) -> No
         assert deleted.status_code == 204
         missing = await client.get(f"/api/v1/workspaces/{workspace.id}/automation-rules/{rule_id}")
         assert missing.status_code == 404
+
+
+async def test_unlink_goal_project_removes_the_link(authed_client, db_session) -> None:
+    """Behavior: deleting a goal-project link removes it from the goal rollup.
+
+    Failure: the DELETE link route leaves the project linked or returns the wrong status.
+    """
+    owner = await create_user(db_session, "goal-unlink-owner")
+    workspace = await create_workspace(db_session, name="Goal Unlink")
+    await add_workspace_member(db_session, workspace, owner, "admin")
+    project, _board, _todo, _doing, _done = await create_seeded_project(
+        db_session, workspace, name="Goal Unlink Project", key_prefix="GUP"
+    )
+    await add_project_member(db_session, project, owner, "admin")
+    async with authed_client(owner) as client:
+        created = await client.post(
+            f"/api/v1/workspaces/{workspace.id}/goals", json={"title": "Unlink goal"}
+        )
+        assert created.status_code == 201, created.text
+        goal_id = created.json()["id"]
+        linked = await client.put(f"/api/v1/goals/{goal_id}/projects/{project.id}")
+        assert linked.status_code == 200, linked.text
+        unlinked = await client.delete(f"/api/v1/goals/{goal_id}/projects/{project.id}")
+        assert unlinked.status_code == 204
+        detail = await client.get(f"/api/v1/goals/{goal_id}")
+        assert detail.status_code == 200, detail.text
+        assert all(row["id"] != project.id for row in detail.json()["linked_projects"])
 
 
 async def test_delete_project_template_removes_snapshot(authed_client, db_session) -> None:

@@ -267,6 +267,11 @@ async def test_rule_crud_version_conflict_and_permissions(team: Team, authed_cli
         )
         assert rule["version"] == 1
         assert rule["project_id"] == team.project.id
+        fetched = await client.get(
+            f"/api/v1/projects/{team.project.id}/automation-rules/{rule['id']}"
+        )
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json()["name"] == "Created tasks"
         listed = await client.get(f"/api/v1/projects/{team.project.id}/automation-rules")
         assert listed.status_code == 200
         assert [item["id"] for item in listed.json()["items"]] == [rule["id"]]
