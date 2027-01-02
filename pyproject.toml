@@ -83,6 +83,8 @@ dev = [
   # verify COMMANDS table, OpenAPI app bootstrap, client generator/contract
   # policies, test fixtures/env names and Android/Windows handling.
   "quoin-devtools==0.1.0",
+  # ADR 0023 diff-coverage ratchet (coverage.py; run via --source=app).
+  "coverage>=7.18.1,<8",
 ]
 
 [tool.setuptools.packages.find]
@@ -93,6 +95,13 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "fixture-scope"
 testpaths = ["tests"]
 pythonpath = ["."]
+# ADR 0023 slow lane: tests measured above the baseline slow threshold carry
+# the `slow` marker and run in the nightly slow-lane workflow, not the PR run.
+# `quarantine` entries must have an owner and expiry in tests/suite_health.json.
+markers = [
+  "slow: test in the nightly slow lane (ADR 0023 runtime budget)",
+  "quarantine: flaky test quarantined with an owner and expiry in tests/suite_health.json",
+]
 
 [tool.ruff]
 line-length = 100

@@ -65,6 +65,9 @@ concise package-local `README.md`/`AGENTS.md`/`CHANGELOG.md` linking back here.
 - [`database.md`](database.md) - database connection budget.
 - [`development.md`](development.md) - local development, tests, verification
   and schema migrations.
+- [`testing.md`](testing.md) - ADR 0023 suite-health baseline, runtime/diff
+  coverage/mutation ratchets, slow lane, invariants register, contract-surface
+  map and new-test justification gate.
 - [`toolchain.md`](toolchain.md) - toolchain baseline, pin ledger and
   exceptions.
 

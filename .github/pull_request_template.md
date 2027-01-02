@@ -9,3 +9,4 @@
 - [ ] Breaking changes considered: none, or they are described above with migration notes
 - [ ] Generated artifacts regenerated and committed with their sources (indexes, generated docs, lockfiles), or no generated artifacts are affected because:
 - [ ] Checks are green: this repo's AGENTS.md Commands/Verification checks were run (tests, lint, typecheck as applicable)
+- [ ] New tests name the `Behavior:` and `Failure:` they protect (ADR 0023, `docs/testing.md`), and slow tests are marked `pytest.mark.slow`

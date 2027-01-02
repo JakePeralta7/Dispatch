@@ -787,6 +787,7 @@ async def test_can_edit_flag_uses_effective_project_role(authed_client, db_sessi
         assert read.json()["can_edit"] is False
 
 
+@pytest.mark.slow
 async def test_entry_write_waits_for_timesheet_lock_and_returns_conflict(
     authed_client, db_session, session_factory
 ) -> None:
@@ -835,6 +836,7 @@ async def test_entry_write_waits_for_timesheet_lock_and_returns_conflict(
         assert rows == []
 
 
+@pytest.mark.slow
 async def test_submit_waits_for_entry_lock_and_reads_locked_entries(
     authed_client, db_session, session_factory
 ) -> None:

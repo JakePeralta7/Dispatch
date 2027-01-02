@@ -48,6 +48,10 @@ jobs:
           --health-retries 12
     env:
       DISPATCH_TEST_DATABASE_URL: postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test
+      # ADR 0023 diff coverage/new-test gates compare the branch to its PR base.
+      # An all-zero before SHA (new branch/tag push) is treated as absent by
+      # tools/suite_health.py, which falls back to origin/main.
+      DISPATCH_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       # The pins below are copied from the current sibling workflows
       # (Plogger checkout, mcp-gateway setup-uv). Every `run:` step must
@@ -55,6 +59,7 @@ jobs:
       # tests/test_ci_parity.py).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -96,8 +101,18 @@ jobs:
           "$pg_bin/pg_restore" --version | grep -E '^pg_restore \(PostgreSQL\) 19\.'
           echo "Using PostgreSQL 19 client tools from $pg_bin (prepended to PATH for subsequent steps)"
           echo "$pg_bin" >> "$GITHUB_PATH"
+      # ADR 0023: the PR lane excludes slow-marked tests (nightly slow lane)
+      # and emits JUnit + coverage JSON for the runtime/diff-coverage ratchets.
       - name: Test
-        run: uv run pytest -q
+        run: uv run coverage run --branch --source=app -m pytest -q -m "not slow" --junitxml=pytest-report.xml
+      - name: Coverage report
+        run: uv run coverage json -o coverage.json
+      - name: Runtime budget
+        run: uv run python tools/check_runtime_budget.py pytest-report.xml
+      - name: Diff coverage
+        run: uv run python tools/check_diff_coverage.py coverage.json
+      - name: New-test justification
+        run: uv run python tools/check_new_tests.py
       # `uv.lock` is the source of truth: export the locked production set
       # (hashes included) and audit it with an exact-pinned pip-audit, so
       # the audit tool itself cannot drift.

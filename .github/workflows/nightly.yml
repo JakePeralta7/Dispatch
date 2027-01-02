@@ -1,0 +1,85 @@
+name: Nightly suite health
+
+# ADR 0023 slow lane and critical-module mutation floors. The PR lane keeps
+# the fast suite within the runtime budget; slow-marked tests and periodic
+# mutation checks run here (daily slow lane, weekly mutation + manual dispatch).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  slow:
+    name: Slow lane
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        env:
+          POSTGRES_USER: dispatch
+          POSTGRES_PASSWORD: dispatch
+          POSTGRES_DB: dispatch_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dispatch -d dispatch_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DISPATCH_TEST_DATABASE_URL: postgresql+asyncpg://dispatch:dispatch@127.0.0.1:5432/dispatch_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --frozen
+      # The slow lane includes the real PostgreSQL 19 backup/restore round
+      # trip, which fails closed without matching pg_dump/pg_restore tools.
+      - name: Install PostgreSQL 19 client tools
+        run: |
+          . /etc/os-release
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-19
+          pg_bin=/usr/lib/postgresql/19/bin
+          test -x "$pg_bin/pg_dump"
+          test -x "$pg_bin/pg_restore"
+          echo "$pg_bin" >> "$GITHUB_PATH"
+      - name: Slow lane
+        run: uv run pytest -q -m slow
+
+  mutation:
+    name: Mutation floors (critical modules)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.schedule == '43 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --frozen
+      - name: Mutation floors
+        run: uv run python tools/run_mutation.py

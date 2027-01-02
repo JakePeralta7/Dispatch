@@ -744,6 +744,7 @@ def test_require_pg19_client_tools_rejects_old_major(
         _require_pg19_client_tools()
 
 
+@pytest.mark.slow
 def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
     import httpx
     from alembic.script import ScriptDirectory
@@ -934,6 +935,7 @@ def test_real_postgres_backup_restore_round_trip(tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.slow
 def test_real_unstamped_database_fails_closed(tmp_path: Path) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
 

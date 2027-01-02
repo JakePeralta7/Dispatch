@@ -42,8 +42,17 @@ uv run ruff check app tests tools scripts
 uv run ruff format --check app tests tools scripts
 uv run mypy app tests
 uv run lint-imports
-uv run pytest -q
+uv run pytest -q -m "not slow"
 ```
+
+Test-suite policy, baseline and ratchets follow hub ADR 0023 and live in
+[`docs/testing.md`](docs/testing.md) with the machine-readable manifest
+`tests/suite_health.json`: runtime/slow-lane budgets, quarantine owner+expiry,
+diff coverage, critical-module mutation floors, invariants register,
+contract-surface map and new-test justification gate. New tests declare
+`Behavior:` and `Failure:` in their docstring (or an adjacent comment in
+`web/`) and keep an observable assertion; slow tests use `@pytest.mark.slow`
+and run in `.github/workflows/nightly.yml`.
 
 - Tests use real PostgreSQL 19 only (no SQLite, no `create_all` fallback, no
   skipped DB tests). `tools/verify.py` provisions a throwaway digest-pinned

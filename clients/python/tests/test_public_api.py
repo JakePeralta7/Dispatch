@@ -17,6 +17,17 @@ def test_readme_quickstart_import_is_exported() -> None:
     assert TaskCreate is dispatch_client.TaskCreate
 
 
+def test_every_exported_name_resolves() -> None:
+    """Behavior: every name in dispatch_client.__all__ resolves on the package.
+
+    Failure: an exported symbol is renamed, dropped or mis-declared so
+    documented consumer imports break.
+    """
+    assert dispatch_client.__all__
+    missing = [name for name in dispatch_client.__all__ if not hasattr(dispatch_client, name)]
+    assert missing == []
+
+
 def test_wire_and_task_models_are_exported_at_the_top_level() -> None:
     expected = {
         "CommentCreate",

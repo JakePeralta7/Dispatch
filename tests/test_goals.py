@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select, update
 
 from app.models import (
@@ -927,6 +928,7 @@ async def test_dashboard_goal_and_portfolio_widgets_honor_filters(
         assert (await client.get(f"/api/v1/dashboards/{dash['id']}/export")).status_code == 200
 
 
+@pytest.mark.slow
 async def test_concurrent_goal_writes_serialize_version_and_links(
     authed_client, db_session, session_factory
 ) -> None:
@@ -1026,6 +1028,7 @@ async def test_concurrent_goal_writes_serialize_version_and_links(
         assert int(count or 0) == 50
 
 
+@pytest.mark.slow
 async def test_concurrent_portfolio_writes_serialize(
     authed_client, db_session, session_factory
 ) -> None:

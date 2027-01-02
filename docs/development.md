@@ -2,10 +2,16 @@
 
 ```sh
 uv sync --frozen
-uv run pytest
+uv run pytest -m "not slow"
 python tools/verify.py   # the full CI gate: lockfile, lint, format, types, tests
 python -m app            # run the backend directly (reads .env / environment); mounts web/dist if present
 ```
+
+Test-suite baseline, runtime/diff-coverage/mutation ratchets, the slow lane
+(`uv run pytest -m slow`), invariants register, contract-surface map and
+new-test justification gate are documented in [`testing.md`](testing.md) and
+configured in [`../tests/suite_health.json`](../tests/suite_health.json);
+`tools/verify.py` and CI enforce them.
 
 Tests run against real PostgreSQL 19 (there is no SQLite path). For the test
 step, `tools/verify.py` starts a throwaway `postgres:19-alpine` container on a
@@ -49,11 +55,16 @@ pass).
 - **Backend:** `uv lock --check`, `uv sync --frozen`,
   `uv run ruff check app tests tools scripts`,
   `uv run ruff format --check app tests tools scripts`,
-  `uv run mypy app tests`, `uv run lint-imports`, `uv run pytest -q`,
-  `uv audit`, and the locked `uv export` + `uvx pip-audit --require-hashes`
-  dependency audit. Ruff targets `py314` at line-length 100; mypy runs with
-  `check_untyped_defs`. `uv run lint-imports` enforces the `.importlinter`
-  layer ratchet (baselined violations only; new ones fail).
+  `uv run mypy app tests`, `uv run lint-imports`,
+  `uv run coverage run --branch --source=app -m pytest -q -m "not slow"
+  --junitxml=pytest-report.xml`, `uv run coverage json -o coverage.json`,
+  the ADR 0023 `Runtime budget`, `Diff coverage` and `New-test justification`
+  steps (see [`testing.md`](testing.md)), `uv audit`, and the locked
+  `uv export` + `uvx pip-audit --require-hashes` dependency audit. Ruff
+  targets `py314` at line-length 100; mypy runs with `check_untyped_defs`.
+  `uv run lint-imports` enforces the `.importlinter` layer ratchet (baselined
+  violations only; new ones fail). Slow-marked tests run in the nightly slow
+  lane (`uv run pytest -q -m slow`), not the PR lane.
 - **Test database:** real PostgreSQL 19 only - no SQLite, no `create_all`
   fallback, no skipped database tests. The test step reads
   `DISPATCH_TEST_DATABASE_URL`; when unset, `tools/verify.py` provisions a

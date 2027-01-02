@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ADR 0023 suite-health ratchets and baseline for Dispatch (DSP-5):
+  recorded a reproducible baseline (runtime, slowest tests, coverage and
+  critical-module mutation scores) in `docs/testing.md` and added enforced
+  PR runtime budget, slow lane (`@pytest.mark.slow` + nightly workflow),
+  quarantine owner/expiry policy, diff coverage, mutation-score floors,
+  invariants register, contract-surface-vs-test map and new-test
+  justification gate (`tests/suite_health.json`, `tools/check_*.py`,
+  `tools/run_mutation.py`), wired into CI and `tools/verify.py`.
 - Android Robolectric Compose/a11y gate and instrumented policy (DSP-6):
   `testDebugUnitTest` now runs JVM Robolectric Compose tests
   (`DispatchDomainUiTest`, `SetupScreenUiTest`, `HomeScreenUiTest`,

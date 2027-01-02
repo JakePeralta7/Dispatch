@@ -322,6 +322,7 @@ async def _metadata_differences(engine: AsyncEngine) -> list[Any]:
         return await conn.run_sync(_diff)
 
 
+@pytest.mark.slow
 async def test_upgrade_downgrade_and_upgrade_round_trip(
     empty_database: AsyncEngine, database_url: str
 ) -> None:

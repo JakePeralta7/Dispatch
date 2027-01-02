@@ -1048,6 +1048,7 @@ async def test_sender_redacts_the_capability_url_from_logs(caplog) -> None:
     assert f"{origin}/[redacted]" in caplog.text
 
 
+@pytest.mark.slow
 async def test_sender_times_out_on_a_slow_endpoint() -> None:
     async def slow(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:

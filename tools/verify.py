@@ -93,7 +93,15 @@ COMMANDS: list[tuple[str, ...]] = [
         'steps)"\n'
         'echo "$pg_bin" >> "$GITHUB_PATH"',
     ),
-    ("Test", "uv run pytest -q"),
+    (
+        "Test",
+        "uv run coverage run --branch --source=app -m pytest -q "
+        '-m "not slow" --junitxml=pytest-report.xml',
+    ),
+    ("Coverage report", "uv run coverage json -o coverage.json"),
+    ("Runtime budget", "uv run python tools/check_runtime_budget.py pytest-report.xml"),
+    ("Diff coverage", "uv run python tools/check_diff_coverage.py coverage.json"),
+    ("New-test justification", "uv run python tools/check_new_tests.py"),
     ("Vulnerability scan (uv audit)", "uv audit"),
     (
         "Audit dependencies",
