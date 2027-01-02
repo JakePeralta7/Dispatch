@@ -130,6 +130,13 @@ class TestCreateClient:
         assert captured["ca_bundle"] == "/etc/mcp-gateway/ca-bundle.pem"
 
     def test_create_client_wiring_default_no_ca_bundle(self, monkeypatch):
+        """Wires no custom CA bundle by default.
+
+        Behavior: create_client passes ca_bundle=None to create_transport when
+        settings omit a CA bundle.
+        Failure: a missing/implicit CA bundle would stop being forwarded and the
+        default TLS path could not be asserted or could regress silently.
+        """
         captured: dict[str, object] = {}
 
         def fake_transport(*, verify=True, limits=None, ca_bundle=None):
@@ -160,12 +167,24 @@ class TestCreateClient:
         assert DispatchClient(given).base_url == expected
 
     def test_empty_base_url_raises(self):
+        """Rejects an empty base URL.
+
+        Behavior: DispatchClient construction fails when base_url is blank.
+        Failure: an empty base URL could produce malformed request URLs.
+        """
         with pytest.raises(ValueError, match="base_url"):
             DispatchClient("  ")
 
 
 class TestCreateTransport:
     def test_default_returns_quoin_transport_without_custom_httpx_transport(self, monkeypatch):
+        """Keeps the default transport path unchanged.
+
+        Behavior: create_transport() with no ca_bundle constructs the quoin
+        HttpxSyncTransport without injecting a custom httpx transport.
+        Failure: the default path would start building a custom SSL/transport
+        stack and could change connection behavior for unconfigured deployments.
+        """
         captured: dict[str, object] = {}
 
         class FakeQuoinTransport:
@@ -184,12 +203,28 @@ class TestCreateTransport:
         assert captured == {}
 
     def test_verify_false_rejected(self):
+        """Rejects disabled TLS verification.
+
+        Behavior: create_transport(verify=False) raises ValueError.
+        Failure: callers could disable certificate verification and silently
+        weaken Dispatch API TLS.
+        """
         from dispatch_mcp.client import create_transport
 
         with pytest.raises(ValueError, match="verify=False is not supported"):
             create_transport(verify=False)
 
     def test_ca_bundle_builds_verifying_httpx_transport(self, monkeypatch, tmp_path):
+        """Builds a verifying transport for an explicit CA bundle.
+
+        Behavior: create_transport(ca_bundle=...) loads the configured PEM into
+        an SSLContext (CERT_REQUIRED, hostname checking on) and passes an
+        httpx.HTTPTransport using that context with quoin-default pool limits to
+        HttpxSyncTransport.
+        Failure: the configured gateway CA would be ignored or TLS verification
+        would be weakened/broken, causing self-signed private-CA calls to fail or
+        trust the wrong settings.
+        """
         import ssl
 
         ca_bundle = _make_test_ca_pem(tmp_path)
@@ -233,6 +268,13 @@ class TestCreateTransport:
         assert limits.keepalive_expiry == 30.0
 
     def test_ca_bundle_missing_path_raises_clear_error(self):
+        """Surfaces a missing configured CA bundle path.
+
+        Behavior: create_transport(ca_bundle=<missing>) raises an OS error from
+        SSL context loading instead of silently falling back.
+        Failure: a bad explicit CA path could be ignored and the client would
+        fall back to certifi/default trust unexpectedly.
+        """
         from dispatch_mcp.client import create_transport
 
         # ssl.create_default_context(cafile=...) raises FileNotFoundError for a

@@ -106,15 +106,35 @@ class TestLoadSettings:
         assert "super-secret" not in repr(settings)
 
     def test_ca_bundle_default_none(self):
+        """Defaults to no custom CA bundle.
+
+        Behavior: load_settings() leaves ca_bundle unset when no CA env vars are
+        configured.
+        Failure: a default custom CA path would be invented and change TLS trust.
+        """
         assert load_settings(base_env()).ca_bundle is None
 
     def test_ca_bundle_from_ssl_cert_file(self, tmp_path):
+        """Uses SSL_CERT_FILE as the gateway fallback.
+
+        Behavior: when DISPATCH_CA_BUNDLE is unset, load_settings() uses a valid
+        SSL_CERT_FILE path.
+        Failure: gateway-injected CA bundles would be ignored and private-CA
+        Dispatch endpoints would fail verification.
+        """
         bundle = tmp_path / "ca.pem"
         bundle.write_text("pem")
         s = load_settings(base_env(SSL_CERT_FILE=str(bundle)))
         assert s.ca_bundle == str(bundle)
 
     def test_ca_bundle_dispatch_override_wins(self, tmp_path):
+        """Prefers DISPATCH_CA_BUNDLE over SSL_CERT_FILE.
+
+        Behavior: when both env vars are set, load_settings() selects
+        DISPATCH_CA_BUNDLE.
+        Failure: the explicit Dispatch override would be ignored, preventing
+        targeted CA configuration when SSL_CERT_FILE is also present.
+        """
         override = tmp_path / "dispatch-ca.pem"
         fallback = tmp_path / "ssl-ca.pem"
         override.write_text("pem")
@@ -123,16 +143,35 @@ class TestLoadSettings:
         assert s.ca_bundle == str(override)
 
     def test_ca_bundle_blank_dispatch_falls_back_to_ssl_cert_file(self, tmp_path):
+        """Treats a blank override as unset.
+
+        Behavior: a blank DISPATCH_CA_BUNDLE falls back to a valid SSL_CERT_FILE.
+        Failure: empty-string env injection would block the standard gateway CA
+        fallback.
+        """
         fallback = tmp_path / "ssl-ca.pem"
         fallback.write_text("pem")
         s = load_settings(base_env(DISPATCH_CA_BUNDLE="  ", SSL_CERT_FILE=str(fallback)))
         assert s.ca_bundle == str(fallback)
 
     def test_ca_bundle_blank_values_default_to_none(self, tmp_path):
+        """Treats blank CA env vars as unconfigured.
+
+        Behavior: blank DISPATCH_CA_BUNDLE and SSL_CERT_FILE resolve to None.
+        Failure: empty strings would be treated as paths and cause confusing
+        validation/load behavior.
+        """
         s = load_settings(base_env(DISPATCH_CA_BUNDLE="", SSL_CERT_FILE="   "))
         assert s.ca_bundle is None
 
     def test_ca_bundle_missing_file_raises_naming_dispatch_var(self, tmp_path):
+        """Fails closed for a missing DISPATCH_CA_BUNDLE path.
+
+        Behavior: load_settings() raises RuntimeError naming DISPATCH_CA_BUNDLE
+        when its configured path is missing.
+        Failure: a bad explicit CA path could be silently ignored, leaving TLS
+        trust misconfigured.
+        """
         missing = tmp_path / "missing.pem"
         with pytest.raises(
             RuntimeError, match=r"DISPATCH_CA_BUNDLE.*does not exist or is not a file"
@@ -140,17 +179,38 @@ class TestLoadSettings:
             load_settings(base_env(DISPATCH_CA_BUNDLE=str(missing)))
 
     def test_ca_bundle_missing_file_raises_naming_ssl_cert_file(self, tmp_path):
+        """Fails closed for a missing SSL_CERT_FILE fallback path.
+
+        Behavior: load_settings() raises RuntimeError naming SSL_CERT_FILE when
+        the fallback path is missing.
+        Failure: a broken gateway-injected CA bundle path would be silently
+        ignored.
+        """
         missing = tmp_path / "missing.pem"
         with pytest.raises(RuntimeError, match=r"SSL_CERT_FILE.*does not exist or is not a file"):
             load_settings(base_env(SSL_CERT_FILE=str(missing)))
 
     def test_ca_bundle_directory_raises(self, tmp_path):
+        """Rejects a directory CA bundle path.
+
+        Behavior: load_settings() raises RuntimeError when the configured CA
+        bundle path is a directory, not a file.
+        Failure: a non-file path could pass loose validation and fail later with
+        a less actionable TLS error.
+        """
         with pytest.raises(
             RuntimeError, match=r"DISPATCH_CA_BUNDLE.*does not exist or is not a file"
         ):
             load_settings(base_env(DISPATCH_CA_BUNDLE=str(tmp_path)))
 
     def test_ca_bundle_rejects_missing_override_without_fallback(self, tmp_path):
+        """Does not fall back when an explicit override is invalid.
+
+        Behavior: an invalid DISPATCH_CA_BUNDLE raises even if SSL_CERT_FILE is a
+        valid file.
+        Failure: a broken explicit override would silently fall back to a
+        different CA bundle, hiding misconfiguration.
+        """
         # explicit override is configured but invalid => fail closed (no fallback)
         missing = tmp_path / "missing.pem"
         fallback = tmp_path / "ssl-ca.pem"
