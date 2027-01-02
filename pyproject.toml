@@ -11,7 +11,7 @@ requires-python = ">=3.14"
 # cannot enter the lock silently; raising a cap is a deliberate change.
 # (For 0.x packages the cap is <1, the next major boundary.)
 dependencies = [
-  "fastapi>=0.168.1,<1",
+  "fastapi>=0.170.4,<1",
   "uvicorn[standard]>=0.58.0,<1",
   "pydantic>=2.14.4,<3",
   "pydantic-settings>=2.16.3,<3",
@@ -21,7 +21,7 @@ dependencies = [
   "argon2-cffi>=25.1.0,<26",
   # Attachments land in a later task; declaring the parser now avoids a
   # lockfile-only churn then.
-  "python-multipart>=0.0.34,<1",
+  "python-multipart>=0.0.37,<1",
   # Same 0.26 line locked by Gateway/Plogger; serves process/platform/GC
   # collectors on a custom registry at /metrics (see app/metrics.py).
   "prometheus-client>=0.27.0,<1",
@@ -29,7 +29,7 @@ dependencies = [
   # OIDC protocol mechanics (discovery/token/JWKS/id_token/userinfo in
   # app/auth/oidc.py) come from Authlib, exact-pinned like Plogger's EAB-4
   # migration; Dispatch keeps only its state-cookie/session/provisioning glue.
-  "authlib==1.9.12",
+  "authlib==1.10.0",
   # OIDC provider calls (discovery/token/JWKS/userinfo in app/auth/oidc.py)
   # require httpx in shipped --no-dev images; tests also use it.
   "httpx>=0.28.1,<1",
@@ -72,9 +72,9 @@ dependencies = [
 dev = [
   "pytest>=9.2.0,<10",
   "pytest-asyncio>=1.5.0,<2",
-  "ruff>=0.17.6,<1",
-  "mypy>=2.4,<3",
-  "import-linter>=2.17,<3",
+  "ruff>=0.17.8,<1",
+  "mypy>=2.5.0,<3",
+  "import-linter>=2.18,<3",
   # Shared dev/CI tooling: Alembic expand/contract migration lint,
   # workflow/verify parity parsing, verify runner/PostgreSQL helpers,
   # deterministic OpenAPI export helpers, client/packaging checks and
