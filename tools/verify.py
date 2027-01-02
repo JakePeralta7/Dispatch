@@ -96,7 +96,7 @@ COMMANDS: list[tuple[str, ...]] = [
     (
         "Test",
         "uv run coverage run --branch --source=app -m pytest -q "
-        '-m "not slow" --junitxml=pytest-report.xml',
+        '-m "not slow" --junitxml=pytest-report.xml --durations=25',
     ),
     ("Coverage report", "uv run coverage json -o coverage.json"),
     ("Runtime budget", "uv run python tools/check_runtime_budget.py pytest-report.xml"),

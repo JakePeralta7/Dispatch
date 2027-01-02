@@ -487,7 +487,14 @@ async def test_scheduler_loop_reloads_settings_every_tick(
 
     async def fake_reload(factory, settings):
         reloads.append(settings.smtp_host)
-        return settings.model_copy(update={"smtp_host": f"host-{len(reloads)}"})
+        # Keep the tick interval at zero so the loop's sleep is deterministic
+        # instead of waiting the production default 15 s between ticks.
+        return settings.model_copy(
+            update={
+                "smtp_host": f"host-{len(reloads)}",
+                "scheduler_interval_seconds": 0,
+            }
+        )
 
     async def fake_held(connection):
         return True

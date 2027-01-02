@@ -112,6 +112,10 @@ def test_manifest_thresholds_invariants_and_mutation_floors_are_consistent() -> 
     assert 0 < ratchets["minimum_fast_lane_tests"] <= ratchets["soft_test_count_ceiling"]
     assert ratchets["soft_test_count_ceiling"] >= CONFIG["baseline"]["backend_full_suite_tests"]
     assert ratchets["maximum_skipped_tests"] >= 0
+    assert (
+        0 < CONFIG["baseline"]["fast_lane_seconds"] < ratchets["backend_pr_runtime_budget_seconds"]
+    )
+    assert CONFIG["baseline"]["fast_lane_passed"] >= ratchets["minimum_fast_lane_tests"]
     assert CONFIG["adr"] == "docs/decisions/0023-test-suite-right-sizing.md"
 
     categories = {entry["category"] for entry in CONFIG["invariants"]}
@@ -579,6 +583,9 @@ def test_documented_runtime_budget_matches_the_manifest() -> None:
     match = re.search(r"PR-lane runtime budget[^0-9]*(\d+)\s*s", text)
     assert match is not None, "docs/testing.md has no documented PR-lane runtime budget"
     assert int(match.group(1)) == CONFIG["ratchets"]["backend_pr_runtime_budget_seconds"]
+    cap = re.search(r"enforced per-test cap[^0-9]*(\d+)\s*s", text)
+    assert cap is not None, "docs/testing.md has no documented per-test cap"
+    assert int(cap.group(1)) == CONFIG["ratchets"]["per_test_call_cap_seconds"]
 
 
 def test_nightly_jobs_are_gated_to_their_own_schedules() -> None:

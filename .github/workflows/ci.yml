@@ -104,7 +104,7 @@ jobs:
       # ADR 0023: the PR lane excludes slow-marked tests (nightly slow lane)
       # and emits JUnit + coverage JSON for the runtime/diff-coverage ratchets.
       - name: Test
-        run: uv run coverage run --branch --source=app -m pytest -q -m "not slow" --junitxml=pytest-report.xml
+        run: uv run coverage run --branch --source=app -m pytest -q -m "not slow" --junitxml=pytest-report.xml --durations=25
       - name: Coverage report
         run: uv run coverage json -o coverage.json
       - name: Runtime budget
