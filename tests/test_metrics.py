@@ -256,7 +256,6 @@ async def test_domain_gauge_reflects_live_realtime_connections(client, app) -> N
         assert _gauge_value(await _scrape(client)) == 1.0
     finally:
         await manager.remove(connection)
-    await asyncio.sleep(0)  # let the cancelled sender task unwind
     assert _gauge_value(await _scrape(client)) == 0.0
 
 
@@ -524,8 +523,11 @@ async def test_duration_recorded_at_response_start_before_body() -> None:
     async def receive() -> Message:
         return {"type": "http.request", "body": b""}
 
+    started = asyncio.Event()
+
     async def send(message: Message) -> None:
-        pass
+        if message["type"] == "http.response.start":
+            started.set()
 
     middleware = _middleware(inner, templates=("/stream",))
     before = _histogram_count_value(
@@ -534,16 +536,7 @@ async def test_duration_recorded_at_response_start_before_body() -> None:
     task = asyncio.ensure_future(
         middleware({"type": "http", "method": "GET", "path": "/stream"}, receive, send)
     )
-    for _ in range(10):
-        if (
-            _histogram_count_value(
-                generate_latest(metrics.REGISTRY).decode(), method="GET", route="/stream"
-            )
-            - before
-            == 1
-        ):
-            break
-        await asyncio.sleep(0)
+    await asyncio.wait_for(started.wait(), timeout=5)
     # The observation exists while the body is still blocked: time to first
     # byte, not time to last body chunk.
     assert (

@@ -8,12 +8,11 @@ workspace-configured unit; capacities are weekly and prorated to bucket days.
 from __future__ import annotations
 
 import asyncio
-import time
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.auth.tokens import hash_token
 from app.errors import AppError
@@ -37,6 +36,7 @@ from tests.api_helpers import (
     create_seeded_project,
     create_user,
     create_workspace,
+    wait_for_lock_waiter,
 )
 from tests.auth_helpers import seed_setup_completed
 
@@ -1009,25 +1009,6 @@ async def test_workload_rows_and_task_lists_are_bounded(authed_client, db_sessio
 # --- concurrency, bounds and remaining gaps -------------------------------------
 
 
-async def _wait_for_lock(session_factory, table: str, max_wait: float = 15.0) -> None:
-    """Wait until some backend is blocked on *table* (a real, observed race)."""
-    deadline = time.monotonic() + max_wait
-    while time.monotonic() < deadline:
-        async with session_factory() as probe:
-            waiting = await probe.scalar(
-                text(
-                    "SELECT count(*) FROM pg_stat_activity "
-                    "WHERE wait_event_type = 'Lock' AND state = 'active' "
-                    "AND query ILIKE :pattern"
-                ),
-                {"pattern": f"%{table}%"},
-            )
-        if waiting:
-            return
-        await asyncio.sleep(0.02)
-    raise AssertionError(f"no statement waited on {table}")
-
-
 async def test_concurrent_first_settings_write_is_one_success_one_409(
     authed_client, db_session
 ) -> None:
@@ -1088,7 +1069,7 @@ async def test_blocked_first_settings_insert_conflicts_instead_of_500(
                 WorkloadSettingPatch(estimate_unit="hours", default_weekly_capacity=30, version=1),
             )
         )
-        await _wait_for_lock(session_factory, "workload_setting")
+        await wait_for_lock_waiter(session_factory, query_pattern="%workload_setting%")
         await holder.commit()
         with pytest.raises(AppError) as caught:
             await task
@@ -1127,7 +1108,7 @@ async def test_blocked_first_capacity_insert_conflicts_instead_of_500(
                 WorkloadCapacityPut(weekly_capacity=30),
             )
         )
-        await _wait_for_lock(session_factory, "workload_capacity")
+        await wait_for_lock_waiter(session_factory, query_pattern="%workload_capacity%")
         await holder.commit()
         with pytest.raises(AppError) as caught:
             await task

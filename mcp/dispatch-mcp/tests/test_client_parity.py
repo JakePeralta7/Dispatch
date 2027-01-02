@@ -15,7 +15,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-import respx
 
 from dispatch_mcp import operations, runtime
 from dispatch_mcp.client import DispatchClient
@@ -137,28 +136,8 @@ class TestRegistryParity:
         assert extension_ids <= mcp_ids
 
 
-class TestReturnShape:
-    """Group C: the public request contract through respx."""
-
-    @pytest.mark.parametrize(("status", "body", "expected"), RETURN_SHAPES, ids=RETURN_SHAPE_IDS)
-    @respx.mock
-    def test_request_returns_the_contract_shape(
-        self, status: int, body: Any, expected: Any
-    ) -> None:
-        route = respx.get(f"{BASE}/workspaces")
-        if body is None:
-            route.respond(status_code=status, text="")
-        else:
-            route.respond(status_code=status, json=body)
-        client = make_client()
-        try:
-            assert client.request("GET", "/workspaces") == expected
-        finally:
-            client.close()
-
-
 class TestClientContract:
-    """Group D: the facade contract on the single dispatch-client backend."""
+    """Group C: the facade contract on the single dispatch-client backend."""
 
     @pytest.mark.parametrize(("status", "body", "expected"), RETURN_SHAPES, ids=RETURN_SHAPE_IDS)
     def test_request_return_shapes(self, status: int, body: Any, expected: Any) -> None:

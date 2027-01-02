@@ -1048,14 +1048,15 @@ async def test_sender_redacts_the_capability_url_from_logs(caplog) -> None:
     assert f"{origin}/[redacted]" in caplog.text
 
 
-@pytest.mark.slow
 async def test_sender_times_out_on_a_slow_endpoint() -> None:
+    release = asyncio.Event()
+
     async def slow(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             await _read_http_request(reader)
             writer.write(b"HTTP/1.1 201 Created\r\nContent-Length: 100\r\n\r\n")
             await writer.drain()
-            await asyncio.sleep(2)  # never sends the body
+            await release.wait()  # never sends the body while the client waits
         except ConnectionError, asyncio.CancelledError:
             pass
         finally:
@@ -1068,6 +1069,7 @@ async def test_sender_times_out_on_a_slow_endpoint() -> None:
             await http_push_sender(1)(endpoint, {}, b"payload")
         elapsed = time.monotonic() - started
     finally:
+        release.set()
         await _close(server)
 
     assert elapsed < 5

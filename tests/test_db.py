@@ -194,7 +194,7 @@ async def _wait_for_advisory_waiter(engine: AsyncEngine) -> None:
                 return
             if time.monotonic() >= deadline:
                 raise AssertionError("timed out waiting for an advisory-lock waiter")
-            await asyncio.sleep(0.01)
+            await asyncio.sleep(0)
 
 
 async def test_concurrent_startup_migrations_serialise_on_advisory_lock(

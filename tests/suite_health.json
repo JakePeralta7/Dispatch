@@ -83,12 +83,7 @@
     "tests": [
       "tests/test_backup.py::test_real_postgres_backup_restore_round_trip",
       "tests/test_backup.py::test_real_unstamped_database_fails_closed",
-      "tests/test_goals.py::test_concurrent_goal_writes_serialize_version_and_links",
-      "tests/test_goals.py::test_concurrent_portfolio_writes_serialize",
-      "tests/test_migrations.py::test_upgrade_downgrade_and_upgrade_round_trip",
-      "tests/test_time_tracking.py::test_entry_write_waits_for_timesheet_lock_and_returns_conflict",
-      "tests/test_time_tracking.py::test_submit_waits_for_entry_lock_and_reads_locked_entries",
-      "tests/test_web_push.py::test_sender_times_out_on_a_slow_endpoint"
+      "tests/test_migrations.py::test_upgrade_downgrade_and_upgrade_round_trip"
     ]
   },
   "quarantine": [],

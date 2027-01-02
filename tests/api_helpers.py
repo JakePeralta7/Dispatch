@@ -7,8 +7,11 @@ that no endpoint would produce.
 
 from __future__ import annotations
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+import asyncio
+import time
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import (
     Board,
@@ -205,3 +208,42 @@ async def create_task(
     db.add(task)
     await db.commit()
     return task
+
+
+async def wait_for_lock_waiter(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    query_pattern: str | None = None,
+    min_count: int = 1,
+    max_wait: float = 15.0,
+) -> None:
+    """Wait until PostgreSQL observes ``min_count`` blocked backends.
+
+    Polls the real lock state (``pg_locks`` or ``pg_stat_activity`` filtered
+    by ``query_pattern``) instead of sleeping a fixed interval, so a test can
+    release a blocker only after the competing request actually waits.
+    """
+    deadline = time.monotonic() + max_wait
+    while True:
+        async with session_factory() as probe:
+            if query_pattern is None:
+                waiting = await probe.scalar(
+                    text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                )
+            else:
+                waiting = await probe.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE wait_event_type = 'Lock' AND state = 'active' "
+                        "AND query ILIKE :pattern"
+                    ),
+                    {"pattern": query_pattern},
+                )
+        if int(waiting or 0) >= min_count:
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError(
+                f"timed out waiting for {min_count} lock waiter(s)"
+                + (f" matching {query_pattern!r}" if query_pattern else "")
+            )
+        await asyncio.sleep(0)

@@ -184,6 +184,9 @@ async def test_check_database_does_not_swallow_cancellation() -> None:
     # On py3.14 ``asyncio.CancelledError`` is a ``BaseException``, so the
     # probe's ``except Exception`` must let cancellation (and with it the
     # ``wait_for`` timeout) propagate instead of reporting a result.
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
     class SlowConnection:
         async def __aenter__(self) -> SlowConnection:
             return self
@@ -192,14 +195,15 @@ async def test_check_database_does_not_swallow_cancellation() -> None:
             return None
 
         async def execute(self, *args: Any) -> None:
-            await asyncio.sleep(60)
+            entered.set()
+            await release.wait()
 
     class SlowEngine:
         def connect(self) -> SlowConnection:
             return SlowConnection()
 
     task = asyncio.create_task(main_module._check_database(cast(AsyncEngine, SlowEngine())))
-    await asyncio.sleep(0.05)
+    await asyncio.wait_for(entered.wait(), timeout=5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

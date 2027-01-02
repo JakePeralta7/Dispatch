@@ -36,7 +36,6 @@ OPENAPI_ENTRYPOINT = ROOT / "app" / "__main__.py"
 OPENAPI_FRESHNESS_TEST = ROOT / "tests" / "test_openapi_freshness.py"
 CLIENT_DIR = ROOT / "clients" / "python"
 CLIENT_GENERATE_SCRIPT = CLIENT_DIR / "scripts" / "generate_models.py"
-CLIENT_CONTRACT_SCRIPT = CLIENT_DIR / "scripts" / "check_openapi_contract.py"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PUBLISH_CLIENT_WORKFLOW = ROOT / ".github" / "workflows" / "publish-dispatch-client.yml"
 CONFTEST = ROOT / "tests" / "conftest.py"
@@ -375,7 +374,13 @@ def test_openapi_export_delegates_render_check_to_shared_package(
     capsys.readouterr()
 
 
-def test_client_scripts_delegate_generic_helpers_to_shared_package() -> None:
+def test_client_generate_script_delegates_generic_helpers_to_shared_package() -> None:
+    """Behavior: the client model generator keeps only Dispatch policy.
+
+    Failure: a generic generator/ruff/command helper is reimplemented locally
+    instead of delegating to quoin-devtools (the contract script is covered by
+    the client suite's own delegation ratchet).
+    """
     generate = CLIENT_GENERATE_SCRIPT.read_text(encoding="utf-8")
     assert "from quoin_devtools.client import" in generate
     for duplicate in (
@@ -385,17 +390,6 @@ def test_client_scripts_delegate_generic_helpers_to_shared_package() -> None:
         "datamodel_code_generator",
     ):
         assert duplicate not in generate, duplicate
-
-    contract = CLIENT_CONTRACT_SCRIPT.read_text(encoding="utf-8")
-    assert "from quoin_devtools.client import" in contract
-    for duplicate in (
-        "class ContractReport",
-        "def _normalize",
-        "def _schema_index",
-        "def _resolve_ref",
-        "def _declared_path_parameters",
-    ):
-        assert duplicate not in contract, duplicate
 
 
 def test_client_wheel_checks_use_shared_distribution_cli() -> None:

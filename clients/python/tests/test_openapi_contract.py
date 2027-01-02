@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
-import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -50,25 +49,7 @@ def check(registry_: OperationRegistry, snapshot_: dict[str, Any]):
     return contract.check_contract(registry_, snapshot_)
 
 
-# -- the real snapshot ---------------------------------------------------------
-
-
-def test_real_snapshot_has_no_failures(registry, snapshot) -> None:
-    report = check(registry, snapshot)
-    assert report.failures == []
-    assert report.registered == len(registry)
-
-
-def test_script_exits_zero_against_the_committed_snapshot() -> None:
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=PROJECT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "0 failure(s)" in result.stdout
+# -- the CLI failure path (the committed-snapshot gate is the CI script step) --
 
 
 def test_main_returns_1_for_a_broken_snapshot(tmp_path: Path, snapshot: dict[str, Any]) -> None:

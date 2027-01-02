@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, update
 
 from app.models import Board, Task, TaskStatus, Workspace, utcnow
 from app.ordering import initial_key
@@ -17,6 +17,7 @@ from tests.api_helpers import (
     create_task,
     create_user,
     create_workspace,
+    wait_for_lock_waiter,
 )
 
 
@@ -400,15 +401,6 @@ async def test_status_category_change_resyncs_completed_at(authed_client, db_ses
     assert subtask.completed_at is None
 
 
-async def _wait_for_lock_wait(session_factory) -> None:
-    while True:
-        async with session_factory() as probe:
-            waiting = await probe.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
-        if waiting:
-            return
-        await asyncio.sleep(0)
-
-
 async def test_concurrent_default_creates_leave_exactly_one_default(
     authed_client, db_session, session_factory
 ) -> None:
@@ -450,7 +442,7 @@ async def test_concurrent_default_creates_leave_exactly_one_default(
                     json={"name": "Endpoint Default", "category": "todo", "is_default": True},
                 )
             )
-            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await wait_for_lock_waiter(session_factory)
             await holder.commit()
             response = await asyncio.wait_for(pending, timeout=15)
             assert response.status_code == 201, response.text
@@ -486,7 +478,7 @@ async def test_concurrent_default_creates_leave_exactly_one_default(
                     json={"name": "Endpoint Board", "is_default": True},
                 )
             )
-            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await wait_for_lock_waiter(session_factory)
             await holder.commit()
             response = await asyncio.wait_for(pending, timeout=15)
             assert response.status_code == 201, response.text

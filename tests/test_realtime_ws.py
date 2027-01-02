@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import threading
-import time
 import warnings
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -321,18 +320,23 @@ async def test_disconnect_cleans_up_connection(app, db_session) -> None:
     env = await _seed_env(db_session)
 
     def scenario(client: TestClient) -> None:
+        manager = app.state.ws_manager
+        original_remove = manager.remove
+        removed = threading.Event()
+
+        async def tracking_remove(connection: Connection) -> None:
+            await original_remove(connection)
+            removed.set()
+
+        manager.remove = tracking_remove
         _login(client, "rt-owner")
         ticket = _mint_ticket(client)
         with ExitStack() as stack:
             ws = _connect(stack, client, ticket)
             assert _subscribe(ws, env.project.id)["type"] == "subscribed"
-            assert app.state.ws_manager.connection_count == 1
-        # Bounded poll: the portal processes the close asynchronously.
-        deadline = time.monotonic() + FRAME_TIMEOUT_SECONDS
-        while app.state.ws_manager.connection_count != 0:
-            assert time.monotonic() < deadline, "connection leaked after disconnect"
-            client.get("/api/v1/healthz")
-            time.sleep(0.01)
+            assert manager.connection_count == 1
+        assert removed.wait(FRAME_TIMEOUT_SECONDS), "connection leaked after disconnect"
+        assert manager.connection_count == 0
 
     await _run_scenario(app, scenario)
 
@@ -482,11 +486,20 @@ class _BlockingWebSocket:
         self.sent: list[dict[str, Any]] = []
         self.gate = asyncio.Event()
         self.entered = asyncio.Event()
+        self._sent_condition = asyncio.Condition()
 
     async def send_json(self, frame: dict[str, Any]) -> None:
         self.entered.set()
         await self.gate.wait()
         self.sent.append(frame)
+        async with self._sent_condition:
+            self._sent_condition.notify_all()
+
+    async def wait_for_sent(self, count: int, max_wait: float = 5.0) -> None:
+        async with self._sent_condition:
+            await asyncio.wait_for(
+                self._sent_condition.wait_for(lambda: len(self.sent) >= count), timeout=max_wait
+            )
 
 
 async def test_queue_overflow_yields_single_resync_required(db_session, session_factory) -> None:
@@ -516,12 +529,7 @@ async def test_queue_overflow_yields_single_resync_required(db_session, session_
         for activity_id in (2, 3, 4, 5):
             await manager.publish(event(activity_id))
         fake.gate.set()
-        for _ in range(1000):
-            if len(fake.sent) >= 3:
-                break
-            await asyncio.sleep(0)
-        else:  # pragma: no cover - bounded wait exhausted
-            raise AssertionError(f"expected 3 sent frames, got {fake.sent!r}")
+        await fake.wait_for_sent(3)
         assert fake.sent[0]["type"] == "activity"
         assert fake.sent[0]["activity_id"] == 1
         assert fake.sent[1] == {
@@ -571,12 +579,7 @@ async def test_queue_overflow_resyncs_every_affected_project(db_session, session
         # resync both the triggering project (A) and the cleared one (B).
         await manager.publish(event(4, env.project.id))
         fake.gate.set()
-        for _ in range(1000):
-            if len(fake.sent) >= 3:
-                break
-            await asyncio.sleep(0)
-        else:  # pragma: no cover - bounded wait exhausted
-            raise AssertionError(f"expected 3 sent frames, got {fake.sent!r}")
+        await fake.wait_for_sent(3)
         assert fake.sent[0]["type"] == "activity"
         assert fake.sent[0]["activity_id"] == 1
         assert fake.sent[0]["project_id"] == project_b.id
@@ -592,12 +595,7 @@ async def test_queue_overflow_resyncs_every_affected_project(db_session, session
         assert sorted(f["project_id"] for f in resyncs) == sorted([env.project.id, project_b.id])
         # Normal delivery resumes after the overflow for either project.
         await manager.publish(event(5, env.project.id))
-        for _ in range(1000):
-            if len(fake.sent) >= 4:
-                break
-            await asyncio.sleep(0)
-        else:  # pragma: no cover - bounded wait exhausted
-            raise AssertionError(f"expected delivery to resume, got {fake.sent!r}")
+        await fake.wait_for_sent(4)
         assert fake.sent[3]["type"] == "activity"
         assert fake.sent[3]["activity_id"] == 5
         assert fake.sent[3]["project_id"] == env.project.id
@@ -618,12 +616,7 @@ async def test_overflow_resync_survives_queue_full_of_control_frames() -> None:
         )
         assert accepted is False
         connection.start_sender()
-        for _ in range(1000):
-            if len(fake.sent) >= 2:
-                break
-            await asyncio.sleep(0)
-        else:  # pragma: no cover - bounded wait exhausted
-            raise AssertionError(f"expected 2 sent frames, got {fake.sent!r}")
+        await fake.wait_for_sent(2)
         # The oldest pong made room; the resync frame survived intact.
         assert fake.sent == [
             {"type": "pong"},
@@ -646,6 +639,15 @@ async def test_session_revocation_terminates_socket_on_next_publish(app, db_sess
     env = await _seed_env(db_session)
 
     def scenario(client: TestClient) -> None:
+        manager = app.state.ws_manager
+        original_remove = manager.remove
+        removed = threading.Event()
+
+        async def tracking_remove(connection: Connection) -> None:
+            await original_remove(connection)
+            removed.set()
+
+        manager.remove = tracking_remove
         with ExitStack() as stack:
             _login(client, "rt-member")
             ws_member = _connect(stack, client, _mint_ticket(client))
@@ -674,12 +676,8 @@ async def test_session_revocation_terminates_socket_on_next_publish(app, db_sess
             assert control_frame["type"] == "activity"
             assert control_frame["verb"] == "task.created"
             _expect_disconnect(ws_member, 4401)
-
-            deadline = time.monotonic() + FRAME_TIMEOUT_SECONDS
-            while app.state.ws_manager.connection_count != 1:
-                assert time.monotonic() < deadline, "dead socket was not cleaned up"
-                client.get("/api/v1/healthz")
-                time.sleep(0.01)
+            assert removed.wait(FRAME_TIMEOUT_SECONDS), "dead socket was not cleaned up"
+            assert manager.connection_count == 1
 
     await _run_scenario(app, scenario)
 

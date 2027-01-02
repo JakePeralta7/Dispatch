@@ -381,12 +381,15 @@ async def test_retention_loop_retries_after_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     calls = 0
+    three_calls = asyncio.Event()
 
     async def flaky(factory: async_sessionmaker[AsyncSession], **kwargs: object) -> RetentionResult:
         nonlocal calls
         calls += 1
         if calls == 1:
             raise RuntimeError("boom")
+        if calls >= 3:
+            three_calls.set()
         return RetentionResult()
 
     monkeypatch.setattr("app.retention.run_retention_sweep", flaky)
@@ -401,10 +404,7 @@ async def test_retention_loop_retries_after_failure(
     )
     try:
         with caplog.at_level(logging.ERROR, logger="dispatch.retention"):
-            for _ in range(200):
-                if calls >= 3:
-                    break
-                await asyncio.sleep(0.01)
+            await asyncio.wait_for(three_calls.wait(), timeout=5)
     finally:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

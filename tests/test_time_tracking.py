@@ -24,6 +24,7 @@ from tests.api_helpers import (
     create_seeded_project,
     create_user,
     create_workspace,
+    wait_for_lock_waiter,
 )
 
 
@@ -787,7 +788,6 @@ async def test_can_edit_flag_uses_effective_project_role(authed_client, db_sessi
         assert read.json()["can_edit"] is False
 
 
-@pytest.mark.slow
 async def test_entry_write_waits_for_timesheet_lock_and_returns_conflict(
     authed_client, db_session, session_factory
 ) -> None:
@@ -818,7 +818,7 @@ async def test_entry_write_waits_for_timesheet_lock_and_returns_conflict(
                     json={"work_date": week.isoformat(), "duration_seconds": 60},
                 )
             )
-            await asyncio.sleep(0.2)
+            await wait_for_lock_waiter(session_factory, query_pattern="%pg_advisory_xact_lock%")
             assert not pending.done(), "entry write did not wait for the week lock"
             await locker.commit()
         response = await pending
@@ -836,7 +836,6 @@ async def test_entry_write_waits_for_timesheet_lock_and_returns_conflict(
         assert rows == []
 
 
-@pytest.mark.slow
 async def test_submit_waits_for_entry_lock_and_reads_locked_entries(
     authed_client, db_session, session_factory
 ) -> None:
@@ -870,7 +869,7 @@ async def test_submit_waits_for_entry_lock_and_reads_locked_entries(
                     json={},
                 )
             )
-            await asyncio.sleep(0.2)
+            await wait_for_lock_waiter(session_factory, query_pattern="%pg_advisory_xact_lock%")
             assert not pending.done(), "submit did not wait for the week lock"
             await locker.commit()
         response = await pending

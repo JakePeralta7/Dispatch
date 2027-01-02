@@ -555,11 +555,12 @@ reason = "fixture-only shipped revision simulated for the registry tests"
 """
 
 
-def test_existence_guarded_drop_column_via_inspector_helper_passes(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        _GUARDED_HELPER
-        + """
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(
+            _GUARDED_HELPER
+            + """
 _COLUMNS = ("source_mbid", "source_artist_mbid")
 
 
@@ -571,14 +572,10 @@ def upgrade() -> None:
         if column in existing:
             op.drop_column(_TABLE, column)
 """,
-    )
-    assert issues == []
-
-
-def test_existence_guarded_drop_column_inline_inspector_passes(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
+            id="inspector-helper",
+        ),
+        pytest.param(
+            """
 import sqlalchemy as sa
 
 
@@ -588,73 +585,81 @@ def upgrade() -> None:
     if "source_mbid" in existing:
         op.drop_column("sync_run_tracks", "source_mbid")
 """,
-    )
-    assert issues == []
-
-
-def test_existence_guarded_drop_column_early_exit_passes(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        _GUARDED_HELPER
-        + """
+            id="inline-inspector",
+        ),
+        pytest.param(
+            _GUARDED_HELPER
+            + """
 def upgrade() -> None:
     existing = _existing_columns()
     if existing is None or "source_mbid" not in existing:
         return
     op.drop_column(_TABLE, "source_mbid")
 """,
-    )
-    assert issues == []
+            id="early-exit",
+        ),
+        pytest.param(
+            """
+import sqlalchemy as sa
 
 
-def test_drop_column_guarded_by_unrelated_flag_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
+def _existing_columns(table: str) -> set[str]:
+    inspector = sa.inspect(op.get_bind())
+    return {column["name"] for column in inspector.get_columns(table)}
+
+
+def upgrade() -> None:
+    existing = _existing_columns("sync_run_tracks")
+    if "source_mbid" in existing:
+        op.drop_column("sync_run_tracks", "source_mbid")
+""",
+            id="helper-correct-table",
+        ),
+    ],
+)
+def test_existence_guarded_drop_column_passes(tmp_path: Path, body: str) -> None:
+    """Behavior: column-existence guards around destructive drops are recognized.
+
+    Failure: a guarded drop is flagged, or a correct-table helper is rejected.
+    """
+    assert _lint_fixture(tmp_path, body) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(
+            """
 def upgrade() -> None:
     flag = True
     if flag:
         op.drop_column("agents", "legacy")
 """,
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_drop_column_wrong_polarity_guard_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        _GUARDED_HELPER
-        + """
+            id="unrelated-flag",
+        ),
+        pytest.param(
+            _GUARDED_HELPER
+            + """
 def upgrade() -> None:
     existing = _existing_columns()
     if "source_mbid" not in existing:
         op.drop_column(_TABLE, "source_mbid")
 """,
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_drop_column_table_present_guard_still_fails(tmp_path: Path) -> None:
-    # A guard proving only that the table/set exists (not that this column
-    # does) must not exempt the drop: precision of the recognition.
-    issues = _lint_fixture(
-        tmp_path,
-        _GUARDED_HELPER
-        + """
+            id="wrong-polarity",
+        ),
+        pytest.param(
+            _GUARDED_HELPER
+            + """
 def upgrade() -> None:
     existing = _existing_columns()
     if existing is None:
         return
     op.drop_column(_TABLE, "source_mbid")
 """,
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_drop_column_mismatched_column_guard_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
+            id="table-present-only",
+        ),
+        pytest.param(
+            """
 import sqlalchemy as sa
 
 
@@ -664,14 +669,10 @@ def upgrade() -> None:
     if "other_column" in existing:
         op.drop_column("sync_run_tracks", "source_mbid")
 """,
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_drop_column_guarded_by_non_inspector_helper_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
+            id="mismatched-column",
+        ),
+        pytest.param(
+            """
 def _existing_columns() -> set[str]:
     return {"source_mbid"}
 
@@ -681,8 +682,113 @@ def upgrade() -> None:
     if "source_mbid" in existing:
         op.drop_column("sync_run_tracks", "source_mbid")
 """,
-    )
-    assert _codes(issues) == ["MIG001"]
+            id="non-inspector-helper",
+        ),
+        pytest.param(
+            """
+import sqlalchemy as sa
+
+
+def upgrade() -> None:
+    inspector = sa.inspect(op.get_bind())
+    existing = {name for name in inspector.get_table_names()}
+    if "source_mbid" in existing:
+        op.drop_column("sync_run_tracks", "source_mbid")
+""",
+            id="non-column-container",
+        ),
+        pytest.param(
+            """
+import sqlalchemy as sa
+
+
+def upgrade() -> None:
+    inspector = sa.inspect(op.get_bind())
+    existing = inspector
+    if "source_mbid" in existing:
+        op.drop_column("sync_run_tracks", "source_mbid")
+""",
+            id="bare-inspector-object",
+        ),
+        pytest.param(
+            _GUARDED_HELPER
+            + """
+def upgrade() -> None:
+    if "source_mbid" in existing:
+        op.drop_column(_TABLE, "source_mbid")
+    existing = _existing_columns()
+""",
+            id="assignment-after-guard",
+        ),
+        pytest.param(
+            _GUARDED_HELPER
+            + """
+def upgrade() -> None:
+    existing = _existing_columns()
+    existing = {"source_mbid"}
+    if "source_mbid" in existing:
+        op.drop_column(_TABLE, "source_mbid")
+""",
+            id="reassigned-to-literal",
+        ),
+        pytest.param(
+            """
+import sqlalchemy as sa
+
+_TABLE = "sync_run_tracks"
+
+
+def _existing_columns() -> set[str]:
+    inspector = sa.inspect(op.get_bind())
+    inspector.get_columns(_TABLE)
+    return {"source_mbid"}
+
+
+def upgrade() -> None:
+    existing = _existing_columns()
+    if "source_mbid" in existing:
+        op.drop_column(_TABLE, "source_mbid")
+""",
+            id="dead-code-helper",
+        ),
+        pytest.param(
+            """
+import sqlalchemy as sa
+
+
+def upgrade() -> None:
+    inspector = sa.inspect(op.get_bind())
+    existing = {column["name"] for column in inspector.get_columns("other_table")}
+    if "source_mbid" in existing:
+        op.drop_column("sync_run_tracks", "source_mbid")
+""",
+            id="wrong-table-inline",
+        ),
+        pytest.param(
+            """
+import sqlalchemy as sa
+
+
+def _existing_columns(table: str) -> set[str]:
+    inspector = sa.inspect(op.get_bind())
+    return {column["name"] for column in inspector.get_columns(table)}
+
+
+def upgrade() -> None:
+    existing = _existing_columns("other_table")
+    if "source_mbid" in existing:
+        op.drop_column("sync_run_tracks", "source_mbid")
+""",
+            id="wrong-table-helper",
+        ),
+    ],
+)
+def test_existence_guard_precision_failures(tmp_path: Path, body: str) -> None:
+    """Behavior: only a proven column-existence guard exempts a destructive drop.
+
+    Failure: an unrelated, inverted, wrong-table or non-inspector guard hides MIG001.
+    """
+    assert _codes(_lint_fixture(tmp_path, body)) == ["MIG001"]
 
 
 def test_existence_guarded_create_index_still_fails_mig009(tmp_path: Path) -> None:
@@ -741,29 +847,48 @@ def upgrade() -> None:
     assert _codes(issues) == ["EXEMPTION"]
 
 
-def test_exemption_for_wrong_rule_does_not_suppress_and_is_stale(tmp_path: Path) -> None:
-    _write_exemptions(
-        tmp_path,
-        _REGISTRY_DROP.replace('rule = "MIG001"', 'rule = "MIG002"'),
-    )
-    issues = _lint_fixture(
-        tmp_path,
-        """
-def upgrade() -> None:
-    op.drop_column("agents", "legacy")
-""",
-    )
-    assert _codes(issues) == ["EXEMPTION", "MIG001"]
-
-
-def test_exemption_registry_blank_reason_fails(tmp_path: Path) -> None:
-    _write_exemptions(
-        tmp_path,
-        _REGISTRY_DROP.replace(
-            'reason = "fixture-only shipped revision simulated for the registry tests"',
-            'reason = ""',
+@pytest.mark.parametrize(
+    ("exemptions", "expected"),
+    [
+        pytest.param(
+            _REGISTRY_DROP.replace('rule = "MIG001"', 'rule = "MIG002"'),
+            ["EXEMPTION", "MIG001"],
+            id="wrong-rule",
         ),
-    )
+        pytest.param(
+            _REGISTRY_DROP.replace(
+                'reason = "fixture-only shipped revision simulated for the registry tests"',
+                'reason = ""',
+            ),
+            ["EXEMPTION", "MIG001"],
+            id="blank-reason",
+        ),
+        pytest.param(
+            _REGISTRY_DROP + "\n" + _REGISTRY_DROP,
+            ["EXEMPTION"],
+            id="duplicate-entry",
+        ),
+        pytest.param(
+            _REGISTRY_DROP.replace('rule = "MIG001"', 'rule = "MIG999"'),
+            ["EXEMPTION", "MIG001"],
+            id="unknown-rule",
+        ),
+        pytest.param(
+            "[[exemptions]\nfile = \n",
+            ["EXEMPTION", "MIG001"],
+            id="malformed-toml",
+        ),
+    ],
+)
+def test_invalid_exemption_registries_fail(
+    tmp_path: Path, exemptions: str, expected: list[str]
+) -> None:
+    """Behavior: malformed or mismatched exemption registries fail closed.
+
+    Failure: a wrong-rule, reasonless, duplicate or malformed registry entry
+    suppresses a violation or escapes its own EXEMPTION error.
+    """
+    _write_exemptions(tmp_path, exemptions)
     issues = _lint_fixture(
         tmp_path,
         """
@@ -771,46 +896,7 @@ def upgrade() -> None:
     op.drop_column("agents", "legacy")
 """,
     )
-    assert _codes(issues) == ["EXEMPTION", "MIG001"]
-
-
-def test_exemption_registry_duplicate_entry_fails(tmp_path: Path) -> None:
-    _write_exemptions(tmp_path, _REGISTRY_DROP + "\n" + _REGISTRY_DROP)
-    issues = _lint_fixture(
-        tmp_path,
-        """
-def upgrade() -> None:
-    op.drop_column("agents", "legacy")
-""",
-    )
-    assert _codes(issues) == ["EXEMPTION"]
-
-
-def test_exemption_registry_unknown_rule_fails(tmp_path: Path) -> None:
-    _write_exemptions(
-        tmp_path,
-        _REGISTRY_DROP.replace('rule = "MIG001"', 'rule = "MIG999"'),
-    )
-    issues = _lint_fixture(
-        tmp_path,
-        """
-def upgrade() -> None:
-    op.drop_column("agents", "legacy")
-""",
-    )
-    assert _codes(issues) == ["EXEMPTION", "MIG001"]
-
-
-def test_exemption_registry_malformed_toml_fails(tmp_path: Path) -> None:
-    _write_exemptions(tmp_path, "[[exemptions]\nfile = \n")
-    issues = _lint_fixture(
-        tmp_path,
-        """
-def upgrade() -> None:
-    op.drop_column("agents", "legacy")
-""",
-    )
-    assert _codes(issues) == ["EXEMPTION", "MIG001"]
+    assert _codes(issues) == expected
 
 
 def test_explicit_exemptions_path_is_applied(tmp_path: Path) -> None:
@@ -836,149 +922,3 @@ def test_real_registry_covers_only_expected_shipped_revisions() -> None:
     assert all(
         isinstance(entry["reason"], str) and entry["reason"].strip() for entry in data["exemptions"]
     )
-
-
-def test_non_column_container_from_get_table_names_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
-import sqlalchemy as sa
-
-
-def upgrade() -> None:
-    inspector = sa.inspect(op.get_bind())
-    existing = {name for name in inspector.get_table_names()}
-    if "source_mbid" in existing:
-        op.drop_column("sync_run_tracks", "source_mbid")
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_bare_inspector_object_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
-import sqlalchemy as sa
-
-
-def upgrade() -> None:
-    inspector = sa.inspect(op.get_bind())
-    existing = inspector
-    if "source_mbid" in existing:
-        op.drop_column("sync_run_tracks", "source_mbid")
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_assignment_after_guard_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        _GUARDED_HELPER
-        + """
-def upgrade() -> None:
-    if "source_mbid" in existing:
-        op.drop_column(_TABLE, "source_mbid")
-    existing = _existing_columns()
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_reassigned_to_literal_before_guard_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        _GUARDED_HELPER
-        + """
-def upgrade() -> None:
-    existing = _existing_columns()
-    existing = {"source_mbid"}
-    if "source_mbid" in existing:
-        op.drop_column(_TABLE, "source_mbid")
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_dead_code_helper_returning_literal_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
-import sqlalchemy as sa
-
-_TABLE = "sync_run_tracks"
-
-
-def _existing_columns() -> set[str]:
-    inspector = sa.inspect(op.get_bind())
-    inspector.get_columns(_TABLE)
-    return {"source_mbid"}
-
-
-def upgrade() -> None:
-    existing = _existing_columns()
-    if "source_mbid" in existing:
-        op.drop_column(_TABLE, "source_mbid")
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_wrong_table_inline_guard_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
-import sqlalchemy as sa
-
-
-def upgrade() -> None:
-    inspector = sa.inspect(op.get_bind())
-    existing = {column["name"] for column in inspector.get_columns("other_table")}
-    if "source_mbid" in existing:
-        op.drop_column("sync_run_tracks", "source_mbid")
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_wrong_table_via_helper_still_fails(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
-import sqlalchemy as sa
-
-
-def _existing_columns(table: str) -> set[str]:
-    inspector = sa.inspect(op.get_bind())
-    return {column["name"] for column in inspector.get_columns(table)}
-
-
-def upgrade() -> None:
-    existing = _existing_columns("other_table")
-    if "source_mbid" in existing:
-        op.drop_column("sync_run_tracks", "source_mbid")
-""",
-    )
-    assert _codes(issues) == ["MIG001"]
-
-
-def test_helper_with_correct_table_argument_passes(tmp_path: Path) -> None:
-    issues = _lint_fixture(
-        tmp_path,
-        """
-import sqlalchemy as sa
-
-
-def _existing_columns(table: str) -> set[str]:
-    inspector = sa.inspect(op.get_bind())
-    return {column["name"] for column in inspector.get_columns(table)}
-
-
-def upgrade() -> None:
-    existing = _existing_columns("sync_run_tracks")
-    if "source_mbid" in existing:
-        op.drop_column("sync_run_tracks", "source_mbid")
-""",
-    )
-    assert issues == []

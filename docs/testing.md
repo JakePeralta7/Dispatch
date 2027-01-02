@@ -48,18 +48,21 @@ CI/verify emit `--durations=25` for future slowest-test ranking. The remaining
 full-suite/slow-lane slowest-ranking follow-up is **not yet queued** because
 the gateway was unreachable; the orchestrator will create it when reachable
 (revisit by **2027-01-16**). Slow-lane candidates were selected from fixed
-sleeps and real PostgreSQL 19 round-trip tests:
+round-trip tests. After the DSP-7 timing cleanup replaced fixed goal/time-tracking
+lock waits with observed `pg_locks` gates and the web-push server sleep with an
+event, those five tests run sub-second locally (except the bounded 1 s push
+timeout) and moved back to the PR fast lane; only real PG round-trip tests stay
+in the nightly slow lane:
 
 | Test | Selection signal |
 | --- | --- |
 | `tests/test_backup.py::test_real_postgres_backup_restore_round_trip` | slow-lane candidate (real PG dump/restore round-trip) |
 | `tests/test_backup.py::test_real_unstamped_database_fails_closed` | slow-lane candidate (real PG fail-closed round-trip) |
 | `tests/test_migrations.py::test_upgrade_downgrade_and_upgrade_round_trip` | slow-lane candidate (upgrade/downgrade/upgrade migrations) |
-| `tests/test_goals.py::test_concurrent_goal_writes_serialize_version_and_links` | slow-lane candidate (fixed 0.25 s concurrency sleeps) |
-| `tests/test_goals.py::test_concurrent_portfolio_writes_serialize` | slow-lane candidate (fixed 0.25 s concurrency sleeps) |
-| `tests/test_time_tracking.py::test_entry_write_waits_for_timesheet_lock_and_returns_conflict` | slow-lane candidate (fixed 0.2 s lock-wait sleep) |
-| `tests/test_time_tracking.py::test_submit_waits_for_entry_lock_and_reads_locked_entries` | slow-lane candidate (fixed 0.2 s lock-wait sleep) |
-| `tests/test_web_push.py::test_sender_times_out_on_a_slow_endpoint` | slow-lane candidate (2 s slow-endpoint timeout) |
+
+Current selection is 1832 collected backend tests with 3 slow-marked (1829
+in the PR lane); the historical `8 deselected` figure above remains the
+4dd12f9 CI measurement.
 
 ### Critical-module coverage
 
@@ -123,12 +126,7 @@ them (no threshold is duplicated in workflow YAML).
   `@pytest.mark.slow`:
 - `tests/test_backup.py::test_real_postgres_backup_restore_round_trip`
 - `tests/test_backup.py::test_real_unstamped_database_fails_closed`
-- `tests/test_goals.py::test_concurrent_goal_writes_serialize_version_and_links`
-- `tests/test_goals.py::test_concurrent_portfolio_writes_serialize`
 - `tests/test_migrations.py::test_upgrade_downgrade_and_upgrade_round_trip`
-- `tests/test_time_tracking.py::test_entry_write_waits_for_timesheet_lock_and_returns_conflict`
-- `tests/test_time_tracking.py::test_submit_waits_for_entry_lock_and_reads_locked_entries`
-- `tests/test_web_push.py::test_sender_times_out_on_a_slow_endpoint`
 - Nightly lane: `.github/workflows/nightly.yml` runs `uv run pytest -q -m slow`
   against the same disposable PostgreSQL service, and runs the mutation floors.
 - `tests/test_suite_health.py` checks that the `slow` marker decorates exactly

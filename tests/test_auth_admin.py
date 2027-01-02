@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.auth.passwords import hash_password, verify_password
 from app.auth.sessions import create_session, revoke_user_sessions
 from app.models import Session, User
-from tests.api_helpers import error_identity
+from tests.api_helpers import error_identity, wait_for_lock_waiter
 from tests.auth_helpers import (
     OTHER_PASSWORD,
     STRONG_PASSWORD,
@@ -440,15 +440,6 @@ async def test_admin_user_management_last_admin_reset_and_disable(
 # --- fix round 1: throttle spoofing, login/reset race, last-admin race --------
 
 
-async def _wait_for_waiters(session_factory: async_sessionmaker[AsyncSession], count: int) -> None:
-    while True:
-        async with session_factory() as probe:
-            waiting = await probe.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
-        if waiting is not None and int(waiting) >= count:
-            return
-        await asyncio.sleep(0)
-
-
 async def test_rotating_spoofed_xff_does_not_evade_lockout(
     app: FastAPI,
     session_factory: async_sessionmaker[AsyncSession],
@@ -508,7 +499,7 @@ async def test_login_racing_password_reset_leaves_no_live_session(
             # Both requests are queued on alice's row lock (login first,
             # then reset) while the holder keeps it; releasing the holder
             # lets them serialise in lock order with no sleeps.
-            await asyncio.wait_for(_wait_for_waiters(session_factory, 2), timeout=15)
+            await wait_for_lock_waiter(session_factory, min_count=2)
             await holder.commit()
             login_response, reset_response = await asyncio.wait_for(
                 asyncio.gather(login_task, reset_task), timeout=15
@@ -561,7 +552,7 @@ async def test_concurrent_last_admin_demotions_leave_one_admin(
             )
             # Both patchers passed auth and are queued on the setup
             # advisory lock held by the holder; no sleeps.
-            await asyncio.wait_for(_wait_for_waiters(session_factory, 2), timeout=15)
+            await wait_for_lock_waiter(session_factory, min_count=2)
             await holder.commit()
             results = await asyncio.wait_for(asyncio.gather(demote_a, demote_b), timeout=15)
 
@@ -618,7 +609,7 @@ async def test_change_password_queued_behind_reset_fails_old_verification(
                     headers=csrf_headers(client),
                 )
             )
-            await asyncio.wait_for(_wait_for_waiters(session_factory, 1), timeout=15)
+            await wait_for_lock_waiter(session_factory, min_count=1)
             await holder.commit()
             change_response = await asyncio.wait_for(change_task, timeout=15)
 

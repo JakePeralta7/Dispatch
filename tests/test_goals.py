@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, date, datetime, timedelta
 
-import pytest
 from sqlalchemy import func, select, update
 
 from app.models import (
@@ -30,6 +29,7 @@ from tests.api_helpers import (
     create_user,
     create_workspace,
     error_identity,
+    wait_for_lock_waiter,
 )
 
 
@@ -928,7 +928,6 @@ async def test_dashboard_goal_and_portfolio_widgets_honor_filters(
         assert (await client.get(f"/api/v1/dashboards/{dash['id']}/export")).status_code == 200
 
 
-@pytest.mark.slow
 async def test_concurrent_goal_writes_serialize_version_and_links(
     authed_client, db_session, session_factory
 ) -> None:
@@ -951,7 +950,7 @@ async def test_concurrent_goal_writes_serialize_version_and_links(
                     json={"title": "HTTP title", "status": "on_track"},
                 )
             )
-            await asyncio.sleep(0.25)
+            await wait_for_lock_waiter(session_factory, query_pattern="%goal%")
             await blocker.commit()
             response = await asyncio.wait_for(request, timeout=10)
         assert response.status_code == 200, response.text
@@ -975,7 +974,7 @@ async def test_concurrent_goal_writes_serialize_version_and_links(
                 )
                 for _ in range(2)
             ]
-            await asyncio.sleep(0.25)
+            await wait_for_lock_waiter(session_factory, query_pattern="%goal%", min_count=2)
             await blocker.commit()
             responses = await asyncio.wait_for(asyncio.gather(*requests), timeout=10)
         assert [response.status_code for response in responses] == [200, 200]
@@ -1016,7 +1015,7 @@ async def test_concurrent_goal_writes_serialize_version_and_links(
                 )
                 for project in projects[49:51]
             ]
-            await asyncio.sleep(0.25)
+            await wait_for_lock_waiter(session_factory, query_pattern="%goal%", min_count=2)
             await blocker.commit()
             cap_responses = await asyncio.wait_for(asyncio.gather(*requests), timeout=10)
         assert sorted(response.status_code for response in cap_responses) == [200, 422]
@@ -1028,7 +1027,6 @@ async def test_concurrent_goal_writes_serialize_version_and_links(
         assert int(count or 0) == 50
 
 
-@pytest.mark.slow
 async def test_concurrent_portfolio_writes_serialize(
     authed_client, db_session, session_factory
 ) -> None:
@@ -1051,7 +1049,7 @@ async def test_concurrent_portfolio_writes_serialize(
                     json={"name": "HTTP book"},
                 )
             )
-            await asyncio.sleep(0.25)
+            await wait_for_lock_waiter(session_factory, query_pattern="%portfolio%")
             await blocker.commit()
             response = await asyncio.wait_for(request, timeout=10)
         assert response.status_code == 200, response.text
@@ -1091,7 +1089,7 @@ async def test_concurrent_portfolio_writes_serialize(
                 )
                 for project in projects[99:101]
             ]
-            await asyncio.sleep(0.25)
+            await wait_for_lock_waiter(session_factory, query_pattern="%portfolio%", min_count=2)
             await blocker.commit()
             cap_responses = await asyncio.wait_for(asyncio.gather(*requests), timeout=10)
         assert sorted(response.status_code for response in cap_responses) == [200, 422]

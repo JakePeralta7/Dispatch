@@ -28,6 +28,7 @@ from tests.api_helpers import (
     create_user,
     create_workspace,
     error_fields,
+    wait_for_lock_waiter,
 )
 from tests.api_helpers import create_task as create_task_row
 
@@ -1375,15 +1376,6 @@ async def test_publish_after_commit_survives_raising_subscriber(
     assert isinstance(event.activity_id, int) and event.activity_id > 0
 
 
-async def _wait_for_lock_wait(session_factory) -> None:
-    while True:
-        async with session_factory() as probe:
-            waiting = await probe.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
-        if waiting:
-            return
-        await asyncio.sleep(0)
-
-
 async def test_concurrent_move_row_lock_serializes_loser(
     authed_client, db_session, session_factory
 ) -> None:
@@ -1411,7 +1403,7 @@ async def test_concurrent_move_row_lock_serializes_loser(
                     json={"status_id": env["todo"].id, "version": 1},
                 )
             )
-            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await wait_for_lock_waiter(session_factory)
             await session_a.commit()
             response = await asyncio.wait_for(pending, timeout=15)
         assert response.status_code == 409, response.text
@@ -1469,7 +1461,7 @@ async def test_concurrent_different_task_moves_serialise_on_column_lock(
                     json={"status_id": todo.id, "version": 1},
                 )
             )
-            await asyncio.wait_for(_wait_for_lock_wait(session_factory), timeout=15)
+            await wait_for_lock_waiter(session_factory)
             await session_a.commit()
             response = await asyncio.wait_for(pending, timeout=15)
         assert response.status_code == 200, response.text
