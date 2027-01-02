@@ -17,7 +17,12 @@ Guidance for AI agents working on the dispatch-mcp codebase.
   from the Dispatch repo root so `clients/python` is inside the build context.
   There is no legacy fallback: the suite always runs against the shared
   client. TLS verification cannot be disabled: `verify=False` is rejected by
-  the facade and `create_transport`.
+  the facade and `create_transport`. A custom CA bundle may be configured
+  explicitly with `DISPATCH_CA_BUNDLE` (or the standard gateway-injected
+  `SSL_CERT_FILE` fallback, precedence in that order); when set, the path must
+  exist and is loaded into a verifying `ssl.create_default_context(cafile=...)`
+  passed via an explicit `httpx.HTTPTransport` (hostname/CERT_REQUIRED on,
+  `trust_env=False` preserved) so only the configured bundle is trusted.
 - `integration` tier (live, opt-in): seed a local Dispatch first
   (`uv run python evals/seed.py` with `DISPATCH_URL` + a write-scope
   `DISPATCH_API_TOKEN`), then `DISPATCH_INTEGRATION=1 uv run pytest -q -m integration`.

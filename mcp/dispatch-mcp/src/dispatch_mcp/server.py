@@ -13,6 +13,7 @@ import os
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from dispatch_mcp import runtime, toolsets
 from dispatch_mcp._version import __version__
@@ -38,6 +39,7 @@ class Settings:
     max_rows: int = _DEFAULT_MAX_ROWS
     toolsets: tuple[str, ...] | None = None
     tools: tuple[str, ...] | None = None
+    ca_bundle: str | None = None
 
 
 def env_bool(name: str, env: Mapping[str, str], default: bool) -> bool:
@@ -61,6 +63,28 @@ def _env_int(name: str, raw: str, *, minimum: int) -> int:
     if value < minimum:
         raise RuntimeError(f"{name} must be >= {minimum}: {value!r}")
     return value
+
+
+def _resolve_ca_bundle(env: Mapping[str, str]) -> str | None:
+    """Resolve an explicit CA bundle path from the environment.
+
+    Precedence: ``DISPATCH_CA_BUNDLE`` (explicit override) then
+    ``SSL_CERT_FILE`` (standard gateway injection). Blank/unset means no
+    custom CA bundle. When configured, the path must exist and be a file;
+    fail closed with a clear error naming the env var.
+    """
+    for name in ("DISPATCH_CA_BUNDLE", "SSL_CERT_FILE"):
+        raw = env.get(name)
+        if raw is None or not raw.strip():
+            continue
+        path = raw.strip()
+        candidate = Path(path)
+        if not candidate.is_file():
+            raise RuntimeError(
+                f"{name} is set to {path!r} but the path does not exist or is not a file"
+            )
+        return path
+    return None
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -93,6 +117,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
 
     toolset_filter = toolsets.parse_toolset_filter(env.get("DISPATCH_TOOLSETS"))
     tool_filter = toolsets.parse_tool_filter(env.get("DISPATCH_TOOLS"))
+    ca_bundle = _resolve_ca_bundle(env)
 
     return Settings(
         url=url.rstrip("/"),
@@ -104,6 +129,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_rows=max_rows,
         toolsets=toolset_filter,
         tools=tool_filter,
+        ca_bundle=ca_bundle,
     )
 
 
@@ -113,7 +139,7 @@ def create_client(settings: Settings) -> DispatchClient:
         base_url=f"{settings.url}/api/v1",
         api_token=settings.api_token,
         timeout=settings.timeout,
-        transport=create_transport(verify=True),
+        transport=create_transport(verify=True, ca_bundle=settings.ca_bundle),
     )
 
 

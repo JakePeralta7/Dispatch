@@ -23,6 +23,7 @@ class TestLoadSettings:
             timeout=30.0,
             read_only=True,
             max_rows=100,
+            ca_bundle=None,
         )
 
     def test_full_custom(self):
@@ -103,6 +104,59 @@ class TestLoadSettings:
     def test_api_token_is_not_in_repr(self):
         settings = load_settings(base_env(DISPATCH_API_TOKEN="super-secret"))
         assert "super-secret" not in repr(settings)
+
+    def test_ca_bundle_default_none(self):
+        assert load_settings(base_env()).ca_bundle is None
+
+    def test_ca_bundle_from_ssl_cert_file(self, tmp_path):
+        bundle = tmp_path / "ca.pem"
+        bundle.write_text("pem")
+        s = load_settings(base_env(SSL_CERT_FILE=str(bundle)))
+        assert s.ca_bundle == str(bundle)
+
+    def test_ca_bundle_dispatch_override_wins(self, tmp_path):
+        override = tmp_path / "dispatch-ca.pem"
+        fallback = tmp_path / "ssl-ca.pem"
+        override.write_text("pem")
+        fallback.write_text("pem")
+        s = load_settings(base_env(DISPATCH_CA_BUNDLE=str(override), SSL_CERT_FILE=str(fallback)))
+        assert s.ca_bundle == str(override)
+
+    def test_ca_bundle_blank_dispatch_falls_back_to_ssl_cert_file(self, tmp_path):
+        fallback = tmp_path / "ssl-ca.pem"
+        fallback.write_text("pem")
+        s = load_settings(base_env(DISPATCH_CA_BUNDLE="  ", SSL_CERT_FILE=str(fallback)))
+        assert s.ca_bundle == str(fallback)
+
+    def test_ca_bundle_blank_values_default_to_none(self, tmp_path):
+        s = load_settings(base_env(DISPATCH_CA_BUNDLE="", SSL_CERT_FILE="   "))
+        assert s.ca_bundle is None
+
+    def test_ca_bundle_missing_file_raises_naming_dispatch_var(self, tmp_path):
+        missing = tmp_path / "missing.pem"
+        with pytest.raises(
+            RuntimeError, match=r"DISPATCH_CA_BUNDLE.*does not exist or is not a file"
+        ):
+            load_settings(base_env(DISPATCH_CA_BUNDLE=str(missing)))
+
+    def test_ca_bundle_missing_file_raises_naming_ssl_cert_file(self, tmp_path):
+        missing = tmp_path / "missing.pem"
+        with pytest.raises(RuntimeError, match=r"SSL_CERT_FILE.*does not exist or is not a file"):
+            load_settings(base_env(SSL_CERT_FILE=str(missing)))
+
+    def test_ca_bundle_directory_raises(self, tmp_path):
+        with pytest.raises(
+            RuntimeError, match=r"DISPATCH_CA_BUNDLE.*does not exist or is not a file"
+        ):
+            load_settings(base_env(DISPATCH_CA_BUNDLE=str(tmp_path)))
+
+    def test_ca_bundle_rejects_missing_override_without_fallback(self, tmp_path):
+        # explicit override is configured but invalid => fail closed (no fallback)
+        missing = tmp_path / "missing.pem"
+        fallback = tmp_path / "ssl-ca.pem"
+        fallback.write_text("pem")
+        with pytest.raises(RuntimeError, match=r"DISPATCH_CA_BUNDLE"):
+            load_settings(base_env(DISPATCH_CA_BUNDLE=str(missing), SSL_CERT_FILE=str(fallback)))
 
 
 class TestEnvBool:

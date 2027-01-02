@@ -39,15 +39,16 @@ Python client, pinned from this monorepo).
 
 ## Configuration
 
-| Variable              | Required | Default | Description                                              |
-| --------------------- | -------- | ------- | -------------------------------------------------------- |
-| `DISPATCH_URL`        | yes      | —       | Dispatch instance base URL, e.g. `http://127.0.0.1:8080` |
-| `DISPATCH_API_TOKEN`  | yes      | —       | API token, sent as a Bearer header                       |
-| `DISPATCH_TIMEOUT`    | no       | `30`    | HTTP request timeout, seconds                            |
-| `DISPATCH_READ_ONLY`  | no       | `true`  | `true` (the default) does not register any write tool; set `false` to enable writes |
-| `DISPATCH_MAX_ROWS`   | no       | `100`   | Hard cap on rows returned by a paginated list tool (list default limit is 20) |
-| `DISPATCH_TOOLSETS`   | no       | all     | Comma-separated domain toolset allow-list (see "Tool selection and context"); `all` or unset = every toolset |
-| `DISPATCH_TOOLS`      | no       | all     | Comma-separated exact tool-name allow-list; combined with `DISPATCH_TOOLSETS` by intersection; discovery meta-tools stay available |
+| Variable                | Required | Default | Description                                              |
+| ----------------------- | -------- | ------- | -------------------------------------------------------- |
+| `DISPATCH_URL`          | yes      | —       | Dispatch instance base URL, e.g. `http://127.0.0.1:8080` |
+| `DISPATCH_API_TOKEN`    | yes      | —       | API token, sent as a Bearer header                       |
+| `DISPATCH_TIMEOUT`      | no       | `30`    | HTTP request timeout, seconds                            |
+| `DISPATCH_READ_ONLY`    | no       | `true`  | `true` (the default) does not register any write tool; set `false` to enable writes |
+| `DISPATCH_MAX_ROWS`     | no       | `100`   | Hard cap on rows returned by a paginated list tool (list default limit is 20) |
+| `DISPATCH_TOOLSETS`     | no       | all     | Comma-separated domain toolset allow-list (see "Tool selection and context"); `all` or unset = every toolset |
+| `DISPATCH_TOOLS`        | no       | all     | Comma-separated exact tool-name allow-list; combined with `DISPATCH_TOOLSETS` by intersection; discovery meta-tools stay available |
+| `DISPATCH_CA_BUNDLE`    | no       | —       | Explicit PEM CA bundle path override for TLS verification. If unset/blank, falls back to `SSL_CERT_FILE` (the standard gateway-injected env var). When configured, the path must exist and be a file; startup fails closed with a clear error naming the env var. TLS verification is never disabled. |
 
 Missing `DISPATCH_URL`/`DISPATCH_API_TOKEN` or an invalid value aborts
 startup with a clear error naming the variable. Booleans accept

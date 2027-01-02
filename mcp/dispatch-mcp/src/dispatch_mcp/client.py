@@ -17,6 +17,7 @@ All paths are joined onto ``{DISPATCH_URL}/api/v1``.
 from __future__ import annotations
 
 import json
+import ssl
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -32,6 +33,12 @@ from dispatch_mcp.results import ListResult, json_value, list_result
 MAX_PAGE_LIMIT = runtime.DEFAULT_MAX_ROWS
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+
+# Match quoin-client 0.1.0 HttpxSyncTransport defaults so an explicit
+# ca_bundle transport keeps the same pooling envelope.
+_DEFAULT_MAX_CONNECTIONS = 10
+_DEFAULT_MAX_KEEPALIVE_CONNECTIONS = 5
+_DEFAULT_KEEPALIVE_EXPIRY = 30.0
 
 
 class PageClient(Protocol):
@@ -58,18 +65,43 @@ class ExecutionResult:
     request_id: str | None = None
 
 
-def create_transport(*, verify: bool = True, limits: httpx.Limits | None = None) -> Any:
+def create_transport(
+    *,
+    verify: bool = True,
+    limits: httpx.Limits | None = None,
+    ca_bundle: str | None = None,
+) -> Any:
     """Create the HTTP transport used by the client.
 
     ``dispatch_client.HttpxSyncTransport`` owns connection pooling and always
     verifies TLS, so ``verify=False`` is rejected rather than silently
     ignored. ``limits`` is kept in the signature for callers written against
     the old httpx transport; the shared transport owns its own pool.
+
+    When ``ca_bundle`` is configured, an explicit verifying SSL context is
+    built from that PEM bundle and injected via an ``httpx.HTTPTransport``
+    passed to ``HttpxSyncTransport(httpx_transport=...)``. This keeps the
+    quoin transport's ``trust_env=False``/no-redirect/cookie/bounded-read
+    behavior while honoring only the explicitly configured CA bundle.
     """
     if not verify:
         raise ValueError("verify=False is not supported: dispatch-client always verifies TLS")
-    del limits
-    return dispatch_client.HttpxSyncTransport()
+    if ca_bundle is None:
+        del limits
+        return dispatch_client.HttpxSyncTransport()
+
+    context = ssl.create_default_context(cafile=ca_bundle)
+    # create_default_context defaults to CERT_REQUIRED and check_hostname=True;
+    # set them explicitly so the security posture is obvious and stable.
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.check_hostname = True
+    pool_limits = limits or httpx.Limits(
+        max_connections=_DEFAULT_MAX_CONNECTIONS,
+        max_keepalive_connections=_DEFAULT_MAX_KEEPALIVE_CONNECTIONS,
+        keepalive_expiry=_DEFAULT_KEEPALIVE_EXPIRY,
+    )
+    httpx_transport = httpx.HTTPTransport(verify=context, limits=pool_limits)
+    return dispatch_client.HttpxSyncTransport(httpx_transport=httpx_transport)
 
 
 def json_body(resp: httpx.Response) -> dict[str, Any]:

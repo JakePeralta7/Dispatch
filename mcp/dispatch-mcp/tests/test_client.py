@@ -75,12 +75,65 @@ def make_client(**kwargs) -> DispatchClient:
     return DispatchClient("https://dispatch.invalid", **kwargs)
 
 
+def _make_test_ca_pem(tmp_path) -> str:
+    import subprocess
+
+    key = tmp_path / "key.pem"
+    cert = tmp_path / "ca.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+            "-days",
+            "1",
+            "-nodes",
+            "-subj",
+            "/CN=dispatch-test-ca",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return str(cert)
+
+
 class TestCreateClient:
     def test_create_client_wiring(self, monkeypatch):
         captured: dict[str, object] = {}
 
-        def fake_transport(*, verify=True, limits=None):
+        def fake_transport(*, verify=True, limits=None, ca_bundle=None):
             captured["verify"] = verify
+            captured["ca_bundle"] = ca_bundle
+            return "transport-sentinel"
+
+        class FakeDispatchClient:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr(server, "create_transport", fake_transport)
+        monkeypatch.setattr(server, "DispatchClient", FakeDispatchClient)
+
+        server.create_client(make_settings(ca_bundle="/etc/mcp-gateway/ca-bundle.pem"))
+
+        assert captured["base_url"] == "https://dispatch.invalid/api/v1"
+        assert captured["api_token"] == "secret-token"
+        assert captured["timeout"] == 30.0
+        assert captured["transport"] == "transport-sentinel"
+        assert captured["verify"] is True
+        assert captured["ca_bundle"] == "/etc/mcp-gateway/ca-bundle.pem"
+
+    def test_create_client_wiring_default_no_ca_bundle(self, monkeypatch):
+        captured: dict[str, object] = {}
+
+        def fake_transport(*, verify=True, limits=None, ca_bundle=None):
+            captured["ca_bundle"] = ca_bundle
             return "transport-sentinel"
 
         class FakeDispatchClient:
@@ -92,11 +145,7 @@ class TestCreateClient:
 
         server.create_client(make_settings())
 
-        assert captured["base_url"] == "https://dispatch.invalid/api/v1"
-        assert captured["api_token"] == "secret-token"
-        assert captured["timeout"] == 30.0
-        assert captured["transport"] == "transport-sentinel"
-        assert captured["verify"] is True
+        assert captured["ca_bundle"] is None
 
     @pytest.mark.parametrize(
         ("given", "expected"),
@@ -113,6 +162,85 @@ class TestCreateClient:
     def test_empty_base_url_raises(self):
         with pytest.raises(ValueError, match="base_url"):
             DispatchClient("  ")
+
+
+class TestCreateTransport:
+    def test_default_returns_quoin_transport_without_custom_httpx_transport(self, monkeypatch):
+        captured: dict[str, object] = {}
+
+        class FakeQuoinTransport:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr(
+            "dispatch_mcp.client.dispatch_client.HttpxSyncTransport", FakeQuoinTransport
+        )
+
+        from dispatch_mcp.client import create_transport
+
+        transport = create_transport(verify=True)
+
+        assert isinstance(transport, FakeQuoinTransport)
+        assert captured == {}
+
+    def test_verify_false_rejected(self):
+        from dispatch_mcp.client import create_transport
+
+        with pytest.raises(ValueError, match="verify=False is not supported"):
+            create_transport(verify=False)
+
+    def test_ca_bundle_builds_verifying_httpx_transport(self, monkeypatch, tmp_path):
+        import ssl
+
+        ca_bundle = _make_test_ca_pem(tmp_path)
+        captured: dict[str, object] = {}
+        built: dict[str, object] = {}
+        real_http_transport = httpx.HTTPTransport
+
+        class FakeQuoinTransport:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        def fake_http_transport(*, verify=None, limits=None, **kwargs):
+            built["verify"] = verify
+            built["limits"] = limits
+            built["kwargs"] = kwargs
+            return real_http_transport(verify=verify, limits=limits)
+
+        monkeypatch.setattr(
+            "dispatch_mcp.client.dispatch_client.HttpxSyncTransport", FakeQuoinTransport
+        )
+        monkeypatch.setattr("dispatch_mcp.client.httpx.HTTPTransport", fake_http_transport)
+
+        from dispatch_mcp.client import create_transport
+
+        transport = create_transport(verify=True, ca_bundle=ca_bundle)
+
+        assert isinstance(transport, FakeQuoinTransport)
+        assert isinstance(captured["httpx_transport"], real_http_transport)
+
+        context = built["verify"]
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname is True
+        ca_subjects = {entry["subject"][0][0][1] for entry in context.get_ca_certs()}
+        assert "dispatch-test-ca" in ca_subjects
+
+        limits = built["limits"]
+        assert isinstance(limits, httpx.Limits)
+        assert limits.max_connections == 10
+        assert limits.max_keepalive_connections == 5
+        assert limits.keepalive_expiry == 30.0
+
+    def test_ca_bundle_missing_path_raises_clear_error(self):
+        from dispatch_mcp.client import create_transport
+
+        # ssl.create_default_context(cafile=...) raises FileNotFoundError for a
+        # missing path; the server layer validates earlier with a clearer
+        # env-var-named error. This confirms the transport does not silently
+        # ignore a bad path.
+        with pytest.raises((FileNotFoundError, OSError)):
+            create_transport(verify=True, ca_bundle="/nope/missing-ca.pem")
 
 
 class TestRequest:

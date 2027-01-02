@@ -9,6 +9,21 @@ the Dispatch repo; this file records the independently versioned/published
 
 ## [Unreleased]
 
+## [0.1.7] - 2027-01-02
+
+### Fixed
+
+- Honor an explicitly configured custom CA bundle for Dispatch API TLS
+  verification. `dispatch-mcp` now resolves `DISPATCH_CA_BUNDLE` (explicit
+  override) then `SSL_CERT_FILE` (standard gateway injection), validates the
+  configured path exists, and builds a verifying
+  `ssl.create_default_context(cafile=...)` passed via an explicit
+  `httpx.HTTPTransport` to the shared `dispatch_client.HttpxSyncTransport`
+  (`trust_env=False` preserved, redirects/cookie/bounded-read behavior
+  unchanged, `verify=False` still rejected). This fixes gateway-injected
+  self-signed/private CA deployments that previously failed with
+  `CERTIFICATE_VERIFY_FAILED` while other MCPs trusted the same bundle.
+
 ## [0.1.6] - 2027-01-01
 
 ### Changed
