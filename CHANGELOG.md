@@ -658,6 +658,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and bootstrap `.env.example` added.
 
 ### Fixed
+- Android Setup (DSP-6): the token show/hide `IconButton` now has an explicit
+  48 dp touch target (was 40 dp), caught by the new Robolectric Compose a11y
+  gate.
 - MCP M2 review follow-ups (EAB-107): real-client 429 errors now forward
   `retry_after_seconds` into structured wire details; `search` at the
   50-row API cap still adds the pagination `hint`; pagination hints name the

@@ -46,8 +46,12 @@ justification when its M1 feature lands.
   (`ANDROID_HOME`); `scripts/check.sh`/`check.ps1` look for the JBR only when
   `JAVA_HOME` is unset. CI pins Temurin JDK 17. No Gradle toolchain or JDK is
   downloaded.
-- Android 37.1 is the SDK-manager-installed platform on the development host
-  and the emulator system image; `android-37.0` remains for older checkouts.
+- Android 37.1 is the compile SDK platform and the development host's
+  emulator image; `android-37.0` remains for older checkouts. The scheduled
+  instrumented workflow installs the verified
+  `system-images;android-37.0;google_apis;x86_64` package: the API 37.1 image
+  catalog currently offers only `*_ps16k` variants, while API 37.0 already has
+  `SDK_INT = 37` and exercises the same Android 17 local-network policy.
 - No Firebase/Google services configuration exists in M0.
 
 ## API models and contract guard

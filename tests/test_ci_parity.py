@@ -9,6 +9,7 @@ selection from `tools/verify.py`.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -149,13 +150,26 @@ def test_android_sdk_detection(monkeypatch, tmp_path) -> None:
 
 def test_android_robolectric_gate_and_instrumented_policy_are_wired() -> None:
     script = (ROOT / "android" / "scripts" / "check.sh").read_text(encoding="utf-8")
+    ps_script = (ROOT / "android" / "scripts" / "check.ps1").read_text(encoding="utf-8")
     assert "assembleDebugAndroidTest" in script
+    assert "assembleDebugAndroidTest" in ps_script
     assert "testDebugUnitTest" in script
     workflow = (ROOT / ".github" / "workflows" / "android-instrumented.yml").read_text(
         encoding="utf-8"
     )
     assert "schedule:" in workflow
     assert "workflow_dispatch:" in workflow
+    assert "permissions:\n  contents: read\n" in workflow
+    assert "secrets" not in workflow
+    uses_lines = [
+        line.strip()
+        for line in workflow.splitlines()
+        if line.lstrip().startswith("- uses: ") or line.lstrip().startswith("uses: ")
+    ]
+    assert len(uses_lines) == 4
+    pin = re.compile(r"(?:- )?uses:\s+\S+@[0-9a-f]{40}\s+#\s+v[\d.]+$")
+    for line in uses_lines:
+        assert pin.fullmatch(line), line
     for task in (
         ":core:connectedDebugAndroidTest",
         ":feature:auth:connectedDebugAndroidTest",
