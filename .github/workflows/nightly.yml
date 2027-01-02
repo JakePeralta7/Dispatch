@@ -19,6 +19,9 @@ concurrency:
 jobs:
   slow:
     name: Slow lane
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.schedule == '17 3 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:

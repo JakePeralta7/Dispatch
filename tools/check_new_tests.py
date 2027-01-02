@@ -8,10 +8,11 @@ Every test added on the branch must declare:
 * ``Failure:`` -- the regression that would fail it.
 
 Python tests carry these in the test's docstring; the TypeScript/Vitest and
-Playwright tests require an adjacent comment block. Tautologies (``assert True``,
-comparing a name to itself) and tests with no observable assertion (for example
-mock-call-only assertions) are rejected. Snapshot-only tests remain a review
-rejection; this gate catches the mechanical cases.
+Playwright tests require an adjacent comment block. Tautologies (``assert
+True``, constant comparisons, comparing a name to itself) and tests with no
+observable assertion (for example mock-call/awaited assertions) are rejected.
+Snapshot-only tests remain a review rejection; this gate catches the mechanical
+cases.
 """
 
 from __future__ import annotations
@@ -35,6 +36,41 @@ _TS_FAILURE_RE = re.compile(r"Failure(?:\s+mode)?\s*:\s*\S")
 _TEST_ROOTS = ("tests", "clients/python/tests", "mcp/dispatch-mcp/tests", "web/src", "web/e2e")
 
 
+_MOCK_ASSERTION_ATTRS = {
+    "assert_called",
+    "assert_called_once",
+    "assert_called_with",
+    "assert_called_once_with",
+    "assert_not_called",
+    "assert_any_call",
+    "assert_has_calls",
+    "assert_awaited",
+    "assert_awaited_once",
+    "assert_awaited_with",
+    "assert_awaited_once_with",
+    "assert_not_awaited",
+    "assert_any_await",
+    "assert_has_awaits",
+}
+
+
+def _is_constant_expression(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp):
+        return _is_constant_expression(node.operand)
+    if isinstance(node, ast.BinOp):
+        return _is_constant_expression(node.left) and _is_constant_expression(node.right)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return all(_is_constant_expression(element) for element in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(
+            (key is None or _is_constant_expression(key)) and _is_constant_expression(value)
+            for key, value in zip(node.keys, node.values, strict=True)
+        )
+    return False
+
+
 def _has_observable_assertion(node: ast.AST) -> bool:
     for child in ast.walk(node):
         if isinstance(child, ast.Assert):
@@ -43,16 +79,16 @@ def _has_observable_assertion(node: ast.AST) -> bool:
             target = child.func
             if isinstance(target, ast.Attribute):
                 # pytest.raises/warns and unittest-style self.assert* helpers;
-                # calls whose names start with assert_ are assertions, while
-                # mock.assert_called_* / assert_has_calls are not observable.
-                mock_assertion = target.attr.startswith("assert_called") or target.attr in {
-                    "assert_not_called",
-                    "assert_any_call",
-                    "assert_has_calls",
-                }
-                if target.attr in {"raises", "warns"}:
+                # mock-call/awaited assertions are not observable outcomes.
+                attr = target.attr
+                mock_assertion = (
+                    attr in _MOCK_ASSERTION_ATTRS
+                    or attr.startswith("assert_called")
+                    or attr.startswith("assert_awaited")
+                )
+                if attr in {"raises", "warns"}:
                     return True
-                if target.attr.startswith("assert") and not mock_assertion:
+                if attr.startswith("assert") and not mock_assertion:
                     return True
             if isinstance(target, ast.Name) and target.id in {"pytest_raises", "pytest_warns"}:
                 return True
@@ -95,16 +131,22 @@ def python_test_errors(path: Path, source: str, added_lines: set[int]) -> list[s
             if isinstance(child.test, ast.Constant) and bool(child.test.value):
                 errors.append(f"{label}: tautological assertion on line {child.lineno}")
             test = child.test
-            if (
-                isinstance(test, ast.Compare)
-                and len(test.ops) == 1
-                and isinstance(test.ops[0], ast.Eq)
-                and len(test.comparators) == 1
-                and isinstance(test.left, ast.Name)
-                and isinstance(test.comparators[0], ast.Name)
-                and test.left.id == test.comparators[0].id
-            ):
-                errors.append(f"{label}: self-comparison on line {child.lineno}")
+            if isinstance(test, ast.Compare):
+                operands = [test.left, *test.comparators]
+                if all(_is_constant_expression(operand) for operand in operands):
+                    errors.append(
+                        f"{label}: constant comparison on line {child.lineno} "
+                        "(assert observable behavior, not constants)"
+                    )
+                elif (
+                    len(test.ops) == 1
+                    and isinstance(test.ops[0], ast.Eq)
+                    and len(test.comparators) == 1
+                    and isinstance(test.left, ast.Name)
+                    and isinstance(test.comparators[0], ast.Name)
+                    and test.left.id == test.comparators[0].id
+                ):
+                    errors.append(f"{label}: self-comparison on line {child.lineno}")
     return errors
 
 

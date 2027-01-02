@@ -28,13 +28,14 @@ uv run pytest -q --durations=60 --junitxml=pytest-report.xml
 Baseline result: **1814 tests collected** at the fixed baseline commit (Python
 3.15 lock). A complete serial full-suite run could not be captured on the
 shared 4-core worktree host used for this change: concurrent suites held load
-average >7 and partial runs reached 71 tests before being stopped. The
+average >7 and repeated partial runs reached 86 tests before being stopped. The
 reproducible full command above remains the baseline command; re-run it on a
-quiet host or CI and record the wall time next to the runtime budget. The
-PR-lane runtime budget (**900 s**) is set conservatively from the CI backend
-job's 20-minute timeout and is expected to ratchet down from the first quiet
-measurement. Slow-lane candidates were selected from fixed sleeps and real
-PostgreSQL 19 round-trip tests:
+quiet host or CI and record the wall time next to the runtime budget. This
+runtime baseline is explicitly **not fully accepted yet**; revisit by
+**2027-01-16** and replace the provisional PR-lane runtime budget (**900 s**,
+derived conservatively from the CI backend job's 20-minute timeout) with the
+measured time plus margin. Slow-lane candidates were selected from fixed
+sleeps and real PostgreSQL 19 round-trip tests:
 
 | Test | Selection signal |
 | --- | --- |
@@ -203,7 +204,13 @@ surface and map diverge:
   the realtime fan-out test.
 
 Adding a route, tool, export, event or socket path without adding it to the
-map and to a test fails the gate.
+map and to a test fails the gate. `tests/test_suite_health.py` additionally
+recomputes source evidence for every OpenAPI mapping (`METHOD` call plus a
+matching path literal/f-string, resolving module constants and same-module
+helper calls), and requires the mapped event/export/socket tests to reference
+the surface, so filename or tag-name heuristics cannot satisfy the gate.
+Operations without any exercising test were covered by
+`tests/test_api_contract_gaps.py`.
 
 ### New-test justification gate
 
@@ -226,7 +233,7 @@ base fails closed.
 
 ### Soft test-count ceiling
 
-Observed count: **1823 collected backend tests** (baseline
+Observed count: **1830 collected backend tests** (baseline
 1814; no target or KPI). `tools/check_runtime_budget.py`
 hard-caps the JUnit collected count at 2000 and
 `tests/test_suite_health.py` checks the manifest ceiling is not below the
@@ -267,6 +274,9 @@ drift.
 Per ADR 0023: an escaped regression traceable to a removed test; runtime or
 flake not improving; mutation tooling unavailable (use documented review
 evidence and keep the manual floor check); a shared-library major release; or
-a new test stack. Re-baseline the runtime budget from a measured run and raise
+a new test stack. **Runtime-baseline revisit by 2027-01-16:** re-run the full
+serial fast-lane command on a quiet host/CI, record `fast_lane_seconds`,
+`fast_lane_passed`, `fast_lane_skipped` and `slowest_tests` in the manifest,
+and tighten the 900 s provisional budget to measured time plus margin. Raise
 mutation floors after cleanup; never lower the global coverage floors or
 remove a keep-list test without an equivalent replacement green.

@@ -2,12 +2,13 @@
 
     uv run python tools/check_runtime_budget.py pytest-report.xml
 
-Fails when the PR-lane suite exceeds the total runtime budget, when a
-non-slow test's JUnit wall time exceeds the enforced per-test cap, when the
-JUnit test count exceeds the configured ceiling, or when the quarantine
-register has an ownerless/expired entry. Slow tests are marked with
-``pytest.mark.slow`` and excluded from the PR lane; the nightly workflow runs
-them instead.
+Fails when the PR-lane suite exceeds the total runtime budget, falls below the
+minimum expected fast-lane test count (or above the soft ceiling), contains
+failures/errors or unexpected skips/xfails, has an inconsistent JUnit test
+count, when a non-slow test's JUnit wall time exceeds the enforced per-test
+cap, or when the quarantine register has an ownerless/expired entry. Slow
+tests are marked with ``pytest.mark.slow`` and excluded from the PR lane; the
+nightly workflow runs them instead.
 """
 
 from __future__ import annotations
@@ -65,11 +66,36 @@ def check_report(path: Path, config: dict) -> list[str]:
     budget = float(ratchets["backend_pr_runtime_budget_seconds"])
     per_test_cap = float(ratchets["per_test_call_cap_seconds"])
     ceiling = int(ratchets["soft_test_count_ceiling"])
+    minimum = int(ratchets["minimum_fast_lane_tests"])
+    max_skipped = int(ratchets["maximum_skipped_tests"])
     slow = {_normalize_nodeid(key) for key in config["slow_lane"]["tests"]}
     errors: list[str] = []
     errors.extend(suite_health.quarantine_errors(config.get("quarantine", []), date.today()))
     total = float(suite.attrib.get("time", "0"))
     count = int(suite.attrib.get("tests", "0"))
+    failures = int(suite.attrib.get("failures", "0"))
+    report_errors = int(suite.attrib.get("errors", "0"))
+    skipped = int(suite.attrib.get("skipped", "0"))
+    cases = list(suite.iter("testcase"))
+    case_failures = sum(
+        1 for case in cases if case.find("failure") is not None or case.find("error") is not None
+    )
+    case_skips = sum(1 for case in cases if case.find("skipped") is not None)
+    if count != len(cases):
+        errors.append(
+            f"report test count mismatch: suite tests={count} but {len(cases)} testcase elements"
+        )
+    if failures or report_errors or case_failures:
+        errors.append(
+            f"suite reports {failures} failure(s), {report_errors} error(s) and "
+            f"{case_failures} failing testcase(s); the PR lane must be green"
+        )
+    total_skipped = max(skipped, case_skips)
+    if total_skipped > max_skipped:
+        errors.append(
+            f"suite reports {total_skipped} skipped/xfailed test(s); "
+            f"maximum allowed is {max_skipped} (fix or quarantine explicitly)"
+        )
     if total > budget:
         errors.append(
             f"suite runtime {total:.1f}s exceeds PR budget {budget:.0f}s "
@@ -80,7 +106,12 @@ def check_report(path: Path, config: dict) -> list[str]:
             f"collected test count {count} exceeds ceiling {ceiling}; "
             "consolidate tests or update the documented ceiling rationale"
         )
-    for case in suite.iter("testcase"):
+    if count < minimum:
+        errors.append(
+            f"collected test count {count} is below the minimum expected fast-lane "
+            f"count {minimum}; the lane likely failed to collect or ran the wrong selection"
+        )
+    for case in cases:
         candidates, display = _case_nodeids(case)
         test_time = float(case.attrib.get("time", "0"))
         if slow & candidates:
@@ -92,7 +123,7 @@ def check_report(path: Path, config: dict) -> list[str]:
             )
     print(
         f"backend PR lane: {count} tests in {total:.1f}s "
-        f"(budget {budget:.0f}s, per-test cap {per_test_cap:.0f}s, "
+        f"(minimum {minimum}, budget {budget:.0f}s, per-test cap {per_test_cap:.0f}s, "
         f"ceiling {ceiling})"
     )
     return errors
